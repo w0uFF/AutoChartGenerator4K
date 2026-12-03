@@ -259,3 +259,4 @@
 @keyframes song-work-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.song-work li[data-state="active"] .song-work-marker{animation:none}}
 .library > #import{margin:0 0 12px}
+.studio-import-option{display:grid;justify-items:start;gap:4px;padding-top:8px;color:#b9c9d6}

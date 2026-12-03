@@ -232,3 +232,4 @@
  width:min(224px,48%);min-width:0;min-height:40px;padding:8px 10px;
  border:1px solid #53667c;border-radius:8px;background:#111b29;color:#e4edf9;font:inherit;
 }
+.settings-header .settings-pause-context{margin:4px 0 0;color:#aabed1;font-size:.73rem;line-height:1.35}

@@ -16,3 +16,5 @@ Song previews now play automatically by default when you choose a song. You can 
 While a song is imported or charts are generated, the game shows the current step. The list shows completed stages, not an estimated percentage. You can hide the window while the game finishes, but keep the tab open.
 
 **History** shows each run with its song cover, difficulty and recorded player nickname. The video and replay actions stay beside the score. **Import your own song** is above the song list in Free Play.
+
+**Chart Studio** in Free Play opens the selected difficulty for manual editing. Start with a copy or a blank difficulty, place and adjust taps and holds on the waveform, set tempo and snapping, undo/redo and playtest without affecting any score. Saving creates a new local copy with its own scores and preserves the source. **Import your own song → Chart options → Create a blank chart from a file** lets you start directly from audio with no automatic generation.
