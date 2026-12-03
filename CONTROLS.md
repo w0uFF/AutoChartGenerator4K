@@ -1,5 +1,7 @@
 # Pause and settings
 
-After pausing, **Resume** displays a three-second countdown. Audio, scroll position and note judgments stay paused until it ends. An active hold can be re-gripped during the countdown. Press Escape, Space or the pause button to cancel the countdown and return to the pause menu. Leaving the tab cancels it too. Replays use the same countdown when resumed, without changing the saved inputs or score.
+**Escape** opens Player settings from the main menu, song browser, history, and during a run. In settings, Escape backs out of an open selector or key assignment first, then goes back through the visited categories or closes settings. Settings can sit above another dialog, so closing them doesn't discard an import or a Studio draft.
 
-The settings window retains the same dimensions while switching categories. Longer categories such as Skins scroll inside the window; Save and Cancel stay available at the bottom. Changing an option does not apply it until Save settings.
+During gameplay Escape pauses the song and opens settings. Close settings to return to the pause menu; **Resume** uses a three-second countdown. Audio, scroll position and note judgments stay paused until it ends. An active hold can be re-gripped during the countdown. Space or the pause button cancels the countdown; Escape cancels it and opens settings. Manual video export retains Escape as a cancel shortcut.
+
+The settings window retains its dimensions while switching categories. Longer categories scroll inside the window; Save and Cancel stay at the bottom. Changes apply when you choose Save settings.

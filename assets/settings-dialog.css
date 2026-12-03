@@ -1,4 +1,4 @@
-#modal:has(.settings-shell){
+#settingsModal{
   width:min(840px,calc(100vw - 32px));
   height:min(620px,calc(100vh - 32px));
   height:min(620px,calc(100dvh - 32px));
@@ -10,7 +10,7 @@
   background:#101723;
   box-shadow:0 28px 75px #000b,0 0 0 1px #0e141e;
 }
-#modal:has(.settings-shell)>#modalContent{height:100%;min-height:0}
+#settingsModal>#settingsModalContent{height:100%;min-height:0}
 .settings-shell{
   --settings-line:#303c50;
   --settings-muted:#a8b5c8;
@@ -187,7 +187,7 @@
 .settings-shell .settings-reset:hover{border-color:#47566e;color:#eef6ff}
 .settings-shell :is(button,input,select,summary):focus-visible{outline:2px solid var(--settings-highlight);outline-offset:3px}
 @media(max-width:660px){
-  #modal:has(.settings-shell){
+  #settingsModal{
     width:calc(100vw - 20px);
     height:min(640px,calc(100vh - 20px));
     height:min(640px,calc(100dvh - 20px));

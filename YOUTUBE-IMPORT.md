@@ -1,6 +1,6 @@
 # Import a media link on Windows
 
-From the main menu choose **Generate Song**, or from Free Play select **Import your own song**. Select **Use a media link** to connect to the optional PulseFour Media Helper running on your PC. Use one public track or video you have permission to download. The helper does not use a platform account, browser cookies, or a PulseFour upload server.
+From the main menu choose **Import or Generate**, or from Free Play select **Import your own song**. Select **Use a media link** to connect to the optional PulseFour Media Helper running on your PC. Use one public track or video you have permission to download. The helper does not use a platform account, browser cookies, or a PulseFour upload server.
 
 - **YouTube:** single watch, Shorts or youtu.be links. The helper can also save the public video thumbnail.
 - **SoundCloud:** a full artist/track URL, not a shortened link or set.

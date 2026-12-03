@@ -237,10 +237,10 @@
 .modal-dismiss:hover{background:#2c4253;border-color:#94b1c5}
 .modal-dismiss:focus-visible{outline:2px solid #96e5d6;outline-offset:2px}
 .modal-dismiss svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-#modal .settings-header{padding-inline-end:58px}
+#settingsModal .settings-header{padding-inline-end:58px}
 @media(max-width:520px){
  #modal:not(:has(.settings-shell))>#modalContent{padding:16px}
- #modal .settings-device{display:none}
+ #settingsModal .settings-device{display:none}
 }
 .youtube-tray-tip:not([hidden]){display:flex;align-items:flex-start;gap:6px;margin:-4px 0 10px;color:#b8c8d6;font-size:.78rem;line-height:1.4}
 .youtube-tray-tip span:first-child{color:#8edfc8;font-weight:800}
