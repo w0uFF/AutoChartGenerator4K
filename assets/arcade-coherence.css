@@ -1,0 +1,295 @@
+/* Arcade chrome only. Skins, song artwork and judgment/lane colors retain their own palette. */
+:root[data-menu-theme=vivid] {
+ --chrome-ink:#180f1b;
+ --chrome-well:#1c121f;
+ --chrome-panel:#291a2b;
+ --chrome-raised:#342239;
+ --chrome-hover:#463047;
+ --chrome-line:#65475f;
+ --chrome-line-strong:#937287;
+ --chrome-text:#fff2db;
+ --chrome-muted:#e0c8d8;
+ --chrome-primary:#ecfb4d;
+ --chrome-good:#daf2a8;
+ --chrome-warn:#ffdaa0;
+ --chrome-danger:#ffc5c0;
+}
+
+:root:not([data-menu-theme=vivid]) {
+ --chrome-ink:#201a18;
+ --chrome-well:#241d1c;
+ --chrome-panel:#302623;
+ --chrome-raised:#3b2e2a;
+ --chrome-hover:#4a3a33;
+ --chrome-line:#685248;
+ --chrome-line-strong:#998070;
+ --chrome-text:#f2e7d8;
+ --chrome-muted:#dbc9ba;
+ --chrome-primary:#d9b494;
+ --chrome-good:#d6e0b3;
+ --chrome-warn:#ebcfa7;
+ --chrome-danger:#f0bcb2;
+}
+:root {
+ --chrome-primary-hover:color-mix(in srgb,var(--chrome-primary) 81%,var(--chrome-text));
+ --chrome-hero:color-mix(in srgb,var(--chrome-raised) 72%,var(--chrome-primary));
+ --chrome-dim-veil:color-mix(in srgb,var(--chrome-ink) 82%,transparent);
+ --chrome-shadow:color-mix(in srgb,var(--chrome-ink) 75%,transparent);
+}
+#menu,body>header,body>dialog {
+ --bg:var(--chrome-ink);--surface:var(--chrome-panel);--line:var(--chrome-line);
+ --text:var(--chrome-text);--muted:var(--chrome-muted);--accent:var(--chrome-primary);
+}
+
+/* Shared controls, including dynamically mounted dialogs and top-layer lists. */
+:is(#menu,#modal,#settingsModal,#game) :is(.secondary,.iconbutton,.modal-dismiss) {
+ background:var(--chrome-raised);color:var(--chrome-text);border-color:var(--chrome-line);
+}
+:is(#menu,#modal,#settingsModal,#game) :is(.secondary,.iconbutton,.modal-dismiss):not(:disabled):hover {
+ background:var(--chrome-hover);border-color:var(--chrome-line-strong);color:var(--chrome-text);
+}
+:is(#menu,#modal,#settingsModal) :is(.secondary,.primary,.iconbutton,.modal-dismiss,input,select,summary):focus-visible {
+ outline:2px solid var(--chrome-primary);outline-offset:2px;
+}
+:is(#menu,#modal,#settingsModal) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select) {
+ color:var(--chrome-text);background:var(--chrome-well);border-color:var(--chrome-line-strong);
+}
+:is(#menu,#modal,#settingsModal) input::placeholder {color:var(--chrome-muted)}
+:is(#menu,#modal,#settingsModal) :is(input[type=checkbox],input[type=radio],input[type=range],progress){
+ accent-color:var(--chrome-primary);
+}
+:is(#menu,#modal,#settingsModal) .primary {background:var(--chrome-primary);border-color:var(--chrome-primary);color:var(--chrome-ink)}
+:is(#menu,#modal,#settingsModal) .primary:not(:disabled):hover {background:var(--chrome-primary-hover);color:var(--chrome-ink)}
+:is(#modal,#settingsModal) {background:var(--chrome-panel);border-color:var(--chrome-line-strong)}
+:is(#modal,#settingsModal)::backdrop {background:var(--chrome-dim-veil)}
+#toast {color:var(--chrome-text);background:var(--chrome-raised);border-color:var(--chrome-line-strong)}
+#modal .resultsgrid div {background:var(--chrome-well);border:1px solid var(--chrome-line)}
+#modal .resultsgrid small {color:var(--chrome-muted)}
+
+.pf-select .pf-select-trigger,
+#settingsModal .pf-select .pf-select-trigger {
+ color:var(--chrome-text);background:var(--chrome-raised);border-color:var(--chrome-line-strong);
+}
+.pf-select .pf-select-trigger:not(:disabled):hover,
+#settingsModal .pf-select .pf-select-trigger:not(:disabled):hover {
+ color:var(--chrome-text);background:var(--chrome-hover);border-color:var(--chrome-primary);
+}
+.pf-select .pf-select-trigger[aria-expanded=true],
+#settingsModal .pf-select .pf-select-trigger[aria-expanded=true] {
+ color:var(--chrome-text);background:var(--chrome-hover);border-color:var(--chrome-primary);
+}
+.pf-select-popover {
+ color:var(--chrome-text);background:var(--chrome-panel);border-color:var(--chrome-line-strong);
+ scrollbar-color:var(--chrome-line-strong) var(--chrome-panel);
+}
+.pf-select-popover .pf-select-bar {border-color:var(--chrome-line)}
+.pf-select-popover :is(.pf-select-heading,.pf-select-group-name) {color:var(--chrome-muted)}
+.pf-select-popover .pf-select-dismiss {background:var(--chrome-raised);border-color:var(--chrome-line);color:var(--chrome-text)}
+.pf-select-popover .pf-select-dismiss:hover {background:var(--chrome-hover)}
+.pf-select-popover .pf-select-option[aria-selected=true] {color:var(--chrome-primary)}
+.pf-select-popover .pf-select-option[aria-selected=true] .pf-select-check {border-color:var(--chrome-primary)}
+.pf-select-popover :is(.pf-select-option:not([aria-disabled=true]):hover,.pf-select-option[data-active=true]) {
+ background:var(--chrome-hover);border-color:var(--chrome-line-strong);
+}
+.pf-select-popover .pf-select-option[data-active=true][aria-selected=true] {
+ background:var(--chrome-hover);border-color:var(--chrome-primary);
+}
+.pf-select .pf-select-trigger:focus-visible,.pf-select-popover .pf-select-dismiss:focus-visible {
+ outline-color:var(--chrome-primary);
+}
+
+/* Browse, import/download, campaign saves and history. */
+#menu :is(.song-preview,.campaign-goals,.import-manager-panel),#modal .bulk-map-list {
+ background:var(--chrome-well);border-color:var(--chrome-line);
+}
+#menu .campaign-goals li[data-earned=true] {color:var(--chrome-good);border-left-color:var(--chrome-good)}
+#menu .library > #import:not(:disabled):hover {background:var(--chrome-hover);border-color:var(--chrome-primary)}
+#menu .library > #import .plus {background:var(--chrome-primary);color:var(--chrome-ink)}
+#menu .library > #import :is(small,.arrow) {color:var(--chrome-text)}
+#menu .difficulty button:not(.active):not([aria-pressed=true]) {background:var(--chrome-raised);border-color:var(--chrome-line)}
+#menu .difficulty button.active {color:var(--chrome-ink)}
+#menu .map-difficulty-list {--map-difficulty-accent:var(--chrome-primary)}
+#menu .import-manager-list {scrollbar-color:var(--chrome-line-strong) var(--chrome-well)}
+#menu .import-manager-list li+li {border-top-color:var(--chrome-line)}
+#menu .import-manager-item:has(input:checked) {color:var(--chrome-primary)}
+#menu .import-manager-remove:not(:disabled) {color:var(--chrome-danger);background:#502a36;border-color:#a86773}
+#menu :is(.cover,.miniart):not(.has-cover) {
+ background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--c,var(--chrome-primary)) 30%,var(--chrome-panel)),var(--chrome-ink) 74%);
+}
+#menu :is(.coverlabel,.coverfooter) {color:var(--chrome-text)}
+#menu .cover.has-cover :is(.coverlabel,.coverfooter) {background:var(--chrome-dim-veil)}
+#modal :is(.local-save-row,.bulk-map-list label) {background:var(--chrome-raised);border-color:var(--chrome-line)}
+#modal :is(.local-save-row small,.batch-import-errors) {color:var(--chrome-muted)}
+#scoreView .score-top {background:linear-gradient(115deg,var(--chrome-raised),var(--chrome-panel) 65%);border-color:var(--chrome-line)}
+#scoreView .video-results>div:not(#videoExportIssue),#scoreView .run-history-card {background:var(--chrome-raised);border-color:var(--chrome-line)}
+#scoreView .video-results #videoExportIssue {background:#38252b;border-color:#975f67}
+#scoreView :is(.score-top p,.run-history-summary,.run-history-mode,.run-history-credits,.run-history-metric dt,.run-history-unavailable,.video-results>div p) {
+ color:var(--chrome-muted);
+}
+#scoreView :is(.run-history-title,.run-history-player,.run-history-metric dd,.video-results>div h3) {color:var(--chrome-text)}
+#scoreView .run-history-metric {background:var(--chrome-well);border-color:var(--chrome-line)}
+#scoreView .run-history-cover {
+ border-color:var(--chrome-line-strong);
+ background:radial-gradient(ellipse at 34% 26%,color-mix(in srgb,var(--history-cover-color) 38%,var(--chrome-raised)),var(--chrome-panel) 79%);
+}
+#scoreView .run-history-difficulty:not([data-difficulty=easy]):not([data-difficulty=hard]):not([data-difficulty=expert]) {
+ background:var(--chrome-hover);border-color:var(--chrome-line-strong);color:var(--chrome-text);
+}
+#scoreView .run-history-download:not(:disabled) {background:var(--chrome-primary);border-color:var(--chrome-primary);color:var(--chrome-ink)}
+
+/* Import flows, chart progress and connected/attention semantics. */
+#modal :is(.song-work,.youtube-setup,.youtube-about-inner),
+#modal:has(#importTitle) .song-import-choice.secondary {
+ background:var(--chrome-raised);border-color:var(--chrome-line);
+}
+#modal :is(.song-work li,.song-work-note,.youtube-field,.youtube-consent,.youtube-help,.youtube-source-help,.youtube-local-label,.youtube-about-inner p,.youtube-setup p,.youtube-tray-tip:not([hidden]),.song-import-choice small,.song-import-guide,.import-cover-row p) {
+ color:var(--chrome-muted);
+}
+#modal :is(.song-work-status,.youtube-about summary,.song-import-options summary,.import-cover-row label,.chart-mode legend,.chart-mode-copy strong) {color:var(--chrome-text)}
+#modal :is(.youtube-links a,.youtube-help a,.youtube-tray-tip span:first-child,#importModeSummary) {color:var(--chrome-primary)}
+#modal .song-import-icon {background:var(--chrome-hover);color:var(--chrome-primary)}
+#modal .chart-mode-copy {background:var(--chrome-well);border-color:var(--chrome-line-strong)}
+#modal :is(.chart-mode-copy small,.chart-mode-description) {color:var(--chrome-muted)}
+#modal .chart-mode-card input:checked + .chart-mode-copy {
+ background:var(--chrome-hover);border-color:var(--chrome-primary);
+}
+#modal:has(#importTitle) .chart-mode-card input:focus-visible + .chart-mode-copy {
+ border-color:var(--chrome-primary);box-shadow:inset 0 0 0 1px var(--chrome-primary);
+}
+#modal #youtubeConnection {background:var(--chrome-well);border-color:var(--chrome-line);color:var(--chrome-text)}
+#modal #youtubeConnection[data-status=ready] {background:#29312a;border-color:#7c8853;color:var(--chrome-good)}
+#modal #youtubeConnection[data-status=waiting] {background:#3a2a27;border-color:#866645;color:var(--chrome-warn)}
+#modal #youtubeConnection[data-status=error] {background:#432834;border-color:#a9686f;color:var(--chrome-danger)}
+#modal .song-work li[data-state=active] {color:var(--chrome-text)}
+#modal .song-work li[data-state=done] .song-work-marker {color:var(--chrome-good)}
+#modal .song-work li[data-state=active] .song-work-marker {
+ border-color:var(--chrome-line-strong);border-top-color:var(--chrome-primary);
+}
+
+/* Chart Studio frame and settings chrome; keep the musical timeline's painted colors. */
+#modal .chart-studio {
+ --studio-accent:var(--chrome-primary);--studio-muted:var(--chrome-muted);--studio-line:var(--chrome-line);
+ color:var(--chrome-text);background:var(--chrome-ink);
+}
+#modal .studio-header {
+ background:linear-gradient(116deg,var(--chrome-raised),var(--chrome-panel) 75%);
+}
+#modal :is(.studio-timeline,.studio-panel,.studio-footer) {background:var(--chrome-panel)}
+#modal .studio-toolbar>.studio-tools:first-child {background:var(--chrome-well);border-color:var(--chrome-line)}
+#modal :is(.studio-metrics>span,.studio-shortcuts kbd) {background:var(--chrome-raised);border-color:var(--chrome-line)}
+#modal :is(.studio-canvas-wrap,.studio-panel #studioApply) {border-color:var(--chrome-line-strong)}
+#modal :is(.studio-header p,.studio-metrics>span,#studioTime,#studioZoomLabel,.studio-panel>summary,.studio-fields label,.studio-footer label,.studio-shortcuts dd,.studio-footer p) {color:var(--chrome-text)}
+#modal .chart-studio button[aria-pressed=true] {background:var(--chrome-hover);border-color:var(--chrome-primary);color:var(--chrome-primary)}
+#modal .chart-studio :is(button,input,canvas,summary):focus-visible {outline-color:var(--chrome-primary)}
+
+#settingsModal :is(.settings-shell .settings-group,.settings-actions,.skin-preview,.hud-preview) {
+ background:var(--chrome-raised);border-color:var(--chrome-line);
+}
+#settingsModal :is(.timing-calibration,.timing-calibration-meter,.timing-calibration-bead,.timing-calibration kbd) {
+ background:var(--chrome-well);border-color:var(--chrome-line-strong);color:var(--chrome-text);
+}
+#settingsModal .timing-calibration {--cal-accent:var(--chrome-primary)}
+#settingsModal :is(.timing-calibration-caption,.timing-calibration-note,.timing-calibration-status,.skin-tools summary,.skin-replace label,.builder-colors label) {color:var(--chrome-muted)}
+#settingsModal :is(.timing-calibration h4,.timing-calibration-phase) {color:var(--chrome-text)}
+#settingsModal :is(.timing-calibration-duration,.timing-calibration-actions .timing-calibration-tap) {
+ background:var(--chrome-primary);border-color:var(--chrome-primary);color:var(--chrome-ink);
+}
+#settingsModal .timing-calibration-steps i {background:var(--chrome-line-strong)}
+#settingsModal .timing-calibration-steps i[data-tapped] {background:var(--chrome-primary)}
+#settingsModal :is(.key-binding-panel,.key-binding-card,.key-binding-slot,.key-binding) {background:var(--chrome-well);border-color:var(--chrome-line)}
+
+#game :is(.game-top .game-time>div:first-child,.hold-status:not(:empty)) {color:var(--chrome-muted)}
+#game .video-export-banner:not([hidden]) {background:var(--chrome-panel);color:var(--chrome-text);border-color:var(--chrome-line)}
+#game .video-export-banner strong {color:var(--chrome-warn)}
+.hud-live-panel :is(input,.hud-live-reset) {color:var(--chrome-text)}
+.hud-live-panel input {background:var(--chrome-well);border-color:var(--chrome-line-strong)}
+.hud-live-panel :is(.hud-live-targets,.hud-live-elements) button:not([aria-pressed=true]):hover {background:var(--chrome-hover)}
+.hud-live-panel :is(button,input,summary):focus-visible {outline-color:var(--chrome-primary)}
+@media(forced-colors:active) {
+ :is(#menu,#modal,#settingsModal) :is(.secondary,.primary,.iconbutton,.modal-dismiss,input,select,summary):focus-visible,
+ .pf-select .pf-select-trigger:focus-visible,.pf-select-popover .pf-select-dismiss:focus-visible {
+  outline-color:Highlight;
+ }
+ #modal:has(#importTitle) .chart-mode-card input:focus-visible + .chart-mode-copy {
+  outline:2px solid Highlight;outline-offset:-2px;
+ }
+}
+
+/* Calm selection cues stay legible without the vivid yellow/mint emphasis. */
+#settingsModal .settings-shell {--settings-highlight:var(--chrome-primary);--settings-line:var(--chrome-line);--settings-muted:var(--chrome-muted)}
+#settingsModal .settings-shell .settings-header {background:var(--chrome-raised);border-color:var(--chrome-line)}
+#settingsModal :is(.settings-shell .settings-tabs,.settings-scroll) {
+ background:var(--chrome-well);border-color:var(--chrome-line);
+ scrollbar-color:var(--chrome-line-strong) var(--chrome-well);
+}
+#settingsModal .settings-shell .settings-tab {color:var(--chrome-muted)}
+#settingsModal .settings-shell .settings-tab:hover {background:var(--chrome-raised);color:var(--chrome-text)}
+#settingsModal .settings-shell .settings-tab[aria-selected="true"] {
+ background:var(--chrome-hover);border-color:var(--chrome-primary);color:var(--chrome-text);
+}
+#settingsModal .settings-tab svg {color:var(--chrome-muted)}
+#settingsModal .settings-tab[aria-selected=true] svg {color:var(--chrome-primary)}
+#settingsModal :is(.settings-pane-heading h3,.settings-device) {color:var(--chrome-text)}
+#settingsModal :is(.settings-device,.settings-note,.settings-shell .skin-tools,.settings-shell .key-binding-card button) {
+ background:var(--chrome-panel);border-color:var(--chrome-line);
+}
+#settingsModal .settings-note {border-left-color:var(--chrome-primary)}
+#settingsModal .settings-shell .key-binding-card :is(kbd,.key-binding-lane) {
+ border-color:var(--chrome-line-strong);color:var(--chrome-text);
+}
+#settingsModal .settings-shell .key-binding-card button[aria-pressed=true],
+#modal:has(#importTitle) .import-flow button[aria-pressed=true],
+#modal:has(#importTitle) .chart-mode-card input:checked + .chart-mode-copy {
+ border-color:var(--chrome-primary);background:var(--chrome-hover);color:var(--chrome-text);
+}
+#settingsModal .settings-actions .primary,#menu .selection .primary {
+ color:var(--chrome-ink);background:var(--chrome-primary);border-color:var(--chrome-primary);
+}
+#settingsModal .settings-actions .primary:not(:disabled):hover,#menu .selection .primary:not(:disabled):hover {background:var(--chrome-primary-hover)}
+#settingsModal .volume-control input {accent-color:var(--chrome-primary)}
+#settingsModal .settings-shell input.settings-switch {
+ background:radial-gradient(circle at 11px 50%,var(--chrome-muted) 0 6px,transparent 7px),var(--chrome-well);
+ border-color:var(--chrome-line-strong);
+}
+#settingsModal .settings-shell input.settings-switch:checked {
+ background:radial-gradient(circle at 27px 50%,var(--chrome-primary) 0 6px,transparent 7px),var(--chrome-hover);
+ border-color:var(--chrome-primary);
+}
+#modal:has(#importTitle) .song-import-choice.secondary:not(:disabled):is(:hover,:focus-visible) {
+ border-color:var(--chrome-primary);background:var(--chrome-hover);
+}
+#modal:has(#importTitle) .import-flow button:focus-visible {outline-color:var(--chrome-primary)}
+#modal :is(.studio-header,#studioLauncherTitle),#settingsModal .settings-header {
+ --arcade-cream:var(--chrome-text);
+}
+:root:not([data-menu-theme=vivid]) #settingsModal h2,
+:root:not([data-menu-theme=vivid]) #modal:is(:has(#importTitle),:has(#studioLauncherTitle),:has(#chartStudioTitle)) h2 {
+ color:var(--chrome-text);background:var(--chrome-raised);
+}
+.hud-live-panel {
+ --ink:var(--chrome-text);--muted:var(--chrome-muted);--line:var(--chrome-line);--hue:var(--chrome-primary);
+ background:var(--chrome-panel);color:var(--chrome-text);border-color:var(--chrome-line-strong);
+}
+.hud-live-panel header,.hud-live-panel .hud-live-close,.hud-live-panel .hud-live-targets .hud-live-select {
+ background:var(--chrome-raised);border-color:var(--chrome-line);
+}
+.hud-live-panel .hud-live-targets .hud-live-select[aria-pressed=true] {
+ background:var(--chrome-hover);border-color:var(--chrome-primary);color:var(--chrome-text);
+}
+.hud-live-editor .hud-live-handles button {background:var(--chrome-raised);border-color:var(--chrome-line-strong);color:var(--chrome-text)}
+.hud-live-editor .hud-live-handles button[aria-pressed=true] {border-color:var(--chrome-primary);background:var(--chrome-hover);color:var(--chrome-text)}
+.hud-live-editor .hud-live-outline {border-color:var(--chrome-line-strong)}
+.hud-live-panel [data-live-save] {background:var(--chrome-primary);color:var(--chrome-ink);border-color:var(--chrome-primary)}
+.hud-live-panel .hud-live-toggle input {accent-color:var(--chrome-primary)}
+@media(forced-colors:active) {
+ #modal:has(#importTitle) .import-flow button:focus-visible {outline-color:Highlight}
+}
+#modal:is(:has(#importTitle),:has(#studioLauncherTitle),:has(.library-modal),:has(.chart-studio)) {
+ background:var(--chrome-panel);border-color:var(--chrome-line-strong);
+}
+
+@media(forced-colors:active) {
+ #settingsModal .settings-shell input.settings-switch {
+  appearance:auto;width:1em;height:1em;accent-color:auto;
+ }
+}

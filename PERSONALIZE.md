@@ -9,3 +9,9 @@ The app never sends calibration responses, key presses or personalized positions
 
 Open **Settings** from the pause menu whenever you need to adjust your setup. HUD placement, visibility, scroll direction, hallway and volume changes apply to the paused song. Timing, bindings, renderer and other settings take effect on the next run. Closing Settings returns to the pause menu; **Resume** uses the usual countdown.
 **Settings → Display → Edit HUD in game** opens the actual playfield with the selected song and current skin. Use Play to preview the real chart without saving a score. Pick **All HUD** to move the visible widgets together, **Playfield** to shift the lanes and hallway, or open **Individual HUD elements** for precise placement and visibility. Drag, nudge with the arrow keys, or enter positions directly. Save applies the layout; Cancel restores it. From a paused run, the editor uses the frozen playfield and returns you to the pause menu without advancing the song.
+
+## Menu theme and sound effects
+
+- **Display → Menu theme** defaults to **Calm**. The menu art and chrome use a quieter charcoal, cream and copper palette. **Vivid Arcade** restores the saturated illustration treatment. Note skins and judgment colors are independent.
+- **Audio → Interface sounds** controls the hover cue and generation-complete chime independently of music. Generation plays once per successful audio batch, and does not play for existing map imports.
+- **Audio → Gameplay sounds** has a separate mix. Toggle hit and miss cues, choose Original, Soft or Arcade for each, and audition the current choice before saving. Sound effects do not change chart timing or scoring.

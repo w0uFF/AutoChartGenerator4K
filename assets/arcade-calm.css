@@ -1,0 +1,93 @@
+/* Calm is a lower-intensity version of the same arcade artwork, not a second UI. */
+:root:not([data-menu-theme=vivid]) {
+ --arcade-ink:var(--chrome-ink,#201a18);
+ --arcade-surface:var(--chrome-panel,#302623);
+ --arcade-rail:var(--chrome-line,#685248);
+ --arcade-cream:var(--chrome-text,#f2e7d8);
+ --arcade-soft:var(--chrome-muted,#dbc9ba);
+ --arcade-acid:var(--chrome-primary,#d9b494);
+ --arcade-coral:#c69a7f;
+ --arcade-lilac:#bd9d9c;
+}
+:root:not([data-menu-theme=vivid]) body:has(#game[hidden]) {
+ background:radial-gradient(ellipse at 70% 0%,#302621,transparent 58%),#201a18;
+}
+:root:not([data-menu-theme=vivid]) .brand-mark {
+ filter:saturate(.38) brightness(.93);
+}
+:root:not([data-menu-theme=vivid]) .pf-hero {
+ border-color:#766052;background:#2c231f;
+}
+:root:not([data-menu-theme=vivid]) .pf-hero img {
+ filter:saturate(.34) brightness(.84) contrast(.9);
+}
+:root:not([data-menu-theme=vivid]) .pf-destination {
+ --tile-accent:var(--chrome-primary,#d9b494);
+ color:var(--chrome-text);
+ background:var(--chrome-panel);
+ border-color:var(--chrome-line-strong);
+}
+:root:not([data-menu-theme=vivid]) .pf-destination strong {
+ color:#f6eadb;
+ text-shadow:1px 2px #1b1512;
+}
+:root:not([data-menu-theme=vivid]) .pf-destination small { color:#eee0d5; }
+:root:not([data-menu-theme=vivid]) .pf-destination::before {
+ inset:0; transform:none; mask:none; opacity:1;
+ background:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%),var(--menu-art) center/cover no-repeat;
+ filter:saturate(.32) brightness(.82) contrast(.93);
+}
+:root:not([data-menu-theme=vivid]) .pf-utility-grid .pf-destination::before {
+ background:linear-gradient(90deg,#2c221e 40%,#2c221ed4 63%,#2c221e62),var(--menu-art) right 60%/158px auto no-repeat;
+}
+:root:not([data-menu-theme=vivid]) .pf-destination:is(:hover,:focus-visible):not(:disabled) {
+ background:var(--chrome-raised);border-color:#d9b494;
+ box-shadow:inset 0 0 0 1px #d9b49466;
+ transform:none;
+}
+:root:not([data-menu-theme=vivid]) .pf-destination .pf-arrow {
+ background:#30241f;color:#e3c2a8;border-color:#967a65;
+}
+:root:not([data-menu-theme=vivid]) #sectionIntro::before {
+ filter:saturate(.32) brightness(.72) contrast(.9);opacity:.73;
+}
+:root:not([data-menu-theme=vivid]) body>header .brand .accent {
+ color:var(--chrome-primary);
+}
+:root:not([data-menu-theme=vivid]) #settingsModal h2 {
+ background:var(--chrome-panel);
+}
+:root:not([data-menu-theme=vivid]) #settingsModal .settings-tab[aria-selected="true"] svg {
+ color:var(--chrome-primary);
+}
+:root:not([data-menu-theme=vivid]) :is(.arcade-bridge-led,.arcade-bridge[data-state=connected] .arcade-bridge-led) {
+ background:var(--chrome-primary);box-shadow:none;
+}
+:root:not([data-menu-theme=vivid]) .arcade-bridge[data-state=connected] .arcade-bridge-led {
+ background:#c5cc9d;
+}
+:root:not([data-menu-theme=vivid]) .arcade-bridge-actions :is(.primary,[data-bridge-connected]) {
+ background:var(--chrome-primary);color:var(--chrome-ink);border-color:var(--chrome-primary);
+}
+@media (forced-colors:active) {
+ :root:not([data-menu-theme=vivid]) .pf-destination::before { display:none; }
+}
+:root:not([data-menu-theme=vivid]) #landingGenerate::before {
+ background:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%),var(--menu-art) center/cover no-repeat;
+}
+:root:not([data-menu-theme=vivid]) body>header {
+ background:var(--chrome-well);border-color:var(--chrome-line);
+}
+:root:not([data-menu-theme=vivid]) body>header #settings,
+:root:not([data-menu-theme=vivid]) .arcade-essentials :is(.arcade-bridge,.pf-profile) {
+ background:var(--chrome-panel);border-color:var(--chrome-line);
+}
+:root:not([data-menu-theme=vivid]) .arcade-bridge-body {
+ border-color:var(--chrome-line);
+}
+:root:not([data-menu-theme=vivid]) .arcade-essentials :is(p,small) {
+ color:var(--chrome-muted);
+}
+:root:not([data-menu-theme=vivid]) .arcade-bridge-body [data-bridge-status] {
+ color:var(--chrome-warn);
+}
