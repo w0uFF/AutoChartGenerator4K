@@ -55,3 +55,20 @@
  .hud-live-panelbody { padding:8px 10px; }
  .hud-live-position { gap:6px; padding:6px; }
 }
+
+/* Replay typography must not cover the lanes, even with a legacy skin. */
+#game[data-replay] #combo {
+ font-size:clamp(20px,3.8vw,32px);line-height:1;
+}
+#game[data-replay].themed #combo:not(:empty)::before {
+ width:clamp(44px,11vw,62px);height:clamp(12px,3vw,16px);
+}
+#game[data-replay]:not(.themed) #judgment {
+ font-size:clamp(10px,2.4vw,14px);letter-spacing:.11em;line-height:1.15;
+}
+#game[data-replay].themed #judgment:not(:empty) {
+ width:min(125px,43vw,70%);margin-top:5px;
+}
+#game[data-replay].themed .custom-hud-layer #judgment:not(:empty) {
+ width:min(125px,43vw);margin:0;
+}

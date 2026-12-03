@@ -45,8 +45,18 @@
 #menu .library-difficulty > label {color:var(--chrome-muted);font-size:.84rem;font-weight:650;}
 #menu .library-difficulty .pf-select {min-width:0;flex:0 1 232px;}
 #menu .library-difficulty .pf-select-trigger {min-height:40px;}
-#menu .selected-chart-rating {
- display:inline-flex;align-items:center;min-height:26px;
- margin-block:-8px 10px;padding:3px 8px;border:1px solid var(--chrome-line-strong);
- border-radius:6px;color:var(--chrome-text);font-size:.8rem;background:var(--chrome-well);
+#menu .difficulty-rating-legend {
+ color:var(--chrome-muted);font-size:.77rem;line-height:1.25;white-space:nowrap;margin-inline:6px auto;
+}
+#menu #difficulties.difficulty.has-chart-stars button {
+ display:grid;place-content:center;gap:3px;min-height:51px;line-height:1.2;
+}
+#menu #difficulties .difficulty-stars {
+ font-size:.78rem;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+#menu #difficulties:not(.map-difficulty-list) button:not(.active) .difficulty-stars {color:var(--chrome-muted);}
+#menu #difficulties.map-difficulty-list .difficulty-stars {
+ justify-self:start;
+ padding:2px 6px;border:1px solid var(--chrome-line-strong);border-radius:4px;
+ color:var(--chrome-text);background:var(--chrome-well);
 }
