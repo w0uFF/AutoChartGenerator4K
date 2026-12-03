@@ -1,7 +1,7 @@
 #settingsModal{
-  width:min(840px,calc(100vw - 32px));
-  height:min(620px,calc(100vh - 32px));
-  height:min(620px,calc(100dvh - 32px));
+  width:min(1160px,calc(100vw - 48px));
+  height:min(820px,calc(100vh - 48px));
+  height:min(820px,calc(100dvh - 48px));
   max-width:none;
   max-height:none;
   padding:0;
@@ -189,8 +189,8 @@
 @media(max-width:660px){
   #settingsModal{
     width:calc(100vw - 20px);
-    height:min(640px,calc(100vh - 20px));
-    height:min(640px,calc(100dvh - 20px));
+    height:calc(100vh - 20px);
+    height:calc(100dvh - 20px);
   }
   .settings-shell .settings-header{padding:13px 14px}
   .settings-shell .settings-header h2{font-size:23px}
