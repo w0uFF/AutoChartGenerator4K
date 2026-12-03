@@ -1,0 +1,12 @@
+[
+  {
+    "id": "original",
+    "name": "Original",
+    "native": true
+  },
+  {
+    "id": "arrow-neon",
+    "name": "Arrow Neon",
+    "manifest": "arrow-neon/manifest.json"
+  }
+]
