@@ -16,7 +16,9 @@ Open **Import or generate**. **Generate from audio** is selected by default on t
 
 - **Generate from audio:** Choose a local audio file. **Auto** generates playable charts; choose full charts with holds or tap-only charts. **Manual** starts a blank chart in **Chart Studio**, where you can also edit generated charts, playtest, save a separate copy, and recover local drafts.
 - **Import a map:** Open PulseFour `.pfmap` packs or osu!mania 4K `.osz` packs. You can also import one `.osu` with its original audio, or choose an osu! Songs folder to find 4K maps. Importing an existing map preserves its notes. Share maps as `.pfmap` or export to osu!mania as `.osz`.
-- **Use a media link:** The optional Windows **Local Bridge** helps import supported public media links, including YouTube. Use only material you have permission to download. Local file import, gameplay, and saved tracks do not require the helper. See the [media-link guide](YOUTUBE-IMPORT.md) for limitations and setup.
+- **Import from YouTube or SoundCloud:** Use the optional Windows **Local Bridge** to import a public track or video you have permission to download. YouTube is the primary source; SoundCloud, Bandcamp, Vimeo, and Dailymotion support is experimental. Local files, gameplay, and saved tracks do not require the Bridge. See the [link import guide](YOUTUBE-IMPORT.md) for setup and limitations.
+
+To skip an introduction or outro, enable **Trim intro or outro** before picking a single local song or importing a link. Preview the audio and choose the range to keep. WuffBeat generates or opens a new trimmed copy; your original file stays unchanged.
 
 Auto-generated charts are a starting point. Use Chart Studio when you want to refine the timing or place notes by hand.
 

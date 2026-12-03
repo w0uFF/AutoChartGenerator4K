@@ -75,3 +75,6 @@ body>header #nav {justify-content:start;}
  body>header .brand-wordmark {display:none;}
  body>header .brand:has(.brand-wordmark:not([hidden])) .brand-fallback {display:inline;}
 }
+@media (width > 860px) {
+ body>header {justify-content:center;}
+}

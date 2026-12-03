@@ -146,7 +146,7 @@
  color:var(--chrome-muted);
 }
 #modal :is(.song-work-status,.youtube-about summary,.song-import-options summary,.import-cover-row label,.chart-mode legend,.chart-mode-copy strong) {color:var(--chrome-text)}
-#modal :is(.youtube-links a,.youtube-help a,.youtube-tray-tip span:first-child,#importModeSummary) {color:var(--chrome-primary)}
+#modal :is(.youtube-links a,.youtube-help a:not(.primary),.youtube-tray-tip span:first-child,#importModeSummary) {color:var(--chrome-primary)}
 #modal .song-import-icon {background:var(--chrome-hover);color:var(--chrome-primary)}
 #modal .chart-mode-copy {background:var(--chrome-well);border-color:var(--chrome-line-strong)}
 #modal :is(.chart-mode-copy small,.chart-mode-description) {color:var(--chrome-muted)}
