@@ -17,25 +17,25 @@ Song previews now play automatically by default when you choose a song. You can 
 
 While a song is imported or charts are generated, the game shows the current step. The list shows completed stages, not an estimated percentage. You can hide the window while the game finishes, but keep the tab open.
 
-**History** shows each run with its song cover, difficulty and recorded player nickname. The video and replay actions stay beside the score. **Import your own song** is above the song list in Free Play.
+**History** shows each run with its song cover, difficulty and recorded player nickname. The video and replay actions stay beside the score. **Import or generate** is above the song list in Free Play.
 
-**Chart Studio** in Free Play opens the selected difficulty for manual editing. Start with a copy or a blank difficulty, place and adjust taps and holds on the waveform, set tempo and snapping, undo/redo and playtest without affecting any score. Saving creates a new local copy with its own scores and preserves the source. **Import your own song** has three options: **Auto-generate**, **Manual**, and **Auto + edit**. Manual opens a blank chart. Auto + edit creates a playable chart, then opens a copy in Chart Studio. Both editing routes use one track at a time.
+**Chart Studio** in Free Play opens the selected difficulty for manual editing. Start with a copy or a blank difficulty, place and adjust taps and holds on the waveform, set tempo and snapping, undo/redo and playtest without affecting any score. Saving creates a new local copy with its own scores and preserves the source. **Import or generate → Generate from audio** offers **Auto**, **Manual**, and **Auto then edit**. Manual opens a blank chart. Auto then edit creates a playable chart, then opens a copy in Chart Studio. Both editing routes use one track at a time.
 
 In **Chart Studio**, press **Space** on the timeline or workspace to play or pause the audio. Space still types normally in text fields, and keyboard-focused buttons keep their standard controls.
 
 ## Import osu!mania 4K maps
 
-In **Free Play → Import your own song → Import osu!mania maps**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. PulseFour plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
+In **Free Play → Import or generate → Import a map → Choose map files**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. PulseFour plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
 
 ## Bulk import and local sharing
 
-**Import or Generate → Import files** accepts up to 20 audio files, `.osz` packs and native `.pfmap` packs at a time. Files are processed one at a time, and an unreadable file does not prevent the rest from importing. A standalone `.osu` still needs its matching audio; import those individually.
+**Generate from audio → Choose audio files** accepts up to 20 audio files. **Import a map → Choose map files** accepts up to 20 `.osz` or `.pfmap` packs. Files are processed one at a time, and an unreadable file does not prevent the rest from importing. A standalone `.osu` still needs its matching audio; import those individually.
 
 Select a local, generated, or Studio map in Free Play and choose **Export shareable map (.pfmap)**. The download contains the track audio, available charts and optional cover, not your scores or replays. Another player can import that exact file without regenerating the charts. Only share content you have permission to distribute. No community upload service is connected.
 
 ## osu! Songs folders and bulk exports
 
-Choose **Import or Generate → Choose osu! Songs folder** to scan a folder you select for osu!stable 4K charts. Select up to 20 found entries at a time. The scan reads only map data within the selected folder; it imports the referenced audio and artwork locally when you confirm. For osu!lazer, export `.osz` packs in osu! and use the pack importer.
+Choose **Import or generate → Import a map → Choose osu! Songs folder** to scan a folder you select for osu!stable 4K charts. Select up to 20 found entries at a time. The scan reads only map data within the selected folder; it imports the referenced audio and artwork locally when you confirm. For osu!lazer, export `.osz` packs in osu! and use the pack importer.
 
 Choose **Export maps** in Free Play, select up to 20 local tracks, and download one ZIP containing `.pfmap` or `.osz` packages. Each package includes its audio and available charts. The ZIP is limited to 128 MiB. Both actions work in the browser without the optional Windows app.
 

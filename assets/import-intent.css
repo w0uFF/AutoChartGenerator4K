@@ -29,12 +29,12 @@
   grid-template-columns: minmax(0,1fr);
  }
 }
-#modal:has(#importIntent) {
+#modal:has(#importTitle) {
  width: min(660px,calc(100% - 24px));
  max-width: calc(100% - 24px);
  height: min(700px,calc(100dvh - 24px));
 }
-#modal:has(#importIntent)>#modalContent {
+#modal:has(#importTitle)>#modalContent {
  height: 100%;
  padding: 26px 30px;
  overflow-x: hidden;
@@ -51,16 +51,16 @@
  height: 100%;
  padding: 12px 30px 12px 12px;
 }
-#modal:has(#importIntent) .chart-mode-card input:focus-visible {
+#modal:has(#importTitle) .chart-mode-card input:focus-visible {
  outline: none;
 }
-#modal:has(#importIntent) .chart-mode-card input:focus-visible + .chart-mode-copy {
+#modal:has(#importTitle) .chart-mode-card input:focus-visible + .chart-mode-copy {
  outline: none;
  border-color: #9ce8d9;
  box-shadow: inset 0 0 0 1px #9ce8d9;
 }
 @media (forced-colors: active) {
- #modal:has(#importIntent) .chart-mode-card input:focus-visible + .chart-mode-copy {
+ #modal:has(#importTitle) .chart-mode-card input:focus-visible + .chart-mode-copy {
   outline: 2px solid Highlight;
   outline-offset: -2px;
  }
@@ -85,11 +85,36 @@
  font-size: .8rem;
 }
 @media (max-width: 520px) {
- #modal:has(#importIntent)>#modalContent {
+ #modal:has(#importTitle)>#modalContent {
   padding: 18px;
  }
  #importIntent .chart-mode-copy {
   min-height: 0;
   padding-block: 8px;
  }
+}
+
+#modal:has(#importTitle) [hidden] {
+ display: none;
+}
+.import-flow {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 8px;
+ margin-block: 14px 10px;
+}
+.import-flow button.secondary {
+ min-height: 46px;
+ padding: 8px 10px;
+ line-height: 1.2;
+ white-space: normal;
+}
+.import-flow button[aria-pressed="true"] {
+ color: #b6f6e5;
+ border-color: #70baaa;
+ background: #15332f;
+}
+.import-flow button:focus-visible {
+ outline: 2px solid #9ce8d9;
+ outline-offset: -3px;
 }
