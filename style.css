@@ -204,3 +204,13 @@
  .game-top .game-time{width:clamp(72px,26vw,130px)}
  #modal:has(#youtubeTitle){padding:clamp(12px,4vw,24px)}
 }
+
+.youtube-local-label{font-size:.77rem;color:#bacbd6}
+.youtube-about{margin:12px 0}
+.youtube-about summary{cursor:pointer;color:#d7e3ed}
+.youtube-about-inner{display:grid;min-width:0;gap:8px;margin-top:8px;padding:10px 12px;border:1px solid #46586a;border-radius:8px;background:#172634}
+.youtube-about-inner p{margin:0;color:#c0cfda;line-height:1.55}
+.session-import{min-width:0;margin:10px 0;padding:10px 12px;border:1px solid #806c4e;border-radius:8px;background:#302a22;color:#ffe1ad;overflow-wrap:anywhere}
+.session-import p{margin:4px 0 8px;color:#eddfca}
+.session-import>div{display:flex;gap:8px;flex-wrap:wrap}
+.session-import button{min-height:36px;padding:5px 10px}
