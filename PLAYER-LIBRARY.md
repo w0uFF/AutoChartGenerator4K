@@ -8,3 +8,5 @@ PulseFour opens in **Free Play**. Imported music, covers, scores and run history
 - **History → Watch replay:** newly finished runs include recorded inputs and their original key labels. Replays always show the inputs and never change scores or campaign progress. For normal gameplay, choose the overlay setting under **Settings → Display**.
 
 Exports are for local play and are not submitted to osu! or represented as ranked-ready. Only share a file containing audio if you have permission to share that audio. See the [official osu! file-format documentation](https://osu.ppy.sh/wiki/en/Client/File_formats).
+
+When importing a local file, use **Optional cover for a local file** to choose artwork up front, or skip it to use artwork embedded in the audio. The current YouTube helper saves the video's public thumbnail as the default cover for its track, when available. You can replace either kind of cover with **Change cover**. **Restore cover** returns to the YouTube thumbnail, embedded artwork or fallback artwork. All cover changes stay in this browser profile and do not rewrite the audio file.

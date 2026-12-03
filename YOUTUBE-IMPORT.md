@@ -8,8 +8,10 @@ Once it starts, look for the PulseFour icon near the Windows clock, including un
 
 When the status says **Ready on this PC**, paste a single video link, confirm you may download it, and select **Import link**. There is no YouTube sign-in or cookie access, and no song is uploaded to a PulseFour server. YouTube changes can still cause particular links to fail.
 
-Review the [helper source](downloads/PulseFour-YouTube-Setup-Tray-source.zip) and [SHA-256 checksum](downloads/PulseFour-YouTube-Setup-Tray.exe.sha256) for the [Windows download](downloads/PulseFour-YouTube-Setup-Tray.exe).
+Review the [helper source](downloads/PulseFour-YouTube-Setup-Covers-source.zip) and [SHA-256 checksum](downloads/PulseFour-YouTube-Setup-Covers.exe.sha256) for the [Windows download](downloads/PulseFour-YouTube-Setup-Covers.exe).
 
 **Without installing anything:** download one of your own videos as MP4 from [YouTube Studio](https://support.google.com/youtube/answer/56100), then select **Import a file**. An authorized audio or MP4 file from another source also works. The [official YouTube APIs](https://developers.google.com/youtube/terms/developer-policies-guide) do not provide a public audio-extraction route, and GitHub Pages cannot run a server-side extractor.
 
 Completed YouTube imports are saved in **Free Play** in the same browser profile and site address. A stopped helper is not needed to replay them. If browser storage rejects the save, PulseFour marks the import **Session only** and lets you retry saving or download the audio. Browser site-data deletion and private-mode storage limits still apply.
+
+The current Windows helper also fetches the public thumbnail for a video you import. PulseFour keeps the thumbnail in your local library; it isn't loaded from YouTube each time you browse songs. If the image is unavailable, the audio import still works. Older helper versions continue to import audio without this feature. Stop the old helper and open the current download to enable covers; there is no need to re-download working dependencies.
