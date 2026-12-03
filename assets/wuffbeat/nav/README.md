@@ -1,0 +1,1 @@
+Three original ImageGen illustrations optimized as WebP nav backgrounds: a branching copper route for Campaign, waveform lanes for Free Play, and a recording reel for History. Labels, hover, keyboard focus, and current-route state are rendered independently by the browser.
