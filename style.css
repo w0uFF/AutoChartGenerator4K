@@ -288,3 +288,12 @@
 #batchImportProgress{width:100%;height:9px;accent-color:var(--accent)}
 .batch-import-errors{margin:0;padding:0 0 0 18px;font-size:.86rem;color:#c0cfda;overflow-wrap:anywhere}
 .batch-import-errors li+li{margin-top:5px}
+.replay-live-combo{display:grid;gap:3px;margin-top:8px;font-variant-numeric:tabular-nums}
+.replay-live-combo small{margin-top:0}
+.replay-live-combo strong{color:#adf6e2}
+.judge-row [data-judgment=Marvelous]{color:#f5a1ff}
+.judge-row [data-judgment=Perfect]{color:#adf6e2}
+.judge-row [data-judgment=Great]{color:#b1d6ff}
+.judge-row [data-judgment=Good]{color:#ffdf94}
+.judge-row [data-judgment=Bad]{color:#ffb695}
+.judge-row [data-judgment=Miss]{color:#ff9aae}
