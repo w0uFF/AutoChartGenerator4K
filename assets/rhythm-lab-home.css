@@ -1,0 +1,71 @@
+/* Only the clipped illustration layer moves. Text and focus targets stay still. */
+:root #landingView .pf-destination {
+ --tile-ink:#251a1a;
+ --tile-fade:linear-gradient(0deg,#170b1bf5 1%,#170b1bbd 33%,#170b1b19 86%,transparent);
+ --tile-filter:none;
+ background:var(--tile-ink);
+}
+:root:not([data-menu-theme=vivid]) #landingView .pf-destination {
+ --tile-ink:var(--chrome-panel);
+ --tile-fade:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%,transparent);
+ --tile-filter:saturate(.32) brightness(.82) contrast(.93);
+}
+:root #landingView #landingCalibration {
+ --menu-art:url(wuffbeat/calibration.webp);
+}
+:root #landingView #landingOptions {
+ --menu-art:url(arcade/tools.webp);
+}
+:root #landingView .pf-destination:is(:hover,:focus-visible):not(:disabled) {
+ background:var(--tile-ink);
+ transform:none;
+}
+:root #landingView button.pf-destination::before {
+ content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ opacity:1;mask-image:none;mix-blend-mode:normal;
+ background:var(--tile-fade),var(--menu-art) center/cover no-repeat;
+ filter:var(--tile-filter);
+ transform:scale(1);
+ transform-origin:center;
+ transition:transform 180ms ease-out;
+}
+:root #landingView .pf-utility-grid .pf-destination {
+ --tile-fade:linear-gradient(90deg,#251727 44%,#251727f0 60%,#25172775 82%,#25172730);
+}
+:root:not([data-menu-theme=vivid]) #landingView .pf-utility-grid .pf-destination {
+ --tile-fade:linear-gradient(90deg,#2c221e 40%,#2c221ed4 63%,#2c221e62);
+}
+:root #landingView .pf-utility-grid button.pf-destination::before {
+ background:var(--tile-fade),var(--menu-art) right 60%/158px auto no-repeat;
+ transform-origin:right center;
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+ :root #landingView button.pf-destination:hover:not(:disabled)::before { transform:scale(1.055); }
+}
+@media (prefers-reduced-motion:reduce) {
+ :root #landingView button.pf-destination::before { transition:none; }
+}
+@media (forced-colors:active) {
+ :root #landingView button.pf-destination::before,.mode-art { display:none; }
+}
+.play-mode-dialog .play-mode-choice {
+ position:relative;overflow:hidden;isolation:isolate;
+}
+.play-mode-choice .mode-art {
+ position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:linear-gradient(90deg,var(--chrome-raised) 35%,transparent 100%),
+   var(--mode-art) right 48%/auto 145% no-repeat;
+ opacity:.54;
+}
+:root:not([data-menu-theme=vivid]) .play-mode-choice .mode-art {
+ filter:saturate(.45);
+}
+.play-mode-choice .mode-art { grid-area:auto;align-self:stretch; }
+:root #landingView #landingCalibration::before {
+ background-size:100% 100%,auto 110%;
+}
+#modal:has(#playModesTitle) {
+ width:min(585px,calc(100% - 24px));
+ height:min(232px,calc(100dvh - 24px));
+}
+#modal:has(#playModesTitle)>#modalContent { height:100%;overflow:auto; }
