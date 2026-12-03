@@ -3,3 +3,5 @@ ImageGen created this warm print-style WuffBeat title and PulseFour mode label. 
 
 ## Rhythm Lab home variant
 The ImageGen text-only revision keeps the existing WuffBeat logotype, vintage palette and background, with **Rhythm Lab** replacing the mode name. The original waveform and grooves supply a separate illustration for the PulseFour choice in the mode picker. Timing uses a separate ImageGen metronome thumbnail; Options retains the faders. The real button text stays in HTML, and hover motion moves only the art layer.
+
+- `pulsefour-library.webp`: original ImageGen illustration of a copper four-lane rhythm console, optimized as a decorative ribbon for mode libraries. Titles and mode names are rendered as accessible live text.

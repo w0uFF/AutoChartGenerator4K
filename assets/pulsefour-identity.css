@@ -1,0 +1,61 @@
+/* The four-lane signature belongs to PulseFour, not the shared Rhythm Lab. */
+#menu #sectionIntro[data-mode=pulsefour], #modal:has(.pulsefour-panel,#chartStudioTitle) {
+ --pulse-copper:#e9bb92;
+ --pulse-edge:#84634e;
+ --pulse-ink:#241b18;
+ --pulse-ribbon:url(wuffbeat/pulsefour-library.webp);
+}
+#menu #sectionIntro[data-mode=pulsefour] {
+ background:var(--pulse-ink);
+ border-color:var(--pulse-edge);
+ padding:clamp(16px,2.4vw,27px);
+ min-height:152px;
+}
+#menu #sectionIntro[data-mode=pulsefour]::before {
+ inset:0;
+ background:linear-gradient(90deg,var(--pulse-ink) 8%,#241b18f0 31%,#241b1850 72%,#241b1845),var(--pulse-ribbon) right 54% / max(65%,500px) auto no-repeat;
+ mix-blend-mode:normal;mask-image:none;opacity:1;filter:none;
+}
+#menu #sectionIntro[data-mode=pulsefour] .section-mode {
+ display:inline-flex;align-items:center;gap:8px;
+ max-width:100%;
+ padding:4px 9px;
+ margin:0 12px 5px 0;
+ border:1px solid var(--pulse-edge);border-radius:6px;
+ color:#f1d8c6;background:#2c211c;
+ font-size:.78rem;line-height:1.35;
+}
+.pulsefour-mark {
+ display:inline-flex;align-items:center;gap:3px;flex:none;
+}
+.pulsefour-mark i { width:3px;height:7px;border-radius:1px;background:var(--pulse-copper); }
+.pulsefour-mark i:nth-child(2) { height:13px; }
+.pulsefour-mark i:nth-child(3) { height:10px; }
+.pulsefour-mark i:nth-child(4) { height:8px; }
+#menu #sectionIntro[data-mode=pulsefour] :is(#sectionKicker,#menuKeys) { color:var(--pulse-copper); }
+#menu #sectionIntro[data-mode=pulsefour] :is(#pageTitle,p) { color:#fff1e6; }
+#menu #sectionIntro[data-mode=pulsefour] #pageTitle {font-size:clamp(2rem,4.6vw,3.8rem);}
+#menu #sectionIntro[data-mode=pulsefour] .intro-right {padding-inline-start:18px;text-shadow:0 1px 5px #18110d;}
+#menu #sectionIntro[data-mode=pulsefour] .intro-right #menuKeys {
+ padding:4px 8px;border:1px solid var(--pulse-edge);border-radius:6px;background:#241b18;white-space:nowrap;
+}
+#modal:has(.pulsefour-panel,#chartStudioTitle) { border-color:var(--pulse-edge); }
+#modal :is(.pulsefour-panel,.chart-studio) .eyebrow {color:var(--pulse-copper,var(--chrome-primary));}
+#modal:has(#chartStudioTitle) #chartStudioTitle {
+ background:none;color:var(--chrome-text);padding-inline:0;margin-inline-start:0;
+}
+#game #gameMode {line-height:1.35;letter-spacing:.08em;}
+@media (max-width:570px) {
+ #menu #sectionIntro[data-mode=pulsefour] {min-height:0;}
+ #menu #sectionIntro[data-mode=pulsefour]::before {
+  background-image:linear-gradient(90deg,#241b18f5 4%,#241b18e5 34%,#241b188a),var(--pulse-ribbon);
+ }
+ #menu #sectionIntro[data-mode=pulsefour] #sectionKicker {display:block;margin-block:0 5px;}
+ #menu #sectionIntro[data-mode=pulsefour] p {font-size:.91rem;line-height:1.45;}
+}
+@media (forced-colors:active) {
+ #menu #sectionIntro[data-mode=pulsefour]::before {display:none;}
+ .pulsefour-mark i {background:CanvasText;forced-color-adjust:none;}
+}
+#menu .library #import .arrow::before { content:none; }
+#menu .library #import .arrow svg { display:block; }
