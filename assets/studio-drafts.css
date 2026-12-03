@@ -1,0 +1,24 @@
+#modal .studio-draft-list { display:grid;gap:6px;max-height:180px;overflow:auto; }
+#modal .studio-draft-row {
+ display:grid;grid-template-columns:minmax(0,1fr) repeat(2,auto);align-items:center;gap:6px;
+ padding:6px 8px;border:1px solid var(--chrome-line);border-radius:8px;
+ background:var(--chrome-well);
+}
+#modal .studio-draft-row :is(strong,small) { display:block;overflow-wrap:anywhere; }
+#modal .studio-draft-row small {color:var(--chrome-muted);font-size:.76rem;}
+#modal .studio-draft-row button {padding:5px 8px;min-height:38px;font-size:.81rem;}
+#modal .studio-drafts h3 {margin-bottom:5px;}
+#modal .studio-drafts-help {margin-block:5px;}
+#modal #studioDiscardPanel {scroll-margin-block:8px;}
+@media (max-width:410px) {
+ #modal .studio-draft-row {grid-template-columns:repeat(2,minmax(0,1fr));}
+ #modal .studio-draft-row > div {grid-column:1/-1;}
+}
+#modal .studio-footer #studioStatus:empty {display:block;}
+#modal .studio-footer #studioStatus:empty::before {content:'\00a0';}
+@media (max-width:859px) {
+ #modal .studio-footer>#studioStatus {grid-area:2/1/3/-1;}
+}
+@media (max-width:570px) and (min-height:511px) {
+ #modal .studio-footer>#studioStatus {grid-area:auto;}
+}
