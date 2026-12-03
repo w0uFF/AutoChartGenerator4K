@@ -1,0 +1,6 @@
+#modal .song-work li[data-state="unavailable"] .song-work-marker {
+ border:0;
+ color:#f0b5a5;
+}
+#modal .song-work li[data-state="unavailable"] .song-work-marker::before {content:"×";}
+#modal #soundCloudCoverBridgeHint a {color:inherit;text-decoration:underline;}
