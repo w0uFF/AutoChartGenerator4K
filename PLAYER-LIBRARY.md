@@ -2,7 +2,7 @@
 
 From the WuffBeat home screen, choose **Play**, then select **PulseFour · 4K Mania**. The mode picker is also at the top of the song list in Free Play and Campaign. PulseFour is the only mode currently available.
 
-PulseFour opens on the **Rhythm Alloy main menu**, where **Free Play** opens the PulseFour library. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
+Use **Free Play** to open the PulseFour library. Search by title or artist, filter by source or estimated star range, and compare the estimated stars beside each chart. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
 
 Use **Save name** on the main menu to keep a nickname in this browser between sessions. You can change it at any time. Existing replays keep the name recorded with the run; no account or sign-in is needed.
 
