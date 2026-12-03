@@ -1,0 +1,226 @@
+#modal:has(.settings-shell){
+  width:min(840px,calc(100vw - 32px));
+  height:min(620px,calc(100vh - 32px));
+  height:min(620px,calc(100dvh - 32px));
+  max-width:none;
+  max-height:none;
+  padding:0;
+  overflow:hidden;
+  border-color:#3a4659;
+  background:#101723;
+  box-shadow:0 28px 75px #000b,0 0 0 1px #0e141e;
+}
+#modal:has(.settings-shell)>#modalContent{height:100%;min-height:0}
+.settings-shell{
+  --settings-line:#303c50;
+  --settings-muted:#a8b5c8;
+  --settings-highlight:#80e7cf;
+  height:100%;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+.settings-shell .settings-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  padding:20px 24px;
+  border-bottom:1px solid var(--settings-line);
+  background:radial-gradient(ellipse at top left,#27464075 1%,transparent 72%),#131c28;
+}
+.settings-shell .settings-header h2{margin:4px 0 0;font-size:clamp(23px,3vw,30px);line-height:1.13}
+.settings-device{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 9px;
+  border:1px solid #3c5260;
+  border-radius:999px;
+  color:#bed4db;
+  background:#14232a;
+  white-space:nowrap;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.12em;
+}
+.settings-device svg{width:15px;height:15px;color:var(--settings-highlight)}
+.settings-layout{display:grid;grid-template-columns:172px minmax(0,1fr);min-width:0;min-height:0}
+.settings-shell .settings-tabs{
+  display:flex;
+  flex-flow:column nowrap;
+  align-items:stretch;
+  gap:7px;
+  min-width:0;
+  overflow:auto;
+  margin:0;
+  padding:16px 12px;
+  border-right:1px solid var(--settings-line);
+  scrollbar-width:thin;
+  background:#111926;
+}
+.settings-shell .settings-tab{
+  flex:0 0 auto;
+  display:flex;
+  min-height:44px;
+  align-items:center;
+  gap:9px;
+  padding:8px 11px;
+  border:1px solid transparent;
+  border-radius:8px;
+  color:#bec8d8;
+  background:transparent;
+  font-size:13px;
+  font-weight:680;
+  text-align:left;
+  white-space:nowrap;
+}
+.settings-shell .settings-tab:hover{background:#1b2737;color:#f2f7ff}
+.settings-shell .settings-tab[aria-selected="true"]{
+  border-color:#478d81;
+  background:linear-gradient(100deg,#24463f,#1d3636);
+  color:#d5fff3;
+}
+.settings-tab svg{width:19px;height:19px;flex:none;color:#a8bbc9}
+.settings-tab[aria-selected="true"] svg{color:#8cebd1}
+.settings-scroll{
+  min-width:0;
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  scrollbar-width:thin;
+  scrollbar-color:#52657f transparent;
+  padding:22px 24px 24px;
+  background:linear-gradient(165deg,#172231,#121b28 68%);
+}
+.settings-shell .settings-pane[hidden]{display:none}
+.settings-shell .settings-pane:not([hidden]){display:grid;min-height:0;min-width:0;align-content:start;gap:12px}
+.settings-shell .settings-pane-heading{margin-bottom:3px}
+.settings-shell .settings-pane-heading h3{margin:0;font-size:20px;letter-spacing:-.02em;color:#eef6ff}
+.settings-shell .settings-pane-heading p{margin:4px 0 0}
+.settings-shell p,.settings-shell .settings-label small{color:var(--settings-muted);line-height:1.45}
+.settings-shell .settings-group{padding:0 12px;border:1px solid var(--settings-line);border-radius:10px;background:#111a27}
+.settings-shell .settingrow{min-width:0;min-height:57px;margin:0;padding:10px 0;gap:10px}
+.settings-shell .settings-group>.settingrow:last-child{border-bottom:0}
+.settings-shell .settings-label{display:grid;gap:3px;min-width:0;font-size:13px;font-weight:650;line-height:1.22}
+.settings-shell .settings-label small{font-size:11px;font-weight:400}
+.settings-shell .settings-note{
+  margin:0;
+  padding:10px 12px;
+  border-left:2px solid #59a999;
+  border-radius:3px 8px 8px 3px;
+  background:#152731;
+  color:#bcd3da;
+  font-size:12px;
+  line-height:1.5;
+}
+.settings-shell .settings-note strong{color:#e0f6f0;font-weight:680}
+.settings-shell .settings-note p{margin:4px 0 0;font-size:12px}
+.settings-shell .settingrow select,.settings-shell .settingrow input[type="number"]{
+  max-width:52%;
+  min-width:0;
+  font:inherit;
+  font-size:12px;
+}
+.settings-shell .settingrow select{min-height:34px}
+.settings-shell .settings-unit{
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:75px;
+}
+.settings-shell .settings-unit input[type="number"]{max-width:none;width:62px;padding:6px;font-variant-numeric:tabular-nums}
+.settings-shell .settings-unit small{color:var(--settings-muted)}
+.settings-shell .volume-control{flex:none}
+.settings-shell .volume-control input{width:clamp(60px,13vw,135px)}
+.settings-shell .settings-switch{
+  flex:none;
+  appearance:none;
+  width:40px;
+  height:23px;
+  margin:0 2px 0 0;
+  padding:0;
+  border:1px solid #5b6b80;
+  border-radius:14px;
+  cursor:pointer;
+  background:radial-gradient(circle at 11px 50%,#a7b3c9 0 6px,transparent 7px),#1d2736;
+}
+.settings-shell .settings-switch:checked{
+  border-color:#71c5b8;
+  background:radial-gradient(circle at 27px 50%,#a9f5e1 0 6px,transparent 7px),#23524a;
+}
+.settings-shell .settings-inline-action{justify-self:start;min-height:40px;font-size:12px}
+.settings-shell #storageNotice:empty{display:none}
+.settings-shell .key-bindings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.settings-shell .key-bindings button{
+  display:grid;
+  justify-items:center;
+  gap:9px;
+  min-width:0;
+  border-color:#374761;
+  background:linear-gradient(180deg,#223145,#182334);
+  font-size:12px;
+}
+.settings-shell .key-bindings button:hover{border-color:#65879d}
+.settings-shell .key-bindings button[aria-pressed="true"]{border-color:var(--settings-highlight);background:#21453d}
+.settings-shell .key-bindings kbd{width:100%;padding:5px 3px;border:1px solid #43536b;border-radius:4px;color:#edfff8;overflow-wrap:anywhere}
+.settings-shell .skin-panel-presets button{min-height:36px;font-size:12px}
+.settings-shell .skin-preview,.settings-shell .hud-preview{margin:0}
+.settings-shell #skinNotice,.settings-shell #skinActionStatus{margin:0}
+.settings-shell .skin-tools{background:#121c29}
+.settings-shell .skin-tools .skin-replace>label{min-width:0}
+.settings-shell .skin-builder-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.settings-shell .skin-builder-actions button{min-width:0;min-height:42px;padding:7px;font-size:12px;line-height:1.2}
+.settings-actions{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:13px 22px;
+  border-top:1px solid var(--settings-line);
+  background:#151e2c;
+}
+.settings-shell .settings-actions button{width:auto;min-height:42px;padding:7px 15px;white-space:nowrap;font-size:12px}
+.settings-commit{display:flex;align-items:center;gap:8px}
+.settings-shell .settings-reset{padding-inline:7px!important;color:#bcc8d9;background:transparent;border:1px solid transparent;border-radius:6px}
+.settings-shell .settings-reset:hover{border-color:#47566e;color:#eef6ff}
+.settings-shell :is(button,input,select,summary):focus-visible{outline:2px solid var(--settings-highlight);outline-offset:3px}
+@media(max-width:660px){
+  #modal:has(.settings-shell){
+    width:calc(100vw - 20px);
+    height:min(640px,calc(100vh - 20px));
+    height:min(640px,calc(100dvh - 20px));
+  }
+  .settings-shell .settings-header{padding:13px 14px}
+  .settings-shell .settings-header h2{font-size:23px}
+  .settings-device{padding:4px 7px;letter-spacing:.07em}
+  .settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .settings-shell .settings-tabs{
+    display:grid;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:3px;
+    padding:6px;
+    border-right:0;
+    border-bottom:1px solid var(--settings-line);
+    scrollbar-width:thin;
+  }
+  .settings-shell .settings-tab{flex-direction:column;justify-content:center;padding:3px 1px;gap:2px;min-height:44px;font-size:10px;text-align:center}
+  .settings-shell .settings-tab svg{width:16px;height:16px}
+  .settings-scroll{padding:16px 12px 18px}
+  .settings-shell .settings-pane-heading h3{font-size:18px}
+  .settings-actions{padding:8px 10px;gap:5px}
+  .settings-shell .settings-actions button{padding:6px 9px;font-size:11px;min-height:40px}
+  .settings-commit{gap:5px}
+}
+@media(max-width:360px){
+  .settings-device span{display:none}
+  .settings-shell .settingrow{gap:7px}
+  .settings-shell .key-bindings{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:460px){
+  .settings-shell .settings-header{padding-block:8px}
+  .settings-shell .settings-header .eyebrow{display:none}
+  .settings-shell .settings-header h2{margin:0;font-size:19px}
+  .settings-actions{padding-block:5px}
+}
