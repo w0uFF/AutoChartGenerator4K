@@ -78,3 +78,15 @@ body>header #nav {justify-content:start;}
 @media (width > 860px) {
  body>header {justify-content:center;}
 }
+
+/* Center the compact header on the same axis as the page below it. */
+@media (max-width:860px) {
+ body>header,body>header #nav {justify-content:center;}
+}
+@media (max-width:575px) {
+ body>header #nav .quick-nav-row:last-child {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  justify-self:center;
+  width:calc((100% - 4px) * 2 / 3);
+ }
+}
