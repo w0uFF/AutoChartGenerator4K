@@ -121,3 +121,10 @@
 .run-history-export{margin-top:5px}
 .input-overlay .input-lane{display:flex;align-items:center;gap:3px;min-width:0}
 .input-overlay .input-lane kbd{min-width:clamp(21px,5.5vw,36px);padding:4px 5px}
+.youtube-field{display:grid;gap:6px;margin:12px 0;font-size:13px;font-weight:650;color:#dce7f3}
+.youtube-field input{width:100%;padding:10px;border:1px solid #49566b;border-radius:6px;color:#effaf8;background:#101926}
+.youtube-consent{display:flex;align-items:flex-start;gap:8px;margin:12px 0;color:#d8e6e9;font-size:13px}
+.youtube-consent input{accent-color:#7fe9ca;margin-top:3px}
+.youtube-links{display:grid;gap:6px;font-size:12px}
+.youtube-links a{color:#93e5d4}
+#youtubeStatus{min-height:20px}
