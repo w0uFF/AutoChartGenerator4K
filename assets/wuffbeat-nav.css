@@ -1,19 +1,21 @@
 /* Compact wordmarks on the header surface, with real text if art does not load. */
+body>header {height:60px;}
+body>header .brand-mark {width:34px;height:34px;}
 body>header #nav {
  display:flex;align-items:center;justify-content:center;flex:0 1 auto;
- gap:clamp(7px,1.3vw,20px);height:auto;min-width:0;
+ gap:clamp(6px,.87vw,13px);height:auto;min-width:0;
 }
 body>header #nav .quick-nav-row { display:contents; }
 body>header #nav .nav-tile,body>header #nav #settings.nav-tile {
  display:grid;place-items:center;position:relative;
  min-width:44px;min-height:44px;height:44px;width:auto;
- padding:0 clamp(4px,.65vw,10px);
+ padding:0 clamp(4px,.46vw,7px);
  border:0;border-radius:7px;background:transparent;
  color:var(--chrome-text);font-size:.84rem;font-weight:750;line-height:1.15;
  box-shadow:none;white-space:normal;
 }
 body>header #nav .nav-tile img {
- width:auto;height:clamp(13px,1.46vw,21px);max-width:100%;
+ width:auto;height:clamp(13px,1.31vw,19px);max-width:100%;
  display:block;object-fit:contain;opacity:.86;pointer-events:none;
  transition:transform 150ms ease,opacity 150ms ease;
 }
@@ -31,18 +33,19 @@ body>header #nav .nav-tile:focus-visible {outline:2px solid var(--chrome-primary
  body>header #nav .nav-tile:hover img {transform:translateY(-1px) scale(1.055);}
 }
 @media (max-width:860px) {
- body>header {flex-wrap:wrap;height:auto;padding-block:8px;gap:6px 12px;}
+ body>header {flex-wrap:wrap;height:auto;padding-block:4px;gap:2px 12px;}
  body>header #nav {
   width:100%;order:3;flex:1 0 100%;gap:3px 6px;flex-wrap:wrap;justify-content:start;
  }
 }
 @media (max-width:575px) {
- body>header #nav {display:grid;grid-template-columns:minmax(0,1fr);}
+ body>header #nav {display:grid;grid-template-columns:minmax(0,1fr);row-gap:0;}
  body>header #nav .quick-nav-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
  body>header #nav .quick-nav-row:last-child {grid-template-columns:minmax(0,1.46fr) minmax(0,1.1fr) minmax(0,.78fr);}
  body>header #nav .nav-tile,body>header #nav #settings.nav-tile {padding-inline:3px;min-width:0;}
  body>header #nav .nav-tile img {height:17px;}
  body>header #nav .nav-tile {font-size:.76rem;}
+ body>header .brand-mark {width:30px;height:30px;}
 }
 @media (prefers-reduced-motion:reduce) {
  body>header #nav .nav-tile img {transition:none;}
