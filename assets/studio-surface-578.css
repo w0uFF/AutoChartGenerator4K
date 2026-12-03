@@ -1,0 +1,35 @@
+#studioView {
+ max-inline-size:none;
+ inline-size:100%;
+ margin-inline:0;
+ gap:clamp(12px,1.55vw,20px);
+}
+#studioView>.studio-launch-head {
+ min-block-size:clamp(108px,13vw,164px);
+ align-content:center;
+ gap:8px;
+ padding:clamp(16px,2.4vw,27px);
+ border:1px solid var(--chrome-line);
+ border-radius:14px;
+ background:linear-gradient(112deg,var(--shared-panel-deep),var(--shared-panel) 74%);
+}
+#studioView #studioLauncherTitle {min-block-size:clamp(35px,5vw,56px);}
+#studioView .studio-launch-intro {max-inline-size:70ch;margin:0;}
+#studioView :is(.studio-launch-start,.studio-drafts,#studioLaunchLibrary) {
+ min-inline-size:0;
+ border:1px solid var(--chrome-line);
+ border-radius:14px;
+ background:linear-gradient(128deg,var(--shared-panel-deep),var(--shared-panel));
+ padding:clamp(13px,1.6vw,22px);
+}
+#studioView #studioLaunchLibrary {padding-block-start:clamp(42px,4vw,51px);}
+#studioView #studioLaunchLibrary legend {inset:clamp(13px,1.6vw,22px) auto auto clamp(13px,1.6vw,22px);}
+#studioView .studio-launch-action-grid button {
+ width:100%;
+ justify-content:flex-start;
+ min-block-size:100%;
+}
+#studioView .studio-launch-action-grid button {
+ margin:0;
+ justify-self:stretch;
+}
