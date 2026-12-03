@@ -2,6 +2,8 @@
 
 PulseFour opens on the **Rhythm Alloy main menu**, where **Free Play** opens the PulseFour library. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
 
+Use **Save name** on the main menu to keep a nickname in this browser between sessions. You can change it at any time. Existing replays keep the name recorded with the run; no account or sign-in is needed.
+
 - **Export osu!mania (.osz):** select a local import and press the export button. The pack contains one song and a 4-key Mania map for each available difficulty. MP3 and Ogg Vorbis are carried through byte for byte; other formats already decoded by the browser are converted to Vorbis locally. Note times and hold endpoints are rounded to the closest millisecond. Open the `.osz` in osu!, rather than extracting the individual maps manually.
 - **Remove imported songs:** select one or several songs in Free Play, or remove just the selected song from its details. The confirmation lists the affected imports.
 - **Cover art:** embedded art appears when present and supported. Use **Change cover** to save a replacement for the local library, and **Restore cover** to use the embedded image or the default. This does not edit the MP3 or other source file.

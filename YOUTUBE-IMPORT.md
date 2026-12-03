@@ -13,7 +13,7 @@ The non-YouTube sources are experimental and may not download individual public 
 
 ## Set up the optional helper
 
-Open **Get the helper** from the main menu or **About the Windows helper & download** in the import dialog. Download the [Windows app](downloads/Rhythm-Alloy-Media-Helper.exe), review the [source](downloads/Rhythm-Alloy-Media-Helper-source.zip), and compare the file with the [SHA-256 checksum](downloads/Rhythm-Alloy-Media-Helper.exe.sha256). The executable is unsigned and has no published scan report yet; do not bypass antivirus warnings.
+Open **Get the helper** from the main menu or **About the Windows helper & download** in the import dialog. Download the [Windows app](downloads/Rhythm-Alloy-Media-Helper-5.36.exe), review the [source](downloads/Rhythm-Alloy-Media-Helper-5.36-source.zip), and compare the file with the [SHA-256 checksum](downloads/Rhythm-Alloy-Media-Helper-5.36.exe.sha256). The executable is unsigned and has no published scan report yet; do not bypass antivirus warnings.
 
 Open the helper when you want to use it. It installs checksum-verified copies of yt-dlp and Deno in your Windows user folder and may ask you to allow communication from the browser. No administrator access or automatic startup. Use **Stop helper** or right-click its icon near the Windows clock when done. Previously installed dependencies are reused.
 
