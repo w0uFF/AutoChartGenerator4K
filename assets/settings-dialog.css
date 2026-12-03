@@ -198,7 +198,7 @@
   .settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings-shell .settings-tabs{
     display:grid;
-    grid-template-columns:repeat(6,minmax(0,1fr));
+    grid-template-columns:repeat(7,minmax(52px,1fr));overflow-x:auto;
     gap:3px;
     padding:6px;
     border-right:0;

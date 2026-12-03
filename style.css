@@ -186,3 +186,21 @@
 .song-import-guide input[type=file]{max-width:100%;font-size:12px}
 .youtube-source-help{margin-top:8px;color:#b9c9d6}
 @media(max-width:620px){.song-import-sources{grid-template-columns:1fr}.song-import-choice.secondary{min-height:68px} .song-import-guide label{display:grid;max-width:100%}}
+
+.youtube-first-setup[open]>summary{margin-bottom:6px}
+.youtube-first-setup p{line-height:1.55;overflow-wrap:anywhere}
+.youtube-first-setup p+.youtube-setup-actions{margin-top:10px}
+#modal:has(#youtubeTitle){max-height:calc(100dvh - 24px);overflow-y:auto;overflow-wrap:anywhere}
+.youtube-setup,.youtube-field,.youtube-field input,.youtube-first-setup{min-width:0}
+.game-top{height:auto;min-height:86px}
+.game-top>:first-child{min-width:0}
+.game-top h2{overflow-wrap:anywhere;line-height:1.2}
+.game-top .game-time{min-width:0}
+.keylegend,.input-overlay:not([hidden]){flex-wrap:wrap}
+.keylegend kbd,.hold-status{overflow-wrap:anywhere}
+.game-bottom{gap:6px 12px;flex-wrap:wrap}
+@media(max-width:620px){
+ .game-top{min-height:72px;gap:8px;padding:8px 10px}
+ .game-top .game-time{width:clamp(72px,26vw,130px)}
+ #modal:has(#youtubeTitle){padding:clamp(12px,4vw,24px)}
+}
