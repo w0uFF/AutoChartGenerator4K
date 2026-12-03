@@ -20,3 +20,7 @@ While a song is imported or charts are generated, the game shows the current ste
 **Chart Studio** in Free Play opens the selected difficulty for manual editing. Start with a copy or a blank difficulty, place and adjust taps and holds on the waveform, set tempo and snapping, undo/redo and playtest without affecting any score. Saving creates a new local copy with its own scores and preserves the source. **Import your own song → Chart options → Create a blank chart from a file** lets you start directly from audio with no automatic generation.
 
 In **Chart Studio**, press **Space** on the timeline or workspace to play or pause the audio. Space still types normally in text fields, and keyboard-focused buttons keep their standard controls.
+
+## Import osu!mania 4K maps
+
+In **Free Play → Import your own song → Import osu!mania maps**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. PulseFour plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
