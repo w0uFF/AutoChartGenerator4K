@@ -10,3 +10,5 @@ PulseFour opens in **Free Play**. Imported music, covers, scores and run history
 Exports are for local play and are not submitted to osu! or represented as ranked-ready. Only share a file containing audio if you have permission to share that audio. See the [official osu! file-format documentation](https://osu.ppy.sh/wiki/en/Client/File_formats).
 
 When importing a local file, use **Optional cover for a local file** to choose artwork up front, or skip it to use artwork embedded in the audio. The current YouTube helper saves the video's public thumbnail as the default cover for its track, when available. You can replace either kind of cover with **Change cover**. **Restore cover** returns to the YouTube thumbnail, embedded artwork or fallback artwork. All cover changes stay in this browser profile and do not rewrite the audio file.
+
+Song previews now play automatically by default when you choose a song. You can pause the preview or disable **Settings → Audio → Auto-preview songs**. Previously saved choices are not changed. The browser does not need to play audio before the first player interaction.

@@ -135,3 +135,17 @@
   .pf-select .pf-select-trigger{min-block-size:44px;padding-inline:9px 8px;gap:6px}
   .pf-select-option{min-block-size:44px}
 }
+
+.pf-select-popover:popover-open{display:flex;flex-direction:column;overflow:hidden}
+.pf-select-bar{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+ padding:2px 3px 4px 8px;border-block-end:1px solid #40546d;margin-block-end:4px;
+}
+.pf-select-heading{font:650 12px/1.2 system-ui,sans-serif;color:#c5d5e4;overflow-wrap:anywhere}
+.pf-select-dismiss{
+ flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;
+ color:#f0f7ff;background:#21354a;border:1px solid #526981;border-radius:6px;font:400 23px/1 system-ui,sans-serif
+}
+.pf-select-dismiss:hover{background:#355370}
+.pf-select-dismiss:focus-visible{outline:2px solid #96e5d6;outline-offset:-1px}
+.pf-select-list{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}

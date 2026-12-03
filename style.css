@@ -190,7 +190,7 @@
 .youtube-first-setup[open]>summary{margin-bottom:6px}
 .youtube-first-setup p{line-height:1.55;overflow-wrap:anywhere}
 .youtube-first-setup p+.youtube-setup-actions{margin-top:10px}
-#modal:has(#youtubeTitle){max-height:calc(100dvh - 24px);overflow-y:auto;overflow-wrap:anywhere}
+
 .youtube-setup,.youtube-field,.youtube-field input,.youtube-first-setup{min-width:0}
 .game-top{height:auto;min-height:86px}
 .game-top>:first-child{min-width:0}
@@ -202,7 +202,7 @@
 @media(max-width:620px){
  .game-top{min-height:72px;gap:8px;padding:8px 10px}
  .game-top .game-time{width:clamp(72px,26vw,130px)}
- #modal:has(#youtubeTitle){padding:clamp(12px,4vw,24px)}
+
 }
 
 .youtube-local-label{font-size:.77rem;color:#bacbd6}
@@ -223,3 +223,24 @@
 .import-cover-row button{min-height:36px;padding:5px 10px}
 .youtube-first-setup .youtube-unsigned-note{margin-top:8px;color:#dacfbf}
 .import-cover-row label{display:block;color:#dbe7ee;font-size:.81rem;margin-bottom:4px}
+
+#modal:not(:has(.settings-shell)){max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
+#modal:not(:has(.settings-shell))>#modalContent{
+ max-height:calc(100dvh - 26px);padding:22px 24px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere
+}
+#modal:not(:has(.settings-shell))>#modalContent>:is(h2,.eyebrow){padding-inline-end:34px}
+.modal-dismiss{
+ position:absolute;z-index:5;inset:10px 10px auto auto;display:grid;place-items:center;
+ width:36px;height:36px;padding:0;border:1px solid #53667c;border-radius:8px;
+ background:#182537;color:#e3effb;
+}
+.modal-dismiss:hover{background:#2c4253;border-color:#94b1c5}
+.modal-dismiss:focus-visible{outline:2px solid #96e5d6;outline-offset:2px}
+.modal-dismiss svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#modal .settings-header{padding-inline-end:58px}
+@media(max-width:520px){
+ #modal:not(:has(.settings-shell))>#modalContent{padding:16px}
+ #modal .settings-device{display:none}
+}
+.youtube-tray-tip:not([hidden]){display:flex;align-items:flex-start;gap:6px;margin:-4px 0 10px;color:#b8c8d6;font-size:.78rem;line-height:1.4}
+.youtube-tray-tip span:first-child{color:#8edfc8;font-weight:800}
