@@ -198,7 +198,7 @@
   .settings-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .settings-shell .settings-tabs{
     display:grid;
-    grid-template-columns:repeat(7,minmax(52px,1fr));overflow-x:auto;
+    grid-template-columns:repeat(8,minmax(52px,1fr));overflow-x:auto;
     gap:3px;
     padding:6px;
     border-right:0;
@@ -228,3 +228,7 @@
 .settings-shell .key-binding-card .key-binding-lane{color:#d3e2f2;font-size:12px;font-weight:650;padding:0 2px}
 .settings-shell .key-binding-card button{min-width:0;gap:4px;padding:5px}
 .settings-shell .key-binding-card button span{font-size:10px}
+.settings-shell .profile-nickname input{
+ width:min(224px,48%);min-width:0;min-height:40px;padding:8px 10px;
+ border:1px solid #53667c;border-radius:8px;background:#111b29;color:#e4edf9;font:inherit;
+}

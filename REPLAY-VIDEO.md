@@ -23,3 +23,5 @@ New exports start at the music instead of recording the countdown or an artifici
 Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again if you want the new start timing.
 
 The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
+
+Set a nickname under **Settings → Profile**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. Watch Replay and replay exports begin with a three-second countdown before the first note and song audio. Live auto-recordings still start with the music and include the same song, difficulty and player name.

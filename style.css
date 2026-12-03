@@ -244,3 +244,18 @@
 }
 .youtube-tray-tip:not([hidden]){display:flex;align-items:flex-start;gap:6px;margin:-4px 0 10px;color:#b8c8d6;font-size:.78rem;line-height:1.4}
 .youtube-tray-tip span:first-child{color:#8edfc8;font-weight:800}
+
+.song-work{margin:12px 0;padding:10px 12px;border:1px solid #43586b;border-radius:9px;background:#172534}
+#modal .song-work-status{margin:0 0 7px;color:#dcf4ee;font-size:.81rem;font-weight:650;line-height:1.35}
+.song-work ol{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.song-work li{display:flex;align-items:center;gap:8px;color:#aabcca;font-size:.77rem;line-height:1.4}
+.song-work li[data-state="active"]{color:#e5fff7;font-weight:650}
+.song-work li[data-state="done"]{color:#bed3cb}
+.song-work-marker{width:11px;height:11px;flex:none;border:1px solid #798c9d;border-radius:50%;display:grid;place-items:center}
+.song-work li[data-state="done"] .song-work-marker{border:0;color:#9be2c8}
+.song-work li[data-state="done"] .song-work-marker::before{content:'✓'}
+.song-work li[data-state="active"] .song-work-marker{border:2px solid #4d706b;border-top-color:#a1f1dc;animation:song-work-spin .9s linear infinite}
+#modal .song-work-note{margin:8px 0 0;font-size:.78rem;color:#c0cfda}
+@keyframes song-work-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.song-work li[data-state="active"] .song-work-marker{animation:none}}
+.library > #import{margin:0 0 12px}

@@ -12,3 +12,7 @@ Exports are for local play and are not submitted to osu! or represented as ranke
 When importing a local file, use **Optional cover for a local file** to choose artwork up front, or skip it to use artwork embedded in the audio. The current YouTube helper saves the video's public thumbnail as the default cover for its track, when available. You can replace either kind of cover with **Change cover**. **Restore cover** returns to the YouTube thumbnail, embedded artwork or fallback artwork. All cover changes stay in this browser profile and do not rewrite the audio file.
 
 Song previews now play automatically by default when you choose a song. You can pause the preview or disable **Settings → Audio → Auto-preview songs**. Previously saved choices are not changed. The browser does not need to play audio before the first player interaction.
+
+While a song is imported or charts are generated, the game shows the current step. The list shows completed stages, not an estimated percentage. You can hide the window while the game finishes, but keep the tab open.
+
+**History** shows each run with its song cover, difficulty and recorded player nickname. The video and replay actions stay beside the score. **Import your own song** is above the song list in Free Play.
