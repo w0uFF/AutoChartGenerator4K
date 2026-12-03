@@ -1,0 +1,123 @@
+/* Reading surfaces are deliberately quieter than the title screen and the playfield. */
+:root:not([data-menu-theme=vivid]) { --reading-line:#796254; --reading-selected:#493831; }
+:root[data-menu-theme=vivid] { --reading-line:var(--chrome-line-strong); --reading-selected:var(--chrome-hover); }
+
+#menu #sectionIntro { background:var(--chrome-well);border-color:var(--chrome-line); }
+#menu #sectionIntro::before {
+ background:linear-gradient(90deg,var(--chrome-well) 4%,var(--chrome-well) 38%,transparent 100%),var(--menu-art) right 50%/auto 185% no-repeat;
+ opacity:.3;
+}
+#menu #pageTitle {
+ color:var(--chrome-text);text-shadow:none;transform:none;
+ letter-spacing:.012em;line-height:1;
+}
+#menu #sectionIntro p { color:var(--chrome-muted);font-size:1rem;line-height:1.55; }
+#menu #sectionIntro .intro-right { color:var(--chrome-text); }
+#menu :is(.library,.selection,.scoreboard) { background:var(--chrome-panel);border-color:var(--chrome-line); }
+#menu :is(.sectionhead h2,.sectionhead h3,#trackTitle,.trackname b,.metrics b) { color:var(--chrome-text); }
+#menu :is(#progressText,#difficultyHint,.trackmeta,.underplay,#previewStatus,.map-difficulty-stats,.campaign-goals small) {
+ color:var(--chrome-muted);font-size:.875rem;line-height:1.45;opacity:1;
+}
+#menu :is(.library,.selectionbody) { padding:clamp(12px,2vw,22px); }
+#menu .library > .sectionhead { margin-bottom:14px; }
+#menu .sectionhead #progressText { text-align:end; }
+#menu .library #import {
+ background:var(--chrome-hover);border-color:var(--reading-line);color:var(--chrome-text);
+}
+#menu .library #import small { color:var(--chrome-muted);font-size:.85rem;line-height:1.35; }
+#menu .tracklist { gap:8px; }
+#menu .track {
+ background:var(--chrome-well);border-color:var(--chrome-line);
+ min-height:66px;opacity:1;
+}
+#menu .track:not(.selected):hover { background:var(--chrome-raised);border-color:var(--reading-line); }
+#menu .track.selected {
+ background:var(--reading-selected);border-color:var(--chrome-primary);
+ box-shadow:inset 3px 0 var(--chrome-primary);
+}
+#menu .trackname { min-width:0; }
+#menu .trackname b { font-size:1rem;line-height:1.3; }
+#menu .trackname small { font-size:.84rem;line-height:1.4;color:var(--chrome-muted);white-space:normal; }
+#menu :is(.track-index,.trackstate,.metrics small,#previewTime) {
+ color:var(--chrome-muted);opacity:1;
+}
+#menu .trackstate {
+ background:var(--chrome-panel);border-color:var(--reading-line);font-size:.72rem;
+}
+#menu .track.locked :is(.track-index,.trackname b,.trackname small) { color:var(--chrome-muted); }
+#menu .trackstate.cleared { color:var(--chrome-good); }
+#menu .metrics>div { background:var(--chrome-well);border-color:var(--chrome-line);min-width:0; }
+#menu .metrics b { line-height:1.25;overflow-wrap:anywhere; }
+#menu .selection .sectionhead.small { margin-top:17px; }
+#menu :is(.difficulty,.map-difficulty-list) button { min-height:42px; }
+#menu .map-difficulty-list > .map-difficulty-row[aria-pressed=true] {
+ color:var(--chrome-text);background:var(--reading-selected);border-color:var(--chrome-primary);
+}
+#menu :is(.track,.difficulty button,.map-difficulty-row):focus-visible {
+ outline:2px solid var(--chrome-primary);outline-offset:2px;
+}
+#menu .campaign-goals { padding:13px; }
+#menu .campaign-goals li:not([data-earned=true]) { color:var(--chrome-text);background:var(--chrome-panel); }
+#menu:has(#sectionIntro:not([hidden])) footer { color:var(--chrome-muted);border-color:var(--chrome-line); }
+
+#scoreView .score-top { background:var(--chrome-panel); }
+#scoreView .run-history-card { background:var(--chrome-panel); }
+#scoreView :is(.score-top p,.run-history-summary,.run-history-mode,.run-history-credits,.run-history-unavailable) {
+ font-size:.875rem;line-height:1.5;
+}
+#scoreView .run-history-title { font-size:clamp(1rem,1.8vw,1.3rem); }
+#scoreView .run-history-metric dt { font-size:.78rem;line-height:1.3; }
+#scoreView .run-history-metric dd { font-size:1rem;line-height:1.25; }
+#scoreView .run-history-action button { min-height:42px;font-size:.83rem; }
+:root:not([data-menu-theme=vivid]) #scoreView .run-history-difficulty {
+ color:var(--chrome-text);background:var(--chrome-well);border-color:var(--reading-line);
+}
+
+#settingsModal .settings-shell .settings-header h2,
+#modal:has(#importTitle) #importTitle {
+ color:var(--chrome-text);background:none;text-shadow:none;
+}
+#settingsModal .settings-shell .settings-pane-heading h3,
+#modal:has(#importTitle) :is(.song-import-choice strong,.chart-mode-copy strong,.chart-mode legend) {
+ color:var(--chrome-text);
+}
+#settingsModal .settings-shell :is(.settings-pane-heading p,.settings-note p,.settings-label small,.settings-pause-context),
+#modal:has(#importTitle) :is(p,.song-import-choice small,.chart-mode-copy small,.song-import-guide,.youtube-source-help) {
+ color:var(--chrome-muted);font-size:.9rem;line-height:1.55;
+}
+#settingsModal .settings-shell .settings-label { font-size:.94rem;line-height:1.4;gap:4px; }
+#settingsModal .settings-shell .settings-group { gap:12px; }
+#settingsModal .settings-shell .settings-tab { min-width:0;line-height:1.25; }
+#settingsModal .settings-shell .settings-tab[aria-selected=true],
+#modal:has(#importTitle) .import-flow button[aria-pressed=true] {
+ background:var(--reading-selected);box-shadow:inset 0 -2px var(--chrome-primary);
+}
+#modal:has(#importTitle) .song-import-choice { min-height:75px; }
+#modal:has(#importTitle) .song-import-choice strong { font-size:1rem; }
+.pf-select-popover .pf-select-option[aria-selected=true] {
+ background:var(--reading-selected);color:var(--chrome-text);border-color:var(--reading-line);
+}
+.pf-select-popover .pf-select-option[aria-selected=true][data-active=true] { border-color:var(--chrome-primary); }
+
+:root:not([data-menu-theme=vivid]) #game :is(.game-top,.game-side) { background:var(--chrome-well);border-color:var(--chrome-line); }
+:root:not([data-menu-theme=vivid]) #game :is(.game-side small,.game-side p,.game-bottom,#gameDifficulty) { color:var(--chrome-muted); }
+:root:not([data-menu-theme=vivid]) #game .game-side .eyebrow,
+:root:not([data-menu-theme=vivid]) #game .game-heading-text .eyebrow { color:var(--chrome-primary); }
+:root:not([data-menu-theme=vivid]) #game .game-side .judges { border-color:var(--chrome-line); }
+:root:not([data-menu-theme=vivid]) #game :is(.keylegend kbd,.input-overlay kbd:not(.is-held),.game-time .progress) {
+ background:var(--chrome-raised);border-color:var(--reading-line);color:var(--chrome-text);
+}
+:root:not([data-menu-theme=vivid]) #game .game-time .progress i { background:var(--chrome-primary); }
+
+@media (max-width:570px) {
+ #menu #sectionIntro { min-height:108px; }
+ #menu .trackname b { font-size:.97rem; }
+ #menu .trackname small { font-size:.8rem; }
+ #menu .sectionhead #progressText { font-size:.78rem; }
+ #menu .library :is(.tracklist,.library-utilities) { margin-top:8px; }
+ #settingsModal .settings-shell :is(.settings-pane-heading p,.settings-note p,.settings-label small) { font-size:.86rem; }
+}
+@media (forced-colors:active) {
+ #menu .track.selected,.pf-select-popover .pf-select-option[aria-selected=true] { border:2px solid Highlight; }
+ #menu #sectionIntro::before { display:none; }
+}
