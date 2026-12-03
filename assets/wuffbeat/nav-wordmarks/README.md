@@ -1,0 +1,1 @@
+Original ImageGen lettering for WuffBeat's six quick-navigation shortcuts, cropped and optimized as transparent WebP. The glyphs are part of the images. Real text labels remain available to assistive technology and take over if assets fail to load or forced colors are enabled.
