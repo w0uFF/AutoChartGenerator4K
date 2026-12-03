@@ -1,0 +1,81 @@
+.import-intent {
+ margin-block: 0 16px;
+ min-inline-size: 0;
+}
+.import-intent-options {
+ display: grid;
+ grid-template-columns: repeat(3,minmax(0,1fr));
+ gap: 8px;
+}
+.import-intent-options .chart-mode-card {
+ min-width: 0;
+ height: 100%;
+ align-items: flex-start;
+}
+.import-intent-options .chart-mode-card:focus-within {
+ outline: 2px solid currentColor;
+ outline-offset: 2px;
+}
+.import-intent-options .chart-mode-copy {
+ min-width: 0;
+ display: grid;
+ gap: 3px;
+}
+.import-intent-options .chart-mode-description {
+ white-space: normal;
+ overflow-wrap: anywhere;
+}
+#importChartOptions[hidden] {
+ display: none;
+}
+@media (max-width: 520px) {
+ .import-intent-options {
+  grid-template-columns: minmax(0,1fr);
+ }
+}
+#modal:has(#importIntent) {
+ width: min(660px,calc(100% - 24px));
+}
+#modal:has(#importIntent)>#modalContent {
+ padding: 26px 30px;
+ overflow-x: hidden;
+ overflow-y: auto;
+}
+#importIntent legend,.import-source-heading {
+ font-size: .9rem;
+ font-weight: 720;
+ line-height: 1.4;
+ color: var(--text,#edf1fa);
+}
+#importIntent .chart-mode-copy {
+ height: 100%;
+ padding: 12px 30px 12px 12px;
+}
+#importIntent .chart-mode-copy strong {
+ font-size: .92rem;
+}
+#importIntent .chart-mode-description {
+ font-size: .8rem;
+ line-height: 1.4;
+}
+#importSourceHeading+.song-import-sources {
+ grid-template-columns: minmax(0,1fr);
+ margin-block: 8px 18px;
+}
+#importSourceHeading+.song-import-sources .song-import-choice.secondary {
+ min-height: 64px;
+ padding: 10px 14px;
+ font-size: .95rem;
+}
+#importSourceHeading+.song-import-sources .song-import-choice small {
+ font-size: .8rem;
+}
+@media (max-width: 520px) {
+ #modal:has(#importIntent)>#modalContent {
+  padding: 18px;
+ }
+ #importIntent .chart-mode-copy {
+  min-height: 0;
+  padding-block: 8px;
+ }
+}

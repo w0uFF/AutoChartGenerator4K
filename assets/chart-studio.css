@@ -2,16 +2,17 @@
  width:min(1120px,calc(100vw - 24px));
  max-width:none;
 }
-#modal:has(.chart-studio)>#modalContent{padding:0}
+#modal:has(.chart-studio):not(:has(.settings-shell))>#modalContent{padding:0}
 .chart-studio{--studio-accent:#92f2d8;--studio-muted:#acbfd2;--studio-line:#354960;background:#142032;color:#eef6ff}
 .chart-studio .studio-header{
- display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;
- padding:20px 55px 15px 20px;border-bottom:1px solid var(--studio-line);
+ display:flex;justify-content:space-between;align-items:center;gap:12px 20px;flex-wrap:wrap;height:auto;min-height:0;
+ padding:17px 58px 17px 20px;border-bottom:1px solid var(--studio-line);
  background:radial-gradient(ellipse at 4% 0%,#284b4b 0,transparent 58%),#162337;
 }
-.chart-studio .studio-header h2{margin:4px 0;font-size:clamp(23px,4vw,31px);letter-spacing:-.03em}
+.chart-studio .studio-header h2{margin:4px 0 5px;font-size:clamp(23px,4vw,31px);line-height:1.13;letter-spacing:-.03em}
 .chart-studio .studio-header p{margin:0;color:#ceddeb;font-size:.84rem;overflow-wrap:anywhere}
-.chart-studio .studio-header>div:first-child{min-width:0}
+.chart-studio .studio-header>div:first-child{flex:1 1 250px;min-width:0}
+.chart-studio .studio-seeds{flex:0 1 auto;min-width:0;max-width:100%}
 .studio-seeds,.studio-tools,.studio-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .chart-studio button{white-space:nowrap;min-height:36px;padding:6px 10px;font-size:.77rem}
 .chart-studio button[aria-pressed=true]{border:1px solid var(--studio-accent);background:#25464c;color:#d9fff6}
@@ -60,10 +61,11 @@
 }
 @media(max-width:460px){
  #modal:has(.chart-studio){width:calc(100vw - 14px)}
- .chart-studio .studio-header{padding:14px 48px 11px 11px}
+ .chart-studio .studio-header{padding:14px 48px 15px 11px}
  .studio-timeline,.studio-panel{padding:8px}
  .studio-inspector,.studio-footer{grid-template-columns:minmax(0,1fr)}
  .studio-actions{grid-row:3;justify-content:start}
+ .chart-studio .studio-header>div:first-child{flex-basis:100%}
  .studio-toolbar>.studio-tools:nth-last-child(1){margin-inline-start:0}
  .chart-studio button{font-size:.74rem}
 }
