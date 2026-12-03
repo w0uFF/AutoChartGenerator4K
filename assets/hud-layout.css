@@ -1,0 +1,124 @@
+/* Only explicitly customized live pieces enter the viewport overlay. */
+.custom-hud-layer{
+  position:fixed;
+  inset:8px;
+  z-index:8;
+  pointer-events:none;
+  text-shadow:0 2px 6px #000b;
+}
+.custom-hud-layer .hud-widget,.hud-layout-map .hud-layout-marker{
+  position:absolute;
+  left:var(--hud-x,50%);
+  top:var(--hud-y,50%);
+  transform:translate(var(--hud-tx,-50%),var(--hud-ty,-50%));
+  max-width:100%;
+}
+.custom-hud-layer .hud-widget:has(>[hidden]),
+.custom-hud-layer .hud-widget:has(>#combo:empty,>#judgment:empty,>#holdStatus:empty){display:none}
+.custom-hud-layer .hud-widget:has(>small){
+  display:grid;
+  gap:4px;
+  width:max-content;
+  max-width:100%;
+  padding:7px 10px;
+  background:#101725e6;
+  border:1px solid #53617b84;
+  border-radius:8px;
+}
+.custom-hud-layer .hud-widget>small{font-size:10px;color:#c1cfe2;letter-spacing:1px}
+.custom-hud-layer .hud-widget>strong{font-size:clamp(20px,3vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+#game.themed .custom-hud-layer .hud-widget[data-hud-item="score"]>small{display:none}
+#game.themed .custom-hud-layer .hud-widget[data-hud-item="judgment"]>.judgment:not(:empty){
+  width:min(230px,calc(100vw - 18px));
+  margin:0;
+}
+.custom-hud-layer .hud-widget>.game-time{
+  width:min(280px,calc(100vw - 28px));
+  padding:6px 9px;
+  background:#101725dd;
+  border-radius:8px;
+}
+.custom-hud-layer .hud-widget>.keylegend,
+.custom-hud-layer .hud-widget>.input-overlay:not([hidden]){margin:0}
+.custom-hud-layer .hud-widget:has(>#judges){
+  width:min(170px,calc(100vw - 18px));
+  padding:6px 8px;
+  background:#101725e6;
+  border:1px solid #53617b84;
+  border-radius:8px;
+}
+.custom-hud-layer .hud-widget>#judges{width:100%;margin:0}
+.custom-hud-layer .hud-widget>#holdStatus{margin:0;max-width:100%}
+
+.hud-layout-editor{min-width:0;display:grid;align-content:start;gap:8px}
+.hud-layout-editor :is(.hud-layout-help,.hud-layout-status){margin:0;line-height:1.4;font-size:12px}
+.hud-layout-map{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  width:100%;
+  min-height:160px;
+  aspect-ratio:16/8.2;
+  border:1px solid #465975;
+  border-radius:9px;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#b5c6e012 calc(10% - 1px) 10%),
+    repeating-linear-gradient(0deg,transparent 0 calc(20% - 1px),#b5c6e018 calc(20% - 1px) 20%),
+    radial-gradient(ellipse at center,#1b3148,#121c2c 80%);
+}
+.hud-layout-stage{
+  position:absolute;
+  left:36%;
+  top:0;
+  bottom:0;
+  width:28%;
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  border-inline:1px solid #78bcdf44;
+  pointer-events:none;
+}
+.hud-layout-stage i:not(:last-of-type){border-right:1px solid #78bcdf2f}
+.hud-layout-stage b{position:absolute;inset:auto 0 16%;height:2px;background:#a5d6e58f}
+.hud-layout-map .hud-layout-marker{
+  z-index:1;
+  width:max-content;
+  min-height:22px;
+  max-width:31%;
+  padding:2px 5px;
+  border:1px dashed #7990ad;
+  border-radius:5px;
+  font:650 clamp(8px,2.1vw,11px)/1.1 system-ui,sans-serif;
+  color:#e4eefa;
+  background:#1e2c43f2;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  white-space:nowrap;
+  text-shadow:none;
+}
+.hud-layout-map .hud-layout-marker[data-custom="true"]{border-style:solid;border-color:#94bad0}
+.hud-layout-map .hud-layout-marker[aria-pressed="true"]{
+  z-index:2;
+  border-color:#aff4df;
+  border-style:solid;
+  background:#336056;
+  color:#f1fff9;
+}
+.hud-layout-map .hud-layout-marker:focus-visible{outline-offset:-2px}
+.hud-layout-map .hud-layout-marker:active{cursor:grabbing}
+.hud-layout-controls{
+  display:grid;
+  align-items:end;
+  grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,.8fr);
+  gap:6px;
+}
+.hud-layout-controls label{display:grid;gap:4px;min-width:0;color:#d3ddec;font-size:11px}
+.hud-layout-controls input,.hud-layout-controls select{width:100%;min-width:0;min-height:34px;padding:4px 6px;font-size:12px}
+.hud-layout-actions{display:flex;gap:6px;flex-wrap:wrap}
+.hud-layout-actions button{width:auto;padding:6px 9px;min-height:36px;font-size:11px}
+@media(max-width:420px){
+  .hud-layout-map{min-height:174px}
+  .hud-layout-map .hud-layout-marker{padding-inline:3px}
+  .hud-layout-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hud-layout-choice{grid-column:1/-1}
+}

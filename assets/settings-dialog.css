@@ -224,3 +224,7 @@
   .settings-shell .settings-header h2{margin:0;font-size:19px}
   .settings-actions{padding-block:5px}
 }
+.settings-shell .key-binding-card{display:grid;gap:7px;min-width:0;padding:8px;border:1px solid #374456;border-radius:8px;background:#101a28}
+.settings-shell .key-binding-card .key-binding-lane{color:#d3e2f2;font-size:12px;font-weight:650;padding:0 2px}
+.settings-shell .key-binding-card button{min-width:0;gap:4px;padding:5px}
+.settings-shell .key-binding-card button span{font-size:10px}

@@ -1,0 +1,4991 @@
+// src/zip-skin.js
+var MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
+var MAX_ENTRIES = 12e3;
+var decoder = new TextDecoder();
+var crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let bit = 0; bit < 8; bit++) n = n & 1 ? 3988292384 ^ n >>> 1 : n >>> 1;
+  return n >>> 0;
+});
+function crc32(bytes) {
+  let n = 4294967295;
+  for (const byte of bytes) n = crcTable[(n ^ byte) & 255] ^ n >>> 8;
+  return (n ^ 4294967295) >>> 0;
+}
+function normalizedSkinPath(name) {
+  const path = name.replaceAll("\\", "/");
+  if (!path || path.startsWith("/") || path.includes(":") || /[\u0000-\u001f]/.test(path)) return null;
+  const parts = path.split("/").filter((p) => p && p !== ".");
+  if (!parts.length || parts.includes("..") || parts.includes("__MACOSX")) return null;
+  return parts.join("/").normalize("NFC").toLowerCase();
+}
+async function rawInflate(data, expected) {
+  let reader;
+  try {
+    reader = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  } catch {
+    throw Error("This browser cannot unpack .osk files. Extract the skin and import its folder instead.");
+  }
+  const bytes = new Uint8Array(expected);
+  let length = 0;
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (length + value.length > expected) {
+        await reader.cancel();
+        throw Error("Skin ZIP expands beyond its declared size.");
+      }
+      bytes.set(value, length);
+      length += value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (length !== expected) throw Error("Incomplete file in skin ZIP.");
+  return bytes;
+}
+async function listSkinZip(file) {
+  if (file.size > MAX_ARCHIVE_BYTES) throw Error("Skin archives must be 128 MB or smaller.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const view2 = new DataView(bytes.buffer);
+  const u162 = (i) => view2.getUint16(i, true), u322 = (i) => view2.getUint32(i, true);
+  if (bytes.length < 22) throw Error("Not an osu! skin archive or ZIP.");
+  let end = bytes.length - 22;
+  for (; end >= Math.max(0, bytes.length - 65557); end--) {
+    if (u322(end) === 101010256 && end + 22 + u162(end + 20) === bytes.length) break;
+  }
+  if (end < Math.max(0, bytes.length - 65557)) throw Error("Not an osu! skin archive or ZIP.");
+  const count = u162(end + 10), length = u322(end + 12), start2 = u322(end + 16);
+  if (u162(end + 4) || u162(end + 6) || count !== u162(end + 8) || count > MAX_ENTRIES || start2 + length !== end)
+    throw Error("Unsupported or damaged skin ZIP directory.");
+  const files = /* @__PURE__ */ new Map();
+  let pos = start2;
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > end || u322(pos) !== 33639248) throw Error("Damaged skin ZIP directory.");
+    const flags = u162(pos + 8), method = u162(pos + 10), crc = u322(pos + 16), compressed = u322(pos + 20), size2 = u322(pos + 24);
+    const nameLength = u162(pos + 28), extraLength = u162(pos + 30), commentLength = u162(pos + 32), offset = u322(pos + 42);
+    const next = pos + 46 + nameLength + extraLength + commentLength;
+    if (next > end) throw Error("Truncated skin ZIP directory.");
+    const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLength));
+    const path = normalizedSkinPath(name);
+    if (path && /\.(?:png|ini)$/i.test(path) && !name.endsWith("/")) {
+      if (files.has(path)) throw Error("Duplicate file name in skin ZIP: " + path);
+      files.set(path, { size: size2, read: async (limit3) => {
+        if (size2 > limit3) throw Error("A skin asset is too large.");
+        if (flags & 1) throw Error("Password-protected skins are not supported.");
+        if (offset + 30 > start2 || u322(offset) !== 67324752) throw Error("Damaged ZIP file entry.");
+        const localNameLength = u162(offset + 26), localExtraLength = u162(offset + 28);
+        const from = offset + 30 + localNameLength + localExtraLength;
+        if (from + compressed > start2 || u162(offset + 8) !== method || normalizedSkinPath(decoder.decode(bytes.subarray(offset + 30, offset + 30 + localNameLength))) !== path)
+          throw Error("Invalid ZIP file entry.");
+        const packed = bytes.subarray(from, from + compressed);
+        let unpacked;
+        if (method === 0 && compressed === size2) unpacked = packed;
+        else if (method === 8) unpacked = await rawInflate(packed, size2);
+        else throw Error("Unsupported skin ZIP compression.");
+        if (crc32(unpacked) !== crc) throw Error("Damaged file in skin ZIP.");
+        return unpacked;
+      } });
+    }
+    pos = next;
+  }
+  if (pos !== end) throw Error("Damaged skin ZIP directory.");
+  return files;
+}
+
+// src/mania-skin.js
+var MAX_SPRITE = 8 * 1024 * 1024;
+var MAX_TOTAL = 24 * 1024 * 1024;
+var MAX_INI = 128 * 1024;
+var MAX_DIMENSION = 4096;
+var MAX_PIXELS = 8 * 1024 * 1024;
+var MAX_TOTAL_PIXELS = 24 * 1024 * 1024;
+var LANES = [1, 2, 2, 1];
+var COLORS = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
+var JUDGMENTS = { Marvelous: "300g", Perfect: "300", Great: "200", Good: "100", Bad: "50", Miss: "0" };
+var cache = /* @__PURE__ */ new Map();
+var labels = { ...JUDGMENTS, combo: "Combo", score: "Score" };
+var DB_NAME = "pulse-four-skins-v1:" + new URL("../", import.meta.url).pathname;
+var beforeSlash = (s2) => s2.replace(/\s+\/\/.*$/, "").trim().replace(/^"(.*)"$/, "$1");
+var encoder = new TextEncoder();
+var utf8 = new TextDecoder();
+function parseManiaConfig(data) {
+  const ini = typeof data === "string" ? data : new TextDecoder(data[0] === 255 && data[1] === 254 ? "utf-16le" : data[0] === 254 && data[1] === 255 ? "utf-16be" : "utf-8").decode(data);
+  const mania = [], general = /* @__PURE__ */ new Map();
+  let section = null;
+  for (const raw of ini.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("//") || line.startsWith(";")) continue;
+    const header = line.match(/^\[([^\]]+)\]/);
+    if (header) {
+      const h = header[1].trim().toLowerCase();
+      if (h === "mania") {
+        section = /* @__PURE__ */ new Map();
+        mania.push(section);
+      } else section = h === "general" ? general : null;
+      continue;
+    }
+    const i = line.indexOf(":");
+    if (i >= 0 && section) section.set(line.slice(0, i).trim().toLowerCase(), beforeSlash(line.slice(i + 1)));
+  }
+  return { general, mania: mania.find((section2) => Number(section2.get("keys")) === 4) ?? /* @__PURE__ */ new Map() };
+}
+function folderEntries(input) {
+  const files = /* @__PURE__ */ new Map();
+  for (const file of input) {
+    const path = normalizedSkinPath(file.webkitRelativePath || file.name);
+    if (!path || !/\.(?:png|ini)$/i.test(path)) continue;
+    if (files.size >= 12e3) throw Error("The skin folder contains too many files.");
+    if (files.has(path)) throw Error("Duplicate file name in skin folder: " + path);
+    files.set(path, { size: file.size, read: async (limit3) => {
+      if (file.size > limit3) throw Error("A skin asset is too large.");
+      return new Uint8Array(await file.arrayBuffer());
+    } });
+  }
+  return files;
+}
+function assetCandidates(name) {
+  if (!name) return [];
+  const stem = normalizedSkinPath(name);
+  if (!stem || !stem.trim()) return [];
+  const path = stem.replace(/\.png$/, "");
+  return [.../* @__PURE__ */ new Set([path + "@2x.png", path + ".png", path + "-0@2x.png", path + "-0.png"])];
+}
+function maybeColor(value, fallback) {
+  const n = value?.split(",").slice(0, 3).map((v) => Number(v.trim()));
+  return n?.length === 3 && n.every((v) => Number.isInteger(v) && v >= 0 && v <= 255) ? "#" + n.map((v) => v.toString(16).padStart(2, "0")).join("") : fallback;
+}
+function pngDimensions(data) {
+  const h = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data.length < 24 || h.getUint32(0) !== 2303741511 || h.getUint32(4) !== 218765834 || h.getUint32(8) !== 13 || h.getUint32(12) !== 1229472850) throw Error("A selected osu! skin image is not a valid PNG.");
+  const width = h.getUint32(16), height = h.getUint32(20);
+  if (!width || !height || width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS)
+    throw Error("A skin image exceeds the maximum supported dimensions.");
+  return { width, height };
+}
+function bytesHex(bytes) {
+  return Array.from(bytes, (v) => v.toString(16).padStart(2, "0")).join("");
+}
+var sha = async (data) => bytesHex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
+var archiveName = (file) => String(file.name || "").replace(/\.(?:osk|zip)$/i, "");
+var cleanName = (s2) => String(s2 || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 96);
+async function inspectManiaSkin(input) {
+  const directBlob = input && typeof input.arrayBuffer === "function";
+  const list = directBlob ? [input] : Array.from(input ?? []);
+  if (!list.length) throw Error("Choose an .osk or .zip file, or an extracted skin folder.");
+  const archive = list.length === 1 && /\.(?:osk|zip)$/i.test(list[0].name || "");
+  const files = archive ? await listSkinZip(list[0]) : folderEntries(list);
+  const candidates = [...files.keys()].filter((p) => p.split("/").at(-1) === "skin.ini").sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
+  if (candidates.length > 1 && candidates[0].split("/").length === candidates[1].split("/").length)
+    throw Error("This package contains more than one skin folder. Import one skin at a time.");
+  const ini = candidates[0], root = ini ? ini.slice(0, -8) : "";
+  const { general, mania } = ini ? parseManiaConfig(await files.get(ini).read(MAX_INI)) : parseManiaConfig("");
+  let defaultRoot = root;
+  if (!ini) {
+    const fallback = [...files.keys()].find((p) => /(?:^|\/)mania-note[12](?:-0)?(?:@2x)?\.png$/i.test(p));
+    if (fallback) defaultRoot = fallback.slice(0, fallback.lastIndexOf("/") + 1);
+  }
+  const name = cleanName(general.get("name")) || cleanName(archive ? archiveName(list[0]) : String(list[0].webkitRelativePath || "").split("/")[0]) || "Imported osu!mania skin";
+  const colors = LANES.map((_, lane) => maybeColor(mania.get("colourlight" + (lane + 1)), maybeColor(mania.get("colour" + (lane + 1)), COLORS[lane])));
+  let total = 0, pixels = 0;
+  const images = {}, hashes = [];
+  const spriteIds = { tap: [], idle: [], pressed: [], splash: [], hold: { head: [], body: [], tail: [] }, judgments: {} };
+  const loaded = /* @__PURE__ */ new Map();
+  const choose2 = async (id2, ...options) => {
+    const candidates2 = options.flatMap(assetCandidates).map((path2) => defaultRoot + path2);
+    const path = candidates2.find((p) => files.has(p));
+    if (!path) return false;
+    if (!loaded.has(path)) {
+      const entry2 = files.get(path);
+      total += entry2.size;
+      if (total > MAX_TOTAL) throw Error("Selected osu! skin images exceed 24 MB.");
+      const bytes = await entry2.read(MAX_SPRITE);
+      const dimensions = pngDimensions(bytes);
+      pixels += dimensions.width * dimensions.height;
+      if (pixels > MAX_TOTAL_PIXELS) throw Error("Selected skin images exceed the total pixel limit.");
+      loaded.set(path, { blob: new Blob([bytes], { type: "image/png" }), dimensions, hash: await sha(bytes) });
+    }
+    const entry = loaded.get(path);
+    images[id2] = { blob: entry.blob, dimensions: entry.dimensions };
+    hashes.push(id2 + ":" + entry.hash);
+    return true;
+  };
+  let tapCount = 0;
+  for (let lane = 0; lane < 4; lane++) {
+    const n = LANES[lane];
+    for (const [which, config, defaults] of [
+      ["tap", "noteimage" + lane, "mania-note" + n],
+      ["idle", "keyimage" + lane, "mania-key" + n],
+      ["pressed", "keyimage" + lane + "d", "mania-key" + n + "d"],
+      ["splash", "lightingn", "lightingN"],
+      ["head", "noteimage" + lane + "h", "mania-note" + n + "h"],
+      ["body", "noteimage" + lane + "l", "mania-note" + n + "l"],
+      ["tail", "noteimage" + lane + "t", "mania-note" + n + "t"]
+    ]) {
+      const id2 = which + lane;
+      if (await choose2(id2, mania.get(config), defaults) && which === "tap") tapCount++;
+      (spriteIds.hold[which] || spriteIds[which]).push(id2);
+    }
+  }
+  if (!tapCount) throw Error("No 4K osu!mania note PNGs were found. Use an osu!mania skin that includes 4K or the default mania-note1/2 images.");
+  let judgmentCount = 0;
+  for (const [judgment, num] of Object.entries(JUDGMENTS)) {
+    const id2 = "judge" + judgment;
+    if (await choose2(id2, mania.get("hit" + num), "mania-hit" + num)) judgmentCount++;
+    spriteIds.judgments[judgment] = id2;
+  }
+  const hasHud = judgmentCount > 0, hud = { combo: "hudCombo", score: "hudScore" };
+  const id = "osu-" + (await sha(encoder.encode(JSON.stringify([name, colors, hashes])))).slice(0, 32);
+  return { id, name, local: true, hasHud, colors, ...spriteIds, hud, images };
+}
+function canvas(width, height) {
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = height;
+  return c;
+}
+function fit(source, width, height) {
+  const c = canvas(width, height), ctx2 = c.getContext("2d");
+  const scale = Math.min(width / source.width, height / source.height);
+  const w = source.width * scale, h = source.height * scale;
+  ctx2.drawImage(source, (width - w) / 2, (height - h) / 2, w, h);
+  return c;
+}
+function mockSprite(role, colour, width, height) {
+  const c = canvas(width, height), cx = c.getContext("2d");
+  cx.fillStyle = colour;
+  cx.strokeStyle = colour;
+  cx.lineWidth = Math.max(2, height * 0.09);
+  if (role === "body") cx.fillRect(width * 0.12, 0, width * 0.76, height);
+  else if (role === "idle") cx.strokeRect(width * 0.1, height * 0.25, width * 0.8, height * 0.5);
+  else if (role === "splash") {
+    const g = cx.createRadialGradient(width * 0.5, height * 0.5, 0, width * 0.5, height * 0.5, Math.min(width, height) * 0.5);
+    g.addColorStop(0, colour);
+    g.addColorStop(1, "#0000");
+    cx.fillStyle = g;
+    cx.fillRect(0, 0, width, height);
+  } else cx.fillRect(width * 0.08, height * 0.23, width * 0.84, height * 0.54);
+  return c;
+}
+function mockLabel(label2) {
+  const c = canvas(256, 72), cx = c.getContext("2d");
+  cx.font = "bold 27px system-ui";
+  cx.textAlign = "center";
+  cx.textBaseline = "middle";
+  cx.shadowColor = "#080c18";
+  cx.shadowBlur = 8;
+  cx.fillStyle = "#e6edff";
+  cx.fillText(label2, 128, 36);
+  return c;
+}
+async function bitmap(file) {
+  const img = await createImageBitmap(file.blob);
+  if (img.width !== file.dimensions.width || img.height !== file.dimensions.height) {
+    img.close();
+    throw Error("Unexpected image dimensions in skin.");
+  }
+  return img;
+}
+async function materializeManiaSkin(record) {
+  const sprites = {}, bitmaps = /* @__PURE__ */ new Map();
+  const get = async (id) => {
+    const file = record.images[id];
+    if (!file) return null;
+    if (!bitmaps.has(file.blob)) bitmaps.set(file.blob, await bitmap(file));
+    return bitmaps.get(file.blob);
+  };
+  const ratios = record.tap.map((id) => record.images[id]?.dimensions).filter((d) => d && d.width > 1 && d.height > 1).map((d) => d.height / d.width).sort((a, b) => a - b);
+  const tapH = Math.round(192 * Math.min(1.45, Math.max(0.18, ratios[Math.floor(ratios.length / 2)] || 0.72)));
+  try {
+    for (let lane = 0; lane < 4; lane++) {
+      const { tap, idle, pressed, splash, hold } = record, color2 = record.colors[lane];
+      const tapId = tap[lane], keyId = idle[lane], pressedId = pressed[lane], headId = hold.head[lane];
+      const tapImg = await get(tapId), keyImg = await get(keyId), pressedImg = await get(pressedId);
+      sprites[tapId] = tapImg ? fit(tapImg, 192, tapH) : mockSprite("tap", color2, 192, tapH);
+      sprites[keyId] = keyImg ? fit(keyImg, 192, tapH) : mockSprite("idle", color2, 192, tapH);
+      sprites[pressedId] = pressedImg ? fit(pressedImg, 192, tapH) : sprites[tapId];
+      const light = await get(splash[lane]);
+      sprites[splash[lane]] = light ? fit(light, 192, tapH) : mockSprite("splash", color2, 192, tapH);
+      const head = await get(headId);
+      sprites[headId] = head ? fit(head, 192, tapH) : sprites[tapId];
+      const bodyId = hold.body[lane], tailId = hold.tail[lane], body = await get(bodyId), tail = await get(tailId);
+      if (body) {
+        const tileH = Math.max(1, Math.round(96 * Math.min(2, body.height / body.width)));
+        const c = canvas(96, Math.max(18, tileH));
+        const cx = c.getContext("2d");
+        for (let top = 0; top < c.height; top += tileH) cx.drawImage(body, 0, top, 96, tileH);
+        sprites[bodyId] = c;
+      } else sprites[bodyId] = mockSprite("body", color2, 96, 24);
+      sprites[tailId] = tail ? fit(tail, 192, tapH) : sprites[headId];
+    }
+    for (const [judgment, id] of Object.entries(record.judgments)) {
+      const img = await get(id);
+      sprites[id] = img ? fit(img, 288, 80) : mockLabel(judgment);
+    }
+    for (const [role, id] of Object.entries(record.hud)) sprites[id] = mockLabel(labels[role]);
+    const { images, ...rest } = record;
+    return { ...rest, sprites, native: false, noteScale: 0.88, noteAspect: 192 / tapH };
+  } finally {
+    for (const image2 of bitmaps.values()) image2.close();
+  }
+}
+var connection;
+function database() {
+  if (!connection) connection = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("meta", { keyPath: "id" });
+      request.result.createObjectStore("skins", { keyPath: "id" });
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        connection = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(Error("Close other PulseFour tabs before importing a skin."));
+  }).catch((e) => {
+    connection = null;
+    throw e;
+  });
+  return connection;
+}
+async function transaction(tables, mode, operation) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const txn = db.transaction(tables, mode), request = operation(txn);
+    txn.oncomplete = () => resolve(request.result);
+    txn.onabort = () => reject(txn.error ?? request.error ?? Error("Could not access locally stored skins."));
+  });
+}
+async function importManiaSkin(input) {
+  const record = await inspectManiaSkin(input), skin = await materializeManiaSkin(record);
+  const { id, name, local, hasHud } = record, meta = { id, name, local, hasHud };
+  await transaction(["meta", "skins"], "readwrite", (txn) => {
+    txn.objectStore("skins").put(record);
+    return txn.objectStore("meta").put(meta);
+  });
+  keep(id, Promise.resolve(skin));
+  return meta;
+}
+function keep(id, promise) {
+  if (cache.has(id)) cache.delete(id);
+  if (cache.size >= 6) cache.delete(cache.keys().next().value);
+  cache.set(id, promise);
+  return promise;
+}
+async function listManiaSkins() {
+  const result = await transaction("meta", "readonly", (txn) => txn.objectStore("meta").getAll());
+  return result.sort((a, b) => a.name.localeCompare(b.name));
+}
+function loadManiaSkin(id) {
+  const cached = cache.get(id);
+  if (cached) return cached;
+  return keep(id, transaction("skins", "readonly", (txn) => txn.objectStore("skins").get(id)).then((record) => {
+    if (!record) throw Error("The imported skin is no longer in this browser.");
+    return materializeManiaSkin(record);
+  }).catch((e) => {
+    cache.delete(id);
+    throw e;
+  }));
+}
+
+// src/skins.js
+var base = new URL("../assets/skins/", import.meta.url);
+var ORIGINAL = Object.freeze({ id: "original", name: "Original", native: true });
+var JUDGMENTS2 = ["Marvelous", "Perfect", "Great", "Good", "Bad", "Miss"];
+function validateManifest(m, w, h) {
+  if (m.schema !== 1 || !m.id || !Array.isArray(m.colors) || m.colors.length !== 4 || !m.sprites || !Number.isFinite(m.noteAspect) || m.noteAspect <= 0 || !Number.isFinite(m.noteScale) || m.noteScale <= 0 || m.noteScale > 1) throw Error("Invalid skin manifest");
+  const names = [];
+  for (const k of ["tap", "idle", "pressed", "splash"]) {
+    if (!Array.isArray(m[k]) || m[k].length !== 4) throw Error("Invalid " + k);
+    names.push(...m[k]);
+  }
+  names.push(...JUDGMENTS2.map((j) => m.judgments?.[j]), m.hud?.combo, m.hud?.score);
+  for (const name of names) {
+    const r = m.sprites[name];
+    if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isInteger) || r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > w || r[1] + r[3] > h) throw Error("Invalid sprite: " + name);
+  }
+  return m;
+}
+function validateHoldAtlas(m, w, h) {
+  if (!m.holdAtlas || !m.holdSprites || !m.hold) throw Error("Incomplete hold artwork");
+  const names = [];
+  for (const role of ["head", "body", "tail"]) {
+    const group = m.hold[role];
+    if (!Array.isArray(group) || group.length !== 4) throw Error("Invalid hold artwork: " + role);
+    names.push(...group);
+  }
+  if (new Set(names).size !== 12) throw Error("Duplicate hold artwork");
+  for (const name of names) {
+    const r = m.holdSprites[name];
+    if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isInteger) || r[0] < 0 || r[1] < 0 || r[2] <= 0 || r[3] <= 0 || r[0] + r[2] > w || r[1] + r[3] > h) throw Error("Invalid hold sprite: " + name);
+  }
+  return m;
+}
+function unpack(atlas, rects, sprites) {
+  for (const [name, [x, y, w, h]] of Object.entries(rects)) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c.getContext("2d").drawImage(atlas, x, y, w, h, 0, 0, w, h);
+    sprites[name] = c;
+  }
+}
+var json = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw Error("Skin request failed: " + url);
+  return r.json();
+};
+var image = (url) => new Promise((resolve, reject) => {
+  const i = new Image();
+  i.onload = () => resolve(i);
+  i.onerror = () => reject(Error("Skin image failed: " + url));
+  i.src = url;
+});
+var registryPromise;
+var cache2 = /* @__PURE__ */ new Map([["original", Promise.resolve(ORIGINAL)]]);
+function listSkins() {
+  return registryPromise ??= json(new URL("registry.json", base)).catch((e) => {
+    registryPromise = null;
+    throw e;
+  });
+}
+function loadSkin(id) {
+  if (id?.startsWith("osu-")) return loadManiaSkin(id);
+  if (cache2.has(id)) return cache2.get(id);
+  const p = (async () => {
+    const item = (await listSkins()).find((s2) => s2.id === id);
+    if (!item || item.native) throw Error("Unknown skin: " + id);
+    const url = new URL(item.manifest, base);
+    url.searchParams.set("build", "exp5-2");
+    const m = await json(url);
+    if (m.id !== id) throw Error("Skin ID mismatch");
+    const atlas = await image(new URL(m.atlas, url));
+    validateManifest(m, atlas.width, atlas.height);
+    const background = new URL(m.background, url).href;
+    await image(background);
+    const sprites = {};
+    unpack(atlas, m.sprites, sprites);
+    if (m.holdAtlas || m.holdSprites || m.hold) {
+      const holdAtlas = await image(new URL(m.holdAtlas, url));
+      validateHoldAtlas(m, holdAtlas.width, holdAtlas.height);
+      unpack(holdAtlas, m.holdSprites, sprites);
+    }
+    return { ...m, sprites, background };
+  })().catch((e) => {
+    cache2.delete(id);
+    throw e;
+  });
+  cache2.set(id, p);
+  return p;
+}
+function spriteSize(skin, lw) {
+  const w = Math.min(lw * skin.noteScale, 76);
+  return [w, w / skin.noteAspect];
+}
+function drawPreview(host, skin) {
+  host.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const c = document.createElement("canvas");
+    c.width = 72;
+    c.height = 72;
+    const ctx2 = c.getContext("2d");
+    if (skin.native) {
+      ctx2.fillStyle = i === 0 || i === 3 ? "#77ddf7" : "#a59bff";
+      ctx2.fillRect(4, 30, 64, 12);
+    } else {
+      ctx2.drawImage(skin.sprites[skin.tap[i]], 4, 4, 64, 64);
+    }
+    host.append(c);
+  }
+}
+var urls = /* @__PURE__ */ new WeakMap();
+function skinSpriteURL(skin, name) {
+  const sprite2 = skin.sprites[name];
+  if (!urls.has(sprite2)) urls.set(sprite2, sprite2.toDataURL());
+  return urls.get(sprite2);
+}
+
+// src/hold-render.js
+function holdSpan(note, time, lead, receptor) {
+  if (!Number.isFinite(note.end) || note.end <= note.t) return null;
+  const active = note.state === 2;
+  const head = active ? receptor : receptor - (note.t - time) * receptor / lead;
+  const tail = receptor - (note.end - time) * receptor / lead;
+  return { head, tail, active, top: Math.max(-1, tail), bottom: Math.max(-1, head) };
+}
+function paintHold(ctx2, span, x, width, color2) {
+  if (!span) return;
+  const { top, bottom, tail, active } = span, height = Math.max(0, bottom - top);
+  ctx2.fillStyle = color2;
+  ctx2.globalAlpha = active ? 0.82 : 0.48;
+  ctx2.fillRect(x - width / 2, top, width, height);
+  ctx2.globalAlpha = active ? 1 : 0.82;
+  ctx2.fillRect(x - width * 0.12, top, width * 0.24, height);
+  if (tail >= 0) ctx2.fillRect(x - width * 0.63, tail - 2, width * 1.26, 4);
+  ctx2.globalAlpha = 1;
+}
+function placeHoldMeshes(pool, spans, makeMesh, place) {
+  const count = spans.length;
+  while (pool.length < count) pool.push([makeMesh(2.45), makeMesh(2.51), makeMesh(2.55)]);
+  for (let i = 0; i < pool.length; i++) {
+    const [body, spine, cap] = pool[i], s2 = spans[i];
+    body.visible = spine.visible = !!s2;
+    cap.visible = !!s2 && s2.tail >= 0;
+    if (!s2) continue;
+    const h = Math.max(0, s2.bottom - s2.top), y = (s2.top + s2.bottom) / 2;
+    for (const [mesh, opacity] of [[body, s2.active ? 0.82 : 0.48], [spine, 0.8], [cap, 0.95]]) {
+      mesh.material.color.set(s2.color);
+      mesh.material.transparent = true;
+      mesh.material.depthWrite = false;
+      mesh.material.opacity = opacity;
+    }
+    place(body, s2.x, y, s2.width, h);
+    place(spine, s2.x, y, s2.width * 0.24, h);
+    if (cap.visible) place(cap, s2.x, s2.tail, s2.width * 1.26, 4);
+  }
+}
+
+// src/skin-hold-art.js
+function paintHoldArt(ctx2, span, x, width, body, cap) {
+  const tile = body.height / body.width * width;
+  let y = span.top;
+  while (y < span.bottom) {
+    const height = Math.min(tile, span.bottom - y);
+    ctx2.drawImage(body, 0, 0, body.width, body.height * height / tile, x - width / 2, y, width, height);
+    y += height;
+  }
+  if (span.tail >= 0) {
+    const sw = width * 1.14, sh = cap.height / cap.width * sw;
+    ctx2.drawImage(cap, x - sw / 2, span.tail - sh / 2, sw, sh);
+  }
+}
+function paintHoldArtMeshes(pool, bodies, makeMesh, place, sprite2, textures, three2) {
+  while (pool.length < bodies.length) {
+    const body = makeMesh(2.48), tail = makeMesh(2.55);
+    body.geometry = body.geometry.clone();
+    pool.push({ body, tail });
+  }
+  for (const [i, { body, tail }] of pool.entries()) {
+    const s2 = bodies[i];
+    body.visible = !!s2;
+    tail.visible = !!s2 && s2.tail >= 0;
+    if (!s2) continue;
+    sprite2(body, s2.body);
+    sprite2(tail, s2.cap);
+    const texture = textures.get(s2.body), img = texture.image;
+    if (texture.wrapT !== three2.RepeatWrapping) {
+      texture.wrapT = three2.RepeatWrapping;
+      texture.needsUpdate = true;
+    }
+    const height = Math.max(0, s2.bottom - s2.top), tile = s2.width * img.height / img.width;
+    const top = 1 - (s2.top - s2.tail) / tile;
+    const uv = body.geometry.attributes.uv, position = body.geometry.attributes.position;
+    for (let k = 0; k < uv.count; k++) uv.setY(k, position.getY(k) > 0 ? top : top - height / tile);
+    uv.needsUpdate = true;
+    body.material.opacity = s2.active ? 1 : 0.82;
+    place(body, s2.x, (s2.top + s2.bottom) / 2, s2.width, height);
+    if (tail.visible) {
+      const size2 = s2.width * 1.14, image2 = textures.get(s2.cap).image;
+      place(tail, s2.x, s2.tail, size2, size2 * image2.height / image2.width);
+    }
+  }
+}
+
+// src/skin-render.js?v=exp5-2
+var HIT = 0.82;
+var LIFE = 0.18;
+var Effects = class {
+  constructor(skin, visible2) {
+    this.skin = skin;
+    this.visible = visible2;
+    this.hits = [-Infinity, -Infinity, -Infinity, -Infinity];
+  }
+  onJudgments(events, t) {
+    for (const e of events) if (e.judge !== "Miss") this.hits[e.lane] = t;
+  }
+  opacity(i, t) {
+    return Math.max(0, Math.min(1, 1 - (t - this.hits[i]) / LIFE));
+  }
+};
+var CanvasSkin = class extends Effects {
+  constructor(host, skin, visible2) {
+    super(skin, visible2);
+    this.host = host;
+    this.kind = "Canvas 2D \xB7 " + skin.name;
+    this.canvas = document.createElement("canvas");
+    this.canvas.setAttribute("aria-label", "Four lane rhythm highway");
+    host.replaceChildren(this.canvas);
+    this.ctx = this.canvas.getContext("2d");
+  }
+  draw(notes, t, lead, pressed, keys, active = []) {
+    const w = this.host.clientWidth || 400, h = this.host.clientHeight || 600, d = Math.min(devicePixelRatio || 1, 2), c = this.ctx, lw = w / 4, y = h * HIT, [nw, nh] = spriteSize(this.skin, lw), s2 = this.skin;
+    if (this.canvas.width !== Math.round(w * d) || this.canvas.height !== Math.round(h * d)) {
+      this.canvas.width = Math.round(w * d);
+      this.canvas.height = Math.round(h * d);
+    }
+    c.setTransform(d, 0, 0, d, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const draw = (id, x, yy, ww, hh) => c.drawImage(s2.sprites[id], x - ww / 2, yy - hh / 2, ww, hh);
+    for (let i = 0; i < 4; i++) {
+      const x = (i + 0.5) * lw;
+      c.fillStyle = pressed[i] ? "#242039c4" : i % 2 ? "#10142799" : "#0b1020a8";
+      c.fillRect(i * lw, 0, lw, h);
+      c.fillStyle = s2.colors[i];
+      c.globalAlpha = 0.5;
+      c.fillRect(i * lw, 0, 1, h);
+      c.globalAlpha = 1;
+      draw(pressed[i] ? s2.pressed[i] : s2.idle[i], x, y, nw, nh);
+      c.fillStyle = "#cbd7f3";
+      c.font = "bold 17px system-ui";
+      c.textAlign = "center";
+      c.fillText(keys[i], x, y + nh / 2 + 20);
+    }
+    c.fillStyle = "#afb9d0";
+    c.globalAlpha = 0.5;
+    c.fillRect(0, y, w, 1);
+    c.globalAlpha = 1;
+    const list = this.visible(notes, t, lead, active);
+    for (const n of list) {
+      const span = holdSpan(n, t, lead, y), x = (n.lane + 0.5) * lw;
+      if (span && s2.hold) {
+        c.globalAlpha = span.active ? 1 : 0.82;
+        paintHoldArt(c, span, x, nw * 0.53, s2.sprites[s2.hold.body[n.lane]], s2.sprites[s2.hold.tail[n.lane]]);
+        c.globalAlpha = 1;
+      } else paintHold(c, span, x, nw * 0.42, s2.colors[n.lane]);
+    }
+    for (const n of list) draw(n.end && s2.hold ? s2.hold.head[n.lane] : s2.tap[n.lane], (n.lane + 0.5) * lw, n.state === 2 ? y : y - (n.t - t) * y / lead, nw, nh);
+    for (let i = 0; i < 4; i++) {
+      c.globalAlpha = this.opacity(i, t);
+      if (c.globalAlpha > 0) draw(s2.splash[i], (i + 0.5) * lw, y, nw * 1.35, nh * 1.35);
+    }
+    c.globalAlpha = 1;
+  }
+  dispose() {
+    this.canvas.remove();
+  }
+};
+var ThreeSkin = class extends Effects {
+  constructor(host, T, skin, visible2) {
+    super(skin, visible2);
+    this.host = host;
+    this.kind = "Three.js WebGL \xB7 " + skin.name;
+    this.T = T;
+    this.r = new T.WebGLRenderer({ antialias: true, alpha: true });
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.r.setClearColor(0, 0);
+    this.r.outputColorSpace = T.SRGBColorSpace;
+    host.replaceChildren(this.r.domElement);
+    this.scene = new T.Scene();
+    this.camera = new T.OrthographicCamera(0, 1, 0, -1, 0.1, 100);
+    this.camera.position.z = 10;
+    this.geo = new T.PlaneGeometry(1, 1);
+    this.textures = /* @__PURE__ */ new Map();
+    for (const [id, c] of Object.entries(skin.sprites)) {
+      const tx = new T.CanvasTexture(c);
+      tx.colorSpace = T.SRGBColorSpace;
+      this.textures.set(id, tx);
+    }
+    this.pool = [];
+    this.holdPool = [];
+    this.artPool = [];
+    this.labels = [];
+    this.lanes = [];
+    this.receptors = [];
+    this.splashes = [];
+    this.lines = [];
+    for (let i = 0; i < 4; i++) {
+      this.lanes.push(this.mesh(725024, 0, true));
+      this.lines.push(this.mesh(skin.colors[i], 1));
+      this.receptors.push(this.mesh(16777215, 2, true));
+      this.splashes.push(this.mesh(16777215, 5, true));
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 64;
+      const tx = new T.CanvasTexture(c);
+      const m = this.mesh(16777215, 3, true);
+      m.material.map = tx;
+      this.labels.push({ c, tx, m, key: "" });
+    }
+    this.line = this.mesh(6648714, 1.1);
+  }
+  mesh(color2, z, transparent = false) {
+    const m = new this.T.Mesh(this.geo, new this.T.MeshBasicMaterial({ color: color2, transparent, depthWrite: !transparent }));
+    m.position.z = z;
+    m.renderOrder = z;
+    this.scene.add(m);
+    return m;
+  }
+  place(m, x, y, w, h) {
+    m.position.x = x;
+    m.position.y = -y;
+    m.scale.set(w, h, 1);
+  }
+  sprite(m, id) {
+    const tx = this.textures.get(id);
+    if (m.material.map !== tx) {
+      m.material.map = tx;
+      m.material.needsUpdate = true;
+    }
+  }
+  draw(notes, t, lead, pressed, keys, active = []) {
+    const w = this.host.clientWidth || 400, h = this.host.clientHeight || 600;
+    if (w !== this.w || h !== this.h) {
+      this.w = w;
+      this.h = h;
+      this.r.setSize(w, h, false);
+      this.camera.right = w;
+      this.camera.bottom = -h;
+      this.camera.updateProjectionMatrix();
+    }
+    const lw = w / 4, y = h * HIT, [nw, nh] = spriteSize(this.skin, lw), s2 = this.skin;
+    for (let i = 0; i < 4; i++) {
+      const x = (i + 0.5) * lw;
+      this.place(this.lanes[i], x, h / 2, lw, h);
+      this.lanes[i].material.color.set(pressed[i] ? 2367545 : i % 2 ? 1053735 : 725024);
+      this.lanes[i].material.opacity = pressed[i] ? 0.77 : i % 2 ? 0.6 : 0.66;
+      this.place(this.lines[i], i * lw, h / 2, 1, h);
+      this.sprite(this.receptors[i], pressed[i] ? s2.pressed[i] : s2.idle[i]);
+      this.place(this.receptors[i], x, y, nw, nh);
+      const l = this.labels[i];
+      if (l.key !== keys[i]) {
+        const c = l.c.getContext("2d");
+        c.clearRect(0, 0, 128, 64);
+        c.fillStyle = "#cbd7f3";
+        c.font = "bold 40px sans-serif";
+        c.textAlign = "center";
+        c.fillText(keys[i], 64, 46);
+        l.key = keys[i];
+        l.tx.needsUpdate = true;
+      }
+      this.place(l.m, x, y + nh / 2 + 15, 64, 32);
+      const fx = this.splashes[i];
+      fx.material.opacity = this.opacity(i, t);
+      fx.visible = fx.material.opacity > 0;
+      this.sprite(fx, s2.splash[i]);
+      this.place(fx, x, y, nw * 1.35, nh * 1.35);
+    }
+    this.place(this.line, w / 2, y, w, 1);
+    const v = this.visible(notes, t, lead, active);
+    const bodies = v.flatMap((n) => {
+      const span = holdSpan(n, t, lead, y);
+      return span ? [{ ...span, x: (n.lane + 0.5) * lw, width: nw * (s2.hold?.body?.length ? 0.53 : 0.42), color: s2.colors[n.lane], body: s2.hold?.body[n.lane], cap: s2.hold?.tail[n.lane] }] : [];
+    });
+    if (s2.hold) paintHoldArtMeshes(this.artPool, bodies, (z) => this.mesh(16777215, z, true), this.place.bind(this), this.sprite.bind(this), this.textures, this.T);
+    else placeHoldMeshes(this.holdPool, bodies, (z) => this.mesh(16777215, z, true), this.place.bind(this));
+    while (this.pool.length < v.length) this.pool.push(this.mesh(16777215, 4, true));
+    for (let i = 0; i < this.pool.length; i++) {
+      const m = this.pool[i];
+      m.visible = i < v.length;
+      if (!m.visible) continue;
+      const n = v[i];
+      this.sprite(m, n.end && s2.hold ? s2.hold.head[n.lane] : s2.tap[n.lane]);
+      this.place(m, (n.lane + 0.5) * lw, n.state === 2 ? y : y - (n.t - t) * y / lead, nw, nh);
+    }
+    this.r.render(this.scene, this.camera);
+  }
+  dispose() {
+    for (const { body } of this.artPool) body.geometry.dispose();
+    for (const tx of this.textures.values()) tx.dispose();
+    for (const l of this.labels) l.tx.dispose();
+    this.scene.traverse((x) => x.material?.dispose());
+    this.geo.dispose();
+    this.r.dispose();
+    this.r.domElement.remove();
+  }
+};
+function createSkinnedStage(host, T, skin, visible2) {
+  if (T) try {
+    return new ThreeSkin(host, T, skin, visible2);
+  } catch (e) {
+    console.warn("Skin WebGL unavailable", e);
+  }
+  return new CanvasSkin(host, skin, visible2);
+}
+
+// src/render.js?v=exp5-2
+var COLORS2 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
+var RECEPTOR = 0.82;
+var three = null;
+var rendererName = "Canvas fallback";
+async function loadThree() {
+  for (const url of ["../node_modules/three/build/three.module.js", "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"]) {
+    try {
+      three = await import(url);
+      rendererName = "Three.js ready";
+      return three;
+    } catch {
+    }
+  }
+  return null;
+}
+function visible(notes, t, lead, active = []) {
+  let lo = 0, hi = notes.length;
+  while (lo < hi) {
+    const m = lo + hi >> 1;
+    if (notes[m].t < t - 0.18) lo = m + 1;
+    else hi = m;
+  }
+  const out = active.filter((n) => n && n.state === 2);
+  for (let i = lo; i < notes.length && notes[i].t <= t + lead; i++) {
+    if (!notes[i].state) out.push(notes[i]);
+  }
+  return out;
+}
+var CanvasStage = class {
+  constructor(host) {
+    this.kind = "Canvas 2D fallback";
+    this.canvas = document.createElement("canvas");
+    this.canvas.setAttribute("aria-label", "Four lane rhythm highway");
+    host.replaceChildren(this.canvas);
+    this.ctx = this.canvas.getContext("2d");
+    this.host = host;
+    this.resize();
+  }
+  resize() {
+    const d = Math.min(devicePixelRatio || 1, 2), w = this.host.clientWidth || 400, h = this.host.clientHeight || 600;
+    this.w = w;
+    this.h = h;
+    if (this.canvas.width !== Math.round(w * d) || this.canvas.height !== Math.round(h * d)) {
+      this.canvas.width = Math.round(w * d);
+      this.canvas.height = Math.round(h * d);
+    }
+    this.ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  draw(notes, t, lead, pressed, keys, active = []) {
+    this.resize();
+    const { ctx: c, w, h } = this, lw = w / 4, y = h * RECEPTOR;
+    c.clearRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      c.fillStyle = pressed[i] ? "#303b59c4" : i % 2 ? "#151d2b99" : "#101724a8";
+      c.fillRect(i * lw, 0, lw, h);
+      c.fillStyle = "#344052";
+      c.fillRect(i * lw, 0, 1, h);
+      c.strokeStyle = COLORS2[i];
+      c.lineWidth = 2;
+      c.strokeRect(i * lw + 8, y - 10, lw - 16, 20);
+      c.fillStyle = pressed[i] ? COLORS2[i] : "#26354b";
+      c.fillRect(i * lw + 8, y - 9, lw - 16, 18);
+      c.fillStyle = "#aab8cf";
+      c.font = "bold 17px system-ui";
+      c.textAlign = "center";
+      c.fillText(keys[i], (i + 0.5) * lw, y + 42);
+    }
+    c.fillStyle = "#8598b5";
+    c.fillRect(0, y - 1, w, 1);
+    const list = visible(notes, t, lead, active);
+    for (const n of list) paintHold(c, holdSpan(n, t, lead, y), (n.lane + 0.5) * lw, lw * 0.36, COLORS2[n.lane]);
+    for (const n of list) {
+      const ny = n.state === 2 ? y : y - (n.t - t) * y / lead, x = n.lane * lw + 8;
+      c.fillStyle = COLORS2[n.lane];
+      c.shadowColor = COLORS2[n.lane];
+      c.shadowBlur = 8;
+      c.fillRect(x, ny - 7, lw - 16, 14);
+      c.shadowBlur = 0;
+      c.fillStyle = "#fff9";
+      c.fillRect(x, ny - 7, lw - 16, 2);
+    }
+  }
+  dispose() {
+    this.canvas.remove();
+  }
+};
+var ThreeStage = class {
+  constructor(host, T) {
+    this.kind = "Three.js WebGL";
+    this.host = host;
+    this.T = T;
+    this.r = new T.WebGLRenderer({ antialias: true, alpha: true });
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.r.setClearColor(0, 0);
+    this.r.outputColorSpace = T.SRGBColorSpace;
+    host.replaceChildren(this.r.domElement);
+    this.scene = new T.Scene();
+    this.camera = new T.OrthographicCamera(-2, 2, 1, -1, 0.1, 100);
+    this.camera.position.z = 10;
+    this.geo = new T.PlaneGeometry(1, 1);
+    this.pool = [];
+    this.holdPool = [];
+    this.lanes = [];
+    this.receptors = [];
+    this.labels = [];
+    this.lines = [];
+    for (let i = 0; i < 4; i++) {
+      this.lanes.push(this.mesh(i % 2 ? 1383723 : 1054500, 0));
+      Object.assign(this.lanes[i].material, { transparent: true, depthWrite: false, opacity: i % 2 ? 0.6 : 0.66 });
+      this.lines.push(this.mesh(3424338, 1));
+      this.receptors.push(this.mesh(COLORS2[i], 2));
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 64;
+      const tx = new T.CanvasTexture(c);
+      const m = new T.Mesh(this.geo, new T.MeshBasicMaterial({ map: tx, transparent: true }));
+      m.position.z = 3;
+      this.scene.add(m);
+      this.labels.push({ c, tx, m, key: "" });
+    }
+    this.line = this.mesh(8755381, 1.1);
+    this.resize();
+  }
+  mesh(color2, z) {
+    const m = new this.T.Mesh(this.geo, new this.T.MeshBasicMaterial({ color: color2 }));
+    m.position.z = z;
+    this.scene.add(m);
+    return m;
+  }
+  resize() {
+    const w = this.host.clientWidth || 400, h = this.host.clientHeight || 600;
+    if (w === this.w && h === this.h) return;
+    this.w = w;
+    this.h = h;
+    this.r.setSize(w, h, false);
+    this.camera.left = 0;
+    this.camera.right = w;
+    this.camera.top = 0;
+    this.camera.bottom = -h;
+    this.camera.updateProjectionMatrix();
+  }
+  place(m, x, y, w, h) {
+    m.position.x = x;
+    m.position.y = -y;
+    m.scale.set(w, h, 1);
+  }
+  draw(notes, t, lead, pressed, keys, active = []) {
+    this.resize();
+    const { w, h } = this, lw = w / 4, y = h * RECEPTOR;
+    for (let i = 0; i < 4; i++) {
+      const x = (i + 0.5) * lw;
+      this.place(this.lanes[i], x, h / 2, lw, h);
+      this.lanes[i].material.color.set(pressed[i] ? 3160921 : i % 2 ? 1383723 : 1054500);
+      this.lanes[i].material.opacity = pressed[i] ? 0.77 : i % 2 ? 0.6 : 0.66;
+      this.place(this.lines[i], i * lw, h / 2, 1, h);
+      this.place(this.receptors[i], x, y, lw - 16, 20);
+      this.receptors[i].material.color.set(pressed[i] ? COLORS2[i] : 3491682);
+      const l = this.labels[i];
+      if (l.key !== keys[i]) {
+        const c = l.c.getContext("2d");
+        c.clearRect(0, 0, 128, 64);
+        c.fillStyle = "#aab8cf";
+        c.font = "bold 40px sans-serif";
+        c.textAlign = "center";
+        c.fillText(keys[i], 64, 46);
+        l.key = keys[i];
+        l.tx.needsUpdate = true;
+      }
+      this.place(l.m, x, y + 34, 64, 32);
+    }
+    this.place(this.line, w / 2, y, w, 1);
+    const v = visible(notes, t, lead, active);
+    const bodies = v.flatMap((n) => {
+      const span = holdSpan(n, t, lead, y);
+      return span ? [{ ...span, x: (n.lane + 0.5) * lw, width: lw * 0.36, color: COLORS2[n.lane] }] : [];
+    });
+    placeHoldMeshes(this.holdPool, bodies, (z) => this.mesh(16777215, z), this.place.bind(this));
+    while (this.pool.length < v.length) this.pool.push(this.mesh(16777215, 4));
+    for (let i = 0; i < this.pool.length; i++) {
+      const m = this.pool[i];
+      m.visible = i < v.length;
+      if (!m.visible) continue;
+      const n = v[i];
+      m.material.color.set(COLORS2[n.lane]);
+      this.place(m, (n.lane + 0.5) * lw, n.state === 2 ? y : y - (n.t - t) * y / lead, lw - 16, 14);
+    }
+    this.r.render(this.scene, this.camera);
+  }
+  dispose() {
+    for (const l of this.labels) l.tx.dispose();
+    this.scene.traverse((x) => x.material?.dispose());
+    this.geo.dispose();
+    this.r.dispose();
+    this.r.domElement.remove();
+  }
+};
+function createStage(host, skin, renderer = "auto") {
+  const available2 = renderer === "canvas" ? null : three;
+  if (skin && !skin.native) return createSkinnedStage(host, available2, skin, visible);
+  if (available2) {
+    try {
+      return new ThreeStage(host, available2);
+    } catch (e) {
+      console.warn("WebGL unavailable:", e);
+    }
+  }
+  return new CanvasStage(host);
+}
+
+// src/play-session-exp5.js
+var WINDOWS = [["Marvelous", 0.025, 1e3], ["Perfect", 0.05, 950], ["Great", 0.085, 750], ["Good", 0.12, 450], ["Bad", 0.16, 150]];
+var JUDGES = [...WINDOWS.map((x) => x[0]), "Miss"];
+var MISS_WINDOW = WINDOWS.at(-1)[1];
+var HOLD_RELEASE_GRACE = 0.075;
+var HOLD_REGRIP_GRACE = 0.14;
+var JudgeEngine = class {
+  constructor(chart) {
+    this.notes = chart.notes.map((n) => ({ ...n, state: 0 }));
+    this.lanes = Array.from({ length: 4 }, (_, i) => this.notes.filter((n) => n.lane === i));
+    this.cursors = [0, 0, 0, 0];
+    this.holds = [null, null, null, null];
+    this.counts = Object.fromEntries(JUDGES.map((j) => [j, 0]));
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.points = 0;
+    this.done = 0;
+    this.offsets = [];
+    this.events = [];
+    this.completedHolds = 0;
+  }
+  apply(n, j, p, delta) {
+    n.state = 1;
+    this.counts[j]++;
+    this.done++;
+    this.points += p;
+    if (j === "Miss" || j === "Bad") this.combo = 0;
+    else {
+      this.combo++;
+      this.maxCombo = Math.max(this.combo, this.maxCombo);
+    }
+    if (delta !== null) this.offsets.push(delta);
+    this.events.push({ judge: j, delta, lane: n.lane });
+  }
+  settle(lane, clear) {
+    const n = this.holds[lane];
+    if (!n) return null;
+    this.holds[lane] = null;
+    const j = clear ? n.head[0] : "Miss";
+    if (clear) this.completedHolds++;
+    this.apply(n, j, clear ? n.head[2] : 0, clear ? n.headDelta : null);
+    return j;
+  }
+  advance(t) {
+    for (let lane = 0; lane < 4; lane++) {
+      const hold = this.holds[lane];
+      if (hold) {
+        if (hold.regrip != null) {
+          if (t >= hold.regrip || t >= hold.end) this.settle(lane, false);
+        } else if (t >= hold.end) this.settle(lane, true);
+      }
+      const a = this.lanes[lane];
+      while (this.cursors[lane] < a.length) {
+        const n = a[this.cursors[lane]];
+        if (n.state) {
+          this.cursors[lane]++;
+          continue;
+        }
+        if (t - n.t <= MISS_WINDOW) break;
+        this.apply(n, "Miss", 0, null);
+        this.cursors[lane]++;
+      }
+    }
+  }
+  hit(lane, t) {
+    this.advance(t);
+    const hold = this.holds[lane];
+    if (hold) {
+      if (hold.regrip != null) {
+        hold.regrip = null;
+        return "Hold";
+      }
+      return null;
+    }
+    const a = this.lanes[lane];
+    let note = null;
+    for (let k = this.cursors[lane]; k < a.length; k++) {
+      const x = a[k];
+      if (x.t - t > MISS_WINDOW) break;
+      if (!x.state && Math.abs(t - x.t) <= MISS_WINDOW && (!note || Math.abs(t - x.t) < Math.abs(t - note.t))) note = x;
+    }
+    if (!note) return null;
+    const delta = t - note.t, w = WINDOWS.find((x) => Math.abs(delta) <= x[1] + 1e-9);
+    if (!w) return null;
+    if (Number.isFinite(note.end) && note.end > note.t) {
+      note.state = 2;
+      note.head = w;
+      note.headDelta = delta;
+      this.holds[lane] = note;
+      return "Hold";
+    }
+    this.apply(note, w[0], w[2], delta);
+    return w[0];
+  }
+  release(lane, t) {
+    const n = this.holds[lane];
+    if (!n || n.regrip != null) return null;
+    return this.settle(lane, t >= n.end - HOLD_RELEASE_GRACE - 1e-9);
+  }
+  resume(t, pressed) {
+    for (let lane = 0; lane < 4; lane++) {
+      const hold = this.holds[lane];
+      if (hold) hold.regrip = pressed[lane] ? null : t + HOLD_REGRIP_GRACE;
+    }
+  }
+  get accuracy() {
+    return this.done ? this.points / (this.done * 1e3) * 100 : 100;
+  }
+  get score() {
+    return Math.round(this.points / (Math.max(1, this.notes.length) * 1e3) * 1e6);
+  }
+  result() {
+    for (let lane = 0; lane < 4; lane++) this.settle(lane, false);
+    this.advance(Infinity);
+    return {
+      score: this.score,
+      accuracy: this.accuracy,
+      maxCombo: this.maxCombo,
+      counts: { ...this.counts },
+      meanOffset: this.offsets.length ? this.offsets.reduce((a, b) => a + b, 0) / this.offsets.length * 1e3 : 0,
+      total: this.notes.length,
+      completedHolds: this.completedHolds
+    };
+  }
+};
+var AudioClock = class {
+  constructor(ctx2, buffer, volume) {
+    this.ctx = ctx2;
+    this.buffer = buffer;
+    this.volume = volume;
+    this.source = null;
+    this.anchor = 0;
+    this.position = 0;
+    this.playing = false;
+    this.gain = ctx2.createGain();
+    this.gain.gain.value = volume;
+    this.gain.connect(ctx2.destination);
+  }
+  start(position = -3) {
+    this.stopSource();
+    this.position = position;
+    this.anchor = this.ctx.currentTime - position;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.buffer;
+    source.connect(this.gain);
+    source.start(Math.max(this.ctx.currentTime, this.anchor), Math.max(0, position));
+    this.source = source;
+    this.playing = true;
+  }
+  now() {
+    return this.playing ? this.ctx.currentTime - this.anchor : this.position;
+  }
+  pause() {
+    this.position = this.now();
+    this.playing = false;
+    this.stopSource();
+  }
+  stopSource() {
+    if (this.source) {
+      try {
+        this.source.stop();
+      } catch {
+      }
+      this.source.disconnect();
+      this.source = null;
+    }
+  }
+  dispose() {
+    this.pause();
+    this.gain.disconnect();
+  }
+};
+
+// src/hud-layout.js
+var HUD_ITEMS = Object.freeze({
+  score: { label: "Score", short: "Score", selector: "#score", withLabel: true, x: 10, y: 15 },
+  accuracy: { label: "Accuracy", short: "Accuracy", selector: "#accuracy", withLabel: true, x: 10, y: 29 },
+  maxCombo: { label: "Maximum combo", short: "Max combo", selector: "#maxCombo", withLabel: true, x: 10, y: 43 },
+  combo: { label: "Live combo", short: "Combo", selector: "#combo", x: 50, y: 34 },
+  judgment: { label: "Hit judgment", short: "Judgment", selector: "#judgment", x: 50, y: 49 },
+  judgments: { label: "Judgment counts", short: "Counts", selector: "#judges", x: 10, y: 64 },
+  keyLegend: { label: "Key legend", short: "Keys", selector: "#keyLegend", x: 88, y: 35 },
+  inputOverlay: { label: "Live key overlay", short: "Inputs", selector: "#inputOverlay", x: 50, y: 87 },
+  hold: { label: "Hold status", short: "Hold", selector: "#holdStatus", x: 88, y: 50 },
+  time: { label: "Time and progress", short: "Progress", selector: ".game-time", x: 50, y: 5 }
+});
+var ids = Object.keys(HUD_ITEMS);
+var limit = (n) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10;
+var validNumber = (x) => typeof x === "number" && Number.isFinite(x);
+var copy = (value) => Object.fromEntries(Object.entries(value).map(([id, point]) => [id, { ...point }]));
+function normalizeHudLayout(value) {
+  const normalized = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return normalized;
+  for (const id of ids) {
+    const point = Object.hasOwn(value, id) ? value[id] : null;
+    if (point && validNumber(point.x) && validNumber(point.y)) normalized[id] = { x: limit(point.x), y: limit(point.y) };
+  }
+  return normalized;
+}
+function moveHudPoint(point, dx, dy) {
+  return { x: limit(point.x + dx), y: limit(point.y + dy) };
+}
+function putPoint(el, point) {
+  el.style.setProperty("--hud-x", point.x + "%");
+  el.style.setProperty("--hud-y", point.y + "%");
+  el.style.setProperty("--hud-tx", -point.x + "%");
+  el.style.setProperty("--hud-ty", -point.y + "%");
+}
+var gameStates = /* @__PURE__ */ new WeakMap();
+function restore(entry) {
+  entry.anchor.replaceWith(...entry.nodes);
+  entry.widget.remove();
+}
+function applyHudLayout(gameRoot, value) {
+  if (!gameRoot) return;
+  const layout = normalizeHudLayout(value);
+  let state2 = gameStates.get(gameRoot);
+  if (!state2) {
+    if (!Object.keys(layout).length) return;
+    const layer = gameRoot.ownerDocument.createElement("div");
+    layer.className = "custom-hud-layer";
+    gameRoot.append(layer);
+    state2 = { layer, moved: /* @__PURE__ */ new Map() };
+    gameStates.set(gameRoot, state2);
+  }
+  for (const [id, entry] of state2.moved) {
+    if (!layout[id]) {
+      restore(entry);
+      state2.moved.delete(id);
+    }
+  }
+  for (const [id, point] of Object.entries(layout)) {
+    let entry = state2.moved.get(id);
+    if (!entry) {
+      const item = HUD_ITEMS[id], el = gameRoot.querySelector(item.selector);
+      if (!el) continue;
+      const before = el.previousElementSibling;
+      const nodes = item.withLabel && before?.tagName === "SMALL" ? [before, el] : [el];
+      const doc = gameRoot.ownerDocument, anchor = doc.createComment("hud:" + id), widget = doc.createElement("div");
+      nodes[0].before(anchor);
+      widget.className = "hud-widget";
+      widget.dataset.hudItem = id;
+      widget.append(...nodes);
+      state2.layer.append(widget);
+      entry = { anchor, widget, nodes };
+      state2.moved.set(id, entry);
+    }
+    putPoint(entry.widget, point);
+  }
+  if (!state2.moved.size) {
+    state2.layer.remove();
+    gameStates.delete(gameRoot);
+  }
+}
+var HUD_LAYOUT_MARKUP = `
+<div class="hud-layout-editor" data-hud-layout-editor>
+ <p class="hud-layout-help">Drag an item in the preview, or select it and set its position below. Arrow keys move the selected item; hold Shift for larger steps. Default positions are left unchanged until you move an item.</p>
+ <div class="hud-layout-map" data-hud-layout-map role="group" aria-label="HUD layout preview">
+  <div class="hud-layout-stage" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+  ${ids.map((id) => `<button type="button" class="hud-layout-marker" data-hud-layout-marker="${id}" aria-label="${HUD_ITEMS[id].label}" aria-pressed="false">${HUD_ITEMS[id].short}</button>`).join("")}
+ </div>
+ <div class="hud-layout-controls">
+  <label class="hud-layout-choice">HUD element <select data-hud-layout-select>${ids.map((id) => `<option value="${id}">${HUD_ITEMS[id].label}</option>`).join("")}</select></label>
+  <label>Horizontal % <input type="number" min="0" max="100" step=".1" inputmode="decimal" data-hud-layout-x></label>
+  <label>Vertical % <input type="number" min="0" max="100" step=".1" inputmode="decimal" data-hud-layout-y></label>
+ </div>
+ <p class="hud-layout-status muted" data-hud-layout-status role="status" aria-live="polite"></p>
+ <div class="hud-layout-actions">
+  <button type="button" class="secondary" data-hud-layout-reset-item>Reset selected item</button>
+  <button type="button" class="secondary" data-hud-layout-reset-all>Reset HUD layout</button>
+ </div>
+</div>`;
+function mountHudLayoutEditor({ root, value, onChange = () => {
+} }) {
+  const container = root?.matches("[data-hud-layout-editor]") ? root : root?.querySelector("[data-hud-layout-editor]");
+  if (!container) throw Error("HUD layout editor markup is missing.");
+  const find = (key) => container.querySelector("[data-hud-layout-" + key + "]");
+  const map = find("map"), chooser = find("select"), x = find("x"), y = find("y"), status = find("status");
+  const buttonOne = find("reset-item"), buttonAll = find("reset-all");
+  const markers = new Map([...container.querySelectorAll("[data-hud-layout-marker]")].map((e) => [e.dataset.hudLayoutMarker, e]));
+  let layout = normalizeHudLayout(value), selected2 = ids[0], drag = null;
+  const point = (id) => layout[id] ?? HUD_ITEMS[id];
+  const notify = () => onChange(copy(layout));
+  function refresh({ fields = true, announcement = true } = {}) {
+    for (const [id, el] of markers) {
+      putPoint(el, point(id));
+      el.setAttribute("aria-pressed", String(selected2 === id));
+      el.dataset.custom = String(Object.hasOwn(layout, id));
+    }
+    chooser.value = selected2;
+    if (fields) {
+      x.value = String(point(selected2).x);
+      y.value = String(point(selected2).y);
+    }
+    buttonOne.disabled = !layout[selected2];
+    buttonAll.disabled = !Object.keys(layout).length;
+    if (announcement) {
+      const p = layout[selected2];
+      status.textContent = p ? `${HUD_ITEMS[selected2].label}: ${p.x}% horizontal, ${p.y}% vertical.` : `${HUD_ITEMS[selected2].label}: default position.`;
+    }
+  }
+  function update(x2, y2, { notifyNow = true } = {}) {
+    layout[selected2] = { x: limit(x2), y: limit(y2) };
+    refresh({ announcement: notifyNow });
+    if (notifyNow) notify();
+  }
+  function choose2(id) {
+    if (!markers.has(id)) return;
+    selected2 = id;
+    refresh();
+  }
+  chooser.addEventListener("change", () => choose2(chooser.value));
+  for (const field of [x, y]) {
+    field.addEventListener("change", () => {
+      if (!validNumber(x.valueAsNumber) || !validNumber(y.valueAsNumber)) {
+        refresh();
+        return;
+      }
+      update(x.valueAsNumber, y.valueAsNumber);
+    });
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        field.blur();
+      }
+    });
+  }
+  buttonOne.addEventListener("click", () => {
+    delete layout[selected2];
+    refresh();
+    notify();
+    chooser.focus({ preventScroll: true });
+  });
+  buttonAll.addEventListener("click", () => {
+    layout = {};
+    refresh();
+    notify();
+    chooser.focus({ preventScroll: true });
+  });
+  for (const [id, marker] of markers) {
+    let end = function(e, commit) {
+      if (!drag || drag.pointerId !== e.pointerId || drag.id !== id) return;
+      const old = drag;
+      drag = null;
+      if (!old.changed) return;
+      if (!commit) {
+        if (old.before) layout[id] = old.before;
+        else delete layout[id];
+      }
+      refresh();
+      if (commit) notify();
+    };
+    marker.addEventListener("click", () => choose2(id));
+    marker.addEventListener("keydown", (e) => {
+      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!delta) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selected2 = id;
+      const step = e.shiftKey ? 5 : 1;
+      const p = moveHudPoint(point(id), delta[0] * step, delta[1] * step);
+      update(p.x, p.y);
+    });
+    marker.addEventListener("pointerdown", (e) => {
+      if (drag || !e.isPrimary || e.button !== 0) return;
+      choose2(id);
+      drag = {
+        id,
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        start: point(id),
+        before: layout[id],
+        width: Math.max(1, map.clientWidth - marker.offsetWidth),
+        height: Math.max(1, map.clientHeight - marker.offsetHeight),
+        changed: false
+      };
+      marker.setPointerCapture(e.pointerId);
+    });
+    marker.addEventListener("pointermove", (e) => {
+      if (!drag || drag.pointerId !== e.pointerId || drag.id !== id) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.changed && Math.hypot(dx, dy) < 3) return;
+      drag.changed = true;
+      selected2 = id;
+      const p = moveHudPoint(drag.start, 100 * dx / drag.width, 100 * dy / drag.height);
+      update(p.x, p.y, { notifyNow: false });
+    });
+    marker.addEventListener("pointerup", (e) => end(e, true));
+    marker.addEventListener("pointercancel", (e) => end(e, false));
+    marker.addEventListener("lostpointercapture", (e) => end(e, false));
+  }
+  function setValue(next) {
+    drag = null;
+    layout = normalizeHudLayout(next);
+    refresh();
+  }
+  refresh();
+  return { setValue, getValue: () => copy(layout), reset: () => setValue({}) };
+}
+
+// src/bindings.js
+var DEFAULT_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"];
+var DEFAULT_ALT_KEYS = [null, null, null, null];
+var isBindableKey = (key) => typeof key === "string" && /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down))$/.test(key);
+function normalizeKeyBindings(primary, alternate) {
+  const keys = Array.isArray(primary) && primary.length === 4 && primary.every(isBindableKey) && new Set(primary).size === 4 ? [...primary] : [...DEFAULT_KEYS];
+  const used = new Set(keys);
+  const altKeys = DEFAULT_ALT_KEYS.map((_, i) => {
+    const key = alternate?.[i];
+    if (!isBindableKey(key) || used.has(key)) return null;
+    used.add(key);
+    return key;
+  });
+  return { keys, altKeys };
+}
+function findBoundLane(bindings2, key) {
+  if (!isBindableKey(key)) return -1;
+  const primary = bindings2.keys.indexOf(key);
+  return primary === -1 ? bindings2.altKeys?.indexOf(key) ?? -1 : primary;
+}
+function bindingIsTaken({ keys, altKeys }, key, lane, slot) {
+  return keys.some((k, i) => k === key && (slot !== 0 || i !== lane)) || altKeys.some((k, i) => k === key && (slot !== 1 || i !== lane));
+}
+function keyLabel(key) {
+  return { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193" }[key] ?? key?.replace(/^Key|^Digit/, "") ?? "";
+}
+
+// src/store.js
+var DEFAULT_SETTINGS = Object.freeze({ speed: 1.55, offset: 0, volume: 0.8, previewVolume: 0.6, previewAutoplay: false, skinId: "arrow-neon", hudId: "arrow-neon", inputOverlay: false, hallway: "full", renderer: "auto", countdown: 3 });
+var KEY = "pulse-four-v1";
+var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved) state = { ...state, ...saved, settings: { ...state.settings, ...saved.settings, hudId: saved.settings?.hudId ?? saved.settings?.skinId ?? DEFAULT_SETTINGS.hudId } };
+} catch {
+}
+var s = state.settings;
+for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["volume", 0, 1], ["previewVolume", 0, 1]]) {
+  if (typeof s[key] !== "number" || !Number.isFinite(s[key])) s[key] = DEFAULT_SETTINGS[key];
+  else s[key] = Math.max(min, Math.min(max, s[key]));
+}
+if (typeof s.previewAutoplay !== "boolean") s.previewAutoplay = false;
+if (typeof s.inputOverlay !== "boolean") s.inputOverlay = false;
+for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]], ["countdown", [1, 3, 5]]]) {
+  if (!allowed.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
+}
+Object.assign(state.settings, normalizeKeyBindings(s.keys, s.altKeys));
+state.settings.hudLayout = normalizeHudLayout(s.hudLayout);
+var store = state;
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+  }
+}
+function scoreKey(id, diff2) {
+  return `${id}/${diff2}`;
+}
+function getSeasonScores(id, diff2) {
+  return state.leaderboardExp58[scoreKey(id, diff2)] || [];
+}
+function recordSeason(id, diff2, result) {
+  const key = scoreKey(id, diff2);
+  state.leaderboardExp58[key] = [...getSeasonScores(id, diff2), { ...result, date: result.date ?? (/* @__PURE__ */ new Date()).toISOString() }].sort((a, b) => b.score - a.score || b.accuracy - a.accuracy).slice(0, 10);
+  save();
+}
+
+// src/campaign.js
+var campaignUnlocked = (track, completed) => (track.requires || []).every((id) => completed.includes(id));
+function campaignGoals(chart) {
+  const holds = chart.notes.filter((n) => n.end > n.t).length;
+  return [
+    { id: "precision", title: "Precision", detail: "Finish at 95% accuracy", target: 95 },
+    { id: "combo", title: "Flow", detail: "Combo 70% of the chart", target: Math.max(1, Math.ceil(chart.notes.length * 0.7)) },
+    ...holds ? [{ id: "holds", title: "Long-note control", detail: "Complete 90% of holds", target: Math.ceil(holds * 0.9) }] : []
+  ];
+}
+function earnedCampaignGoals(chart, result) {
+  const values = { precision: result.accuracy, combo: result.maxCombo, holds: result.completedHolds };
+  return campaignGoals(chart).filter((goal) => values[goal.id] >= goal.target).map((goal) => goal.id);
+}
+function commitCampaignRun(progress, id, difficulty, chart, result) {
+  const key = id + "/" + difficulty, prior = new Set(progress.medals[key] || []);
+  const earned = earnedCampaignGoals(chart, result);
+  const newMedals = earned.filter((goal) => !prior.has(goal));
+  progress.medals[key] = [...prior, ...newMedals];
+  const cleared = result.accuracy >= 75 && !progress.cleared.includes(id);
+  if (cleared) progress.cleared.push(id);
+  return { cleared, newMedals };
+}
+
+// src/song-preview.js
+function setupSongPreview({ element, decode: decode2, getContext, preferences, available: available2, format }) {
+  const toggle = element.querySelector("#previewToggle"), seek = element.querySelector("#previewSeek");
+  const label2 = element.querySelector("#previewTime"), notice = element.querySelector("#previewStatus");
+  let selected2 = null, clock = null, request = 0, pending = false, frame2 = 0, problem = "";
+  const stopFrame = () => {
+    cancelAnimationFrame(frame2);
+    frame2 = 0;
+  };
+  const show = () => {
+    const ready = available2() && selected2;
+    const duration = clock?.buffer.duration ?? selected2?.charts?.normal.duration ?? 0;
+    const time = Math.max(0, Math.min(duration, clock?.now() ?? 0));
+    const playing = clock?.playing === true;
+    element.hidden = !ready;
+    seek.disabled = !clock || !ready;
+    seek.max = String(duration);
+    seek.value = String(time);
+    seek.setAttribute("aria-valuetext", `${format(time)} of ${format(duration)}`);
+    toggle.disabled = !ready;
+    toggle.textContent = pending ? "Cancel preview" : playing ? "Pause preview" : time > 0 && time < duration ? "Resume preview" : "Play preview";
+    toggle.setAttribute("aria-label", toggle.textContent);
+    label2.textContent = `${format(time)} / ${format(duration)}`;
+    notice.textContent = problem || (pending ? "Loading preview\u2026" : "");
+  };
+  const tick = () => {
+    frame2 = 0;
+    if (!clock?.playing) return;
+    if (clock.now() >= clock.buffer.duration) {
+      clock.pause();
+      clock.position = clock.buffer.duration;
+      show();
+      return;
+    }
+    show();
+    frame2 = requestAnimationFrame(tick);
+  };
+  const release2 = () => {
+    request++;
+    pending = false;
+    stopFrame();
+    clock?.dispose();
+    clock = null;
+    problem = "";
+    show();
+  };
+  const pause2 = () => {
+    request++;
+    pending = false;
+    stopFrame();
+    clock?.pause();
+    show();
+  };
+  const play = async () => {
+    if (!available2() || !selected2 || pending || clock?.playing) return;
+    const target = selected2, current = ++request;
+    pending = true;
+    problem = "";
+    show();
+    try {
+      if (!clock) {
+        const buffer = await decode2(target);
+        if (request !== current || selected2 !== target || !available2()) return;
+        clock = new AudioClock(getContext(), buffer, preferences().previewVolume);
+      } else {
+        await getContext().resume();
+        if (request !== current || selected2 !== target || !available2()) return;
+      }
+      clock.gain.gain.value = preferences().previewVolume;
+      clock.start(clock.position >= clock.buffer.duration ? 0 : clock.position);
+      stopFrame();
+      frame2 = requestAnimationFrame(tick);
+    } catch {
+      if (request === current) problem = "Preview unavailable. Try again.";
+    } finally {
+      if (request === current) {
+        pending = false;
+        show();
+      }
+    }
+  };
+  toggle.addEventListener("click", () => pending || clock?.playing ? pause2() : void play());
+  seek.addEventListener("input", () => {
+    if (!clock) return;
+    const position = Math.min(clock.buffer.duration, Number(seek.value));
+    if (position === clock.buffer.duration) {
+      pause2();
+      clock.position = position;
+    } else if (clock.playing) clock.start(position);
+    else clock.position = position;
+    show();
+  });
+  return {
+    select(track, { gesture = false } = {}) {
+      if (track !== selected2) {
+        selected2 = track;
+        release2();
+        if (gesture && preferences().previewAutoplay) void play();
+      } else show();
+    },
+    pause: pause2,
+    release: release2,
+    refresh() {
+      if (clock) clock.gain.gain.value = preferences().previewVolume;
+      show();
+    }
+  };
+}
+
+// src/local-library.js
+var scope = new URL("../", import.meta.url).pathname;
+var DATABASE = "pulse-four-library-v1:" + scope;
+var TABLE = "songs";
+var connection2;
+function database2() {
+  if (!connection2) connection2 = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(TABLE, { keyPath: "id" });
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        connection2 = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Close other PulseFour tabs and retry."));
+  }).catch((e) => {
+    connection2 = null;
+    throw e;
+  });
+  return connection2;
+}
+async function query(mode, operation) {
+  const db = await database2();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(TABLE, mode), request = operation(tx.objectStore(TABLE));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error ?? request.error ?? new Error("Local storage transaction aborted."));
+  });
+}
+function updateSong(id, patch, { create = false } = {}) {
+  return database2().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(TABLE, "readwrite"), store2 = tx.objectStore(TABLE), read = store2.get(id);
+    read.onsuccess = () => {
+      if (!read.result && !create) {
+        tx.abort();
+        return;
+      }
+      store2.put({ ...read.result, ...patch, id });
+    };
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error ?? Error("Local song no longer exists."));
+  }));
+}
+function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork }, file) {
+  return updateSong(id, { title: title2, color: color2, charts, file, embeddedArtwork, artScanned: true, addedAt: Date.now() }, { create: true });
+}
+var saveSongArtwork = (id, patch) => updateSong(id, patch);
+async function removeSongs(ids2) {
+  if (!ids2.length) return;
+  const db = await database2();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(TABLE, "readwrite"), store2 = tx.objectStore(TABLE);
+    for (const id of new Set(ids2)) store2.delete(id);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error ?? new Error("Local removal was aborted."));
+  });
+}
+var readSong = async (id) => (await query("readonly", (store2) => store2.get(id)))?.file;
+var readLibrary = async () => {
+  const records = await query("readonly", (store2) => store2.getAll());
+  return records.sort((a, b) => a.addedAt - b.addedAt).map(({ id, title: title2, color: color2, charts, artworkOverride, embeddedArtwork, artScanned }) => ({ id, title: title2, color: color2, charts, artworkOverride, embeddedArtwork, artScanned, official: false, persisted: true }));
+};
+
+// src/mania-skin-export.js
+var LANES2 = [0, 1, 2, 3];
+var ROLES = ["tap", "head", "body", "tail", "idle", "pressed"];
+var HIT_NAMES = { Marvelous: "300g", Perfect: "300", Great: "200", Good: "100", Bad: "50", Miss: "0" };
+var MIME = "application/zip";
+var MAX_ARCHIVE = 64 * 1024 * 1024;
+var MAX_SPRITE2 = 512;
+var textEncoder = new TextEncoder();
+var CRC_TABLE = Uint32Array.from({ length: 256 }, (_, i) => {
+  for (let bit = 0; bit < 8; bit++) i = i & 1 ? i >>> 1 ^ 3988292384 : i >>> 1;
+  return i >>> 0;
+});
+function cleanMetadata(v, fallback) {
+  const s2 = String(v ?? "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ").replace(/\/\//g, "/ ").trim().slice(0, 100);
+  return s2 || fallback;
+}
+function color(v) {
+  if (typeof v !== "string") throw Error("Use an RGB hex color such as #ff39ba.");
+  const m = v.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  if (!m) throw Error("Use an RGB hex color such as #ff39ba.");
+  return "#" + (m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1]).toLowerCase();
+}
+function bindings(role, i) {
+  switch (role) {
+    case "tap":
+      return `NoteImage${i}`;
+    case "head":
+      return `NoteImage${i}H`;
+    case "body":
+      return `NoteImage${i}L`;
+    case "tail":
+      return `NoteImage${i}T`;
+    case "idle":
+      return `KeyImage${i}`;
+    case "pressed":
+      return `KeyImage${i}D`;
+  }
+}
+function sprite(skin, role, i) {
+  const id = skin?.[role]?.[i] ?? skin?.hold?.[role]?.[i];
+  return id === void 0 ? void 0 : skin.sprites?.[id];
+}
+function size(source) {
+  return [source?.naturalWidth ?? source?.videoWidth ?? source?.width, source?.naturalHeight ?? source?.videoHeight ?? source?.height];
+}
+function makeCanvas(w, h) {
+  const canvas2 = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(w, h);
+  canvas2.width = w;
+  canvas2.height = h;
+  return canvas2;
+}
+function raster(source) {
+  const [w, h] = size(source);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || w / h > 128 || h / w > 128) throw Error("A skin sprite must be a loaded image with usable dimensions.");
+  const scale = Math.min(1, MAX_SPRITE2 / Math.max(w, h)), out = makeCanvas(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+  out.getContext("2d").drawImage(source, 0, 0, out.width, out.height);
+  return out;
+}
+function tint(source, hex) {
+  const out = raster(source), ctx2 = out.getContext("2d"), img = ctx2.getImageData(0, 0, out.width, out.height), d = img.data;
+  const palette2 = hex.slice(1).match(/../g).map((x) => parseInt(x, 16)), min = Math.min(...palette2), max = Math.max(...palette2);
+  const hue = palette2.map((x) => max === min ? 0 : (x - min) / (max - min));
+  for (let k = 0; k < d.length; k += 4) {
+    if (!d[k + 3]) continue;
+    const lo = Math.min(d[k], d[k + 1], d[k + 2]), hi = Math.max(d[k], d[k + 1], d[k + 2]), spread = hi - lo;
+    const neutral = lo + spread * (1 - (max - min) / Math.max(1, max));
+    for (let j = 0; j < 3; j++) d[k + j] = max === min ? hi * max / 255 : neutral + (hi - neutral) * hue[j];
+  }
+  ctx2.putImageData(img, 0, 0);
+  return out;
+}
+function fallbackSprite(role, hex) {
+  const out = makeCanvas(64, role === "body" ? 18 : 64), ctx2 = out.getContext("2d");
+  ctx2.fillStyle = hex;
+  if (role === "body") ctx2.fillRect(22, 0, 20, 18);
+  else {
+    ctx2.globalAlpha = role === "idle" ? 0.44 : 0.95;
+    ctx2.fillRect(7, 24, 50, 16);
+  }
+  return out;
+}
+function composeManiaSkin(base2, { name, colors, assets = {} } = {}) {
+  if (!base2 || base2.native || !base2.sprites) throw Error("Choose a sprite-based note skin such as Arrow Neon as the template.");
+  if (colors !== void 0 && (!Array.isArray(colors) || colors.length !== 4)) throw Error("Choose exactly four lane colors.");
+  const palette2 = (colors ?? base2.colors ?? ["#ff39ba", "#22c8ff", "#85ef31", "#ffad25"]).map(color);
+  const sprites = { ...base2.sprites }, hold = { head: [], body: [], tail: [] };
+  const out = { ...base2, native: false, name: cleanMetadata(name, base2.name || "PulseFour 4K"), colors: palette2, sprites, hold, tap: [], idle: [], pressed: [], splash: [] };
+  for (const lane of LANES2) {
+    const modifiedColor = colors !== void 0 && palette2[lane] !== base2.colors?.[lane]?.toLowerCase();
+    for (const role of [...ROLES, "splash"]) {
+      const replacement = assets[role]?.[lane];
+      const orig = sprite(base2, role, lane);
+      let source = replacement ? raster(replacement) : orig ? modifiedColor ? tint(orig, palette2[lane]) : orig : null;
+      if (!source) {
+        if (role === "splash") source = makeCanvas(16, 16);
+        else if (role === "head" || role === "tail") source = sprites[out.tap[lane]] || fallbackSprite(role, palette2[lane]);
+        else source = fallbackSprite(role, palette2[lane]);
+      }
+      const id = `pf-custom-${role}-${lane}`;
+      sprites[id] = source;
+      (hold[role] || out[role])[lane] = id;
+    }
+  }
+  return out;
+}
+function crc322(data) {
+  let crc = 4294967295;
+  for (const value of data) crc = crc >>> 8 ^ CRC_TABLE[(crc ^ value) & 255];
+  return (crc ^ 4294967295) >>> 0;
+}
+function storeZip(entries, { maxBytes = MAX_ARCHIVE, label: label2 = "skin" } = {}) {
+  const files = entries.map(([path, data]) => {
+    if (!/^[a-zA-Z0-9._-]+$/.test(path) || path === "." || path === ".." || !(data instanceof Uint8Array)) throw Error("Invalid ZIP entry.");
+    return { name: textEncoder.encode(path), data, crc: crc322(data) };
+  });
+  const names = new Set(entries.map(([p]) => p.toLowerCase()));
+  if (names.size !== files.length || files.length > 65535) throw Error("Duplicate or too many ZIP entries.");
+  const centralStart = files.reduce((n, f) => n + 30 + f.name.length + f.data.length, 0);
+  const total = centralStart + files.reduce((n, f) => n + 46 + f.name.length, 0) + 22;
+  if (total > maxBytes) throw Error(`The ${label2} archive exceeds ${Math.round(maxBytes / 1048576)} MiB.`);
+  const bytes = new Uint8Array(total), view2 = new DataView(bytes.buffer);
+  const u162 = (at, v) => view2.setUint16(at, v, true), u322 = (at, v) => view2.setUint32(at, v, true);
+  let local = 0, central = centralStart;
+  for (const { name, data, crc } of files) {
+    u322(local, 67324752);
+    u162(local + 4, 20);
+    u162(local + 6, 2048);
+    u162(local + 12, 33);
+    u322(local + 14, crc);
+    u322(local + 18, data.length);
+    u322(local + 22, data.length);
+    u162(local + 26, name.length);
+    bytes.set(name, local + 30);
+    bytes.set(data, local + 30 + name.length);
+    u322(central, 33639248);
+    u162(central + 4, 20);
+    u162(central + 6, 20);
+    u162(central + 8, 2048);
+    u162(central + 14, 33);
+    u322(central + 16, crc);
+    u322(central + 20, data.length);
+    u322(central + 24, data.length);
+    u162(central + 28, name.length);
+    u322(central + 42, local);
+    bytes.set(name, central + 46);
+    local += 30 + name.length + data.length;
+    central += 46 + name.length;
+  }
+  u322(central, 101010256);
+  u162(central + 8, files.length);
+  u162(central + 10, files.length);
+  u322(central + 12, central - centralStart);
+  u322(central + 16, centralStart);
+  return bytes;
+}
+async function encode(canvas2) {
+  const blob = typeof canvas2.convertToBlob === "function" ? await canvas2.convertToBlob({ type: "image/png" }) : await new Promise((resolve, reject) => {
+    canvas2.toBlob((b) => b ? resolve(b) : reject(Error("Could not encode a skin sprite.")), "image/png");
+  });
+  return new Uint8Array(await blob.arrayBuffer());
+}
+async function exportManiaSkin(skin, { name, author, hudSkin = skin } = {}) {
+  if (!skin || skin.native || !skin.sprites) throw Error("Choose a sprite-based note skin such as Arrow Neon to export.");
+  const iniName = cleanMetadata(name, skin.name || "PulseFour 4K"), iniAuthor = cleanMetadata(author, "PulseFour");
+  const rows = ["[General]", `Name: ${iniName}`, `Author: ${iniAuthor}`, "Version: 2.7", "", "[Mania]", "Keys: 4", "ColumnWidth: 64,64,64,64", "KeysUnderNotes: 1", "HitPosition: 402", "NoteBodyStyle: 1"];
+  const pending = [];
+  for (const lane of LANES2) {
+    const shade = color(skin.colors?.[lane] || "#eeeeee").slice(1).match(/../g).map((c) => parseInt(c, 16));
+    rows.push(`ColourLight${lane + 1}: ${shade.join(",")}`);
+    for (const role of ROLES) {
+      const stub = `pulsefour-${role}-${lane}`;
+      const source = sprite(skin, role, lane) ?? (role === "head" || role === "tail" ? sprite(skin, "tap", lane) : null) ?? fallbackSprite(role, skin.colors?.[lane] || "#eeeeee");
+      rows.push(`${bindings(role, lane)}: ${stub}`);
+      pending.push([`${stub}.png`, source]);
+    }
+  }
+  for (const [judge, suffix] of Object.entries(HIT_NAMES)) {
+    const source = hudSkin?.sprites?.[hudSkin.judgments?.[judge]];
+    if (!source) continue;
+    const stub = "mania-hit" + suffix;
+    rows.push(`Hit${suffix}: ${stub}`);
+    pending.push([`${stub}.png`, source]);
+  }
+  const files = [["skin.ini", textEncoder.encode(rows.join("\r\n") + "\r\n")]];
+  for (const [path, img] of pending) {
+    const [w, h] = size(img);
+    const c = (typeof img.toBlob === "function" || typeof img.convertToBlob === "function") && Math.max(w, h) <= MAX_SPRITE2 ? img : raster(img);
+    files.push([path, await encode(c)]);
+  }
+  const filename = iniName.normalize("NFKD").replace(/[^a-zA-Z\d._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 80) || "PulseFour-4K";
+  return { blob: new Blob([storeZip(files)], { type: MIME }), filename: filename + ".osk" };
+}
+
+// src/osu-beatmap-export.js
+var diffNames = { easy: "Easy", normal: "Normal", hard: "Hard", expert: "Expert" };
+var columns = [64, 192, 320, 448];
+var utf82 = new TextEncoder();
+var limit2 = 96 * 1024 * 1024;
+var text = (value, fallback) => String(value ?? "").replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/gu, " ").trim().slice(0, 100) || fallback;
+var nameForZip = (value) => text(value, "PulseFour 4K").replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "PulseFour 4K";
+var ms = (t) => Math.round(t * 1e3);
+function detectOsuAudioType(bytes) {
+  const match = (offset, words) => offset + words.length <= bytes.length && [...words].every((c, i) => bytes[offset + i] === c.charCodeAt(0));
+  if (match(0, "OggS")) {
+    const segments = bytes[26];
+    const start2 = 27 + segments;
+    if (Number.isFinite(start2) && bytes[start2] === 1 && match(start2 + 1, "vorbis")) return "ogg";
+    return null;
+  }
+  if (match(0, "ID3")) return "mp3";
+  if (bytes[0] === 255 && (bytes[1] & 224) === 224 && (bytes[1] & 6) === 2 && (bytes[2] & 240) !== 240 && (bytes[2] & 12) !== 12) return "mp3";
+  return null;
+}
+function serializeManiaDifficulty({ chart, difficulty, audioName, title: title2, artist, creator }) {
+  if (!Object.hasOwn(diffNames, difficulty) || !/^audio\.(ogg|mp3)$/.test(audioName)) throw Error("Invalid beatmap export options.");
+  if (!Array.isArray(chart?.notes) || !chart.notes.length) throw Error(`No notes for ${diffNames[difficulty]}.`);
+  const bpm = Number.isFinite(chart.bpm) && chart.bpm > 0 ? chart.bpm : 120;
+  const sourceTitle = text(title2, "Untitled"), sourceArtist = text(artist, "Unknown Artist"), mapper = text(creator, "PulseFour");
+  const rows = [
+    "osu file format v14",
+    "",
+    "[General]",
+    `AudioFilename: ${audioName}`,
+    "AudioLeadIn: 0",
+    "PreviewTime: -1",
+    "Countdown: 0",
+    "SampleSet: Normal",
+    "Mode: 3",
+    "StackLeniency: 0.7",
+    "",
+    "[Metadata]",
+    `Title:${sourceTitle}`,
+    `TitleUnicode:${sourceTitle}`,
+    `Artist:${sourceArtist}`,
+    `ArtistUnicode:${sourceArtist}`,
+    `Creator:${mapper}`,
+    `Version:${diffNames[difficulty]}`,
+    "Tags:pulsefour generated 4k",
+    "BeatmapID:0",
+    "BeatmapSetID:-1",
+    "",
+    "[Difficulty]",
+    "HPDrainRate:5",
+    "CircleSize:4",
+    "OverallDifficulty:7",
+    "ApproachRate:5",
+    "SliderMultiplier:1.4",
+    "SliderTickRate:1",
+    "",
+    "[TimingPoints]",
+    `0,${(6e4 / bpm).toFixed(8)},4,1,0,50,1,0`,
+    "",
+    "[HitObjects]"
+  ];
+  const notes = chart.notes.map((note) => {
+    if (!Number.isFinite(note.t) || note.t < 0 || !Number.isInteger(note.lane) || note.lane < 0 || note.lane >= 4) throw Error("A chart note has an invalid time or lane.");
+    const held = note.end != null;
+    if (held && (!Number.isFinite(note.end) || ms(note.end) <= ms(note.t))) throw Error("A hold has an invalid end time.");
+    return { lane: note.lane, t: ms(note.t), end: held ? ms(note.end) : null };
+  }).sort((a, b) => a.t - b.t || a.lane - b.lane);
+  const lastHead = [-1, -1, -1, -1], lastTail = [-1, -1, -1, -1];
+  for (const n of notes) {
+    if (n.t <= lastHead[n.lane] || n.t < lastTail[n.lane]) throw Error("Two notes overlap on a lane after millisecond rounding.");
+    lastHead[n.lane] = n.t;
+    lastTail[n.lane] = n.end ?? n.t;
+    rows.push(n.end == null ? `${columns[n.lane]},192,${n.t},1,0,0:0:0:0:` : `${columns[n.lane]},192,${n.t},128,0,${n.end}:0:0:0:0:`);
+  }
+  return rows.join("\r\n") + "\r\n";
+}
+function createOsuArchive({ charts, audio, type, title: title2, artist, creator }) {
+  if (!["mp3", "ogg"].includes(type) || !(audio instanceof Uint8Array) || detectOsuAudioType(audio) !== type)
+    throw Error("The beatmap needs a valid MP3 or Ogg Vorbis file.");
+  const audioName = "audio." + type;
+  const entries = [[audioName, audio]];
+  for (const [difficulty, label2] of Object.entries(diffNames)) {
+    if (!charts?.[difficulty]?.notes?.length) continue;
+    entries.push([`PulseFour-${label2}.osu`, utf82.encode(serializeManiaDifficulty({ chart: charts[difficulty], difficulty, audioName, title: title2, artist, creator }))]);
+  }
+  if (entries.length < 2) throw Error("This song does not have any notes to export.");
+  return { filename: nameForZip(title2) + ".osz", count: entries.length - 1, bytes: storeZip(entries, { maxBytes: limit2, label: "beatmap" }) };
+}
+
+// src/osu-audio.js
+async function encodeVorbis(buffer) {
+  const rate = Math.max(8e3, Math.min(48e3, buffer.sampleRate));
+  const channels = Math.min(2, buffer.numberOfChannels);
+  let pcm = buffer;
+  if (rate !== buffer.sampleRate || buffer.numberOfChannels > 2) {
+    const offline = new OfflineAudioContext(channels, Math.ceil(buffer.duration * rate), rate);
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    source.connect(offline.destination);
+    source.start();
+    pcm = await offline.startRendering();
+  }
+  const worker = new Worker(new URL("../assets/vendor/vorbis/worker.js?v=510", import.meta.url), { type: "module" });
+  try {
+    const ask = (data, transfer = []) => new Promise((resolve, reject) => {
+      worker.onmessage = (e) => e.data?.error ? reject(Error(e.data.error)) : resolve(e.data);
+      worker.onerror = () => reject(Error("The local Vorbis encoder could not start."));
+      worker.postMessage(data, transfer);
+    });
+    await ask({ kind: "init", rate, channels });
+    const step = 65536;
+    for (let offset = 0; offset < pcm.length; offset += step) {
+      const parts = Array.from({ length: channels }, (_, i) => pcm.getChannelData(i).slice(offset, offset + step));
+      await ask({ kind: "encode", parts }, parts.map((part) => part.buffer));
+    }
+    return new Uint8Array(await ask({ kind: "finish" }));
+  } finally {
+    worker.terminate();
+  }
+}
+
+// src/manage-imports.js
+function manageableImports(tracks2) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const track of tracks2) {
+    if (track?.id && !track.official && (track.imported || track.persisted)) byId.set(track.id, track);
+  }
+  return [...byId.values()];
+}
+function mountImportManager({ host, onRequestRemove }) {
+  const doc = host.ownerDocument;
+  const node = (name, className, value) => {
+    const el = doc.createElement(name);
+    if (className) el.className = className;
+    if (value) el.textContent = value;
+    return el;
+  };
+  const button = (name, className = "secondary") => {
+    const el = node("button", className, name);
+    el.type = "button";
+    return el;
+  };
+  const toolbar = node("div", "import-manager-bar");
+  const toggle = button("Manage imports");
+  const caption = node("span", "muted");
+  const panel2 = node("section", "import-manager-panel");
+  const id = (host.id || "importManager") + "-panel";
+  panel2.id = id;
+  panel2.setAttribute("aria-label", "Manage imported songs");
+  toggle.setAttribute("aria-controls", id);
+  toolbar.append(toggle, caption);
+  const controls = node("div", "import-manager-controls");
+  const selectAll = button("Select all");
+  selectAll.setAttribute("aria-label", "Select all imported songs");
+  const clear = button("Clear selection");
+  controls.append(selectAll, clear);
+  const list = node("ul", "import-manager-list");
+  const empty = node("p", "muted", "Your imported songs will appear here. Built-in tracks are not editable.");
+  const footer = node("div", "import-manager-footer");
+  const count = node("span", "import-manager-count muted", "0 selected");
+  count.setAttribute("role", "status");
+  const remove = button("Remove selected", "secondary import-manager-remove");
+  footer.append(count, remove);
+  panel2.append(controls, list, empty, footer);
+  host.classList.add("import-manager");
+  host.replaceChildren(toolbar, panel2);
+  const rows = /* @__PURE__ */ new Map(), selected2 = /* @__PURE__ */ new Set();
+  let imports = [], open = false, enabled = false, busy2 = false;
+  const updateState = () => {
+    host.hidden = !enabled;
+    panel2.hidden = !enabled || !open;
+    toggle.textContent = open ? "Done" : "Manage imports";
+    toggle.setAttribute("aria-expanded", String(open && enabled));
+    toggle.disabled = busy2;
+    caption.textContent = imports.length === 1 ? "1 imported song" : `${imports.length} imported songs`;
+    selectAll.disabled = busy2 || !imports.length || selected2.size === imports.length;
+    clear.disabled = busy2 || !selected2.size;
+    remove.disabled = busy2 || !selected2.size;
+    count.textContent = `${selected2.size} selected`;
+    remove.textContent = selected2.size > 0 ? `Remove selected (${selected2.size})` : "Remove selected";
+    list.hidden = !imports.length;
+    empty.hidden = !!imports.length;
+    for (const [id2, { input }] of rows) {
+      input.disabled = busy2;
+      input.checked = selected2.has(id2);
+    }
+  };
+  function createRow(track) {
+    const row = node("li"), label2 = node("label", "import-manager-item"), input = node("input");
+    input.type = "checkbox";
+    const details = node("span", "import-manager-details");
+    const title2 = node("b"), state2 = node("small", "muted");
+    details.append(title2, state2);
+    label2.append(input, details);
+    row.append(label2);
+    input.addEventListener("change", () => {
+      if (busy2 || !enabled) return;
+      if (input.checked) selected2.add(track.id);
+      else selected2.delete(track.id);
+      updateState();
+    });
+    return { row, input, title: title2, state: state2 };
+  }
+  toggle.addEventListener("click", () => {
+    if (busy2 || !enabled) return;
+    open = !open;
+    if (!open) selected2.clear();
+    updateState();
+    if (open && imports.length) rows.get(imports[0].id)?.input.focus();
+    else toggle.focus();
+  });
+  panel2.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || busy2) return;
+    event.preventDefault();
+    open = false;
+    selected2.clear();
+    updateState();
+    toggle.focus();
+  });
+  selectAll.addEventListener("click", () => {
+    if (busy2 || !enabled) return;
+    for (const { id: id2 } of imports) selected2.add(id2);
+    updateState();
+    if (!clear.disabled) clear.focus();
+  });
+  clear.addEventListener("click", () => {
+    if (busy2 || !enabled) return;
+    selected2.clear();
+    updateState();
+    if (!selectAll.disabled) selectAll.focus();
+  });
+  remove.addEventListener("click", () => {
+    if (busy2 || !enabled || !selected2.size) return;
+    onRequestRemove(imports.filter(({ id: id2 }) => selected2.has(id2)));
+  });
+  const update = ({ enabled: nextEnabled, tracks: tracks2 = [], busy: nextBusy = false }) => {
+    enabled = Boolean(nextEnabled);
+    busy2 = Boolean(nextBusy);
+    if (!enabled) {
+      open = false;
+      selected2.clear();
+    }
+    imports = manageableImports(tracks2);
+    const known = new Set(imports.map((track) => track.id));
+    const active = doc.activeElement;
+    let removedFocus = false;
+    for (const [id2, { row, input }] of rows) {
+      if (!known.has(id2)) {
+        row.remove();
+        rows.delete(id2);
+        selected2.delete(id2);
+        if (active === input) removedFocus = true;
+      }
+    }
+    for (const [i, track] of imports.entries()) {
+      if (!rows.has(track.id)) rows.set(track.id, createRow(track));
+      const { row, title: title2, state: state2 } = rows.get(track.id);
+      title2.textContent = track.title || "Untitled import";
+      state2.textContent = track.persisted ? "Saved on this device" : "This session only";
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
+    }
+    updateState();
+    if (enabled && open && !busy2 && (removedFocus || active === remove && remove.disabled)) {
+      if (!selectAll.disabled) selectAll.focus();
+      else toggle.focus();
+    }
+  };
+  update({ enabled: false });
+  return { update };
+}
+
+// src/run-replay.js
+var MAX_REPLAY_EVENTS = 48e3;
+var MAX_T = 4 * 60 * 60;
+var TYPES = /* @__PURE__ */ new Set(["hit", "release", "pause", "resume", "advance", "input"]);
+var laneIsValid = (lane) => Number.isInteger(lane) && lane >= 0 && lane < 4;
+var pressedIsValid = (pressed) => Array.isArray(pressed) && pressed.length === 4 && pressed.every((x) => typeof x === "boolean");
+function normalizeEvent(e) {
+  if (!e || !TYPES.has(e.type) || !Number.isFinite(e.t) || e.t < -15 || e.t > MAX_T) return null;
+  const { type, t } = e;
+  if (type === "input") return isBindableKey(e.key) && typeof e.down === "boolean" ? { type, t, key: e.key, down: e.down } : null;
+  const physical = Array.isArray(e.physical) && e.physical.length <= 8 && e.physical.every(isBindableKey) ? { physical: [...new Set(e.physical)] } : {};
+  if (type === "hit" || type === "release") return laneIsValid(e.lane) ? { type, t, lane: e.lane } : null;
+  if (type === "resume") return pressedIsValid(e.pressed) ? { type, t, pressed: [...e.pressed], ...physical } : null;
+  if (type === "pause" && pressedIsValid(e.pressed)) return { type, t, pressed: [...e.pressed], ...physical };
+  return { type, t };
+}
+function sanitizeReplayEvents(events) {
+  if (!Array.isArray(events) || events.length > MAX_REPLAY_EVENTS) return null;
+  const out = [];
+  for (const raw of events) {
+    const event = normalizeEvent(raw);
+    if (!event || event.t < (out.at(-1)?.t ?? -Infinity)) return null;
+    out.push(event);
+  }
+  return out;
+}
+function createRunRecorder() {
+  const events = [];
+  let valid = true;
+  return {
+    record(type, t, payload) {
+      if (!valid) return;
+      const lane = typeof payload === "number" ? payload : payload?.lane;
+      const pressed = Array.isArray(payload) ? payload : payload?.pressed;
+      const event = normalizeEvent({ type, t, lane, pressed, key: payload?.key, down: payload?.down, physical: payload?.physical });
+      if (!event || events.length >= MAX_REPLAY_EVENTS || event.t < (events.at(-1)?.t ?? -Infinity)) {
+        valid = false;
+        events.length = 0;
+        return;
+      }
+      events.push(event);
+    },
+    snapshot() {
+      return valid ? sanitizeReplayEvents(events) : null;
+    }
+  };
+}
+function createReplayQueue(events, { useRecordedAdvance = events?.some?.((e) => e?.type === "advance") ?? false } = {}) {
+  const timeline = sanitizeReplayEvents(events);
+  if (!timeline) throw Error("Replay input stream is invalid.");
+  const pressed = [false, false, false, false], physicalPressed = /* @__PURE__ */ new Set();
+  const resetPhysical = (keys) => {
+    if (keys) {
+      physicalPressed.clear();
+      for (const key of keys) physicalPressed.add(key);
+    }
+  };
+  let cursor = 0, last = -Infinity;
+  return {
+    pressed,
+    physicalPressed,
+    get done() {
+      return cursor === timeline.length;
+    },
+    advance(engine, t) {
+      if (!Number.isFinite(t) && t !== Infinity || t < last) return;
+      last = t;
+      while (cursor < timeline.length && timeline[cursor].t <= t) {
+        const e = timeline[cursor++];
+        switch (e.type) {
+          case "input":
+            if (e.down) physicalPressed.add(e.key);
+            else physicalPressed.delete(e.key);
+            break;
+          case "hit":
+            pressed[e.lane] = true;
+            engine.hit(e.lane, e.t);
+            break;
+          case "release":
+            pressed[e.lane] = false;
+            engine.release(e.lane, e.t);
+            break;
+          case "pause":
+            if (e.pressed) for (let i = 0; i < 4; i++) pressed[i] = e.pressed[i];
+            resetPhysical(e.physical);
+            break;
+          case "resume":
+            for (let i = 0; i < 4; i++) pressed[i] = e.pressed[i];
+            resetPhysical(e.physical);
+            engine.resume(e.t, pressed);
+            break;
+          case "advance":
+            engine.advance(e.t);
+            break;
+        }
+      }
+      if (!useRecordedAdvance) engine.advance(t);
+    }
+  };
+}
+function chartFingerprint(chart) {
+  if (!chart || !Array.isArray(chart.notes)) return "";
+  let a = 2166136261, b = 2654435769;
+  const push = (text3) => {
+    for (let i = 0; i < text3.length; i++) {
+      const x = text3.charCodeAt(i);
+      a = Math.imul(a ^ x, 16777619);
+      b = Math.imul(b ^ x, 2246822507);
+      b ^= b >>> 13;
+    }
+  };
+  push(`pf-chart-1|${chart.version ?? ""}|${chart.difficulty ?? ""}|${chart.duration ?? ""}|${chart.notes.length}|`);
+  for (const n of chart.notes) push(`${n.lane},${n.t},${n.end ?? ""};`);
+  return "pf1-" + (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+
+// src/run-history.js
+var RUN_HISTORY_KEY = "pulse-four-run-history-v1:" + new URL("../", import.meta.url).pathname;
+var MAX_RUNS = 160;
+var MAX_CHARS = 9e5;
+var DIFFICULTIES = ["easy", "normal", "hard", "expert"];
+var DEFAULT_SETTINGS2 = { speed: 1.55, offset: 0 };
+var sessionFallback = [];
+var trim = (v, n) => typeof v === "string" ? v.slice(0, n).trim() : "";
+var label = (s2) => s2 ? s2[0].toUpperCase() + s2.slice(1) : "\u2014";
+var clamp = (v, lo, hi, fallback) => typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+var makeId = () => globalThis.crypto?.randomUUID?.() ?? `run-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+var keysAreValid = (keys) => Array.isArray(keys) && keys.length === 4 && new Set(keys).size === 4 && keys.every((k) => typeof k === "string" && /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down))$/.test(k));
+function normalize(raw, { isNew = false, legacy = false } = {}) {
+  if (!raw || typeof raw !== "object") return null;
+  const trackId = trim(raw.trackId, 512), difficulty = trim(raw.difficulty ?? raw.diff, 32), title2 = trim(raw.title, 200) || trim(trackId, 200) || "Unknown song";
+  const score = clamp(raw.score, 0, 1e6, NaN), accuracy = clamp(raw.accuracy, 0, 100, NaN);
+  const timestamp = raw.date == null ? isNew ? Date.now() : NaN : new Date(raw.date).getTime();
+  if (!trackId || !difficulty || !Number.isFinite(timestamp) || !Number.isFinite(score) || !Number.isFinite(accuracy)) return null;
+  const date = new Date(timestamp).toISOString();
+  const mode = raw.mode === "campaign" ? "campaign" : raw.mode === "free" ? "free" : "";
+  const fingerprint = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
+  const settings2 = { speed: clamp(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  if (keysAreValid(raw.settings?.keys)) {
+    const bindings2 = normalizeKeyBindings(raw.settings.keys, raw.settings.altKeys);
+    settings2.keys = bindings2.keys;
+    if (bindings2.altKeys.some(Boolean)) settings2.altKeys = bindings2.altKeys;
+  }
+  const events = legacy || !fingerprint ? null : sanitizeReplayEvents(raw.events);
+  const id = trim(raw.historyId ?? raw.runId ?? raw.id, 128) || (legacy ? `old|${trackId}|${difficulty}|${date}|${score}|${accuracy}` : makeId());
+  return {
+    id,
+    trackId,
+    title: title2,
+    difficulty,
+    mode,
+    date,
+    score: Math.round(score),
+    accuracy,
+    maxCombo: Math.round(clamp(raw.maxCombo, 0, 1e6, 0)),
+    chartVersion,
+    fingerprint,
+    settings: settings2,
+    events,
+    useRecordedAdvance: raw.useRecordedAdvance === true
+  };
+}
+function fromStore(storage) {
+  try {
+    const raw = JSON.parse((storage ?? globalThis.localStorage)?.getItem(RUN_HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw.slice(0, MAX_RUNS).map((x) => normalize(x)).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+function sorted(entries) {
+  return [...entries].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+var signature = (r) => JSON.stringify([r.trackId, r.difficulty, r.date, r.score, r.accuracy]);
+function readRunHistory(legacy = [], { storage } = {}) {
+  const saved = sorted([...sessionFallback, ...fromStore(storage)]);
+  const seenIds = /* @__PURE__ */ new Set(), seenScores = /* @__PURE__ */ new Set(), entries = [];
+  for (const r of saved) {
+    if (seenIds.has(r.id)) continue;
+    seenIds.add(r.id);
+    seenScores.add(signature(r));
+    entries.push(r);
+  }
+  for (const raw of Array.isArray(legacy) ? legacy : []) {
+    const r = normalize(raw, { legacy: true });
+    if (!r || seenIds.has(r.id) || seenScores.has(signature(r))) continue;
+    seenIds.add(r.id);
+    seenScores.add(signature(r));
+    entries.push(r);
+  }
+  return sorted(entries).slice(0, MAX_RUNS);
+}
+function dropOldestReplay(rows) {
+  for (let i = rows.length - 1; i >= 0; i--) if (Array.isArray(rows[i].events)) {
+    rows[i] = { ...rows[i], events: null };
+    return true;
+  }
+  return false;
+}
+function saveRun(raw, { storage } = {}) {
+  const run = normalize(raw, { isNew: true });
+  if (!run) throw Error("Run summary is incomplete.");
+  const rows = sorted([run, ...readRunHistory([], { storage }).filter((r) => r.id !== run.id)]).slice(0, MAX_RUNS);
+  let payload = JSON.stringify(rows);
+  while (payload.length > MAX_CHARS && dropOldestReplay(rows)) payload = JSON.stringify(rows);
+  try {
+    const target = storage ?? globalThis.localStorage;
+    if (!target) throw Error("Storage unavailable.");
+    for (; ; ) {
+      try {
+        target.setItem(RUN_HISTORY_KEY, payload);
+        break;
+      } catch (e) {
+        if (!dropOldestReplay(rows)) throw e;
+        payload = JSON.stringify(rows);
+      }
+    }
+    sessionFallback = [];
+    return { run: rows.find((r) => r.id === run.id) ?? run, stored: rows.some((r) => r.id === run.id), replayStored: rows.some((r) => r.id === run.id && Array.isArray(r.events)) };
+  } catch {
+    sessionFallback = rows;
+    return { run: rows.find((r) => r.id === run.id) ?? run, stored: false, replayStored: false };
+  }
+}
+function renderRunHistory(host, { entries = readRunHistory(), onWatch, onExport, canWatch = () => true } = {}) {
+  const previousSearch = host.querySelector?.("[data-history-search]")?.value ?? "";
+  const previousDiff = host.querySelector?.("[data-history-diff]")?.value ?? "";
+  const doc = host.ownerDocument ?? document;
+  const el = (tag, cls, text3) => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text3 !== void 0) e.textContent = text3;
+    return e;
+  };
+  const controls = el("div", "run-history-controls");
+  const search = el("input");
+  search.type = "search";
+  search.placeholder = "Search songs";
+  search.setAttribute("aria-label", "Filter run history by song");
+  search.value = previousSearch;
+  search.dataset.historySearch = "";
+  const diff2 = el("select");
+  diff2.setAttribute("aria-label", "Filter run history by difficulty");
+  diff2.dataset.historyDiff = "";
+  for (const value of ["", ...DIFFICULTIES]) {
+    const opt = el("option", "", value ? label(value) : "All difficulties");
+    opt.value = value;
+    diff2.append(opt);
+  }
+  diff2.value = previousDiff;
+  controls.append(search, diff2);
+  const summary = el("p", "muted run-history-summary");
+  summary.setAttribute("aria-live", "polite");
+  const list = el("ol", "run-history-list");
+  const filtered = sorted(entries);
+  host.replaceChildren(controls, summary, list);
+  const fmtNumber = new Intl.NumberFormat(void 0), fmtDate = new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "short" });
+  const redraw = () => {
+    const q = search.value.trim().toLocaleLowerCase();
+    const shown = filtered.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q)) && (!diff2.value || r.difficulty === diff2.value));
+    summary.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "run" : "runs"} \xB7 newest first` : filtered.length ? "No runs match these filters." : "No completed runs yet.";
+    list.replaceChildren();
+    for (const run of shown) {
+      const item = el("li", "run-history-card");
+      const identity = el("div", "run-history-identity");
+      const title2 = el("b", "run-history-title", run.title);
+      const meta = el("small", "muted", [` ${label(run.difficulty)}`, run.mode === "free" ? "Free Play" : run.mode === "campaign" ? "Campaign" : ""].filter(Boolean).join(" \xB7 ").trim());
+      const time = el("time", "muted", fmtDate.format(new Date(run.date)));
+      time.dateTime = run.date;
+      identity.append(title2, meta, time);
+      const stats = el("div", "run-history-stats");
+      stats.append(el("b", "", fmtNumber.format(run.score)), el("span", "muted", `${run.accuracy.toFixed(2)}% \xB7 ${fmtNumber.format(run.maxCombo)} combo`));
+      const action = el("button", "secondary run-history-watch", "Watch replay");
+      action.type = "button";
+      const hasReplay = Array.isArray(run.events) && typeof onWatch === "function";
+      const available2 = hasReplay && canWatch(run);
+      action.disabled = !available2;
+      const reason = !hasReplay ? "No replay saved for this run." : !available2 ? "The original audio or chart is unavailable." : "";
+      const actionBox = el("div", "run-history-action");
+      actionBox.append(action);
+      if (available2 && typeof onExport === "function") {
+        const exportButton = el("button", "secondary run-history-export", "Export video");
+        exportButton.type = "button";
+        exportButton.addEventListener("click", () => onExport(run));
+        actionBox.append(exportButton);
+      }
+      if (reason) {
+        const detail = el("small", "muted", reason);
+        actionBox.append(detail);
+        action.title = reason;
+      }
+      if (available2) action.addEventListener("click", () => onWatch(run));
+      item.append(identity, stats, actionBox);
+      list.append(item);
+    }
+  };
+  search.addEventListener("input", redraw);
+  diff2.addEventListener("change", redraw);
+  redraw();
+}
+
+// src/track-art.js
+var MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+var MAX_TAG_BYTES = 12 * 1024 * 1024;
+var MAX_IMAGE_DIMENSION = 8192;
+var MAX_IMAGE_PIXELS = 20 * 1024 * 1024;
+var MAX_MP4_ATOMS = 2048;
+var SIZE = 512;
+var text2 = (b, start2, end) => String.fromCharCode(...b.subarray(start2, end));
+var view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+var u32 = (b, p, little = false) => p >= 0 && p + 4 <= b.length ? view(b).getUint32(p, little) : NaN;
+var u16 = (b, p, little = false) => p >= 0 && p + 2 <= b.length ? view(b).getUint16(p, little) : NaN;
+var u24 = (b, p, little = false) => p >= 0 && p + 3 <= b.length ? little ? b[p] + b[p + 1] * 256 + b[p + 2] * 65536 : b[p] * 65536 + b[p + 1] * 256 + b[p + 2] : NaN;
+var ascii = (b, p, str) => p >= 0 && p + str.length <= b.length && [...str].every((c, i) => b[p + i] === c.charCodeAt(0));
+var take = async (file, start2, len) => new Uint8Array(await file.slice(start2, start2 + len).arrayBuffer());
+function syncSafe(b, pos) {
+  if (pos + 4 > b.length) return NaN;
+  const a = b.subarray(pos, pos + 4);
+  if (a.some((n) => n > 127)) return NaN;
+  return a[0] * 2 ** 21 + a[1] * 2 ** 14 + a[2] * 2 ** 7 + a[3];
+}
+function unsynchronize(bytes) {
+  const copy2 = new Uint8Array(bytes.length);
+  let j = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    copy2[j++] = bytes[i];
+    if (bytes[i] === 255 && bytes[i + 1] === 0) i++;
+  }
+  return copy2.subarray(0, j);
+}
+function imageInfo(b) {
+  if (b.length >= 24 && u32(b, 0) === 2303741511 && u32(b, 4) === 218765834 && u32(b, 8) === 13 && ascii(b, 12, "IHDR"))
+    return { mime: "image/png", width: u32(b, 16), height: u32(b, 20) };
+  if (b.length >= 10 && (ascii(b, 0, "GIF87a") || ascii(b, 0, "GIF89a")))
+    return { mime: "image/gif", width: u16(b, 6, true), height: u16(b, 8, true) };
+  if (b.length >= 30 && ascii(b, 0, "RIFF") && ascii(b, 8, "WEBP")) {
+    if (ascii(b, 12, "VP8X")) return { mime: "image/webp", width: u24(b, 24, true) + 1, height: u24(b, 27, true) + 1 };
+    if (ascii(b, 12, "VP8L") && b[20] === 47) {
+      const code = u32(b, 21, true);
+      return { mime: "image/webp", width: (code & 16383) + 1, height: (code >>> 14 & 16383) + 1 };
+    }
+    if (ascii(b, 12, "VP8 ") && b[23] === 157 && b[24] === 1 && b[25] === 42)
+      return { mime: "image/webp", width: u16(b, 26, true) & 16383, height: u16(b, 28, true) & 16383 };
+  }
+  if (b[0] === 255 && b[1] === 216) {
+    const stops = /* @__PURE__ */ new Set([192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207]);
+    for (let i = 2; i + 4 < b.length; ) {
+      if (b[i++] !== 255) break;
+      while (b[i] === 255) i++;
+      const mark = b[i++];
+      if (mark === 218 || mark === 217) break;
+      if (mark === 1 || mark >= 208 && mark <= 215) continue;
+      const length = u16(b, i);
+      if (!(length >= 2 && i + length <= b.length)) break;
+      if (stops.has(mark) && length >= 7) return { mime: "image/jpeg", width: u16(b, i + 5), height: u16(b, i + 3) };
+      i += length;
+    }
+  }
+  return null;
+}
+function boundedInfo(bytes) {
+  if (!bytes || !bytes.length || bytes.length > MAX_IMAGE_BYTES) return null;
+  const info = imageInfo(bytes);
+  return info && info.width > 0 && info.height > 0 && info.width <= MAX_IMAGE_DIMENSION && info.height <= MAX_IMAGE_DIMENSION && info.width * info.height <= MAX_IMAGE_PIXELS ? info : null;
+}
+function candidate(bytes, type = 0) {
+  const info = boundedInfo(bytes);
+  return info ? { type, blob: new Blob([bytes], { type: info.mime }) } : null;
+}
+function choose(best, next) {
+  return next && (!best || next.type === 3 && best.type !== 3) ? next : best;
+}
+function id3Picture(frame2, v) {
+  const encoding = frame2[0];
+  if (encoding > 3) return null;
+  let pos;
+  if (v === 2) pos = 4;
+  else {
+    const sep = frame2.indexOf(0, 1);
+    if (sep < 0 || sep > 128 || ascii(frame2, 1, "-->")) return null;
+    pos = sep + 1;
+  }
+  const type = frame2[pos++];
+  if (encoding === 1 || encoding === 2) {
+    while (pos + 1 < frame2.length && (frame2[pos] !== 0 || frame2[pos + 1] !== 0)) pos += 2;
+    pos += 2;
+  } else {
+    const end = frame2.indexOf(0, pos);
+    if (end < 0) return null;
+    pos = end + 1;
+  }
+  return candidate(frame2.subarray(pos), type);
+}
+async function readId3(file, offset = 0, limit3 = file.size - offset) {
+  const header = await take(file, offset, 10);
+  if (!ascii(header, 0, "ID3") || header[3] < 2 || header[3] > 4) return null;
+  const major = header[3], size2 = syncSafe(header, 6), flags = header[5];
+  if (!(size2 > 0 && size2 <= MAX_TAG_BYTES && size2 + 10 <= limit3) || major === 2 && flags & 64) return null;
+  let b = await take(file, offset + 10, size2);
+  if (major < 4 && flags & 128) b = unsynchronize(b);
+  let pos = 0, best = null, frames = 0;
+  if (flags & 64) pos = major === 3 ? 4 + u32(b, 0) : syncSafe(b, 0);
+  const frameHeader = major === 2 ? 6 : 10;
+  while (pos + frameHeader <= b.length && frames++ < 2048) {
+    const id = text2(b, pos, pos + (major === 2 ? 3 : 4));
+    if (!/^[A-Z0-9]+$/.test(id)) break;
+    const length = major === 2 ? u24(b, pos + 3) : major === 3 ? u32(b, pos + 4) : syncSafe(b, pos + 4);
+    const end = pos + frameHeader + length;
+    if (!(end > pos && end <= b.length)) break;
+    if (id === "APIC" || id === "PIC") {
+      let pictureStart = pos + frameHeader;
+      const f = b[pos + 9];
+      if (major === 3 && f & 192 || major === 4 && f & 12) {
+        pos = end;
+        continue;
+      }
+      if (major === 3 && f & 32 || major === 4 && f & 64) pictureStart++;
+      if (major === 4 && f & 1) pictureStart += 4;
+      if (pictureStart < end) {
+        let frame2 = b.subarray(pictureStart, end);
+        if (major === 4 && (f & 2 || flags & 128)) frame2 = unsynchronize(frame2);
+        best = choose(best, id3Picture(frame2, major));
+        if (best?.type === 3) return best.blob;
+      }
+    }
+    pos = end;
+  }
+  return best?.blob ?? null;
+}
+function flacPicture(b) {
+  const type = u32(b, 0), mimeLen = u32(b, 4);
+  if (!(mimeLen <= 256 && 8 + mimeLen + 4 <= b.length) || ascii(b, 8, "-->")) return null;
+  const textLen = u32(b, 8 + mimeLen), sizeAt = 12 + mimeLen + textLen + 16;
+  const size2 = u32(b, sizeAt), start2 = sizeAt + 4;
+  return size2 <= MAX_IMAGE_BYTES && start2 + size2 <= b.length ? candidate(b.subarray(start2, start2 + size2), type) : null;
+}
+async function readFlac(file, start2 = 0) {
+  let offset = start2 + 4, best = null, headers = 0, readBytes = 0;
+  while (offset + 4 <= file.size && headers++ < 1024) {
+    const block = await take(file, offset, 4), length = u24(block, 1), type = block[0] & 127;
+    offset += 4;
+    if (offset + length > file.size) break;
+    if (type === 6 && length <= MAX_TAG_BYTES && readBytes + length <= MAX_TAG_BYTES) {
+      readBytes += length;
+      best = choose(best, flacPicture(await take(file, offset, length)));
+      if (best?.type === 3) return best.blob;
+    }
+    if (block[0] & 128) break;
+    offset += length;
+  }
+  return best?.blob ?? null;
+}
+var BRAND_BOXES = /* @__PURE__ */ new Set(["ftyp", "moov", "free", "wide", "mdat", "skip"]);
+async function readMp4(file) {
+  let atoms = 0, total = 0;
+  const read = async (start2, end, depth, inCover = false) => {
+    for (let p = start2; p + 8 <= end && atoms++ < MAX_MP4_ATOMS; ) {
+      const h = await take(file, p, Math.min(end - p, 16));
+      let length = u32(h, 0), head = 8;
+      if (length === 0) length = end - p;
+      else if (length === 1) {
+        length = u32(h, 8) * 2 ** 32 + u32(h, 12);
+        head = 16;
+      }
+      if (!(length >= head && length <= end - p)) break;
+      const type = text2(h, 4, 8), from = p + head, to = p + length;
+      if (inCover && type === "data") {
+        const n = to - (from + 8);
+        if (n > 0 && n <= MAX_IMAGE_BYTES && total + n <= MAX_TAG_BYTES) {
+          total += n;
+          const found = candidate(await take(file, from + 8, n));
+          if (found) return found.blob;
+        }
+      } else if (depth < 6 && ["moov", "udta", "meta", "ilst", "covr"].includes(type)) {
+        const found = await read(from + (type === "meta" ? 4 : 0), to, depth + 1, type === "covr");
+        if (found) return found;
+      }
+      p = to;
+    }
+    return null;
+  };
+  return read(0, file.size, 0);
+}
+function base64Image(data, start2, end) {
+  try {
+    return Uint8Array.from(atob(new TextDecoder().decode(data.subarray(start2, end))), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+function oggPicture(packet) {
+  let offset = ascii(packet, 0, "OpusTags") ? 8 : packet[0] === 3 && ascii(packet, 1, "vorbis") ? 7 : -1;
+  if (offset < 0) return null;
+  const vendorLength = u32(packet, offset, true);
+  offset += 4 + vendorLength;
+  const comments = u32(packet, offset, true);
+  offset += 4;
+  if (!(comments <= 16384 && offset <= packet.length)) return null;
+  let best = null, legacy = null;
+  for (let i = 0; i < comments && offset + 4 <= packet.length; i++) {
+    const length = u32(packet, offset, true);
+    offset += 4;
+    if (offset + length > packet.length) break;
+    const tag = packet.subarray(offset, offset + Math.min(length, 24));
+    const equal = tag.indexOf(61);
+    if (equal > 0) {
+      const key = text2(tag, 0, equal).toUpperCase();
+      if (key === "METADATA_BLOCK_PICTURE" || key === "COVERART") {
+        const bytes = base64Image(packet, offset + equal + 1, offset + length);
+        if (bytes) {
+          if (key === "METADATA_BLOCK_PICTURE") best = choose(best, flacPicture(bytes));
+          else legacy ??= candidate(bytes);
+          if (best?.type === 3) return best.blob;
+        }
+      }
+    }
+    offset += length;
+  }
+  return (best ?? legacy)?.blob ?? null;
+}
+async function readOgg(file) {
+  const bytes = await take(file, 0, Math.min(file.size, MAX_TAG_BYTES));
+  const parts = [];
+  let size2 = 0, pages = 0, wanted = null;
+  for (let p = 0; p + 27 <= bytes.length && pages++ < 1024; ) {
+    if (!ascii(bytes, p, "OggS")) break;
+    const serial = u32(bytes, p + 14, true), count = bytes[p + 26];
+    const lengths = bytes.subarray(p + 27, p + 27 + count);
+    if (lengths.length !== count) break;
+    let from = p + 27 + count;
+    for (const length of lengths) {
+      if (from + length > bytes.length) return null;
+      if (wanted === null || serial === wanted) {
+        wanted = serial;
+        parts.push(bytes.subarray(from, from + length));
+        size2 += length;
+        if (length < 255) {
+          const packet = new Uint8Array(size2);
+          let i = 0;
+          for (const part of parts) {
+            packet.set(part, i);
+            i += part.length;
+          }
+          if (ascii(packet, 0, "OpusTags") || packet[0] === 3 && ascii(packet, 1, "vorbis")) return oggPicture(packet);
+          parts.length = 0;
+          size2 = 0;
+        }
+      }
+      from += length;
+    }
+    p = from;
+  }
+  return null;
+}
+async function readWave(file) {
+  let p = 12, count = 0;
+  while (p + 8 <= file.size && count++ < 1024) {
+    const h = await take(file, p, 8), n = u32(h, 4, true);
+    if (!(p + 8 + n <= file.size)) break;
+    if (ascii(h, 0, "id3 ") || ascii(h, 0, "ID3 ")) {
+      const image2 = await readId3(file, p + 8, n);
+      if (image2) return image2;
+    }
+    p += 8 + n + (n & 1);
+  }
+  return null;
+}
+async function readTrackArtwork(file) {
+  const header = await take(file, 0, 16);
+  if (ascii(header, 0, "ID3")) {
+    const picture = await readId3(file);
+    if (picture) return picture;
+    const offset = 10 + syncSafe(header, 6) + (header[3] === 4 && header[5] & 16 ? 10 : 0);
+    if (offset > 0 && offset + 4 <= file.size && ascii(await take(file, offset, 4), 0, "fLaC")) return readFlac(file, offset);
+    return null;
+  }
+  if (ascii(header, 0, "fLaC")) return readFlac(file);
+  if ((ascii(header, 0, "RIFF") || ascii(header, 0, "RF64")) && ascii(header, 8, "WAVE")) return readWave(file);
+  if (ascii(header, 0, "OggS")) return readOgg(file);
+  if (BRAND_BOXES.has(text2(header, 4, 8))) return readMp4(file);
+  return null;
+}
+async function normalizeTrackArtwork(file) {
+  if (!file?.size || file.size > MAX_IMAGE_BYTES) throw Error("Choose a cover image smaller than 8 MB.");
+  const bytes = new Uint8Array(await file.arrayBuffer()), info = boundedInfo(bytes);
+  if (!info) throw Error("Choose a valid JPEG, PNG, WebP or GIF cover within the size limits.");
+  let bitmap2;
+  try {
+    bitmap2 = await createImageBitmap(new Blob([bytes], { type: info.mime }));
+    const scale = Math.min(1, SIZE / Math.max(bitmap2.width, bitmap2.height));
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = Math.max(1, Math.round(bitmap2.width * scale));
+    canvas2.height = Math.max(1, Math.round(bitmap2.height * scale));
+    const context = canvas2.getContext("2d", { alpha: true });
+    context.drawImage(bitmap2, 0, 0, canvas2.width, canvas2.height);
+    const encode2 = (type, quality) => new Promise((resolve) => canvas2.toBlob(resolve, type, quality));
+    const image2 = await encode2("image/webp", 0.88) || await encode2("image/png");
+    if (!image2) throw Error("Cover normalization failed.");
+    return image2;
+  } catch {
+    throw Error("This cover image could not be decoded.");
+  } finally {
+    bitmap2?.close();
+  }
+}
+async function extractTrackArtwork(file) {
+  try {
+    const embedded = await readTrackArtwork(file);
+    return embedded ? await normalizeTrackArtwork(embedded) : null;
+  } catch {
+    return null;
+  }
+}
+
+// src/replay-video.js
+var WIDTH = 1280;
+var HEIGHT = 720;
+var FPS = 30;
+var MAX_CAPTURE_BYTES = 384 * 1024 * 1024;
+var MAX_WAIT_MS = 15e3;
+var ART_URL = new URL("../assets/playfield/obsidian-hall.webp", import.meta.url);
+var MP4 = [
+  'video/mp4;codecs="avc1.42E01F,mp4a.40.2"',
+  'video/mp4;codecs="avc1.42001f,mp4a.40.2"',
+  'video/mp4;codecs="avc1,mp4a.40.2"'
+];
+var MP4_VP9 = "video/mp4;codecs=vp9,opus";
+var MP4_GENERIC = "video/mp4";
+var WEBM = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus"];
+var COLORS3 = ["#ff39ba", "#22c8ff", "#85ef31", "#ffad25"];
+var KEY_LABELS = { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193" };
+function replayVideoFormats(Recorder = globalThis.MediaRecorder) {
+  if (typeof Recorder !== "function" || typeof Recorder.isTypeSupported !== "function") return [];
+  const supported = (mime) => {
+    try {
+      return Recorder.isTypeSupported(mime);
+    } catch {
+      return false;
+    }
+  };
+  const formats = [];
+  const mp4 = [...MP4, MP4_VP9, MP4_GENERIC].find(supported);
+  if (mp4) formats.push({ type: mp4, extension: "mp4", label: MP4.includes(mp4) ? "MP4 (H.264 + AAC)" : mp4 === MP4_VP9 ? "MP4 (VP9 + Opus)" : "MP4 (browser-selected codecs)" });
+  const webm = WEBM.find(supported);
+  if (webm) formats.push({ type: webm, extension: "webm", label: webm === WEBM[0] ? "WebM (VP9 + Opus)" : "WebM (VP8 + Opus)" });
+  return formats;
+}
+function chooseFormat(format, Recorder) {
+  const formats = replayVideoFormats(Recorder);
+  if (!formats.length) throw Error("This browser does not support local replay video recording.");
+  if (!format) return formats[0];
+  const requested = typeof format === "object" ? format.type || format.extension : format;
+  const wanted = formats.find((x) => x.type === requested || x.extension === requested);
+  if (!wanted) throw Error("The requested video format is not supported in this browser.");
+  return wanted;
+}
+function cleanName2(value, fallback) {
+  const result = String(value ?? "").normalize("NFKC").replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, "-").replace(/\s+/g, " ").replace(/^[. -]+|[. -]+$/g, "").slice(0, 90).trim();
+  return result || fallback;
+}
+function filenameFor(title2, difficulty, extension) {
+  return `PulseFour - ${cleanName2(title2, "Untitled replay")}${difficulty ? " - " + cleanName2(difficulty, "Replay") : ""}.${extension}`;
+}
+function timeLabel(seconds = 0) {
+  const t = Math.floor(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+function shortText(ctx2, text3, width) {
+  const chars = Array.from(text3.slice(0, 320));
+  if (text3.length <= 320 && ctx2.measureText(text3).width <= width) return text3;
+  while (chars.length && ctx2.measureText(chars.join("") + "\u2026").width > width) chars.pop();
+  return chars.join("") + "\u2026";
+}
+function panel(ctx2, x, y, w, h, body = "#101827e8", stroke = "#445267") {
+  ctx2.fillStyle = body;
+  ctx2.fillRect(x, y, w, h);
+  ctx2.strokeStyle = stroke;
+  ctx2.lineWidth = 1;
+  ctx2.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+function getArt(hallway) {
+  if (hallway === "off" || typeof Image === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const timer = setTimeout(() => done(null), 2500);
+    function done(value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(value);
+    }
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = ART_URL.href;
+  });
+}
+function drawBackground(ctx2, art, hallway) {
+  ctx2.fillStyle = "#080d15";
+  ctx2.fillRect(0, 0, WIDTH, HEIGHT);
+  if (art) {
+    const zoom = Math.max(WIDTH / art.naturalWidth, HEIGHT / art.naturalHeight);
+    const w = art.naturalWidth * zoom, h = art.naturalHeight * zoom;
+    ctx2.globalAlpha = hallway === "dim" ? 0.38 : 0.86;
+    ctx2.drawImage(art, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
+    ctx2.globalAlpha = 1;
+  }
+  const veil = ctx2.createLinearGradient(0, 0, WIDTH, HEIGHT);
+  veil.addColorStop(0, "#060c16e6");
+  veil.addColorStop(0.42, "#080e1840");
+  veil.addColorStop(1, "#060c16f0");
+  ctx2.fillStyle = veil;
+  ctx2.fillRect(0, 0, WIDTH, HEIGHT);
+}
+function drawLabels(ctx2, state2, keys, difficulty) {
+  panel(ctx2, 37, 120, 278, 249);
+  ctx2.fillStyle = "#c2cfde";
+  ctx2.textAlign = "left";
+  ctx2.textBaseline = "alphabetic";
+  const stats = [
+    ["SCORE", Math.round(state2.score ?? 0).toLocaleString("en-US")],
+    ["ACCURACY", `${Number(state2.accuracy ?? 100).toFixed(2)}%`],
+    ["MAX COMBO", Math.round(state2.combo ?? 0).toLocaleString("en-US")]
+  ];
+  for (let i = 0; i < stats.length; i++) {
+    const y = 151 + i * 72;
+    ctx2.fillStyle = "#a5b7cd";
+    ctx2.font = "600 13px system-ui";
+    ctx2.fillText(stats[i][0], 56, y);
+    ctx2.fillStyle = "#f3f8ff";
+    ctx2.font = "750 29px system-ui";
+    ctx2.fillText(stats[i][1], 56, y + 34);
+  }
+  panel(ctx2, 966, 120, 278, 130);
+  ctx2.fillStyle = "#a5b7cd";
+  ctx2.font = "600 13px system-ui";
+  ctx2.fillText("INPUT OVERLAY", 985, 150);
+  for (let lane = 0; lane < 4; lane++) {
+    const origin = 985 + lane * 61, down = !!state2.pressed?.[lane];
+    const entry = keys?.[lane] ?? ["KeyD", "KeyF", "KeyJ", "KeyK"][lane];
+    const pair = Array.isArray(entry) ? entry.slice(0, 2) : [entry];
+    const width = pair.length > 1 ? 25 : 54;
+    const secondHeld = pair[1] && state2.physical?.has(pair[1]);
+    for (let n = 0; n < pair.length; n++) {
+      const x = origin + n * (width + 4), key = pair[n], held = state2.physical?.has(key) || n === 0 && down && !secondHeld;
+      panel(ctx2, x, 171, width, 49, held ? COLORS3[lane] : "#131b2b", held ? "#e7f2ff" : "#495e7a");
+      ctx2.textAlign = "center";
+      ctx2.textBaseline = "middle";
+      ctx2.font = `750 ${pair.length > 1 ? 15 : 20}px system-ui`;
+      ctx2.fillStyle = held ? "#07101a" : "#e0eafe";
+      ctx2.fillText(KEY_LABELS[key] ?? shortText(ctx2, String(key).replace(/^(Key|Digit)/, ""), width - 6), x + width / 2, 195);
+    }
+  }
+  ctx2.textAlign = "left";
+  ctx2.textBaseline = "alphabetic";
+  ctx2.font = "600 13px system-ui";
+  ctx2.fillStyle = "#a5b7cd";
+  ctx2.fillText(difficulty ? `${difficulty.toUpperCase()} \xB7 4K` : "4K", 985, 276);
+}
+function drawStage(ctx2, source, state2) {
+  const bound = { x: 338, y: 110, w: 604, h: 555 };
+  panel(ctx2, bound.x, bound.y, bound.w, bound.h, "#0b1321a0");
+  if (source?.width > 0 && source?.height > 0) {
+    const scale = Math.min((bound.w - 2) / source.width, (bound.h - 2) / source.height);
+    const w = source.width * scale, h = source.height * scale;
+    ctx2.drawImage(source, bound.x + (bound.w - w) / 2, bound.y + (bound.h - h) / 2, w, h);
+  }
+  ctx2.textAlign = "center";
+  ctx2.textBaseline = "middle";
+  if (state2.countdown) {
+    const message2 = String(state2.countdown);
+    panel(ctx2, 600, 347, 80, 74, "#0a1422e8", "#7899c1");
+    ctx2.font = "760 41px system-ui";
+    ctx2.fillStyle = "#f7fbff";
+    ctx2.fillText(message2, 640, 383);
+  } else if (state2.judgment) {
+    ctx2.font = "760 27px system-ui";
+    ctx2.lineWidth = 5;
+    ctx2.strokeStyle = "#07101c";
+    const text3 = shortText(ctx2, String(state2.judgment).toUpperCase(), 320);
+    ctx2.strokeText(text3, 640, 440);
+    ctx2.fillStyle = "#eff6ff";
+    ctx2.fillText(text3, 640, 440);
+  }
+  ctx2.textAlign = "left";
+  ctx2.textBaseline = "alphabetic";
+}
+function paintReplayVideoFrame(ctx2, { stageCanvas, art, hallway, title: title2, difficulty, keys }, state2 = {}) {
+  drawBackground(ctx2, art, hallway);
+  drawStage(ctx2, stageCanvas, state2);
+  drawLabels(ctx2, state2, keys, difficulty);
+  ctx2.fillStyle = "#98aeca";
+  ctx2.font = "650 14px system-ui";
+  ctx2.fillText("PULSE / FOUR    \xB7    REPLAY", 37, 41);
+  ctx2.fillStyle = "#f4f8ff";
+  ctx2.font = "750 33px system-ui";
+  ctx2.fillText(shortText(ctx2, String(title2 || "Untitled replay"), 1160), 37, 83);
+  const playProgress = Number.isFinite(state2.duration) && state2.duration > 0 ? Math.max(0, Math.min(1, (state2.time ?? 0) / state2.duration)) : 0;
+  ctx2.fillStyle = "#334155";
+  ctx2.fillRect(338, 680, 604, 4);
+  ctx2.fillStyle = "#9dc3ff";
+  ctx2.fillRect(338, 680, 604 * playProgress, 4);
+  ctx2.fillStyle = "#c1d0e0";
+  ctx2.font = "600 13px system-ui";
+  ctx2.fillText(`${timeLabel(state2.time)} / ${timeLabel(state2.duration)}`, 338, 704);
+}
+async function prepareReplayVideo({ audioContext: audioContext2, stageCanvas, title: title2, difficulty, keys, hallway = "full", format } = {}) {
+  const Recorder = globalThis.MediaRecorder, selected2 = chooseFormat(format, Recorder);
+  if (!audioContext2 || typeof audioContext2.createMediaStreamDestination !== "function") throw Error("Replay audio capture is unavailable.");
+  if (!stageCanvas || typeof document === "undefined" || typeof globalThis.MediaStream !== "function") throw Error("Replay canvas capture is unavailable.");
+  const canvas2 = document.createElement("canvas");
+  canvas2.width = WIDTH;
+  canvas2.height = HEIGHT;
+  const context = canvas2.getContext("2d", { alpha: false });
+  if (!context || typeof canvas2.captureStream !== "function") throw Error("Replay canvas capture is unavailable.");
+  const art = await getArt(hallway), layout = { stageCanvas, art, hallway, title: title2, difficulty, keys };
+  paintReplayVideoFrame(context, layout);
+  const chunks = [];
+  let recorder, stream, destination, sourceGain, timer, bytes = 0, resultRequested = false, phase = "ready", terminalError = null, actualMime = selected2.type, dataMime = "";
+  let resolveResult, rejectResult;
+  const result = new Promise((resolve, reject) => {
+    resolveResult = resolve;
+    rejectResult = reject;
+  });
+  result.catch(() => {
+  });
+  function clean() {
+    clearTimeout(timer);
+    if (sourceGain && destination) {
+      try {
+        sourceGain.disconnect(destination);
+      } catch {
+      }
+    }
+    sourceGain = null;
+    for (const track of stream?.getTracks?.() ?? []) {
+      try {
+        track.stop();
+      } catch {
+      }
+    }
+    for (const track of destination?.stream?.getTracks?.() ?? []) {
+      if (track.readyState !== "ended") try {
+        track.stop();
+      } catch {
+      }
+    }
+  }
+  function fail(error) {
+    if (phase === "done" || phase === "failed") return;
+    terminalError = error;
+    phase = "failed";
+    chunks.length = 0;
+    try {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    } catch {
+    }
+    clean();
+    rejectResult(error);
+  }
+  function pushData(event) {
+    const data = event.data;
+    if (phase === "failed" || phase === "done" || !data?.size) return;
+    if (data.type) {
+      dataMime = data.type;
+      if (data.type.includes("codecs=")) actualMime = data.type;
+    }
+    bytes += data.size;
+    if (bytes > MAX_CAPTURE_BYTES) {
+      fail(Error("This replay exceeded the browser\u2019s local recording size limit."));
+      return;
+    }
+    chunks.push(data);
+  }
+  function stopComplete() {
+    if (phase === "failed" || phase === "done") return;
+    if (!resultRequested) {
+      fail(Error("The recording stopped before the replay finished."));
+      return;
+    }
+    if (!chunks.length) {
+      fail(Error("The encoder returned an empty replay video."));
+      return;
+    }
+    const gotType = (dataMime || actualMime).toLowerCase().split(";")[0];
+    const wantedType = "video/" + selected2.extension;
+    if (gotType !== wantedType) {
+      fail(Error("The browser returned a different video container."));
+      return;
+    }
+    const blob = new Blob(chunks, { type: wantedType });
+    const filename = filenameFor(title2, difficulty, selected2.extension);
+    phase = "done";
+    clean();
+    chunks.length = 0;
+    resolveResult({ blob, filename, type: blob.type, codecType: actualMime, extension: selected2.extension });
+  }
+  return {
+    type: selected2.type,
+    extension: selected2.extension,
+    format: selected2,
+    start(gain) {
+      if (phase !== "ready") throw terminalError ?? Error("The replay recorder has already been started.");
+      if (!gain || typeof gain.connect !== "function") throw Error("The replay audio source is missing.");
+      try {
+        destination = audioContext2.createMediaStreamDestination();
+        stream = canvas2.captureStream(FPS);
+        for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+        if (!stream.getVideoTracks().length || !stream.getAudioTracks().length) throw Error("Replay requires one video and one audio track.");
+        sourceGain = gain;
+        gain.connect(destination);
+        recorder = new Recorder(stream, { mimeType: selected2.type, videoBitsPerSecond: 5e6, audioBitsPerSecond: 16e4 });
+        recorder.ondataavailable = pushData;
+        recorder.onstop = stopComplete;
+        recorder.onerror = (e) => fail(Error(e.error?.message || "The browser could not encode the replay video."));
+        phase = "recording";
+        recorder.start(1e3);
+        if (terminalError) throw terminalError;
+        actualMime = recorder.mimeType || selected2.type;
+      } catch (e) {
+        fail(e instanceof Error ? e : Error("The browser could not start the replay encoder."));
+        throw terminalError;
+      }
+    },
+    draw(state2) {
+      if (phase === "ready" || phase === "recording") paintReplayVideoFrame(context, layout, state2);
+    },
+    pause() {
+      if (phase === "recording" && recorder.state === "recording") recorder.pause();
+    },
+    resume() {
+      if (phase === "recording" && recorder.state === "paused") recorder.resume();
+    },
+    finish() {
+      if (phase === "ready") {
+        fail(Error("The replay recorder was not started."));
+        return result;
+      }
+      if (phase === "recording") {
+        resultRequested = true;
+        phase = "finishing";
+        timer = setTimeout(() => fail(Error("The browser stopped responding while finishing the replay video.")), MAX_WAIT_MS);
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+        } catch (e) {
+          fail(e);
+        }
+      }
+      return result;
+    },
+    cancel() {
+      fail(Error("Replay video recording cancelled."));
+    }
+  };
+}
+
+// src/timing-calibration.js
+var CALIBRATION = Object.freeze({
+  interval: 0.62,
+  leadIn: 0.45,
+  warmup: 4,
+  measured: 14,
+  minSamples: 10,
+  window: 0.295,
+  maxOffset: 250
+});
+var CALIBRATION_KEYS = /^(Space|Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down))$/;
+var median = (sorted2) => {
+  const m = sorted2.length >>> 1;
+  return sorted2.length % 2 ? sorted2[m] : (sorted2[m - 1] + sorted2[m]) / 2;
+};
+var percentile = (sorted2, p) => {
+  const x = (sorted2.length - 1) * p, i = Math.floor(x);
+  return sorted2[i] + (x - i) * (sorted2[Math.min(sorted2.length - 1, i + 1)] - sorted2[i]);
+};
+function calibrationBeat(audioTime, firstBeat, { interval, warmup, measured, window: window2 } = CALIBRATION) {
+  if (!Number.isFinite(audioTime) || !Number.isFinite(firstBeat)) return null;
+  const index = Math.round((audioTime - firstBeat) / interval);
+  if (index < 0 || index >= warmup + measured) return null;
+  const delta = audioTime - (firstBeat + index * interval);
+  return Math.abs(delta) <= window2 ? { index, measured: index >= warmup, deltaMs: 1e3 * delta } : null;
+}
+function suggestTimingOffset(tapDeltasMs) {
+  const data = Array.from(tapDeltasMs ?? []).filter((n) => Number.isFinite(n) && Math.abs(n) <= CALIBRATION.window * 1e3).sort((a, b) => a - b);
+  if (data.length < CALIBRATION.minSamples) return { ok: false, reason: "samples", count: data.length };
+  const rawMedian = median(data);
+  const mad = median(data.map((x) => Math.abs(x - rawMedian)).sort((a, b) => a - b));
+  const cutoff = Math.min(100, Math.max(31, 3 * 1.4826 * mad));
+  const inliers = data.filter((x) => Math.abs(x - rawMedian) <= cutoff);
+  if (inliers.length < CALIBRATION.minSamples || inliers.length / data.length < 0.75)
+    return { ok: false, reason: "unstable", count: inliers.length };
+  const center = median(inliers), spread = percentile(inliers, 0.9) - percentile(inliers, 0.1);
+  const jitter = median(inliers.map((x) => Math.abs(x - center)).sort((a, b) => a - b));
+  if (jitter > 27 || spread > 93) return { ok: false, reason: "unstable", count: inliers.length };
+  const requested = -Math.round(center);
+  const offsetMs = Math.max(-CALIBRATION.maxOffset, Math.min(CALIBRATION.maxOffset, requested)) || 0;
+  return {
+    ok: true,
+    offsetMs,
+    limited: offsetMs !== requested,
+    count: inliers.length,
+    rejected: data.length - inliers.length,
+    jitterMs: Math.round(jitter)
+  };
+}
+var timingCalibrationMarkup = `
+ <section class="timing-calibration" id="timingCalibration" aria-labelledby="calibrationTitle">
+  <h4 id="calibrationTitle">Calibrate timing</h4>
+  <p>Tap in time with the clicks you hear. Use Space, a letter, number or arrow key, or the Tap button. This checks audio-to-input timing, not display lag.</p>
+  <div class="timing-calibration-actions">
+   <button type="button" class="secondary" data-cal="start">Start calibration</button>
+   <button type="button" class="secondary timing-calibration-tap" data-cal="tap" hidden disabled>Tap to the click</button>
+   <button type="button" class="secondary" data-cal="cancel" hidden>Cancel calibration</button>
+   <button type="button" class="primary" data-cal="use" hidden>Use this offset</button>
+  </div>
+  <progress data-cal="progress" max="${CALIBRATION.measured}" value="0" aria-label="Measured taps" hidden></progress>
+  <p class="timing-calibration-status" data-cal="status" role="status" aria-live="polite"></p>
+ </section>`;
+function createAudioContext() {
+  const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!Audio) throw Error("Timing calibration needs Web Audio.");
+  return new Audio({ latencyHint: "interactive" });
+}
+function makeClick(ctx2) {
+  const buffer = ctx2.createBuffer(1, Math.ceil(ctx2.sampleRate * 0.058), ctx2.sampleRate), samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / ctx2.sampleRate;
+    const envelope = Math.min(1, t / 25e-4) * Math.exp(-t * 82);
+    samples[i] = 0.15 * envelope * (Math.sin(t * 2 * Math.PI * 880) + 0.35 * Math.sin(t * 2 * Math.PI * 1370));
+  }
+  return buffer;
+}
+function closeAudio(ctx2) {
+  try {
+    Promise.resolve(ctx2?.close?.()).catch(() => {
+    });
+  } catch {
+  }
+}
+function signed(n) {
+  return n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : "0";
+}
+function mountTimingCalibration(root, { onApply = () => {
+}, onStart = () => {
+}, createAudioContext: audioFactory = createAudioContext } = {}) {
+  if (!root) throw Error("Timing calibration panel is missing.");
+  const doc = root.ownerDocument, modal2 = root.closest("dialog");
+  const el = (name) => root.querySelector(`[data-cal="${name}"]`);
+  const startBtn = el("start"), tapBtn = el("tap"), cancelBtn = el("cancel"), useBtn = el("use"), progress = el("progress"), status = el("status");
+  let active = null, recommendation = null, destroyed = false;
+  function setRunning(running, hasAudio = false) {
+    startBtn.hidden = running;
+    tapBtn.hidden = !running;
+    tapBtn.disabled = !hasAudio;
+    cancelBtn.hidden = !running;
+    progress.hidden = !running;
+  }
+  function clean(run) {
+    if (!run) return;
+    clearInterval(run.timer);
+    for (const source of run.sources) {
+      try {
+        source.stop();
+      } catch {
+      }
+      try {
+        source.disconnect();
+      } catch {
+      }
+    }
+    run.sources.length = 0;
+    closeAudio(run.context);
+  }
+  function stop(message2 = "") {
+    const run = active;
+    active = null;
+    clean(run);
+    setRunning(false);
+    progress.value = 0;
+    if (run) {
+      recommendation = null;
+      useBtn.hidden = true;
+      status.textContent = message2;
+    }
+  }
+  function cancel() {
+    stop("Calibration cancelled. Your timing offset was not changed.");
+    if (root.isConnected && !root.closest("[hidden]")) startBtn.focus({ preventScroll: true });
+  }
+  function complete(run) {
+    if (active !== run) return;
+    const focused = doc.activeElement;
+    recommendation = suggestTimingOffset(run.taps.values());
+    active = null;
+    clean(run);
+    setRunning(false);
+    startBtn.textContent = "Try again";
+    useBtn.hidden = !recommendation.ok;
+    if (recommendation.ok) {
+      status.textContent = `Suggested: ${signed(recommendation.offsetMs)} ms from ${recommendation.count} steady taps.${recommendation.limited ? " At the timing adjustment limit." : ""} Use this offset to fill the setting, then save.`;
+      if (focused === tapBtn || focused === cancelBtn) useBtn.focus({ preventScroll: true });
+    } else {
+      status.textContent = recommendation.reason === "samples" ? "Not enough taps matched a click. Try again and tap once on each beat." : "The taps were too uneven to recommend a reliable offset. Try again with a steady beat.";
+      if (focused === tapBtn || focused === cancelBtn) startBtn.focus({ preventScroll: true });
+    }
+  }
+  function update(run) {
+    if (active !== run) return;
+    if (!root.isConnected || root.closest("[hidden]") || modal2 && !modal2.open) {
+      stop();
+      return;
+    }
+    const elapsed = run.context.currentTime - run.firstBeat;
+    if (elapsed >= CALIBRATION.interval * (CALIBRATION.warmup + CALIBRATION.measured - 1) + CALIBRATION.window + 0.04) {
+      complete(run);
+      return;
+    }
+    const collecting = elapsed >= CALIBRATION.interval * CALIBRATION.warmup - CALIBRATION.window;
+    if (collecting && !run.collecting) {
+      run.collecting = true;
+      status.textContent = "Measuring now. Keep tapping once per click.";
+    }
+  }
+  async function start2() {
+    if (active || destroyed) return;
+    recommendation = null;
+    useBtn.hidden = true;
+    progress.value = 0;
+    setRunning(true);
+    status.textContent = "Starting audio\u2026";
+    let run;
+    try {
+      onStart();
+      const context = audioFactory();
+      run = { context, firstBeat: void 0, sources: [], timer: null, taps: /* @__PURE__ */ new Map(), collecting: false };
+      active = run;
+      await context.resume?.();
+      if (active !== run) return;
+      if (context.state && context.state !== "running") throw Error("Audio did not start.");
+      run.firstBeat = context.currentTime + CALIBRATION.leadIn;
+      const click = makeClick(context);
+      for (let i = 0; i < CALIBRATION.warmup + CALIBRATION.measured; i++) {
+        const source = context.createBufferSource();
+        source.buffer = click;
+        source.connect(context.destination);
+        run.sources.push(source);
+        source.start(run.firstBeat + i * CALIBRATION.interval);
+      }
+      setRunning(true, true);
+      status.textContent = "Listen and tap with the clicks. The first four beats are practice.";
+      tapBtn.focus({ preventScroll: true });
+      run.timer = setInterval(() => update(run), 75);
+    } catch {
+      if (run && active !== run) return;
+      stop();
+      status.textContent = "Calibration audio could not start. Check your sound device and try again.";
+    }
+  }
+  function tap() {
+    const run = active;
+    if (!run || !Number.isFinite(run.firstBeat)) return;
+    const match = calibrationBeat(run.context.currentTime, run.firstBeat);
+    if (!match?.measured || run.taps.has(match.index)) return;
+    run.taps.set(match.index, match.deltaMs);
+    progress.value = run.taps.size;
+  }
+  function key(e) {
+    if (!active || e.isComposing) return;
+    if (e.code === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      cancel();
+      return;
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey || !CALIBRATION_KEYS.test(e.code)) return;
+    if (e.target?.matches?.('input,select,textarea,[contenteditable="true"]') && !root.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) tap();
+  }
+  const pointer = (e) => {
+    if (e.isPrimary !== false && e.button === 0) tap();
+  };
+  const syntheticClick = (e) => {
+    if (e.detail === 0) tap();
+  };
+  const visibility = () => {
+    if (doc.hidden && active) stop("Calibration cancelled because the page became hidden.");
+  };
+  const use = () => {
+    if (!recommendation?.ok) return;
+    const { offsetMs } = recommendation;
+    recommendation = null;
+    useBtn.hidden = true;
+    onApply(offsetMs);
+    status.textContent = `${signed(offsetMs)} ms is set in the Timing field. Save settings to keep it.`;
+    startBtn.focus({ preventScroll: true });
+  };
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    stop();
+    doc.removeEventListener("keydown", key, true);
+    doc.removeEventListener("visibilitychange", visibility);
+    modal2?.removeEventListener("close", destroy);
+    startBtn.removeEventListener("click", start2);
+    tapBtn.removeEventListener("pointerdown", pointer);
+    tapBtn.removeEventListener("click", syntheticClick);
+    cancelBtn.removeEventListener("click", cancel);
+    useBtn.removeEventListener("click", use);
+  }
+  startBtn.addEventListener("click", start2);
+  tapBtn.addEventListener("pointerdown", pointer);
+  tapBtn.addEventListener("click", syntheticClick);
+  cancelBtn.addEventListener("click", cancel);
+  useBtn.addEventListener("click", use);
+  doc.addEventListener("keydown", key, true);
+  doc.addEventListener("visibilitychange", visibility);
+  modal2?.addEventListener("close", destroy, { once: true });
+  return { stop, destroy };
+}
+
+// src/skin-panel.js
+var palette = ["#ee86be", "#50d1ff", "#a2e945", "#ffa766"];
+var stages = { tap: "Tap note", head: "Hold head", body: "Hold body", tail: "Hold tail", idle: "Receptor", pressed: "Pressed receptor" };
+var skinPanelMarkup = `
+ <div class="skin-panel-presets"><button class="secondary" id="arrowPreset" type="button">Use Arrow Neon preset</button></div>
+ <label class="settingrow">Notes &amp; receptors <select id="skinSelect"><option>Loading\u2026</option></select></label>
+ <div id="skinPreview" class="skin-preview" aria-label="Note skin preview"></div>
+ <label class="settingrow">HUD &amp; judgments <select id="hudSelect"><option>Loading\u2026</option></select></label>
+ <div id="hudPreview" class="hud-preview" aria-label="HUD preview"></div>
+ <p id="skinNotice" role="status"></p>
+ <details class="skin-tools"><summary>Import an osu!mania 4K skin</summary>
+   <p>Choose an .osk/.zip, or select an extracted folder. Static sprites are stored in this browser, never uploaded. The osu! layout and animations do not transfer.</p>
+   <label>Skin package <input type="file" id="skinArchive" accept=".osk,.zip" aria-label="Skin package"></label>
+   <label>Extracted skin folder <input type="file" id="skinFolder" webkitdirectory multiple aria-label="Extracted skin folder"></label>
+ </details>
+ <details class="skin-tools"><summary>Build or export a skin</summary>
+   <p>Start from the selected note skin, set lane colors or replace a PNG. Save locally, or download a 4-key .osk for osu!mania.</p>
+   <label class="settingrow">Skin name <input id="builderName" type="text" maxlength="60" placeholder="My 4K skin"></label>
+   <div id="builderColors" class="builder-colors">${palette.map((color2, i) => `<label>Lane ${i + 1}<input type="color" value="${color2}" data-lane="${i}"></label>`).join("")}</div>
+   <label class="settingrow">Use custom lane colors <input type="checkbox" id="builderRecolor"></label>
+   <div class="skin-replace"><label>Lane <select id="builderLane">${palette.map((_, i) => `<option value="${i}">${i + 1}</option>`).join("")}</select></label>
+   <label>Sprite <select id="builderRole">${Object.entries(stages).map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></label>
+   <label>PNG <input id="builderImage" type="file" accept=".png,image/png"></label></div>
+   <p id="builderImages">No PNG replacements.</p>
+   <div class="modal-actions skin-builder-actions">
+    <button class="secondary" id="previewSkinDraft" type="button">Preview changes</button>
+    <button class="secondary" id="clearSkinDraft" type="button">Clear changes</button>
+    <button class="secondary" id="saveLocalSkin" type="button">Save as local skin</button>
+    <button class="secondary" id="exportSkin" type="button">Download .osk</button>
+   </div>
+ </details>
+ <p id="skinActionStatus" role="status"></p>`;
+function mountSkinPanel({ el, saveButton, notes, hud }) {
+  const selectors = { notes: el("skinSelect"), hud: el("hudSelect") };
+  const status = el("skinActionStatus"), notice = el("skinNotice"), sprites = el("skinPreview"), feedback = el("hudPreview");
+  let choices = { notes, hud }, models = {}, token = 0, busy2 = false;
+  const replaces = /* @__PURE__ */ new Map();
+  const connected = () => selectors.hud.isConnected;
+  function enable() {
+    const ring = Object.values(models).length < 2 || busy2;
+    saveButton.disabled = ring;
+    for (const id of ["arrowPreset", "skinArchive", "skinFolder"]) el(id).disabled = busy2;
+    for (const id of ["saveLocalSkin", "exportSkin", "previewSkinDraft"]) el(id).disabled = ring || models.notes?.native;
+  }
+  async function previews() {
+    const nonce = ++token;
+    models = {};
+    enable();
+    notice.textContent = "Loading skin previews\u2026";
+    let failed = false;
+    try {
+      const use = async (id) => await loadSkin(id).catch(async () => {
+        failed = true;
+        return loadSkin("arrow-neon");
+      });
+      const [noteSkin, hudSkin] = await Promise.all([use(selectors.notes.value), use(selectors.hud.value)]);
+      if (!connected() || nonce !== token) return;
+      models = { notes: noteSkin, hud: hudSkin };
+      choices = { notes: noteSkin.id, hud: hudSkin.id };
+      selectors.notes.value = choices.notes;
+      selectors.hud.value = choices.hud;
+      drawPreview(sprites, noteSkin);
+      feedback.replaceChildren();
+      if (hudSkin.native) {
+        const sample = document.createElement("span");
+        sample.textContent = "PERFECT \xB7 0000000";
+        feedback.append(sample);
+      } else {
+        for (const [alt, id] of [["Perfect", hudSkin.judgments.Perfect], ["Score", hudSkin.hud.score]]) {
+          const sample = new Image();
+          sample.alt = alt;
+          sample.src = skinSpriteURL(hudSkin, id);
+          feedback.append(sample);
+        }
+      }
+      notice.textContent = failed ? "A skin could not be loaded. Arrow Neon is selected." : noteSkin.native ? "Minimal notes are available for compatibility. Choose a sprite-based skin to export." : "Notes and HUD can be combined independently.";
+    } catch (e) {
+      if (connected() && nonce === token) notice.textContent = e.message;
+    } finally {
+      if (connected() && nonce === token) enable();
+    }
+  }
+  async function refresh(next = choices) {
+    const [base2, local] = await Promise.all([listSkins(), listManiaSkins().catch(() => [])]);
+    if (!connected()) return;
+    for (const role of ["notes", "hud"]) {
+      const items = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)];
+      const select = selectors[role];
+      select.replaceChildren(...items.map((item) => new Option(item.native ? "Minimal (legacy)" : item.name + (item.local ? " \xB7 local" : ""), item.id)));
+      select.value = items.some((item) => item.id === next[role]) ? next[role] : "arrow-neon";
+    }
+    await previews();
+  }
+  function reset() {
+    if (!connected()) return;
+    if (selectors.notes.options.length === 1) {
+      choices = { notes: "arrow-neon", hud: "arrow-neon" };
+      return;
+    }
+    selectors.notes.value = selectors.hud.value = "arrow-neon";
+    void previews();
+  }
+  function slotStatus() {
+    el("builderImages").textContent = replaces.size === 0 ? "No PNG replacements." : [...replaces.keys()].map((k) => {
+      const [role, lane] = k.split(" ");
+      return stages[role] + " " + (1 + Number(lane));
+    }).join(" \xB7 ");
+  }
+  async function run(action) {
+    if (busy2) return;
+    busy2 = true;
+    status.textContent = "Working\u2026";
+    enable();
+    try {
+      const msg = await action();
+      if (connected()) status.textContent = msg;
+    } catch (e) {
+      if (connected()) status.textContent = e.message || String(e);
+    } finally {
+      busy2 = false;
+      if (connected()) enable();
+    }
+  }
+  const importing = (input) => run(async () => {
+    const skin = await importManiaSkin(input);
+    await refresh({ notes: skin.id, hud: choices.hud });
+    return "Skin saved locally. Save settings to use it in a run.";
+  });
+  el("arrowPreset").onclick = reset;
+  selectors.notes.onchange = selectors.hud.onchange = () => void previews();
+  el("skinArchive").onchange = (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) void importing(file);
+  };
+  el("skinFolder").onchange = (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = "";
+    if (files.length) void importing(files);
+  };
+  el("builderImage").onchange = (e) => {
+    const file = e.target.files[0], slot = el("builderRole").value + " " + el("builderLane").value;
+    e.target.value = "";
+    if (!file) return;
+    void run(async () => {
+      if (!/\.png$/i.test(file.name) || file.size > 2 * 1024 * 1024) throw Error("Choose a PNG up to 2 MB.");
+      const header = new DataView(await file.slice(0, 24).arrayBuffer());
+      if (header.byteLength < 24 || header.getUint32(0) !== 2303741511 || header.getUint32(4) !== 218765834) throw Error("This is not a PNG image.");
+      const w = header.getUint32(16), h = header.getUint32(20);
+      if (w < 1 || h < 1 || w > 2048 || h > 2048) throw Error("PNG dimensions must not exceed 2048 \xD7 2048.");
+      const graphic = await createImageBitmap(file);
+      const canvas2 = document.createElement("canvas");
+      canvas2.width = graphic.width;
+      canvas2.height = graphic.height;
+      canvas2.getContext("2d").drawImage(graphic, 0, 0);
+      graphic.close();
+      replaces.set(slot, canvas2);
+      if (connected()) slotStatus();
+      return "PNG assigned to the selected lane and sprite.";
+    });
+  };
+  el("previewSkinDraft").onclick = () => run(async () => {
+    drawPreview(sprites, makeDraft().skin);
+    return "Draft shown above. Save as a local skin to use it.";
+  });
+  el("clearSkinDraft").onclick = () => {
+    replaces.clear();
+    slotStatus();
+    el("builderRecolor").checked = false;
+    el("builderName").value = "";
+    status.textContent = "";
+    if (models.notes) drawPreview(sprites, models.notes);
+  };
+  function makeDraft() {
+    const assets = {};
+    for (const [slot, image2] of replaces) {
+      const [role, lane] = slot.split(" ");
+      (assets[role] ??= [])[Number(lane)] = image2;
+    }
+    const colors = el("builderRecolor").checked ? [...el("builderColors").querySelectorAll("input")].map((x) => x.value) : void 0;
+    const name = el("builderName").value.trim() || models.notes?.name;
+    return { skin: composeManiaSkin(models.notes, { name, colors, assets }), name };
+  }
+  async function exportDraft() {
+    const { skin, name } = makeDraft();
+    return exportManiaSkin(skin, { name, hudSkin: models.hud });
+  }
+  el("exportSkin").onclick = () => run(async () => {
+    const { blob, filename } = await exportDraft();
+    if (!connected()) return "";
+    const href = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = href;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 3e3);
+    return "Exported 4K sprites and skin.ini. Open the .osk with osu!.";
+  });
+  el("saveLocalSkin").onclick = () => run(async () => {
+    const { blob, filename } = await exportDraft();
+    const skin = await importManiaSkin(new File([blob], filename, { type: blob.type }));
+    await refresh({ notes: skin.id, hud: choices.hud });
+    replaces.clear();
+    if (connected()) {
+      slotStatus();
+      el("builderRecolor").checked = false;
+    }
+    return "Custom skin saved locally. Save settings to equip it.";
+  });
+  enable();
+  refresh().catch((e) => {
+    if (connected()) {
+      notice.textContent = e.message;
+      saveButton.disabled = false;
+    }
+  });
+  return { reset, selected: () => choices };
+}
+
+// src/settings-menu.js
+var sections = [
+  ["Audio", "Balance game audio and song previews.", "M4 10v4h4l5 4V6l-5 4Zm12-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"],
+  ["Timing", "Tune sync, scroll speed and the start countdown.", "M12 8v4l3 2m4-2a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"],
+  ["Controls", "Assign the four keys you play with.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
+  ["Display", "Customize the playfield and visibility.", "M4 5h16v11H4Zm5 15h6m-3-4v4"],
+  ["Storage", "Keep control of the library on this device.", "M4 6h16v5H4Zm0 7h16v5H4Zm3-5h1m-1 7h1"],
+  ["Skins", "Mix note and HUD styles or bring your own.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"]
+];
+var glyph = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+var settingsPane = (i, content) => `<section class="settings-pane" id="settingsPane${i}" role="tabpanel" data-settings-pane="${i}" aria-labelledby="settingsTab${i}"${i ? " hidden" : ""}>
+ <div class="settings-pane-heading"><h3>${sections[i][0]}</h3><p>${sections[i][1]}</p></div>
+ ${content}
+</section>`;
+function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart }) {
+  return () => {
+    const s2 = store2.settings;
+    const settingsDialog = modal2;
+    const html = `<div class="settings-shell">
+   <div class="settings-header">
+    <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle">Player settings</h2></div>
+    <span class="settings-device" aria-label="Settings are stored on this device">${glyph("M6 4h12v16H6Zm5 13h2")}<span>THIS DEVICE</span></span>
+   </div>
+   <div class="settings-layout">
+    <div class="settings-tabs" role="tablist" aria-label="Settings categories">${sections.map(([name, , path], i) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span>${name}</span></button>`).join("")}</div>
+    <div class="settings-scroll" id="settingsScroll">
+     ${settingsPane(0, `
+      <div class="settings-group">
+       <label class="settingrow"><span class="settings-label">Game volume<small>Music during a run.</small></span><span class="volume-control"><input id="optVolume" type="range" min="0" max="1" step=".01"><output for="optVolume"></output></span></label>
+       <label class="settingrow"><span class="settings-label">Preview volume<small>Music in the song browser.</small></span><span class="volume-control"><input id="optPreviewVolume" type="range" min="0" max="1" step=".01"><output for="optPreviewVolume"></output></span></label>
+       <label class="settingrow"><span class="settings-label">Auto-preview songs<small>Start the preview when you select a different track.</small></span><input id="optAutoplay" type="checkbox" class="settings-switch"></label>
+      </div>
+      <p class="settings-note">Previews stop before gameplay starts.</p>
+     `)}
+     ${settingsPane(1, `
+      <div class="settings-group">
+       <label class="settingrow"><span class="settings-label">Scroll lead<small>Lower values make the notes travel faster.</small></span><span class="settings-unit"><input id="optSpeed" type="number" min=".5" max="3" step=".05"><small>s</small></span></label>
+       <label class="settingrow"><span class="settings-label">Timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
+       ${timingCalibrationMarkup}
+       <label class="settingrow"><span class="settings-label">Start countdown</span><select id="optCountdown"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
+      </div>
+     `)}
+     ${settingsPane(2, `
+      <div id="bindKeys" class="key-bindings"></div>
+      <p class="settings-note">Choose a primary and optional second key per lane. Press Delete to clear a second key, or Escape to cancel a binding.</p>
+     `)}
+     ${settingsPane(3, `
+      <div class="settings-group">
+       <label class="settingrow"><span class="settings-label">Hallway artwork<small>Reduce background detail without changing notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
+       <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
+       <label class="settingrow"><span class="settings-label">Renderer</span><select id="optRenderer"><option value="auto">Auto (WebGL preferred)</option><option value="canvas">Canvas compatibility</option></select></label>
+      </div>
+      ${HUD_LAYOUT_MARKUP}
+     `)}
+     ${settingsPane(4, `
+      <div class="settings-note"><strong>Your library stays on this device.</strong><p>Imported audio and charts are stored in this browser profile for this address. There is no account, upload or sync. Clearing site data removes them; keep your original files.</p></div>
+      <button id="keepLibrary" class="secondary settings-inline-action" type="button">Request persistent storage</button><p id="storageNotice" role="status"></p>
+     `)}
+     ${settingsPane(5, skinPanelMarkup)}
+    </div>
+   </div>
+   <div class="settings-actions">
+    <button id="resetOpts" class="settings-reset" type="button">Restore defaults</button>
+    <div class="settings-commit"><button id="closeOpts" class="secondary" type="button">Cancel</button><button id="saveOpts" class="primary" type="button">Save settings</button></div>
+   </div>
+  </div>`;
+    const el = (id) => settingsDialog.querySelector("#" + id);
+    const number = (id, lo, hi, fallback) => {
+      const x = el(id).valueAsNumber;
+      return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : fallback;
+    };
+    let keys = [...s2.keys], altKeys = [...s2.altKeys], awaiting = null, hudLayout = normalizeHudLayout(s2.hudLayout);
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optCountdown: "countdown", optHallway: "hallway", optRenderer: "renderer" };
+    const values = (p) => {
+      for (const [id, key] of Object.entries(fields)) el(id).value = String(p[key]);
+      el("optAutoplay").checked = p.previewAutoplay;
+      el("optInputOverlay").checked = p.inputOverlay;
+      for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
+    };
+    show(html, { saveOpts: () => {
+      Object.assign(s2, {
+        volume: number("optVolume", 0, 1, 0.8),
+        previewVolume: number("optPreviewVolume", 0, 1, 0.6),
+        speed: number("optSpeed", 0.5, 3, 1.55),
+        offset: number("optOffset", -250, 250, 0),
+        previewAutoplay: el("optAutoplay").checked,
+        inputOverlay: el("optInputOverlay").checked,
+        countdown: Number(el("optCountdown").value),
+        hallway: el("optHallway").value,
+        renderer: el("optRenderer").value,
+        skinId: panel2.selected().notes,
+        hudId: panel2.selected().hud,
+        keys: [...keys],
+        altKeys: [...altKeys],
+        hudLayout
+      });
+      save2();
+      close();
+      onSave();
+    }, closeOpts: close, resetOpts: () => {
+      values(DEFAULT_SETTINGS);
+      keys = [...DEFAULT_KEYS];
+      altKeys = [...DEFAULT_ALT_KEYS];
+      awaiting = null;
+      renderKeys();
+      panel2.reset();
+      hudLayout = {};
+      hudEditor.setValue(hudLayout);
+      calibration.stop();
+    }, keepLibrary: async () => {
+      const notice = el("storageNotice");
+      try {
+        const granted = await (navigator.storage?.persist?.() ?? false);
+        notice.textContent = granted ? "Persistent storage is active for this site." : "The browser did not grant persistent storage. Imports are still stored locally.";
+      } catch {
+        notice.textContent = "Persistent storage is unavailable in this browser.";
+      }
+    } });
+    const previousLabel = modal2.getAttribute("aria-labelledby");
+    modal2.setAttribute("aria-labelledby", "settingsTitle");
+    const panel2 = mountSkinPanel({ el, saveButton: el("saveOpts"), notes: s2.skinId, hud: s2.hudId });
+    const hudEditor = mountHudLayoutEditor({ root: modal2, value: hudLayout, onChange: (value) => {
+      hudLayout = value;
+    } });
+    const calibration = mountTimingCalibration(el("timingCalibration"), { onStart: onCalibrationStart, onApply: (ms2) => {
+      el("optOffset").value = String(ms2);
+    } });
+    function focusSlot(lane, slot) {
+      el("bindKeys").querySelector(`button[data-lane="${lane}"][data-slot="${slot}"]`)?.focus();
+    }
+    function renderKeys() {
+      el("bindKeys").replaceChildren(...keys.map((key, i) => {
+        const row = document.createElement("div");
+        row.className = "key-binding-card";
+        const label2 = document.createElement("span");
+        label2.className = "key-binding-lane";
+        label2.textContent = `Lane ${i + 1}`;
+        row.append(label2);
+        [key, altKeys[i]].forEach((value, slot) => {
+          const b = document.createElement("button"), kbd = document.createElement("kbd"), name = document.createElement("span");
+          b.type = "button";
+          b.className = "secondary";
+          b.dataset.lane = i;
+          b.dataset.slot = slot;
+          name.textContent = slot === 0 ? "Primary" : "Second";
+          const active = awaiting?.lane === i && awaiting.slot === slot;
+          kbd.textContent = active ? "\u2026" : value ? keyName2(value) : "Unbound";
+          b.append(name, kbd);
+          b.setAttribute("aria-pressed", String(active));
+          b.setAttribute("aria-label", `Lane ${i + 1} ${name.textContent}: ${kbd.textContent}`);
+          b.addEventListener("click", () => {
+            awaiting = { lane: i, slot };
+            renderKeys();
+            focusSlot(i, slot);
+          });
+          row.append(b);
+        });
+        return row;
+      }));
+    }
+    function capture(e) {
+      if (!modal2.open || !awaiting) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      const { lane, slot } = awaiting;
+      if (e.code === "Escape") {
+        awaiting = null;
+        renderKeys();
+        focusSlot(lane, slot);
+        return;
+      }
+      if (slot === 1 && (e.code === "Delete" || e.code === "Backspace")) altKeys[lane] = null;
+      else {
+        if (!isBindableKey(e.code) || bindingIsTaken({ keys, altKeys }, e.code, lane, slot)) {
+          toast2("Choose a unique letter, number or arrow.");
+          return;
+        }
+        (slot === 0 ? keys : altKeys)[lane] = e.code;
+      }
+      awaiting = null;
+      renderKeys();
+      focusSlot(lane, slot);
+    }
+    document.addEventListener("keydown", capture, true);
+    const tablist = modal2.querySelector(".settings-tabs");
+    const tabs = [...tablist.querySelectorAll("[data-settings-section]")], panes = [...modal2.querySelectorAll("[data-settings-pane]")];
+    const compact = matchMedia("(max-width: 660px)");
+    const orientation = () => tablist.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
+    orientation();
+    compact.addEventListener("change", orientation);
+    modal2.addEventListener("close", () => {
+      document.removeEventListener("keydown", capture, true);
+      compact.removeEventListener("change", orientation);
+      if (modal2.getAttribute("aria-labelledby") === "settingsTitle") {
+        if (previousLabel === null) modal2.removeAttribute("aria-labelledby");
+        else modal2.setAttribute("aria-labelledby", previousLabel);
+      }
+    }, { once: true });
+    function activate(i, focus = false) {
+      awaiting = null;
+      renderKeys();
+      for (const [index, tab2] of tabs.entries()) {
+        tab2.setAttribute("aria-selected", String(index === i));
+        tab2.tabIndex = index === i ? 0 : -1;
+        panes[index].hidden = index !== i;
+      }
+      el("settingsScroll").scrollTop = 0;
+      if (i !== 1) calibration.stop();
+      if (focus) tabs[i].focus({ preventScroll: true });
+      const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
+      if (compact.matches) {
+        if (selected2.right > rail.right) tablist.scrollLeft += selected2.right - rail.right;
+        else if (selected2.left < rail.left) tablist.scrollLeft -= rail.left - selected2.left;
+      } else if (selected2.bottom > rail.bottom) tablist.scrollTop += selected2.bottom - rail.bottom;
+      else if (selected2.top < rail.top) tablist.scrollTop -= rail.top - selected2.top;
+    }
+    for (const [i, tab2] of tabs.entries()) tab2.onclick = () => activate(i);
+    tablist.addEventListener("keydown", (e) => {
+      const i = tabs.indexOf(e.target);
+      if (i < 0) return;
+      const move = compact.matches ? { ArrowRight: 1, ArrowLeft: -1 } : { ArrowDown: 1, ArrowUp: -1 };
+      let next;
+      if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      else if (Object.hasOwn(move, e.key)) next = (i + move[e.key] + tabs.length) % tabs.length;
+      else return;
+      e.preventDefault();
+      activate(next, true);
+    });
+    tabs[0].focus({ preventScroll: true });
+    values(s2);
+    renderKeys();
+    for (const id of ["optVolume", "optPreviewVolume"]) el(id).oninput = (e) => e.target.nextElementSibling.value = Math.round(Number(e.target.value) * 100) + "%";
+  };
+}
+
+// src/app.js
+var $ = (id) => document.getElementById(id);
+var set = (id, v) => $(id).textContent = v;
+var DIFF = ["easy", "normal", "hard", "expert"];
+var title = (s2) => s2[0].toUpperCase() + s2.slice(1);
+var fmt = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, "0")}`;
+var keyName = keyLabel;
+var tracks = [];
+var custom = [];
+var tab = "free";
+var selected = null;
+var diff = "normal";
+var ctx = null;
+var game = null;
+var busy = false;
+var toastTimer;
+var loadToken = 0;
+var modal = $("modal");
+var modalContent = $("modalContent");
+function toast(s2) {
+  set("toast", s2);
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 4e3);
+}
+function message(s2) {
+  set("message", s2);
+}
+function modalOpen(html, handlers) {
+  modalContent.innerHTML = html;
+  for (const [id, fn] of Object.entries(handlers)) $(id).onclick = fn;
+  if (!modal.open) modal.showModal();
+}
+function closeModal() {
+  if (modal.open) modal.close();
+}
+modal.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  if (game?.paused) resume();
+  else if (!game && !busy) closeModal();
+});
+var songPreview = setupSongPreview({
+  element: $("songPreview"),
+  decode,
+  getContext: () => ctx,
+  preferences: () => store.settings,
+  available: () => !game && !busy && tab !== "scores",
+  format: fmt
+});
+set("menuKeys", store.settings.keys.map(keyName).join(" ") + " \xB7 4 KEY");
+var importManager = mountImportManager({ host: $("importManager"), onRequestRemove: confirmSongRemoval });
+var settings = makeSettings({
+  store,
+  save,
+  show: modalOpen,
+  close: closeModal,
+  modal,
+  keyName,
+  toast,
+  onCalibrationStart: () => songPreview.pause(),
+  onSave: () => {
+    songPreview.refresh();
+    set("menuKeys", store.settings.keys.map(keyName).join(" ") + " \xB7 4 KEY");
+  }
+});
+function isUnlocked(t) {
+  return tab !== "campaign" || !t.official || campaignUnlocked(t, store.campaignExp58.cleared);
+}
+function available() {
+  return tab === "campaign" ? tracks : [...tracks, ...custom];
+}
+function tabTo(t) {
+  if (game || busy) return;
+  tab = t;
+  importManager.update({ enabled: t === "free", tracks: available(), busy });
+  if (t === "scores") songPreview.release();
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+  $("libraryView").hidden = t === "scores";
+  $("scoreView").hidden = t !== "scores";
+  set("pageTitle", t === "campaign" ? "Find your rhythm." : t === "free" ? "Play your way." : "Run history.");
+  set("pageDescription", t === "campaign" ? "Choose your route. Earn medals and unlock the finale." : t === "free" ? "Play any official chart or generate your own." : "See your recent runs across all songs.");
+  if (t === "scores") {
+    renderScores();
+    return;
+  }
+  if (!available().includes(selected) || !selected) selected = available()[0];
+  renderMenu();
+}
+var artworkUrls = /* @__PURE__ */ new WeakMap();
+function dropArtwork(t) {
+  const old = artworkUrls.get(t);
+  if (old) {
+    URL.revokeObjectURL(old.url);
+    artworkUrls.delete(t);
+  }
+}
+function artworkURL(t) {
+  const blob = t.artworkOverride ?? t.embeddedArtwork;
+  if (!blob) {
+    dropArtwork(t);
+    return "";
+  }
+  const old = artworkUrls.get(t);
+  if (old?.blob === blob) return old.url;
+  dropArtwork(t);
+  const url = URL.createObjectURL(blob);
+  artworkUrls.set(t, { blob, url });
+  return url;
+}
+function drawArtwork(root, image2, t) {
+  const url = artworkURL(t);
+  root.classList.toggle("has-cover", Boolean(url));
+  image2.hidden = !url;
+  if (url) image2.src = url;
+  else image2.removeAttribute("src");
+}
+function renderMenu() {
+  set("listTitle", tab === "campaign" ? "Campaign stages" : "Song library");
+  set("progressText", tab === "campaign" ? `${store.campaignExp58.cleared.length} / ${tracks.length} cleared` : `${available().length} tracks`);
+  $("trackList").replaceChildren();
+  available().forEach((t, i) => {
+    const b = document.createElement("button");
+    const locked = !isUnlocked(t), cleared = store.campaignExp58.cleared.includes(t.id);
+    b.className = `track ${t === selected ? "selected" : ""} ${locked ? "locked" : ""}`;
+    b.dataset.track = t.id;
+    b.innerHTML = '<span class="track-index"></span><span class="miniart"><span class="mini-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><img class="mini-cover-image" alt="" hidden></span><span class="trackname"><b></b><small></small></span><span class="trackstate"></span>';
+    b.querySelector(".track-index").textContent = String(i + 1).padStart(2, "0");
+    b.querySelector(".miniart").style.setProperty("--c", t.color);
+    drawArtwork(b.querySelector(".miniart"), b.querySelector(".mini-cover-image"), t);
+    b.querySelector("b").textContent = t.title;
+    b.querySelector("small").textContent = `${fmt(t.charts.normal.duration)} \xB7 ${t.charts.normal.bpm} BPM est. \xB7 ${t.official ? "Fixed charts" : "Imported"}`;
+    const st = b.querySelector(".trackstate");
+    st.textContent = locked ? "LOCKED" : cleared ? "CLEARED" : t.official ? "READY" : "LOCAL";
+    if (cleared) st.classList.add("cleared");
+    b.onclick = () => {
+      if (busy) return;
+      selected = t;
+      songPreview.select(t, { gesture: true });
+      renderMenu();
+    };
+    $("trackList").append(b);
+  });
+  renderSelection();
+}
+var LAB_ENGINE = {
+  audited: { version: "pulse-four-audited-holds-55", label: "exp.5.5 Audited Holds" },
+  phrase: { version: "pulse-four-phrase-holds-54", label: "exp.5.4 Phrase-First Holds" },
+  musical: { version: "pulse-four-musical-holds-53", label: "exp.5.3 Musical Holds" },
+  holds: { version: "pulse-four-holds-5", label: "exp.5 Holds" },
+  current: { version: "pulse-four-phrase-4", label: "exp.4" },
+  exp3: { version: "pulse-four-transient-3", label: "exp.3" },
+  exp2: { version: "pulse-four-transient-2", label: "exp.2" }
+};
+function renderLabButtons(official) {
+  $("importOptions").hidden = tab !== "free";
+  $("holdPractice").hidden = tab !== "free";
+  $("holdPractice").disabled = busy;
+  for (const id of ["generateHolds", "generatePreview", "generateComparison", "generateBaseline"]) {
+    $(id).hidden = tab !== "free" || !official;
+    $(id).disabled = busy;
+  }
+}
+function renderCampaignGoals(track, chart) {
+  const panel2 = $("campaignGoals");
+  panel2.hidden = tab !== "campaign";
+  if (panel2.hidden) return;
+  const prior = store.campaignExp58.medals[track.id + "/" + diff] || [];
+  const list = $("campaignGoalList");
+  list.replaceChildren();
+  for (const goal of campaignGoals(chart)) {
+    const item = document.createElement("li");
+    item.dataset.earned = String(prior.includes(goal.id));
+    const title2 = document.createElement("b"), detail = document.createElement("small");
+    title2.textContent = goal.title;
+    detail.textContent = goal.detail;
+    item.append(title2, detail);
+    list.append(item);
+  }
+  set("campaignRoute", track.route || "Campaign");
+  const next = (track.requires || []).filter((id) => !store.campaignExp58.cleared.includes(id));
+  set("campaignUnlock", next.length ? "Clear at 75%: " + next.map((id) => tracks.find((t) => t.id === id)?.title || id).join(" + ") : "Clear at 75% accuracy. Medals are optional.");
+}
+function renderSelection() {
+  importManager.update({ enabled: tab === "free", tracks: available(), busy });
+  if (busy) songPreview.pause();
+  songPreview.select(selected);
+  if (!selected) return;
+  const t = selected, c = t.charts[diff];
+  $("removeSong").hidden = !t.imported && !t.persisted;
+  $("removeSong").disabled = busy;
+  $("exportOsu").hidden = $("removeSong").hidden;
+  $("exportOsu").disabled = busy;
+  $("coverActions").hidden = $("removeSong").hidden;
+  $("changeCover").disabled = busy;
+  $("resetCover").disabled = busy || !t.artworkOverride;
+  renderLabButtons(t.official);
+  renderCampaignGoals(t, c);
+  $("cover").style.setProperty("--c", t.color);
+  drawArtwork($("cover"), $("coverImage"), t);
+  set("coverLabel", t.official ? `STAGE ${String(tracks.indexOf(t) + 1).padStart(2, "0")}` : "CUSTOM TRACK");
+  set("trackSource", t.official ? "OFFICIAL / FIXED CHART" : "LOCAL / GENERATED");
+  set("trackTitle", t.title);
+  set("trackMeta", `${t.subtitle ? t.subtitle + " \xB7 " : ""}${fmt(c.duration)} \xB7 ${c.bpm} BPM estimate`);
+  $("difficulties").replaceChildren();
+  DIFF.forEach((d) => {
+    const b = document.createElement("button");
+    b.textContent = title(d);
+    b.dataset.diff = d;
+    b.className = d === diff ? "active" : "";
+    b.onclick = () => {
+      if (busy) return;
+      diff = d;
+      renderSelection();
+    };
+    $("difficulties").append(b);
+  });
+  set("difficultyHint", { easy: "Core rhythm", normal: "Balanced", hard: "Fast patterns", expert: "Dense patterns" }[diff]);
+  set("noteCount", c.notes.length);
+  $("reviewHolds").hidden = !Array.isArray(c.holdsReview);
+  set("holdCount", c.notes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
+  set("density", (c.notes.length / c.duration).toFixed(2));
+  set("best", getSeasonScores(t.id, diff)[0]?.score.toLocaleString() || "\u2014");
+  $("play").disabled = busy || !isUnlocked(t) || !c.notes.length;
+  $("play").innerHTML = !isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : "PLAY TRACK <span>\u2192</span>";
+  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "SPACE to start \xB7 ESC to pause");
+}
+function replayTrack(run) {
+  const t = [...tracks, ...custom].find((t2) => t2.id === run.trackId);
+  return t && t.charts[run.difficulty] && chartFingerprint(t.charts[run.difficulty]) === run.fingerprint ? t : null;
+}
+function watchReplay(run) {
+  if (busy || game) return;
+  const t = replayTrack(run);
+  if (!t) {
+    toast("The original song or chart is not available on this device.");
+    return;
+  }
+  void start({ track: t, difficulty: run.difficulty, replay: run });
+}
+function offerVideoExport(run) {
+  if (busy || game || !run || !replayTrack(run)) return;
+  const formats = replayVideoFormats();
+  if (!formats.length) {
+    toast("This browser does not support local video recording.");
+    return;
+  }
+  const top = formats[0], mp4 = formats.find((f) => f.extension === "mp4");
+  modalOpen(`<span class="eyebrow">LOCAL VIDEO EXPORT</span><h2>Export replay video</h2>
+  <p>Records the playfield, song and input overlay at 720p. Keep this tab open: recording takes about as long as the track.</p>
+  <label class="settingrow">Recording format <select id="videoFormat"></select></label>
+  <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">Start export</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`, {
+    startVideoExport: () => {
+      const selectedFormat = formats[Number($("videoFormat").value)] ?? top;
+      closeModal();
+      const t = replayTrack(run);
+      if (t) void start({ track: t, difficulty: run.difficulty, replay: run, videoFormat: selectedFormat });
+    },
+    closeVideoExport: closeModal
+  });
+  const select = $("videoFormat");
+  select.replaceChildren(...formats.map((f, i) => new Option(f.label ?? (f.extension === "mp4" ? "MP4" : "WebM"), String(i))));
+  if (mp4) select.value = String(formats.indexOf(mp4));
+  const explain = () => set("videoFormatHint", (formats[Number(select.value)] ?? top).extension === "mp4" ? "Saves an MP4 on this device. Nothing is sent to YouTube." : "This browser uses WebM for this selection. The video is not uploaded.");
+  select.onchange = explain;
+  explain();
+}
+function renderScores() {
+  const legacy = Object.entries(store.leaderboardExp58).flatMap(([key, rows]) => {
+    const split = key.lastIndexOf("/"), trackId = key.slice(0, split), difficulty = key.slice(split + 1);
+    const t = [...tracks, ...custom].find((t2) => t2.id === trackId);
+    return Array.isArray(rows) ? rows.map((r) => ({ ...r, trackId, difficulty, title: t?.title ?? "Removed local song", mode: t?.official ? "campaign" : "free" })) : [];
+  });
+  renderRunHistory($("scoreTable"), { entries: readRunHistory(legacy), onWatch: watchReplay, onExport: offerVideoExport, canWatch: (run) => Boolean(replayTrack(run)) });
+}
+async function audioContext() {
+  ctx ??= new AudioContext();
+  await ctx.resume();
+  return ctx;
+}
+var decodedTrack = null;
+var decodedPromise = null;
+async function decode(t) {
+  const ac = await audioContext();
+  if (t.buffer) return t.buffer;
+  let task = decodedTrack === t ? decodedPromise : null;
+  if (!task) {
+    task = (async () => {
+      if (t.persisted) {
+        const file = await readSong(t.id);
+        if (!file) throw Error("Local audio is missing. Import it again.");
+        return ac.decodeAudioData(await file.arrayBuffer());
+      }
+      const r = await fetch(t.audio);
+      if (!r.ok) throw Error(`Audio HTTP ${r.status}`);
+      return ac.decodeAudioData(await r.arrayBuffer());
+    })();
+    decodedTrack = t;
+    decodedPromise = task;
+    task.catch(() => {
+      if (decodedPromise === task) {
+        decodedTrack = null;
+        decodedPromise = null;
+      }
+    });
+  }
+  return task;
+}
+async function resample(buf) {
+  const rate = 22050;
+  const off = new OfflineAudioContext(1, Math.ceil(buf.duration * rate), rate);
+  const source = off.createBufferSource();
+  source.buffer = buf;
+  source.connect(off.destination);
+  source.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+async function generateCharts(buf, engine = "current", guideBuffer = null) {
+  if (buf.duration > 1800) throw Error("Maximum import length is 30 minutes.");
+  if (buf.duration < 2) throw Error("Audio must be at least two seconds long.");
+  if (guideBuffer && Math.abs(guideBuffer.duration - buf.duration) > 0.07) throw Error("Stem duration does not match the mix. Use the same audio without trims.");
+  message("Analyzing musical attacks and local tempo\u2026");
+  const pcm = await resample(buf);
+  let guide = null;
+  if (guideBuffer) {
+    const raw = await resample(guideBuffer);
+    guide = new Float32Array(pcm.length);
+    guide.set(raw.subarray(0, pcm.length));
+  }
+  const worker = new Worker(new URL("../runtime/chart-exp5-5.js", import.meta.url), { type: "module" });
+  const charts = await new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      data.error ? reject(Error(data.error)) : resolve(data.charts);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(Error(e.message));
+    };
+    worker.onmessageerror = () => {
+      worker.terminate();
+      reject(Error("Invalid chart generator response"));
+    };
+    worker.postMessage({ pcm: pcm.buffer, rate: 22050, engine, guide: guide?.buffer }, guide ? [pcm.buffer, guide.buffer] : [pcm.buffer]);
+  });
+  const expected = LAB_ENGINE[engine].version;
+  if (!DIFF.every((level) => charts?.[level]?.version === expected && Array.isArray(charts[level].notes))) {
+    throw Error("Chart worker version mismatch. Close the old launcher and reopen the new build.");
+  }
+  if (!charts.normal.notes.length) throw Error("No playable musical attacks detected.");
+  return charts;
+}
+function exportHoldReview() {
+  const c = selected?.charts[diff];
+  if (!c?.holdsReview) return;
+  const payload = {
+    track: selected.title,
+    difficulty: diff,
+    version: c.version,
+    duration: c.duration,
+    holds: c.notes.filter((n) => n.end),
+    candidates: c.holdsReview
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "PulseFour-Hold-Review-" + diff + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2e3);
+}
+function selectGenerated(id, title2, color2, buffer, charts, flags = {}) {
+  let track = custom.find((x) => x.id === id);
+  if (!track) {
+    track = { id, title: title2, color: color2, buffer, charts, official: false, ...flags };
+    custom.push(track);
+  }
+  if (flags.imported) {
+    Object.assign(track, flags);
+    track.buffer = buffer;
+  }
+  selected = track;
+  busy = false;
+  tabTo("free");
+  toast("Four difficulty charts generated.");
+}
+var canUseGuide = () => ["musical", "phrase", "audited"].includes($("importEngine").value);
+function syncGuide() {
+  const file = $("guideFile").files[0];
+  $("guideFile").disabled = !canUseGuide();
+  $("clearGuide").disabled = !file;
+  set("guideNote", !canUseGuide() ? "This engine does not use a hold guide." : file ? `Guide ready: ${file.name}. Now import the full song above.` : "No guide selected.");
+}
+async function importFile(file) {
+  if (!file || busy || game || !selected) return;
+  const engine = $("importEngine").value;
+  $("importEngine").disabled = true;
+  busy = true;
+  renderSelection();
+  message("Decoding local audio\u2026");
+  try {
+    const ac = await audioContext();
+    const bytes = await file.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const hash = Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
+    const buf = await ac.decodeAudioData(bytes);
+    const stem = canUseGuide() ? $("guideFile").files[0] : null;
+    let guide = null, stemKey = "";
+    if (stem) {
+      const stemBytes = await stem.arrayBuffer();
+      const stemDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", stemBytes));
+      stemKey = "-guide-" + Array.from(stemDigest, (x) => x.toString(16).padStart(2, "0")).join("");
+      guide = await ac.decodeAudioData(stemBytes);
+    }
+    const charts = await generateCharts(buf, engine, guide);
+    const title2 = file.name.replace(/\.[^.]+$/, "") + (engine === "audited" ? guide ? " \xB7 Audited Guide" : " \xB7 Audited Holds" : engine === "phrase" ? guide ? " \xB7 Phrase-First Guide" : " \xB7 Phrase-First" : engine === "musical" ? guide ? " \xB7 Stem Holds" : " \xB7 Musical Holds" : engine === "current" ? " \xB7 exp.4" : engine === "holds" ? " \xB7 Holds" : "");
+    const id = "local-" + charts.normal.version + "-" + hash + stemKey;
+    const embeddedArtwork = await extractTrackArtwork(file);
+    let persisted = false;
+    try {
+      await saveSong({ id, title: title2, color: "#88d8ff", charts, embeddedArtwork }, file);
+      persisted = true;
+    } catch {
+    }
+    selectGenerated(id, title2, "#88d8ff", persisted ? null : buf, charts, { persisted, imported: true, sourceFile: persisted ? null : file, embeddedArtwork, artScanned: true });
+    message(persisted ? "Saved on this device. Audio was not uploaded." : "Could not save locally. This import is available until you close the game.");
+    if (stem) {
+      $("guideFile").value = "";
+      syncGuide();
+    }
+  } catch (e) {
+    message("Import failed.");
+    toast(e.message);
+  } finally {
+    busy = false;
+    renderSelection();
+    $("file").value = "";
+    $("importEngine").disabled = false;
+  }
+}
+async function tryHoldPractice() {
+  if (busy || game || tab !== "free") return;
+  const id = "lab-hold-practice-" + LAB_ENGINE.holds.version;
+  const cached = custom.find((t) => t.id === id);
+  if (cached) {
+    selected = cached;
+    renderMenu();
+    return;
+  }
+  busy = true;
+  renderSelection();
+  try {
+    const buffer = await decode({ audio: "assets/hold-practice.wav" });
+    const charts = await generateCharts(buffer, "holds");
+    selectGenerated(id, "Hold Practice", "#91e0c3", buffer, charts);
+    message("Hold each long note until its tail reaches the line.");
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    busy = false;
+    renderSelection();
+  }
+}
+async function generatePreview(engine = "current") {
+  const track = selected;
+  if (!track?.official || busy || game || tab !== "free") return;
+  const { version, label: label2 } = LAB_ENGINE[engine];
+  const cached = custom.find((t) => t.id === "lab-" + track.id + "-" + version);
+  if (cached) {
+    selected = cached;
+    renderMenu();
+    return;
+  }
+  busy = true;
+  renderSelection();
+  message("Loading built-in audio\u2026");
+  try {
+    const buf = await decode(track);
+    const charts = await generateCharts(buf, engine);
+    selectGenerated("lab-" + track.id + "-" + charts.normal.version, track.title + " \xB7 Chart Lab " + label2, track.color, buf, charts);
+    message("Chart Lab ready. Official charts and scores are unchanged.");
+  } catch (e) {
+    message("Chart Lab generation failed.");
+    toast(e.message);
+  } finally {
+    busy = false;
+    renderSelection();
+  }
+}
+async function start(options = {}) {
+  const replay = options.replay ?? null, videoFormat = options.videoFormat ?? null, t = options.track ?? selected, d = options.difficulty ?? diff, mode = replay ? "replay" : tab;
+  if (busy || game || !t || !replay && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
+  const chart = t.charts[d], prefs = {
+    speed: replay?.settings?.speed ?? store.settings.speed,
+    offset: replay?.settings?.offset ?? store.settings.offset,
+    ...normalizeKeyBindings(replay?.settings?.keys ?? store.settings.keys, replay?.settings?.keys ? replay.settings.altKeys : store.settings.altKeys)
+  };
+  songPreview.release();
+  busy = true;
+  renderSelection();
+  const token = ++loadToken;
+  try {
+    const buffer = await decode(t);
+    if (token !== loadToken) return;
+    const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
+    const clock = new AudioClock(ctx, buffer, store.settings.volume);
+    $("menu").hidden = true;
+    $("game").hidden = false;
+    document.querySelector("header").hidden = true;
+    const fallback = (id) => loadSkin(id).catch(() => loadSkin("arrow-neon").catch(() => ORIGINAL));
+    const [skin, hudSkin] = await Promise.all([fallback(store.settings.skinId), fallback(store.settings.hudId)]);
+    applyGameSkin(hudSkin);
+    $("game").dataset.notes = skin.id;
+    const stage = createStage($("renderHost"), skin, videoFormat ? "canvas" : store.settings.renderer);
+    set("rendererStatus", stage.kind);
+    game = {
+      track: t,
+      diff: d,
+      mode,
+      chart,
+      prefs,
+      engine: new JudgeEngine(chart),
+      clock,
+      stage,
+      skin,
+      hudSkin,
+      replay,
+      queue,
+      video: null,
+      videoFormat,
+      recorder: replay ? null : createRunRecorder(),
+      pressed: queue?.pressed ?? [false, false, false, false],
+      inputs: Array.from({ length: 4 }, () => /* @__PURE__ */ new Set()),
+      paused: false,
+      ended: false,
+      lastEvent: -10,
+      raf: 0,
+      resumeRaf: 0,
+      resumeDeadline: null
+    };
+    set("gameTitle", t.title);
+    set("gameDifficulty", title(d) + " \xB7 " + chart.bpm + " BPM est.");
+    $("videoExportBanner").hidden = !videoFormat;
+    $("pause").hidden = Boolean(videoFormat);
+    set("gameMode", replay ? "REPLAY" : mode === "campaign" ? "CAMPAIGN" : "FREE PLAY");
+    set("total", fmt(buffer.duration));
+    set("speedLabel", `Scroll: ${prefs.speed.toFixed(2)} s`);
+    set("timingLabel", `AUDIO CLOCK \xB7 ${prefs.offset} ms OFFSET`);
+    const keyCap = (k) => {
+      const el = document.createElement("kbd");
+      el.textContent = keyName(k);
+      el.dataset.key = k;
+      return el;
+    };
+    $("keyLegend").replaceChildren(...prefs.keys.map((k, i) => {
+      const el = keyCap(k);
+      if (prefs.altKeys[i]) el.textContent += " / " + keyName(prefs.altKeys[i]);
+      return el;
+    }));
+    $("inputOverlay").replaceChildren(...prefs.keys.map((k, i) => {
+      const lane = document.createElement("span");
+      lane.className = "input-lane";
+      lane.append(keyCap(k));
+      if (prefs.altKeys[i]) lane.append(keyCap(prefs.altKeys[i]));
+      return lane;
+    }));
+    $("inputOverlay").hidden = !replay && !store.settings.inputOverlay;
+    $("judges").replaceChildren(...JUDGES.map((j) => {
+      const row = document.createElement("div");
+      row.className = "judge-row";
+      const a = document.createElement("span"), b = document.createElement("span");
+      a.textContent = j;
+      b.id = "judge" + j;
+      b.textContent = "0";
+      row.append(a, b);
+      return row;
+    }));
+    set("combo", "");
+    set("judgment", "");
+    set("holdStatus", "");
+    applyHudLayout($("game"), videoFormat ? {} : store.settings.hudLayout);
+    if (videoFormat) {
+      set("videoProgress", "Preparing local video\u2026");
+      const current = game;
+      const video = await prepareReplayVideo({
+        audioContext: ctx,
+        stageCanvas: $("renderHost").querySelector("canvas"),
+        title: t.title,
+        difficulty: title(d),
+        keys: prefs.keys.map((k, i) => [k, prefs.altKeys[i]].filter(Boolean)),
+        hallway: store.settings.hallway,
+        format: videoFormat
+      });
+      if (game !== current) {
+        video.cancel();
+        return;
+      }
+      current.video = video;
+      clock.gain.gain.value = 1;
+      clock.gain.disconnect();
+      current.stage.draw(current.engine.notes, prefs.offset / 1e3, prefs.speed, current.pressed, prefs.keys.map(keyName), current.engine.holds);
+      video.draw({ score: 0, accuracy: 100, combo: 0, pressed: current.pressed, time: 0, duration: buffer.duration });
+      await video.start(clock.gain);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (game !== current) return;
+      clock.start(0);
+    } else clock.start(-store.settings.countdown);
+    frame();
+  } catch (e) {
+    console.error("PulseFour could not start the play session:", e);
+    toast("Cannot start: " + e.message);
+    if (game) exitGame();
+    else {
+      $("menu").hidden = false;
+      $("game").hidden = true;
+      document.querySelector("header").hidden = false;
+    }
+  } finally {
+    busy = false;
+    renderSelection();
+  }
+}
+function applyGameSkin(skin) {
+  const el = $("game");
+  el.classList.toggle("themed", !skin.native);
+  el.dataset.hud = skin.id;
+  el.dataset.hallway = store.settings.hallway;
+  for (const role of ["combo", "score"]) {
+    const target = role === "combo" ? $("combo") : $("score");
+    target.style.setProperty("--skin-label", skin.native ? "none" : `url("${skinSpriteURL(skin, skin.hud[role])}")`);
+  }
+  $("judgment").style.removeProperty("--badge");
+}
+function processEvents(g, t) {
+  const events = g.engine.events.splice(0);
+  if (events.length) {
+    g.stage.onJudgments?.(events, t);
+    const e = events.at(-1);
+    g.lastEvent = t;
+    set("judgment", e.judge.toUpperCase());
+    if (!g.hudSkin.native) $("judgment").style.setProperty("--badge", `url("${skinSpriteURL(g.hudSkin, g.hudSkin.judgments[e.judge])}")`);
+    $("judgment").style.color = { Marvelous: "#70efc9", Perfect: "#e7f2ff", Great: "#a0c9ff", Good: "#f8d78c", Bad: "#f7a878", Miss: "#fc758a" }[e.judge];
+    set("combo", g.engine.combo >= 2 ? g.engine.combo : "");
+  }
+  if (t - g.lastEvent > 0.65) {
+    set("judgment", "");
+    $("judgment").style.removeProperty("--badge");
+    if (!g.engine.combo) set("combo", "");
+  }
+}
+function physicalKeys(g) {
+  return g.queue?.physicalPressed ?? new Set(g.inputs.flatMap((inputs) => [...inputs].filter(isBindableKey)));
+}
+function renderInputs(g) {
+  const overlay = $("inputOverlay");
+  if (overlay.hidden) return;
+  const active = physicalKeys(g);
+  for (let i = 0; i < 4; i++) {
+    const lane = overlay.children[i], head = lane.children[0], alt = lane.children[1];
+    const alternateHeld = alt && active.has(alt.dataset.key);
+    head.classList.toggle("is-held", active.has(head.dataset.key) || g.pressed[i] && !alternateHeld);
+    if (alt) alt.classList.toggle("is-held", alternateHeld);
+  }
+}
+function frame() {
+  const g = game;
+  if (!g || g.paused || g.ended) return;
+  const t = g.clock.now() + g.prefs.offset / 1e3;
+  if (g.queue) g.queue.advance(g.engine, t);
+  else {
+    const events = g.engine.events.length;
+    g.engine.advance(t);
+    if (g.engine.events.length > events) g.recorder.record("advance", t);
+  }
+  processEvents(g, t);
+  renderInputs(g);
+  const keys = g.prefs.keys.map(keyName), active = g.engine.holds;
+  const holdHint = active.map((n, l) => n ? (n.regrip == null ? "HOLD " : "RE-GRIP ") + keys[l] : "").filter(Boolean).join(" \xB7 ");
+  if ($("holdStatus").textContent !== holdHint) set("holdStatus", holdHint);
+  g.stage.draw(g.engine.notes, t, g.prefs.speed, g.pressed, keys, active);
+  if (g.video) {
+    const now = Math.max(0, g.clock.now()), duration = g.clock.buffer.duration;
+    g.video.draw({
+      score: g.engine.score,
+      accuracy: g.engine.accuracy,
+      combo: g.engine.combo,
+      pressed: g.pressed,
+      physical: physicalKeys(g),
+      time: now,
+      duration,
+      judgment: $("judgment").textContent
+    });
+    const pct = Math.min(100, Math.floor(now / duration * 100));
+    const label2 = `Recording ${g.video.extension.toUpperCase()} \xB7 ${pct}%`;
+    if ($("videoProgress").textContent !== label2) set("videoProgress", label2);
+  }
+  const count = t < 0 ? String(Math.ceil(-t)) : "";
+  if ($("countdown").textContent !== count) set("countdown", count);
+  set("score", String(g.engine.score).padStart(7, "0"));
+  set("accuracy", g.engine.accuracy.toFixed(2) + "%");
+  set("maxCombo", g.engine.maxCombo);
+  for (const j of JUDGES) set("judge" + j, g.engine.counts[j]);
+  set("elapsed", fmt(g.clock.now()));
+  $("bar").style.width = `${Math.max(0, Math.min(100, g.clock.now() / g.clock.buffer.duration * 100))}%`;
+  if (g.clock.now() >= g.clock.buffer.duration + 0.2) {
+    finish();
+    return;
+  }
+  g.raf = requestAnimationFrame(frame);
+}
+function hit(l, source) {
+  const g = game;
+  if (!g || g.ended || g.replay) return;
+  const lane = g.inputs[l], first = !lane.size;
+  if (lane.has(source)) return;
+  lane.add(source);
+  g.pressed[l] = true;
+  if (g.paused) return;
+  const t = g.clock.now() + g.prefs.offset / 1e3;
+  if (isBindableKey(source)) g.recorder.record("input", t, { key: source, down: true });
+  if (first) {
+    g.recorder.record("hit", t, l);
+    if (t >= -0.16) g.engine.hit(l, t);
+  }
+}
+function release(l, source) {
+  const g = game;
+  if (!g || g.replay || !g.inputs[l].delete(source)) return;
+  if (!g.inputs[l].size) g.pressed[l] = false;
+  if (g.paused || g.ended) return;
+  const t = g.clock.now() + g.prefs.offset / 1e3;
+  if (isBindableKey(source)) g.recorder.record("input", t, { key: source, down: false });
+  if (!g.inputs[l].size) {
+    g.recorder.record("release", t, l);
+    g.engine.release(l, t);
+  }
+}
+function showPauseMenu(g) {
+  modalOpen(`<span class="eyebrow">${g.replay ? "REPLAY PAUSED" : "SESSION PAUSED"}</span><h2>Take a moment.</h2>
+  <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
+  <div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">Exit to menu</button></div>`, { resume, retry: restart, quit: exitGame });
+}
+function clearResumeCountdown(g) {
+  if (g.resumeRaf) cancelAnimationFrame(g.resumeRaf);
+  g.resumeRaf = 0;
+  g.resumeDeadline = null;
+  $("countdown").classList.remove("resume-countdown");
+  set("countdown", "");
+}
+function pause(lostFocus = false) {
+  const g = game;
+  if (!g || g.ended) return;
+  if (g.videoFormat) {
+    if (lostFocus === true) cancelVideo("Recording cancelled because the tab lost focus.");
+    return;
+  }
+  if (lostFocus === true && !g.replay) {
+    for (const inputs of g.inputs) inputs.clear();
+    g.pressed.fill(false);
+  }
+  if (g.resumeDeadline != null) {
+    clearResumeCountdown(g);
+    showPauseMenu(g);
+    return;
+  }
+  if (g.paused) return;
+  g.paused = true;
+  g.clock.pause();
+  g.recorder?.record("pause", g.clock.position + g.prefs.offset / 1e3, { pressed: g.pressed, physical: [...physicalKeys(g)] });
+  cancelAnimationFrame(g.raf);
+  showPauseMenu(g);
+}
+function resume() {
+  const g = game;
+  if (!g || !g.paused || g.ended || g.resumeDeadline != null) return;
+  closeModal();
+  g.resumeDeadline = performance.now() + 3e3;
+  $("countdown").classList.add("resume-countdown");
+  const tick = (now) => {
+    if (game !== g || !g.paused || g.resumeDeadline == null) return;
+    const left = g.resumeDeadline - now;
+    const t = g.clock.position + g.prefs.offset / 1e3, keys = g.prefs.keys.map(keyName);
+    if (left > 0) {
+      const count = Math.ceil(left / 1e3);
+      if ($("countdown").textContent !== String(count)) set("countdown", count);
+      renderInputs(g);
+      g.stage.draw(g.engine.notes, t, g.prefs.speed, g.pressed, keys, g.engine.holds);
+      g.resumeRaf = requestAnimationFrame(tick);
+      return;
+    }
+    clearResumeCountdown(g);
+    g.paused = false;
+    if (!g.replay) {
+      g.recorder.record("resume", t, { pressed: g.pressed, physical: [...physicalKeys(g)] });
+      g.engine.resume(t, g.pressed);
+    }
+    g.clock.start(g.clock.position);
+    frame();
+  };
+  tick(performance.now());
+}
+function restart() {
+  if (!game) return;
+  const g = game;
+  exitGame();
+  if (g.replay) {
+    watchReplay(g.replay);
+    return;
+  }
+  selected = g.track;
+  diff = g.diff;
+  void start();
+}
+function exitGame() {
+  if (game) {
+    game.video?.cancel();
+    cancelAnimationFrame(game.raf);
+    if (game.resumeDeadline != null) clearResumeCountdown(game);
+    game.clock.dispose();
+    game.stage.dispose();
+    game = null;
+  }
+  closeModal();
+  $("game").hidden = true;
+  $("menu").hidden = false;
+  $("videoExportBanner").hidden = true;
+  $("pause").hidden = false;
+  document.querySelector("header").hidden = false;
+  if (tab === "scores") renderScores();
+  else renderMenu();
+}
+function finish() {
+  const g = game;
+  if (!g || g.ended) return;
+  g.ended = true;
+  g.clock.pause();
+  g.queue?.advance(g.engine, Infinity);
+  const r = g.engine.result(), cleared = r.accuracy >= 75;
+  if (g.video) {
+    void finishVideo(g);
+    return;
+  }
+  let completedReplay = null;
+  if (!g.replay) {
+    const date = (/* @__PURE__ */ new Date()).toISOString();
+    const entry = {
+      trackId: g.track.id,
+      title: g.track.title,
+      difficulty: g.diff,
+      mode: g.mode,
+      date,
+      score: r.score,
+      accuracy: r.accuracy,
+      maxCombo: r.maxCombo,
+      chartVersion: g.chart.version ?? "",
+      fingerprint: chartFingerprint(g.chart),
+      settings: g.prefs,
+      events: g.recorder.snapshot(),
+      useRecordedAdvance: true
+    };
+    const saved = saveRun(entry);
+    if (Array.isArray(entry.events)) completedReplay = { ...entry, id: saved.run?.id };
+    recordSeason(g.track.id, g.diff, { ...r, date, historyId: saved.run?.id });
+  }
+  let campaignMessage = "";
+  if (g.mode === "campaign" && g.track.official) {
+    const availableBefore = new Set(tracks.filter((track) => campaignUnlocked(track, store.campaignExp58.cleared)).map((track) => track.id));
+    const outcome = commitCampaignRun(store.campaignExp58, g.track.id, g.diff, g.chart, r);
+    save();
+    const routes = tracks.filter((track) => !availableBefore.has(track.id) && campaignUnlocked(track, store.campaignExp58.cleared));
+    const labels2 = campaignGoals(g.chart).filter((goal) => outcome.newMedals.includes(goal.id)).map((g2) => g2.title);
+    campaignMessage = [routes.length ? `New stages unlocked: ${routes.length}` : "", labels2.length ? `New medals: ${labels2.join(", ")}` : ""].filter(Boolean).join(" \xB7 ");
+  }
+  const grade = r.accuracy >= 98 ? "S" : r.accuracy >= 92 ? "A" : r.accuracy >= 85 ? "B" : cleared ? "C" : "D";
+  modalOpen(
+    `<span class="eyebrow">${g.replay ? "REPLAY FINISHED" : cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><h2>${grade} RANK</h2><div class="resultbig">${r.score.toLocaleString()}</div><div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">BACK TO MENU <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>`,
+    { back: exitGame, again: restart, ...completedReplay ? { watchRun: () => {
+      exitGame();
+      watchReplay(completedReplay);
+    }, exportRunVideo: () => {
+      exitGame();
+      offerVideoExport(completedReplay);
+    } } : {} }
+  );
+  set("campaignResult", campaignMessage);
+}
+function cancelVideo(reason = "Video recording cancelled.") {
+  if (!game?.videoFormat) return;
+  exitGame();
+  toast(reason);
+}
+$("cancelReplayVideo").onclick = () => cancelVideo();
+async function finishVideo(g) {
+  const recorder = g.video;
+  set("videoProgress", "Finishing the local video\u2026");
+  try {
+    const { blob, filename, extension } = await recorder.finish();
+    if (game !== g) return;
+    g.video = null;
+    exitGame();
+    let downloadUrl = URL.createObjectURL(blob);
+    modalOpen(`<span class="eyebrow">LOCAL VIDEO EXPORT</span><h2>Replay video is ready</h2>
+   <p id="videoResult"></p><div class="modal-actions"><button class="primary" id="downloadReplayVideo">Download video</button><button class="secondary" id="dismissReplayVideo">Close</button></div>`, {
+      downloadReplayVideo: () => {
+        if (!downloadUrl) return;
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = filename;
+        link.click();
+      },
+      dismissReplayVideo: closeModal
+    });
+    set("videoResult", `${extension.toUpperCase()} \xB7 ${g.track.title}. Saved only when you download it.`);
+    modal.addEventListener("close", () => {
+      if (downloadUrl) {
+        URL.revokeObjectURL(downloadUrl);
+        downloadUrl = null;
+      }
+    }, { once: true });
+  } catch (e) {
+    if (game === g) {
+      exitGame();
+      toast(e.message || "Could not finish the video.");
+    }
+  }
+}
+function confirmSongRemoval(songs) {
+  if (busy || game || !Array.isArray(songs)) return;
+  const eligible = songs.filter((t) => custom.includes(t) && (t.persisted || t.imported));
+  if (!eligible.length) return;
+  songPreview.pause();
+  const count = eligible.length;
+  modalOpen(`<span class="eyebrow">LOCAL LIBRARY</span><h2>Remove ${count === 1 ? "this import" : count + " imports"}?</h2>
+   <p>The local copies and their charts will be removed. Your original files, settings and past results stay.</p>
+   <ul id="importRemovalList"></ul><div class="modal-actions"><button class="primary" id="confirmRemove">Remove ${count === 1 ? "1 song" : count + " songs"}</button><button class="secondary" id="cancelRemove">Cancel</button></div>`, {
+    confirmRemove: async () => {
+      if (busy) return;
+      busy = true;
+      $("confirmRemove").disabled = $("cancelRemove").disabled = true;
+      try {
+        await removeSongs(eligible.filter((t) => t.persisted).map((t) => t.id));
+        const removed = new Set(eligible.map((t) => t.id));
+        eligible.forEach(dropArtwork);
+        custom = custom.filter((t) => !removed.has(t.id));
+        if (decodedTrack && removed.has(decodedTrack.id)) {
+          decodedTrack = null;
+          decodedPromise = null;
+        }
+        if (selected && removed.has(selected.id)) selected = custom[0] ?? tracks[0];
+        closeModal();
+        message(`${count} ${count === 1 ? "song" : "songs"} removed from your local library.`);
+      } catch {
+        toast("Could not remove the selected songs from local storage.");
+        if ($("confirmRemove")) $("confirmRemove").disabled = $("cancelRemove").disabled = false;
+      } finally {
+        busy = false;
+        renderMenu();
+      }
+    },
+    cancelRemove: closeModal
+  });
+  const list = $("importRemovalList");
+  for (const t of eligible.slice(0, 8)) {
+    const li = document.createElement("li");
+    li.textContent = t.title;
+    list.append(li);
+  }
+  if (count > 8) {
+    const li = document.createElement("li");
+    li.textContent = `And ${count - 8} more`;
+    list.append(li);
+  }
+}
+$("removeSong").onclick = () => confirmSongRemoval(selected ? [selected] : []);
+$("changeCover").onclick = () => {
+  if (!busy) $("coverFile").click();
+};
+$("coverFile").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) void changeLocalCover(file);
+};
+$("resetCover").onclick = () => void changeLocalCover(null);
+async function changeLocalCover(file) {
+  const track = selected;
+  if (busy || game || !track || !track.persisted && !track.imported) return;
+  busy = true;
+  renderSelection();
+  try {
+    const artworkOverride = file ? await normalizeTrackArtwork(file) : null;
+    if (track.persisted) await saveSongArtwork(track.id, { artworkOverride });
+    track.artworkOverride = artworkOverride;
+    message(file ? "Cover saved locally. The audio file was not changed." : "Restored the original or default cover.");
+  } catch (e) {
+    toast(e.message || "Could not save this cover.");
+  } finally {
+    busy = false;
+    renderMenu();
+  }
+}
+async function scanExistingCovers(items) {
+  let cursor = 0;
+  const scan = async () => {
+    while (cursor < items.length) {
+      const t = items[cursor++];
+      if (t.artScanned) continue;
+      try {
+        const file = await readSong(t.id), embeddedArtwork = file ? await extractTrackArtwork(file) : null;
+        if (!custom.includes(t)) continue;
+        await saveSongArtwork(t.id, { embeddedArtwork, artScanned: true });
+        Object.assign(t, { embeddedArtwork, artScanned: true });
+      } catch {
+      }
+    }
+  };
+  await Promise.all([scan(), scan()]);
+  if (tab === "free" && !game && !busy) renderMenu();
+}
+$("exportOsu").onclick = async () => {
+  const track = selected;
+  if (busy || game || !track || (track.official || !track.persisted && !track.imported)) return;
+  busy = true;
+  renderSelection();
+  message("Preparing your local osu!mania beatmap pack\u2026");
+  try {
+    const file = track.persisted ? await readSong(track.id) : track.sourceFile;
+    if (!file && !track.buffer) throw Error("Local audio is missing. Import it again.");
+    let bytes = file ? new Uint8Array(await file.arrayBuffer()) : null;
+    let type = bytes ? detectOsuAudioType(bytes) : null;
+    if (!type) {
+      message("Converting audio locally to Ogg Vorbis\u2026");
+      bytes = await encodeVorbis(await decode(track));
+      type = "ogg";
+    }
+    const title2 = file?.name?.replace(/\.[^.]+$/, "") || track.title;
+    const pack = createOsuArchive({ charts: track.charts, audio: bytes, type, title: title2 });
+    const url = URL.createObjectURL(new Blob([pack.bytes], { type: "application/x-osu-beatmap-archive" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = pack.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4e3);
+    message(`Exported ${pack.count} 4K ${pack.count === 1 ? "chart" : "charts"} with audio. Open the .osz in osu!.`);
+  } catch (e) {
+    message("osu!mania export failed.");
+    toast(e.message || String(e));
+  } finally {
+    busy = false;
+    renderSelection();
+  }
+};
+$("nav").onclick = (e) => {
+  if (e.target.dataset.tab) tabTo(e.target.dataset.tab);
+};
+$("home").onclick = (e) => {
+  e.preventDefault();
+  tabTo("campaign");
+};
+$("settings").onclick = () => {
+  if (!game && !busy) settings();
+};
+$("play").onclick = () => void start();
+$("holdPractice").onclick = tryHoldPractice;
+$("generateHolds").onclick = () => generatePreview("audited");
+$("reviewHolds").onclick = exportHoldReview;
+$("clearGuide").onclick = () => {
+  $("guideFile").value = "";
+  syncGuide();
+};
+$("guideFile").onchange = syncGuide;
+$("importEngine").onchange = syncGuide;
+syncGuide();
+$("generatePreview").onclick = () => generatePreview();
+$("generateComparison").onclick = () => generatePreview("exp3");
+$("generateBaseline").onclick = () => generatePreview("exp2");
+$("import").onclick = () => {
+  if (busy || game) return;
+  if (tab !== "free") tabTo("free");
+  $("file").click();
+};
+$("file").onchange = (e) => importFile(e.target.files[0]);
+$("pause").onclick = pause;
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  if (game) {
+    if (game.videoFormat) {
+      if (e.code === "Escape") {
+        e.preventDefault();
+        cancelVideo();
+      }
+      return;
+    }
+    if (e.code === "Escape" || e.code === "Space") {
+      e.preventDefault();
+      if (!game.ended) game.resumeDeadline != null ? pause() : game.paused ? resume() : pause();
+      return;
+    }
+    const lane = findBoundLane(game.prefs, e.code);
+    if (lane >= 0) {
+      e.preventDefault();
+      hit(lane, e.code);
+    }
+  } else if (e.code === "Space" && !modal.open && tab !== "scores" && !["BUTTON", "INPUT", "SELECT"].includes(document.activeElement?.tagName)) {
+    e.preventDefault();
+    start();
+  }
+});
+window.addEventListener("keyup", (e) => {
+  const l = game ? findBoundLane(game.prefs, e.code) : -1;
+  if (l >= 0) release(l, e.code);
+});
+window.addEventListener("blur", () => {
+  if (game && !game.ended) pause(true);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    songPreview.pause();
+    if (game && !game.ended) pause(true);
+  }
+});
+var pointers = /* @__PURE__ */ new Map();
+$("stage").addEventListener("pointerdown", (e) => {
+  if (!game || game.replay || game.paused && game.resumeDeadline == null || game.ended) return;
+  e.preventDefault();
+  const r = $("stage").getBoundingClientRect(), l = Math.min(3, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 4)));
+  pointers.set(e.pointerId, l);
+  $("stage").setPointerCapture(e.pointerId);
+  hit(l, e.pointerId);
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) $("stage").addEventListener(name, (e) => {
+  if (pointers.has(e.pointerId)) {
+    release(pointers.get(e.pointerId), e.pointerId);
+    pointers.delete(e.pointerId);
+  }
+});
+loadThree().then((t) => set("rendererStatus", t ? "Three.js available" : "Canvas fallback"));
+(async () => {
+  try {
+    const r = await fetch("assets/tracks-season02-r2.json");
+    if (!r.ok) throw Error("Track manifest missing");
+    tracks = await Promise.all((await r.json()).map(async (t) => {
+      const r2 = await fetch(t.chart);
+      if (!r2.ok) throw Error("Chart missing: " + t.title);
+      return { ...t, official: true, charts: await r2.json() };
+    }));
+    selected = tracks[0];
+    tabTo("free");
+    try {
+      const saved = await readLibrary();
+      for (const entry of saved) if (!custom.some((t) => t.id === entry.id)) custom.push(entry);
+      void scanExistingCovers(saved);
+      if (!busy && !game && tab === "free") renderMenu();
+      else if (tab === "scores") renderScores();
+    } catch {
+      message("Local storage is unavailable. Imports will last for this session only.");
+    }
+  } catch (e) {
+    message("Failed to load tracks: " + e.message);
+    toast("Use the local HTTP launcher instead of opening index.html directly.");
+  }
+})();

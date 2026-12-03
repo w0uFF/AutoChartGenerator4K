@@ -119,3 +119,5 @@
 .video-export-banner:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding:8px;margin:6px auto 0;color:#d9f9ee}
 .video-export-banner button{font-size:12px;padding:6px 11px}
 .run-history-export{margin-top:5px}
+.input-overlay .input-lane{display:flex;align-items:center;gap:3px;min-width:0}
+.input-overlay .input-lane kbd{min-width:clamp(21px,5.5vw,36px);padding:4px 5px}
