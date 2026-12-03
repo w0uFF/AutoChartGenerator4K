@@ -56,19 +56,27 @@
  .hud-live-position { gap:6px; padding:6px; }
 }
 
-/* Replay typography must not cover the lanes, even with a legacy skin. */
+/* Keep replay feedback quiet and retain recorded HUD artwork and placements. */
+#game[data-replay] #gameMode { text-transform:none; }
 #game[data-replay] #combo {
- font-size:clamp(20px,3.8vw,32px);line-height:1;
+ font-size:clamp(17px,3vw,24px);line-height:1;
+ color:#fff3e5;text-shadow:0 2px 6px #1b111b;
 }
 #game[data-replay].themed #combo:not(:empty)::before {
- width:clamp(44px,11vw,62px);height:clamp(12px,3vw,16px);
+ width:clamp(36px,8vw,48px);height:12px;
 }
 #game[data-replay]:not(.themed) #judgment {
- font-size:clamp(10px,2.4vw,14px);letter-spacing:.11em;line-height:1.15;
+ font-size:clamp(10px,2.1vw,12px);letter-spacing:.11em;line-height:1.15;
+ color:#fff1e6;text-shadow:0 2px 6px #1b111b;
 }
 #game[data-replay].themed #judgment:not(:empty) {
- width:min(125px,43vw,70%);margin-top:5px;
+ width:min(100px,34vw,65%);margin-top:5px;
 }
-#game[data-replay].themed .custom-hud-layer #judgment:not(:empty) {
- width:min(125px,43vw);margin:0;
+#game[data-replay].themed .custom-hud-layer .hud-widget[data-hud-item="judgment"]>#judgment:not(:empty) {
+ width:min(100px,34vw);margin:0;
 }
+#game[data-replay] :is(.song-return,#pause,.video-export-banner,.custom-hud-layer .hud-widget:has(>small,>#judges),.custom-hud-layer .hud-widget>.game-time) {
+ background:#281b29ec;border-color:#785774;color:#fff4e8;
+}
+#game[data-replay] .replay-live-combo strong { color:#ffe1b4; }
+#game[data-replay] .custom-hud-layer .hud-widget > small { color:#ddc8d8; }
