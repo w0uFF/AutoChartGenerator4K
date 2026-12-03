@@ -116,3 +116,6 @@
 .cover-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 .cover-actions button{font-size:11px;padding:7px 10px}
 .resume-countdown:not(:empty){position:absolute;inset:0;display:grid;place-items:center;min-height:0;margin:0;color:#ebfffc;text-shadow:0 2px 14px #000,0 0 15px #60d4bc80;background:#0710194a;font-size:clamp(54px,12vw,110px)}
+.video-export-banner:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding:8px;margin:6px auto 0;color:#d9f9ee}
+.video-export-banner button{font-size:12px;padding:6px 11px}
+.run-history-export{margin-top:5px}
