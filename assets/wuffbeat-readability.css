@@ -3,8 +3,11 @@
 :root[data-menu-theme=vivid] { --reading-line:var(--chrome-line-strong); --reading-selected:var(--chrome-hover); }
 
 #menu #sectionIntro { background:var(--chrome-well);border-color:var(--chrome-line); }
+#menu #sectionIntro[data-section=free] { --reading-art:url(arcade/free.webp); }
+#menu #sectionIntro[data-section=campaign] { --reading-art:url(arcade/campaign.webp); }
+#menu #sectionIntro[data-section=scores] { --reading-art:url(arcade/history.webp); }
 #menu #sectionIntro::before {
- background:linear-gradient(90deg,var(--chrome-well) 4%,var(--chrome-well) 38%,transparent 100%),var(--menu-art) right 50%/auto 185% no-repeat;
+ background:linear-gradient(90deg,var(--chrome-well) 4%,var(--chrome-well) 38%,transparent 100%),var(--reading-art) right 50%/auto 185% no-repeat;
  opacity:.3;
 }
 #menu #pageTitle {
@@ -121,3 +124,6 @@
  #menu .track.selected,.pf-select-popover .pf-select-option[aria-selected=true] { border:2px solid Highlight; }
  #menu #sectionIntro::before { display:none; }
 }
+/* Avoid the platform emoji version of the outbound arrow in a primary action. */
+#menu .library #import .arrow { color:var(--chrome-text);font-size:0; }
+#menu .library #import .arrow::before { content:"↗\FE0E";font-size:1rem; }
