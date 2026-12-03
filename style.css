@@ -81,3 +81,13 @@
 #game[data-hallway=dim]::before{opacity:.42}
 #game[data-hallway=off]::before{display:none}
 #removeSong:not([hidden]){margin-top:8px;width:100%}
+
+.campaign-goals{margin:0 0 16px;padding:12px;border:1px solid #344052;border-radius:8px;background:#0f1723}
+.campaign-goals h3{margin:0;font-size:14px}
+.campaign-goals p{margin:5px 0;font-size:12px}
+.campaign-goals ul{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.campaign-goals li{border-left:2px solid #4f5c72;padding-left:9px;display:grid;line-height:1.35;font-size:12px}
+.campaign-goals li[data-earned=true]{border-left-color:#7ce6c0;color:#9df2d1}
+.campaign-goals li[data-earned=true] b::after{content:" · earned";font-weight:400}
+.campaign-goals li small{color:var(--muted)}
+#campaignResult:empty{display:none}
