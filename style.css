@@ -139,3 +139,31 @@
 .video-results #videoExportIssue h3{color:#ffe0cc}
 .video-results #videoExportError{color:#f0d7c7}
 @media (max-width:560px){.video-results>div{align-items:stretch;flex-direction:column}.video-results a{justify-content:center}}
+
+.chart-mode{padding:0;border:0;margin:13px 0 11px;min-width:0}
+.chart-mode legend{padding:0;margin:0 0 8px;font-size:13px;font-weight:700;color:#eaf1fa}
+.chart-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.chart-mode-card{position:relative;display:grid;min-width:0;cursor:pointer}
+.chart-mode-card input{position:absolute;inset:auto;top:10px;right:9px;width:14px;height:14px;margin:0;accent-color:#7be8ce}
+.chart-mode-copy{min-width:0;display:grid;gap:4px;padding:8px 26px 8px 8px;min-height:62px;align-content:center;border:1px solid #39465b;border-radius:8px;background:#141d2a}
+.chart-mode-copy span:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}
+.chart-mode-copy small{font-size:10px;color:#aabdcb}
+.chart-mode-copy strong{font-size:12px;color:#edf6fb}
+.chart-mode-description{font-size:11px;color:#a7bac8;line-height:1.28}
+.chart-mode-card input:checked + .chart-mode-copy{border-color:#6ad6be;background:#16332f}
+.chart-mode-card input:focus-visible + .chart-mode-copy{outline:2px solid #a3f6e5;outline-offset:2px}
+.chart-mode-card:hover .chart-mode-copy{border-color:#82c3bc}
+.chart-mode:disabled{opacity:.55}
+#chartModeHelp{margin:6px 0 0;font-size:11px}
+.youtube-connection-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px;color:#b8cbd1}
+#youtubeConnection{display:inline-flex;align-items:center;border:1px solid #49566b;border-radius:20px;padding:4px 9px;font-size:11px;color:#d4dfe8;background:#1a2531}
+#youtubeConnection[data-status="ready"]{background:#173932;color:#b0ffe9;border-color:#487e72}
+#youtubeConnection[data-status="waiting"]{background:#302c20;color:#f5dc9a;border-color:#6d6040}
+#youtubeConnection[data-status="error"]{background:#392722;color:#ffdbcc;border-color:#765149}
+.youtube-setup:not([hidden]){display:grid;gap:7px;padding:12px;border:1px solid #46586a;border-radius:9px;background:#172634}
+.youtube-setup p{margin:0;color:#b6c8d0;font-size:12px}
+.youtube-setup-actions{display:flex;flex-wrap:wrap;gap:6px}
+.youtube-setup-actions a,.youtube-setup-actions button{display:inline-flex;align-items:center;text-decoration:none;padding:8px 10px;min-height:40px;font-size:12px}
+.youtube-help{font-size:12px;color:#b7c8d1}
+.youtube-help a{color:#93e5d4}
+.youtube-connection-row .youtube-stop:not([hidden]){font-size:11px;padding:4px 7px;margin-left:auto}

@@ -1,10 +1,11 @@
-# PulseFour YouTube helper
+# YouTube import on Windows 64-bit
 
-A local optional companion. It is not a public downloader, and no YouTube credentials are used. Only download audio when allowed by YouTube's terms or applicable permission. For videos you uploaded, YouTube Studio's official Download option also works with PulseFour's regular file import.
+The companion runs on your PC, not on GitHub Pages. Use it only for videos you are allowed to download this way.
 
-1. Install Python 3. Either put the official [yt-dlp Windows executable](https://github.com/yt-dlp/yt-dlp/releases) in this folder or install the CLI with `py -3 -m pip install -U "yt-dlp[default]"`. Some current YouTube downloads also require a JS runtime, as documented by [yt-dlp](https://github.com/yt-dlp/yt-dlp#dependencies).
-2. Run `START-YOUTUBE-HELPER.bat`. On other platforms use `python3 youtube_helper.py`.
-3. In PulseFour select **Free Play → Import from YouTube**. Paste a single authorized video URL and the pairing code from the helper window. If the browser asks for local network access, allow it for PulseFour. This gives it access to the helper bound to your loopback interface.
-4. The audio goes into the existing local chart import. Leave the helper window open until the transfer is finished. Closing it disables link import. Nothing is submitted to a PulseFour server.
+1. In **Free Play → Import from YouTube**, click **Install & connect**. Open the downloaded Windows application once to start setup. Windows or your browser may display a normal security or local-network prompt. An older copy of the helper must be closed first.
+2. The companion installs its pinned dependencies into your user directory without administrator access. The game shows setup progress and pairs automatically. The first setup downloads about 67 MB. You do not need to look up dependencies or copy a pairing code.
+3. Once PulseFour says **Ready on this PC**, paste the video link, confirm you may download it, and select **Import link**. Keep the game open during downloads. You can stop the companion with **Stop helper**. It does not configure automatic startup. When opened again, it reuses its verified downloaded files.
 
-The helper downloads only one public clip at a time, skips playlists and live video, never loads browser cookies, and rejects clips above 30 minutes or downloads above 64 MiB. An expired or unavailable extractor, a protected source, or a browser blocking localhost access can prevent link import. In that case you can still import a file that you downloaded through an authorized route.
+No account, browser cookies, or file upload to a PulseFour server is required. Only a single audio track is imported. YouTube changes can still cause particular links to fail. If you have an authorized local recording, the regular MP3 or MP4 import never needs a companion. [YouTube Studio](https://support.google.com/youtube/answer/56100) lets you download videos you uploaded.
+
+The companion is an unsigned Windows x64 executable. [Source code](downloads/PulseFour-YouTube-Setup-source.zip) and [SHA-256](downloads/PulseFour-YouTube-Setup.exe.sha256) are available for inspection. Installation was checked with dependency and browser protocol tests; actual installation on Windows and real YouTube retrieval require a compatible PC and an authorized clip.
