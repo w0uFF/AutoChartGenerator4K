@@ -1,6 +1,6 @@
 # Import a media link on Windows
 
-From the main menu choose **Import or Generate**, or from Free Play select **Import your own song**. Select **Use a media link** to connect to the optional Rhythm Alloy Media Helper running on your PC. Use one public track or video you have permission to download. The helper does not use a platform account, browser cookies, or a PulseFour upload server.
+From the main menu choose **Import or Generate**, or from Free Play select **Import your own song**. Select **Use a media link** to connect to the optional Local Bridge running in the background on your PC. Use one public track or video you have permission to download. The helper does not use a platform account, browser cookies, or a PulseFour upload server.
 
 - **YouTube:** single watch, Shorts or youtu.be links. The helper can also save the public video thumbnail.
 - **SoundCloud:** a full artist/track URL, not a shortened link or set.
@@ -13,7 +13,7 @@ The non-YouTube sources are experimental and may not download individual public 
 
 ## Set up the optional helper
 
-Open **Get the Windows app** from the main menu or **About the Windows helper & download** in the import dialog. Download the [Windows app](downloads/Rhythm-Alloy-Media-Helper-5.36.exe), review the [source](downloads/Rhythm-Alloy-Media-Helper-5.36-source.zip), and compare the file with the [SHA-256 checksum](downloads/Rhythm-Alloy-Media-Helper-5.36.exe.sha256). The executable is unsigned and has no published scan report yet; do not bypass antivirus warnings.
+Open **Download Local Bridge** from the main menu or **About Local Bridge & download** in the import dialog. Download the [Local Bridge](downloads/Rhythm-Alloy-Media-Helper-5.36.exe), review the [source](downloads/Rhythm-Alloy-Media-Helper-5.36-source.zip), and compare the file with the [SHA-256 checksum](downloads/Rhythm-Alloy-Media-Helper-5.36.exe.sha256). The executable is unsigned and has no published scan report yet; do not bypass antivirus warnings.
 
 Open the helper when you want to use it. It installs checksum-verified copies of yt-dlp and Deno in your Windows user folder and may ask you to allow communication from the browser. No administrator access or automatic startup. Use **Stop helper** or right-click its icon near the Windows clock when done. Previously installed dependencies are reused.
 

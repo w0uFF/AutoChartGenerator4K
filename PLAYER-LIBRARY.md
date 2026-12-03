@@ -32,3 +32,13 @@ In **Free Play → Import your own song → Import osu!mania maps**, select an `
 **Import or Generate → Import files** accepts up to 20 audio files, `.osz` packs and native `.pfmap` packs at a time. Files are processed one at a time, and an unreadable file does not prevent the rest from importing. A standalone `.osu` still needs its matching audio; import those individually.
 
 Select a local, generated, or Studio map in Free Play and choose **Export shareable map (.pfmap)**. The download contains the track audio, available charts and optional cover, not your scores or replays. Another player can import that exact file without regenerating the charts. Only share content you have permission to distribute. No community upload service is connected.
+
+## osu! Songs folders and bulk exports
+
+Choose **Import or Generate → Choose osu! Songs folder** to scan a folder you select for osu!stable 4K charts. Select up to 20 found entries at a time. The scan reads only map data within the selected folder; it imports the referenced audio and artwork locally when you confirm. For osu!lazer, export `.osz` packs in osu! and use the pack importer.
+
+Choose **Export maps** in Free Play, select up to 20 local tracks, and download one ZIP containing `.pfmap` or `.osz` packages. Each package includes its audio and available charts. The ZIP is limited to 128 MiB. Both actions work in the browser without the optional Windows app.
+
+## Campaign saves
+
+Campaign opens a local save picker. Choose **Load save** or **New game**. Each slot has a renameable nickname, separate campaign progress, completed objectives and campaign best scores. Existing progress is migrated without deleting the old data. Free Play still uses the main-menu nickname. No login is required.
