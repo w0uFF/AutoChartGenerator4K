@@ -27,3 +27,12 @@
   text-shadow:none;
  }
 }
+/* Layer title art above the modal's older heading background. */
+@media (forced-colors:none) {
+ :root #modal #studioLauncherTitle,
+ :root:not([data-menu-theme=vivid]) #modal #studioLauncherTitle,
+ :root #settingsModal #settingsTitle,
+ :root:not([data-menu-theme=vivid]) #settingsModal #settingsTitle {
+  background:var(--scene-heading-image) left center / contain no-repeat;
+ }
+}

@@ -1,0 +1,116 @@
+#modal:has(#studioLauncherTitle) {
+ --studio-inset:clamp(14px,4vw,36px);
+ --studio-ink:#f9eee2;
+ --studio-sub:#d8c6b7;
+ --studio-line:#7b6352;
+ inline-size:min(920px,calc(100% - 16px));
+ min-inline-size:0;
+ padding-block-start:60px;
+}
+#modal:has(#studioLauncherTitle)>#modalContent {
+ position:static;
+ padding:2px var(--studio-inset) clamp(20px,4vw,38px);
+ overflow-y:auto;
+ overscroll-behavior:contain;
+ scrollbar-gutter:stable;
+ scrollbar-width:thin;
+}
+#modal:has(#studioLauncherTitle)>#modalDismiss {
+ inset:8px max(16px,var(--studio-inset)) auto auto;
+ inline-size:44px;
+ block-size:44px;
+}
+#modal #modalContent .library-modal.studio-launcher {
+ max-inline-size:100%;
+ padding:0;
+ display:grid;
+ gap:clamp(17px,3vw,26px);
+ color:var(--studio-ink);
+ border:0;
+ background:none;
+ box-shadow:none;
+}
+#modal .studio-launcher>.eyebrow {
+ position:absolute;
+ inset:21px 68px auto var(--studio-inset);
+ color:var(--studio-sub);
+}
+#modal #studioLauncherTitle {margin:0;padding:0;}
+#modal .studio-launcher .studio-launch-intro {
+ max-inline-size:62ch;
+ margin-block-start:-7px;
+ line-height:1.55;
+ color:var(--studio-sub);
+}
+#modal .studio-launcher :is(h3,legend) {
+ margin:0 0 11px;
+ padding:0;
+ color:var(--studio-ink);
+ font:700 1rem/1.35 var(--menu-type,system-ui,sans-serif);
+ letter-spacing:0;
+ text-transform:none;
+}
+.studio-launch-action-grid {
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;
+}
+#modal .studio-launcher :is(.studio-launch-action-grid button,#studioLaunchExisting) {
+ background:#332820;
+ border:1px solid var(--studio-line);
+ border-radius:11px;
+ color:var(--studio-ink);
+ box-shadow:none;
+ font:600 1rem/1.35 var(--menu-type,system-ui,sans-serif);
+ text-transform:none;
+ letter-spacing:0;
+}
+#modal .studio-launcher .studio-launch-action-grid button {
+ display:flex;
+ flex-flow:column nowrap;
+ align-items:start;
+ justify-content:center;
+ gap:5px;
+ min-block-size:105px;
+ padding:12px clamp(12px,2vw,18px);
+ text-align:start;
+}
+#modal .studio-launcher .studio-launch-action-grid button small {
+ color:var(--studio-sub);
+ font:400 .85rem/1.45 var(--menu-type,system-ui,sans-serif);
+}
+#modal .studio-launcher :is(.studio-launch-action-grid button,#studioLaunchExisting):hover {
+ background:#473629;
+ border-color:#c89e7c;
+}
+#modal .studio-launcher :is(button,select):focus-visible {
+ outline:2px solid #f3bb91;
+ outline-offset:2px;
+}
+#modal .studio-launcher :is(.studio-drafts,#studioLaunchLibrary) {
+ margin:0;
+ min-inline-size:0;
+ border:0;
+ border-top:1px solid var(--studio-line);
+ border-radius:0;
+ padding:15px 0 0;
+ background:none;
+}
+#modal .studio-launcher #studioLaunchLibrary {position:relative;padding-block-start:48px;}
+#modal .studio-launcher #studioLaunchLibrary legend {position:absolute;inset:15px auto auto 0;}
+#modal .studio-launcher .studio-launch-fields {gap:12px;margin-block-end:13px;}
+#modal .studio-launcher .studio-launch-fields label {gap:6px;color:var(--studio-sub);}
+#modal .studio-launcher #studioLaunchExisting {min-block-size:44px;padding:8px 14px;}
+#modal .studio-launcher .studio-drafts-help {margin-block-start:8px;color:var(--studio-sub);}
+@media (max-width:620px) {
+ .studio-launch-action-grid {grid-template-columns:1fr;gap:7px;}
+ #modal .studio-launcher .studio-launch-action-grid button {
+  min-block-size:64px;
+  padding-block:8px;
+ }
+}
+@media (forced-colors:none) {
+ #modal>#modalContent #studioLauncherTitle {
+  background:var(--scene-heading-image) left center / contain no-repeat;
+ }
+}

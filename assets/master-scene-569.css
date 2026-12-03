@@ -1,0 +1,49 @@
+/* The banner is a window onto the same master painting as the rest of the menu. */
+body:has(#game[hidden]):has(#menu) {
+ --master-scene:url("wuffbeat/master-scene-569.webp");
+ --master-blend:linear-gradient(180deg,#20161012 15%,#1d15103c 57%,#1c1411e0 100%);
+}
+body:has(#game[hidden]):has(#menu)::before {
+ background:var(--master-blend),var(--master-scene) center clamp(54px,7vw,80px) / contain no-repeat;
+}
+body:has(#game[hidden]):has(#landingView:not([hidden]))::before {
+ --master-blend:linear-gradient(180deg,#20161004 13%,#1d151019 58%,#1c1411d8 100%);
+}
+#landingView .pf-hero {background:transparent;}
+#landingView .pf-hero #landingTitle {
+ display:flex;align-items:center;
+ min-block-size:clamp(235px,25vw,365px);
+ padding-inline:clamp(18px,4.7vw,57px);
+}
+#landingView .pf-hero #landingWordmark {
+ width:min(62%,670px);
+ height:auto;
+ max-inline-size:100%;
+ object-fit:contain;object-position:left center;
+ filter:drop-shadow(0 3px 11px #1a100d82);
+}
+@media(min-width:571px) {
+ #landingView .pf-hero {aspect-ratio:auto;}
+}
+@media(max-width:570px) {
+ body:has(#game[hidden]):has(#menu)::before {
+  background:linear-gradient(180deg,transparent 23%,#1d141146 46%,#14100e 71%),var(--master-scene) center 112px / 100% auto no-repeat;
+ }
+ #landingView .pf-hero #landingTitle {min-block-size:clamp(155px,45vw,236px);}
+ #landingView .pf-hero #landingWordmark {width:min(94%,360px);}
+ #landingView .pf-hero {aspect-ratio:auto;}
+}
+#landingBridge .arcade-bridge-heading {
+ display:flex;align-items:center;gap:8px;
+ margin:0;padding:13px 15px;
+ min-height:44px;
+ font-size:clamp(17px,2vw,21px);line-height:1.2;
+ letter-spacing:.025em;
+}
+body>header #nav .nav-tile img {
+ height:clamp(13px,1.35vw,16px);
+ object-position:center;
+}
+@media(max-width:575px) {
+ body>header #nav .nav-tile img {height:clamp(9px,3.3vw,14px);}
+}

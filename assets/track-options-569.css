@@ -1,0 +1,63 @@
+#trackOptionsSlot {margin-block-start:5px;width:100%;}
+#trackOptionsToggle {
+ min-height:44px;
+ width:100%;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:12px;
+ padding:8px 14px;
+ font-size:14px;
+ background:#231c19;
+ color:#f6e8d8;
+ border:1px solid #6c5241;
+}
+.track-options-chevron {
+ width:7px;
+ height:7px;
+ margin-inline-end:3px;
+ border:solid currentColor;
+ border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
+#trackOptionsToggle[aria-expanded=true] .track-options-chevron {transform:translateY(2px) rotate(225deg);}
+#libraryView #trackOptions {
+ position:fixed;
+ inset:auto;
+ margin:0;
+ z-index:90;
+ box-sizing:border-box;
+ display:grid;
+ padding:7px;
+ gap:3px;
+ border:1px solid #83684f;
+ border-radius:12px;
+ background:#251d19;
+ color:#f6e8d8;
+ box-shadow:0 14px 32px #110c0acb;
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+#libraryView :is(#trackOptionsSlot,#trackOptions) [hidden],
+#libraryView :is(#trackOptionsSlot,#trackOptions)[hidden] {display:none!important;}
+#libraryView #trackOptions .cover-actions {display:contents;}
+#libraryView #trackOptions :is(button,#openChartStudio,#generateCurrent) {
+ width:100%;
+ min-height:42px;
+ height:auto;
+ margin:0;
+ padding-block:5px;
+ border:1px solid transparent;
+ border-radius:7px;
+ background:#30251f;
+ color:inherit;
+ box-shadow:none;
+ font-size:13px;
+}
+#libraryView #trackOptions button:enabled:hover,
+#libraryView #trackOptions button:focus-visible {border-color:#b98662;background:#3c2c24;}
+#libraryView #trackOptions #removeSong {color:#ffd2bd;}
+#libraryView :is(#trackOptionsToggle,#trackOptions button):focus-visible {
+ outline:2px solid #e8ad7d;
+ outline-offset:-3px;
+}
