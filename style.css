@@ -260,3 +260,21 @@
 @media(prefers-reduced-motion:reduce){.song-work li[data-state="active"] .song-work-marker{animation:none}}
 .library > #import{margin:0 0 12px}
 .studio-import-option{display:grid;justify-items:start;gap:4px;padding-top:8px;color:#b9c9d6}
+
+.library > #import{
+  display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;
+  min-height:68px;padding:10px 13px;text-align:left;
+  color:#f2fffb;border:1px solid #72cdb7;border-radius:12px;
+  background:linear-gradient(112deg,#244e45 0%,#1d3f39 44%,#17302f 100%);
+  box-shadow:inset 0 1px #e1fff02a,0 6px 18px #09111b52;
+}
+.library > #import b{font-size:.98rem;font-weight:780;line-height:1.28}
+.library > #import small{color:#c1e0d8;font-size:.78rem}
+.library > #import .plus{
+  display:grid;place-items:center;width:40px;height:40px;border-radius:9px;
+  font-size:1.43rem;background:#9cddc7;color:#102b27;border:0;
+}
+.library > #import .arrow{color:#aee4d2}
+.library > #import:not(:disabled):hover{background:linear-gradient(112deg,#2c5b51,#224a40 44%,#1f3938);border-color:#a7ead6}
+.library > #import:focus-visible{outline:2px solid #d5fff3;outline-offset:3px}
+.library > #import:disabled{opacity:.65}

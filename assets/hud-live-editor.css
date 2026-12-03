@@ -1,0 +1,49 @@
+.settings-hud-entry{display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px 18px}
+.settings-hud-entry strong{font-size:.92rem;color:var(--text,#e7eefb)}
+.settings-hud-entry p{margin:0;line-height:1.45}
+.settings-hud-entry button{grid-row:1 / span 2;grid-column:2;white-space:nowrap}
+.hud-live-editor{--hue:#a7e5d6;--ink:#f2f7ff;--muted:#a2b3c9;--line:#4e61796b;position:fixed;inset:0;z-index:75;pointer-events:none}
+.hud-live-handles{position:absolute;inset:0}
+.hud-live-handles button{position:absolute;left:0;top:0;width:35px;height:35px;display:grid;place-items:center;padding:0;border:1px solid #8eaddb;background:#141d2ded;color:#e4edff;box-shadow:0 2px 8px #030510a6;border-radius:10px;font-size:21px;touch-action:none;cursor:grab;pointer-events:auto}
+.hud-live-handles button[hidden],.hud-live-editor [hidden]{display:none}
+.hud-live-handles button:active{cursor:grabbing}
+.hud-live-handles button[aria-pressed=true]{border:2px solid var(--hue);background:#19352f;color:#c6ffeb;z-index:1}
+.hud-live-panel{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(13px,env(safe-area-inset-bottom));display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(286px,calc(100% - 24px));max-height:calc(100% - 26px);color:var(--ink);background:#101827f8;border:1px solid #657d9c88;border-radius:15px;box-shadow:0 10px 40px #020711aa;pointer-events:auto}
+.hud-live-panel :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
+.hud-live-panel header{border-bottom:1px solid var(--line)}
+.hud-live-panel footer{border-top:1px solid var(--line)}
+.hud-live-panel h2{margin:0;font-size:1.08rem;line-height:1.2;color:var(--ink)}
+.hud-live-kicker{display:block;color:var(--hue);font-size:.59rem;letter-spacing:.16em;font-weight:700;margin-bottom:3px}
+.hud-live-close{width:36px;height:36px;display:grid;place-items:center;padding:0;color:var(--ink);background:#25354a;border:1px solid var(--line);border-radius:8px;font-size:1.25rem}
+.hud-live-panelbody{padding:10px 12px;overflow:auto;overscroll-behavior:contain}
+.hud-live-help{color:var(--muted);font-size:.75rem;line-height:1.45;margin:0 0 8px}
+.hud-live-list{display:grid;gap:3px}
+.hud-live-row{display:flex;align-items:center;min-width:0;gap:4px}
+.hud-live-select,.hud-live-reset{min-height:32px;padding:4px 7px;text-align:left;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:7px;font:inherit;font-size:.74rem;cursor:pointer}
+.hud-live-select{flex:1}
+.hud-live-select[aria-pressed=true]{color:var(--ink);background:#243951;border-color:#789abc8f}
+.hud-live-select:hover,.hud-live-reset:hover:not(:disabled){background:#24354a;color:var(--ink)}
+.hud-live-toggle{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:.71rem;color:var(--muted);padding:4px}
+.hud-live-toggle input{width:16px;height:16px;margin:0;accent-color:#80d2bb}
+.hud-live-position{min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:9px 0 0}
+.hud-live-position legend{color:var(--muted);font-size:.72rem}
+.hud-live-position label{min-width:0;font-size:.69rem;color:var(--muted)}
+.hud-live-position input{display:block;box-sizing:border-box;width:100%;margin-top:3px;padding:4px;background:#1a293b;color:var(--ink);border:1px solid var(--line);border-radius:5px;font:inherit}
+.hud-live-position button{grid-column:1/-1}
+.hud-live-reset:disabled{opacity:.42;cursor:default}
+.hud-live-panel footer button{font-size:.75rem;padding:5px 8px;min-height:35px}
+.hud-live-editor :is(button,input):focus-visible{outline:2px solid #b1fce4;outline-offset:2px}
+@media(max-width:820px),(max-height:670px){
+ .hud-live-panel{width:min(360px,calc(100% - 16px));right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));max-height:min(37%,250px)}
+ .hud-live-panel :is(header,footer){padding:5px 8px}
+ .hud-live-panelbody{padding:6px 8px}
+ .hud-live-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px}
+ .hud-live-row{gap:0}
+ .hud-live-toggle span{display:none}
+}
+@media(max-width:445px){
+ .settings-hud-entry{grid-template-columns:1fr}
+ .settings-hud-entry button{grid-column:1;grid-row:auto;justify-self:start}
+}
+.hud-live-panelactions{display:flex;align-items:center;gap:4px}
+.hud-live-collapsed .hud-live-panel{grid-template-rows:auto auto}

@@ -1,6 +1,6 @@
 # Replay video export
 
-Use **Export video** in the results of a completed run or beside a replay in **History**. Select a format and keep the tab visible while the game records the replay. This takes approximately as long as the track.
+Use **Export video** in the results of a completed run or beside a replay in **History**. Select a format and keep the tab visible while the game records the replay. This takes about as long as the track, plus the intro.
 
 At the end, **History → Latest video → Download video** retrieves the file. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
 
@@ -18,10 +18,10 @@ The browser keeps up to five auto-recordings, within a 512 MiB cache, separate f
 
 ## Playing or downloading a video
 
-New exports start at the music instead of recording the countdown or an artificial warm-up. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
+Manual exports and automatic recordings both begin with an animated title card and a 3‑2‑1 countdown. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
 
-Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again if you want the new start timing.
+Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again to get the new intro; redownloading the cached video does not add one.
 
 The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
-Set a nickname under **Settings → Profile**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. Watch Replay and replay exports begin with a three-second countdown before the first note and song audio. Live auto-recordings still start with the music and include the same song, difficulty and player name.
+Set a nickname under **Settings → Profile**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The title card shows the song, difficulty and player name. Watch Replay also retains its on-screen countdown. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.

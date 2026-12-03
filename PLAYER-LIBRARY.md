@@ -3,7 +3,7 @@
 PulseFour opens in **Free Play**. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
 
 - **Export osu!mania (.osz):** select a local import and press the export button. The pack contains one song and a 4-key Mania map for each available difficulty. MP3 and Ogg Vorbis are carried through byte for byte; other formats already decoded by the browser are converted to Vorbis locally. Note times and hold endpoints are rounded to the closest millisecond. Open the `.osz` in osu!, rather than extracting the individual maps manually.
-- **Manage imports:** select one or several songs in Free Play, or remove just the selected song from its details. The confirmation lists the affected imports.
+- **Remove imported songs:** select one or several songs in Free Play, or remove just the selected song from its details. The confirmation lists the affected imports.
 - **Cover art:** embedded art appears when present and supported. Use **Change cover** to save a replacement for the local library, and **Restore cover** to use the embedded image or the default. This does not edit the MP3 or other source file.
 - **History → Watch replay:** newly finished runs include recorded inputs and their original key labels. Replays always show the inputs and never change scores or campaign progress. For normal gameplay, choose the overlay setting under **Settings → Display**.
 
@@ -18,3 +18,5 @@ While a song is imported or charts are generated, the game shows the current ste
 **History** shows each run with its song cover, difficulty and recorded player nickname. The video and replay actions stay beside the score. **Import your own song** is above the song list in Free Play.
 
 **Chart Studio** in Free Play opens the selected difficulty for manual editing. Start with a copy or a blank difficulty, place and adjust taps and holds on the waveform, set tempo and snapping, undo/redo and playtest without affecting any score. Saving creates a new local copy with its own scores and preserves the source. **Import your own song → Chart options → Create a blank chart from a file** lets you start directly from audio with no automatic generation.
+
+In **Chart Studio**, press **Space** on the timeline or workspace to play or pause the audio. Space still types normally in text fields, and keyboard-focused buttons keep their standard controls.

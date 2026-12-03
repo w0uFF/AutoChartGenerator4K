@@ -6,6 +6,6 @@
 
 The app never sends calibration responses, key presses or personalized positions to a server.
 
-**Settings → Display** includes an animated mock run with a play/pause button. Select or drag a HUD element, toggle its visibility, set exact position values or reset placement. Save settings to apply the layout and visibility to gameplay. The input overlay remains visible on replays. The simulation neither saves a score nor plays a song.
 
 Open **Settings** from the pause menu whenever you need to adjust your setup. HUD placement, visibility, hallway and volume changes apply to the paused song. Timing, bindings, renderer and other settings take effect on the next run. Closing Settings returns to the pause menu; **Resume** uses the usual countdown.
+**Settings → Display → Edit HUD in game** opens the actual playfield with the selected song and current skin. Use Play to preview the real chart without saving a score. Drag HUD items directly on the playfield or select them from the editor panel to hide, show or position them precisely. Save applies the layout; Cancel restores it. From a paused run, the editor uses the frozen playfield and returns you to the pause menu without advancing the song.
