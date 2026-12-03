@@ -1,0 +1,65 @@
+.map-difficulty-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .45rem;
+  min-width: 0;
+}
+.map-difficulty-list > .map-difficulty-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+  width: 100%;
+  min-height: 3.2rem;
+  padding: .55rem .65rem;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: .65rem;
+}
+.map-difficulty-list > .map-difficulty-row:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.map-difficulty-list > .map-difficulty-row[aria-pressed="true"] {
+  border-color: var(--map-difficulty-accent, #9adac8);
+  background: color-mix(in srgb, var(--map-difficulty-accent, #9adac8) 13%, transparent);
+}
+.map-difficulty-list > .map-difficulty-row:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.map-difficulty-keycount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.65rem;
+  padding: .2rem .28rem;
+  border-radius: .3rem;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: .68rem;
+  font-weight: 800;
+}
+.map-difficulty-main {
+  display: grid;
+  min-width: 0;
+  gap: .2rem;
+}
+.map-difficulty-name {
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.map-difficulty-stats {
+  font-size: .72rem;
+  line-height: 1.25;
+  opacity: .8;
+  font-variant-numeric: tabular-nums;
+}
+.map-difficulty-marker {
+  text-align: center;
+  font-size: .95rem;
+  font-weight: 800;
+}

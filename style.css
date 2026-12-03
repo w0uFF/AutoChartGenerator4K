@@ -278,3 +278,13 @@
 .library > #import:not(:disabled):hover{background:linear-gradient(112deg,#2c5b51,#224a40 44%,#1f3938);border-color:#a7ead6}
 .library > #import:focus-visible{outline:2px solid #d5fff3;outline-offset:3px}
 .library > #import:disabled{opacity:.65}
+.game-heading{min-width:0;display:flex;align-items:center;gap:12px}
+.game-heading-text{min-width:0}
+.game-heading-text h2,.game-heading-text #gameDifficulty{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-top .song-return{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:4px;padding:7px 10px;min-height:40px;font-size:.81rem}
+.song-return svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:600px){.game-heading{gap:7px}.game-top .song-return{width:40px;padding:0}.game-top .song-return span{display:none}.game-top .game-time{min-width:4rem}}
+#batchImportStatus{overflow-wrap:anywhere}
+#batchImportProgress{width:100%;height:9px;accent-color:var(--accent)}
+.batch-import-errors{margin:0;padding:0 0 0 18px;font-size:.86rem;color:#c0cfda;overflow-wrap:anywhere}
+.batch-import-errors li+li{margin-top:5px}

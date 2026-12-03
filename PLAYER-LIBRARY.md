@@ -24,3 +24,9 @@ In **Chart Studio**, press **Space** on the timeline or workspace to play or pau
 ## Import osu!mania 4K maps
 
 In **Free Play → Import your own song → Import osu!mania maps**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. PulseFour plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
+
+## Bulk import and local sharing
+
+**Import or Generate → Import files** accepts up to 20 audio files, `.osz` packs and native `.pfmap` packs at a time. Files are processed one at a time, and an unreadable file does not prevent the rest from importing. A standalone `.osu` still needs its matching audio; import those individually.
+
+Select a local, generated, or Studio map in Free Play and choose **Export shareable map (.pfmap)**. The download contains the track audio, available charts and optional cover, not your scores or replays. Another player can import that exact file without regenerating the charts. Only share content you have permission to distribute. No community upload service is connected.
