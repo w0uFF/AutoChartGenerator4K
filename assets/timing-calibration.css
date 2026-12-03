@@ -34,3 +34,18 @@
 @media(prefers-reduced-motion:reduce){
  .timing-calibration-bead[data-pulse]{animation:none}
 }
+.timing-calibration{grid-template-columns:minmax(0,1fr);inline-size:100%;max-inline-size:100%}
+.timing-calibration-header{align-items:center;min-inline-size:0}
+.timing-calibration-header h4{margin:0;min-inline-size:0}
+.timing-calibration kbd{padding:1px 5px;border:1px solid #536a7d;border-radius:4px;background:#0d1928;color:#e5fff7;font:inherit;font-weight:650;white-space:nowrap}
+.timing-calibration-meter{grid-template-columns:42px minmax(0,1fr);min-inline-size:0}
+.timing-calibration-steps{grid-column:2;grid-auto-columns:minmax(5px,12px);max-inline-size:100%}
+.timing-calibration-steps i{height:5px}
+.timing-calibration-actions{gap:8px;align-items:stretch}
+.timing-calibration-actions button{min-height:44px;justify-content:center;text-align:center;line-height:1.2}
+.timing-calibration-actions .timing-calibration-start,.timing-calibration-actions .timing-calibration-tap{flex:1 1 7rem}
+.timing-calibration-actions .timing-calibration-tap{background:#a3f0d7;color:#15232b}
+.timing-calibration-actions .timing-calibration-tap:active{background:#78ceb6}
+.timing-calibration-actions [data-cal=cancel]{flex:0 1 auto}
+.timing-calibration .timing-calibration-status:empty{display:none}
+.timing-calibration-note{color:#b1c6df;font-size:.73rem;line-height:1.35}
