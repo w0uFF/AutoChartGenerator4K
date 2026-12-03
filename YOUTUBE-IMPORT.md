@@ -2,6 +2,8 @@
 
 From the main menu or Free Play choose **Import or generate**, then **Generate from audio**. Select **Use a media link** to connect to the optional Local Bridge running in the background on your PC. Use one public track or video you have permission to download. The helper does not use a platform account, browser cookies, or a PulseFour upload server.
 
+On the home screen, **Download Local Bridge** is open the first time and can be minimized. After opening the companion, use **Check connection** if the browser has not already granted loopback access. Once a running companion is verified, the panel reads **Local Bridge connected** and lists the link sources reported by that companion. Files and beatmap packs do not require it.
+
 - **YouTube:** single watch, Shorts or youtu.be links. The helper can also save the public video thumbnail.
 - **SoundCloud:** a full artist/track URL, not a shortened link or set.
 - **Bandcamp:** a single track page at an artist's `.bandcamp.com` address, not an album.
