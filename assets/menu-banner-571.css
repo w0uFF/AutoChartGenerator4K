@@ -1,0 +1,27 @@
+/* Keep the original desktop and mobile artwork as the banner.
+   The continuation is independent, fills the viewport, and never replaces the banner. */
+body:has(#game[hidden]):has(#menu)::before {
+ background:
+  linear-gradient(180deg,var(--shared-veil) 0%,#1d151030 52%,#1c1411a8 100%),
+  url("wuffbeat/banner-continuation-568.webp") center top / cover no-repeat;
+}
+body:has(#game[hidden]):has(#landingView:not([hidden]))::before {
+ background-position:center,center 32%;
+}
+#landingBridge .arcade-bridge-heading {
+ display:flex;align-items:center;gap:8px;
+ margin:0;padding:13px 15px;
+ min-height:44px;
+ font-size:clamp(17px,2vw,21px);line-height:1.2;
+ letter-spacing:.025em;
+}
+body>header #nav .nav-tile img {
+ height:clamp(13px,1.35vw,16px);
+ object-position:center;
+}
+@media(max-width:575px) {
+ body>header #nav .nav-tile img {height:clamp(9px,3.3vw,14px);}
+}
+
+/* Preserve the menu's horizontal origin when a short page drops the scrollbar. */
+html { scrollbar-gutter: stable; }
