@@ -1,0 +1,127 @@
+#trackOptionsSlot {margin-block-start:5px;width:100%;}
+#trackOptionsToggle {
+ min-height:44px;
+ width:100%;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:12px;
+ padding:8px 14px;
+ font-size:14px;
+ background:#231c19;
+ color:#f6e8d8;
+ border:1px solid #6c5241;
+}
+.track-options-chevron {
+ width:7px;
+ height:7px;
+ margin-inline-end:3px;
+ border:solid currentColor;
+ border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
+#trackOptionsToggle[aria-expanded=true] .track-options-chevron {transform:translateY(2px) rotate(225deg);}
+#libraryView #trackOptions {
+ position:fixed;
+ inset:auto;
+ margin:0;
+ z-index:90;
+ box-sizing:border-box;
+ display:grid;
+ padding:7px;
+ gap:3px;
+ border:1px solid #83684f;
+ border-radius:12px;
+ background:#251d19;
+ color:#f6e8d8;
+ box-shadow:0 14px 32px #110c0acb;
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+#libraryView :is(#trackOptionsSlot,#trackOptions) [hidden],
+#libraryView :is(#trackOptionsSlot,#trackOptions)[hidden] {display:none!important;}
+#libraryView #trackOptions .cover-actions {display:contents;}
+#libraryView #trackOptions :is(button,#openChartStudio,#generateCurrent) {
+ width:100%;
+ min-height:42px;
+ height:auto;
+ margin:0;
+ padding-block:5px;
+ border:1px solid transparent;
+ border-radius:7px;
+ background:#30251f;
+ color:inherit;
+ box-shadow:none;
+ font-size:13px;
+}
+#libraryView #trackOptions button:enabled:hover,
+#libraryView #trackOptions button:focus-visible {border-color:#b98662;background:#3c2c24;}
+#libraryView #trackOptions #removeSong {color:#ffd2bd;}
+#libraryView :is(#trackOptionsToggle,#trackOptions button):focus-visible {
+ outline:2px solid #e8ad7d;
+ outline-offset:-3px;
+}
+
+#libraryView #trackOptionsToggle {
+ justify-content:center;
+ position:relative;
+ min-block-size:47px;
+ padding-inline:35px;
+ background:linear-gradient(125deg,#473126,#28201d 80%);
+ border-color:#967253;
+ box-shadow:inset 0 1px #eecfa326,0 4px 12px #100b0940;
+ color:#f2dfc8;
+}
+#libraryView #trackOptionsToggle:enabled:is(:hover,[aria-expanded=true]) {
+ background:linear-gradient(125deg,#63442f,#382821);
+ border-color:#d5a175;
+}
+.track-options-label {
+ font:800 italic clamp(.88rem,1.8vw,1.025rem)/1.2 var(--menu-display,system-ui,sans-serif);
+ letter-spacing:.075em;
+ text-transform:uppercase;
+}
+#trackOptionsToggle .track-options-chevron {position:absolute;inset-inline-end:15px;}
+.track-options-preferences {
+ display:grid;
+ padding:8px 8px 12px;
+ margin-block-end:6px;
+ gap:3px;
+ border-block-end:1px solid #6c5241;
+}
+.track-options-preferences strong {font-size:14px;}
+.track-options-preferences small {display:block;color:#ddc8b7;font-size:12px;}
+.track-options-preferences label {margin-block-start:7px;color:#f6e8d8;font-size:13px;font-weight:600;}
+.track-options-speed {
+ display:grid;
+ grid-template-columns:minmax(0,1fr) 4.1ch;
+ align-items:center;
+ gap:7px;
+}
+.track-options-speed input {
+ width:100%;
+ min-height:32px;
+ margin:0;
+ accent-color:#ebb385;
+}
+.track-options-speed output {font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+#trackNoteSkin {
+ width:100%;
+ min-height:40px;
+ padding:5px 8px;
+ border:1px solid #8e6e55;
+ border-radius:7px;
+ background:#30251f;
+ color:#f6e8d8;
+ color-scheme:dark;
+}
+#libraryView #trackOptions :is(input,select):focus-visible {
+ outline:2px solid #e8ad7d;
+ outline-offset:2px;
+}
+#libraryView .track-selection-footer {
+ margin-block:10px 0;
+ padding-block-start:10px;
+ border-block-start:1px solid #6c524180;
+ text-align:center;
+}

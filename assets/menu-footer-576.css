@@ -1,0 +1,62 @@
+body:has(#game[hidden]):has(#menu:not([hidden])) {
+ min-block-size:100dvh;
+ display:flex;
+ flex-direction:column;
+}
+#menu:not([hidden]) {
+ flex:1 0 auto;
+ display:flex;
+ flex-direction:column;
+ inline-size:100%;
+ margin-block:0;
+}
+#menu>footer {
+ margin-block-start:auto;
+ border-top:0;
+ padding-block-start:18px;
+ position:relative;
+}
+#menu>footer::before {
+ content:"";
+ position:absolute;
+ inset:5px 0 auto;
+ border-block-start:1px solid var(--chrome-line,var(--line));
+ pointer-events:none;
+}
+#menu>footer .pf-footer-brand {
+ display:flex;
+ flex-wrap:wrap;
+ column-gap:12px;
+ align-items:baseline;
+}
+#menu>footer .pf-release {
+ margin:0;
+ font-size:inherit;
+ letter-spacing:normal;
+}
+#menu>:is(#landingView,#libraryView,#scoreView,#campaignProfilesView,#studioView):not([hidden]) {
+ margin-block-end:18px;
+}
+
+/* One identical footer on every route; transient activity has its own live region. */
+#menu:not([hidden])>footer#menuFooter {
+ color:#d5bfae;
+ border-color:transparent;
+}
+#menu>footer::before {border-block-start-color:#735849;}
+#menu>.pf-menu-status:empty {display:none;}
+#menu>.pf-menu-status {
+ align-self:stretch;
+ margin:0 0 12px;
+ color:#f0d7c2;
+ font-size:.8rem;
+ line-height:1.45;
+ overflow-wrap:anywhere;
+}
+
+#modal .pf-media-sources {
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:4px 16px;
+}
