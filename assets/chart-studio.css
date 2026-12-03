@@ -91,6 +91,7 @@
  .studio-actions{justify-content:end}
  .studio-toolbar{gap:5px}
  .chart-studio button{font-size:.77rem;padding-inline:7px}
+ #studioDuration{display:none}
  .studio-zoom-tools{gap:3px}
  .studio-zoom-tools button{min-width:27px}
 }
