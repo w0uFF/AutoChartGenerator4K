@@ -24,7 +24,7 @@ body:has(#game[hidden]):has(#menu)::before {
  inset:0;
  z-index:-1;
  pointer-events:none;
- background:linear-gradient(var(--shared-veil),var(--shared-veil)),url("wuffbeat/shared-scene-567.webp") center center / cover no-repeat;
+ background:linear-gradient(var(--shared-veil),var(--shared-veil)),url("wuffbeat/banner-continuation-568.webp") center top / cover no-repeat;
 }
 body:has(#game[hidden]) #menu :is(#sectionIntro,.campaign-profiles .campaign-profile-hero) {
  background:linear-gradient(112deg,var(--shared-panel-deep),var(--shared-panel) 74%);
@@ -82,39 +82,3 @@ body:has(#game:not([hidden])) #settingsModal .settings-scroll {
  background:var(--chrome-panel);
 }
 
-/* Stack the compact player without reducing either accessible hit target. */
-#libraryView #songPreview {
- grid-template-columns:minmax(0,1fr);
- grid-template-rows:44px auto auto;
- justify-items:center;
- gap:0;
- min-height:0;
- background:none;
- border:0;
- box-shadow:none;
-}
-#libraryView #songPreview #previewToggle {grid-column:1;grid-row:1;align-self:start;}
-#libraryView #songPreview .preview-position {
- grid-column:1;grid-row:2;
- inline-size:min(100%,148px);
- grid-template-rows:34px auto;
- padding-block-start:0;
-}
-#libraryView #songPreview #previewSeek {block-size:34px;min-block-size:34px;}
-#libraryView #songPreview .preview-wave {height:5px;}
-#libraryView #songPreview .preview-wave::before,
-#libraryView #songPreview .preview-wave::after {inset:0;}
-#libraryView #songPreview #previewStatus {
- grid-column:1;grid-row:3;
- inline-size:100%;
- text-align:center;
-}
-#libraryView #songPreview #previewTime {
- text-align:center;
- padding:0;
-}
-@media (forced-colors:none) {
- #libraryView #songPreview #previewToggle:disabled {
-  background:transparent;border:0;box-shadow:none;
- }
-}
