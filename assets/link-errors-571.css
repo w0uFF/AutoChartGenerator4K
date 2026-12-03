@@ -1,0 +1,9 @@
+#modal .pf-media-error:not([hidden]) {
+ padding:10px 12px;
+ margin:12px 0;
+ border:1px solid #a56351;
+ border-radius:8px;
+ background:#462722;
+ color:#ffe2d6;
+ overflow-wrap:anywhere;
+}

@@ -1,0 +1,12 @@
+/* A quiet surface for the quick bar, distinct from the scenery below. */
+body>header:not([hidden]) {
+ background:
+  radial-gradient(ellipse at 32% 0%, #a3744e24, transparent 53%),
+  radial-gradient(ellipse at 88% 100%, #9f60421a, transparent 48%),
+  repeating-linear-gradient(124deg, #f8d7b705 0 1px, transparent 1px 5px),
+  linear-gradient(180deg,#2c211c,#1c1716);
+ border-bottom-color:#775844;
+}
+@media (forced-colors:active) {
+ body>header:not([hidden]) {background:Canvas;border-bottom-color:CanvasText;}
+}
