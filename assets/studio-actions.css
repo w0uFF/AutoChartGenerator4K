@@ -1,0 +1,25 @@
+#modal .studio-map-menu { position:relative; min-width:0; align-self:center; justify-self:start; }
+#modal .studio-map-menu > summary {
+ display:inline-flex; align-items:center; gap:7px; cursor:pointer;
+ min-height:36px; box-sizing:border-box; padding:7px 10px; white-space:nowrap; font-size:.8rem;
+}
+#modal .studio-map-menu > summary::-webkit-details-marker { display:none; }
+#modal .studio-map-menu > summary::marker { content:""; }
+#modal .studio-map-menu[open] > summary { border-color:var(--chrome-accent); }
+#modal .studio-map-options {
+ margin-top:5px; padding:4px; display:grid; gap:3px; text-align:left;
+ border:1px solid var(--chrome-line); border-radius:8px;
+ background:var(--chrome-well); box-shadow:0 10px 24px #0005;
+}
+#modal .studio-map-options > button { text-align:left; min-height:38px; white-space:nowrap; }
+#modal .studio-header { position:relative; }
+#modal .studio-header .studio-map-menu { margin-left:auto; }
+#modal .studio-header .studio-map-options { position:absolute; z-index:6; inset:100% 0 auto auto; min-width:154px; }
+@media (max-width:570px) {
+ #modal .studio-header .studio-map-menu { position:absolute; top:29px; right:47px; }
+ #modal .studio-header .studio-map-menu > summary { min-height:28px; padding:4px 6px; gap:3px; font-size:.74rem; }
+ #modal .studio-header #chartStudioTitle { padding-right:92px; }
+}
+@media (max-width:570px) and (max-height:510px) {
+ #modal .studio-header .studio-map-menu { top:6px; }
+}

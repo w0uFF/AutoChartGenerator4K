@@ -1,0 +1,26 @@
+/* Reserve both control columns and the status line before text changes. */
+#songPreview {
+  grid-template-columns: minmax(0, min(8.5rem, 55%)) minmax(0, 1fr);
+  container: song-preview / inline-size;
+}
+
+#songPreview #previewToggle {
+  inline-size: 100%;
+  block-size: 44px;
+  min-inline-size: 0;
+  padding-inline: .5rem;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+#songPreview #previewStatus {
+  display: block;
+  line-height: 1.45;
+  block-size: 1.45em;
+}
+
+@container song-preview (max-width: 13rem) {
+  #songPreview #previewStatus {
+    block-size: 2.9em;
+  }
+}
