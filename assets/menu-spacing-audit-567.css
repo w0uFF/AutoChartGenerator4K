@@ -1,0 +1,148 @@
+/* Give the import dialog a pinned top rail so neither the scrollbar nor cards pass under ×. */
+#modal:has(#importTitle) {
+ --import-edge:clamp(16px,3vw,30px);
+ --import-close-size:44px;
+ --import-top-rail:60px;
+ padding-block-start:var(--import-top-rail);
+}
+#modal:has(#importTitle)>#modalContent {
+ position:static;
+ padding:4px var(--import-edge) clamp(22px,3vw,30px);
+ overflow-y:auto;
+ scrollbar-gutter:stable;
+ scrollbar-width:thin;
+ scrollbar-color:var(--chrome-line-strong) transparent;
+ scroll-padding-block-start:8px;
+}
+#modal:has(#importTitle)>#modalDismiss {
+ inset:8px 24px auto auto;
+ inline-size:var(--import-close-size);
+ block-size:var(--import-close-size);
+}
+#modal:has(#importTitle)>#modalContent>.eyebrow {
+ position:absolute;
+ inset:21px 76px auto var(--import-edge);
+ padding:0;
+}
+#modal:has(#importTitle)>#modalContent>h2 {padding-inline-end:0;}
+#modal:has(#importTitle) .import-flow {
+ gap:10px;
+ margin-block:18px 14px;
+}
+#modal:has(#importTitle) .import-flow button.secondary {
+ min-block-size:48px;
+ padding:9px 13px;
+}
+#modal:has(#importTitle) .import-flow button [data-wordmark] {
+ display:block;
+ color:inherit;
+ font:700 clamp(.87rem,1.3vw,1.02rem)/1.35 var(--menu-type,system-ui,sans-serif);
+ letter-spacing:0;
+}
+#modal:has(#importTitle) .import-flow button [data-wordmark]::before,
+#modal:has(#importTitle) .import-flow button [data-wordmark]::after {content:none;}
+#modal:has(#importTitle) .import-flow button .word-copy {
+ opacity:1;
+ white-space:normal;
+}
+#modal:has(#importTitle) .import-intent {margin-block-end:19px;}
+#modal:has(#importTitle) .import-intent-options {gap:10px;}
+#modal:has(#importTitle) #importIntent .chart-mode-copy {padding-block:13px;}
+#modal:has(#importTitle) :is(#importSourceHeading,#importIntent legend) {
+ font-size:.96rem;
+}
+#modal:has(#importTitle) #importSourceHeading+.song-import-sources {gap:10px;margin-block:11px 20px;}
+#modal:has(#importTitle) #importSourceHeading+.song-import-sources .song-import-choice.secondary {
+ min-block-size:68px;
+ padding-block:12px;
+}
+#modal:has(#importTitle) #importSourceHeading+.song-import-sources .song-import-choice small {
+ font-size:.86rem;
+ line-height:1.55;
+}
+#modal:has(#importTitle) #cancelSongImport {min-block-size:44px;padding-inline:14px;}
+
+.arcade-essentials {gap:clamp(14px,2vw,20px);}
+.arcade-essentials #landingBridge summary {
+ min-block-size:46px;
+ padding:12px clamp(14px,2vw,20px);
+}
+.arcade-essentials #landingBridge .arcade-bridge-body {
+ padding:clamp(13px,1.6vw,19px) clamp(14px,2vw,20px);
+ gap:13px;
+}
+.arcade-essentials #landingBridge .arcade-bridge-body p {
+ font-size:.9rem;
+ line-height:1.55;
+}
+.arcade-essentials #landingBridge .arcade-bridge-actions,
+.arcade-essentials #landingProfile .pf-profile-actions {gap:8px 10px;}
+.arcade-essentials #landingBridge .arcade-bridge-actions :is(a,button),
+.arcade-essentials #landingProfile #saveLandingName {
+ min-block-size:44px;
+ padding:8px 12px;
+}
+.arcade-essentials #landingBridge .arcade-bridge-actions a:not([hidden]) {
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:8px;
+}
+.arcade-essentials #landingProfile {
+ padding:clamp(14px,2vw,20px);
+ gap:10px;
+}
+.arcade-essentials #landingProfile input {min-block-size:44px;}
+.arcade-essentials #landingProfile small {font-size:.87rem;line-height:1.5;}
+
+@media (max-width:390px) {
+ #modal:has(#importTitle) .import-flow {grid-template-columns:minmax(0,1fr);}
+ #modal:has(#importTitle) #importSourceHeading+.song-import-sources .song-import-choice.secondary {
+  grid-template-columns:30px minmax(0,1fr) auto;
+  padding-inline:9px;
+  column-gap:8px;
+ }
+ #modal:has(#importTitle) .song-import-icon {width:30px;height:30px;}
+}
+#modal:has(#importTitle) #importTitle [data-wordmark] {
+ display:block;
+ color:inherit;
+ font:750 clamp(1.16rem,2.4vw,1.8rem)/1.22 var(--menu-type,system-ui,sans-serif);
+ letter-spacing:-.02em;
+}
+#modal:has(#importTitle) #importTitle [data-wordmark]::before,
+#modal:has(#importTitle) #importTitle [data-wordmark]::after {content:none;}
+#modal:has(#importTitle) #importTitle .word-copy {
+ opacity:1;
+ white-space:normal;
+}
+#libraryView :is(#openChartStudio,#generateCurrent) {text-align:start;}
+#libraryView :is(#openChartStudio,#generateCurrent) > [data-wordmark] {
+ justify-self:start;
+ text-align:start;
+}
+#libraryView :is(#openChartStudio,#generateCurrent) > span:last-child {
+ position:relative;
+ inline-size:16px;
+ block-size:16px;
+ font-size:0;
+ color:var(--chrome-primary);
+}
+#libraryView :is(#openChartStudio,#generateCurrent) > span:last-child::before,
+#libraryView :is(#openChartStudio,#generateCurrent) > span:last-child::after {
+ content:"";
+ position:absolute;
+}
+#libraryView :is(#openChartStudio,#generateCurrent) > span:last-child::before {
+ inset:3px 3px auto auto;
+ inline-size:7px;
+ block-size:7px;
+ border-block-start:1.5px solid currentColor;
+ border-inline-end:1.5px solid currentColor;
+}
+#libraryView :is(#openChartStudio,#generateCurrent) > span:last-child::after {
+ inset:7px auto auto 2px;
+ inline-size:12px;
+ border-block-start:1.5px solid currentColor;
+ transform:rotate(-45deg);
+}
