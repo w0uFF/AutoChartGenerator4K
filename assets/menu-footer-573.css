@@ -1,0 +1,39 @@
+body:has(#game[hidden]):has(#menu:not([hidden])) {
+ min-block-size:100dvh;
+ display:flex;
+ flex-direction:column;
+}
+#menu:not([hidden]) {
+ flex:1 0 auto;
+ display:flex;
+ flex-direction:column;
+ inline-size:100%;
+ margin-block:0;
+}
+#menu>footer {
+ margin-block-start:auto;
+ border-top:0;
+ padding-block-start:18px;
+ position:relative;
+}
+#menu>footer::before {
+ content:"";
+ position:absolute;
+ inset:5px 0 auto;
+ border-block-start:1px solid var(--chrome-line,var(--line));
+ pointer-events:none;
+}
+#menu>footer .pf-footer-brand {
+ display:flex;
+ flex-wrap:wrap;
+ column-gap:12px;
+ align-items:baseline;
+}
+#menu>footer .pf-release {
+ margin:0;
+ font-size:inherit;
+ letter-spacing:normal;
+}
+#menu>:is(#landingView,#libraryView,#scoreView,#campaignProfilesView,#studioView):not([hidden]) {
+ margin-block-end:18px;
+}
