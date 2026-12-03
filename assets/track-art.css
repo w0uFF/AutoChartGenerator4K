@@ -1,0 +1,32 @@
+.miniart{
+ position:relative;
+ isolation:isolate;
+ background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--c,#70efc9) 34%,#141925),#101622 74%);
+}
+.miniart:not(.has-cover)::before{
+ content:"";position:absolute;inset:-40%;z-index:-1;
+ background:repeating-linear-gradient(90deg,transparent 0 7px,#ffffff20 7px 8px),
+  repeating-linear-gradient(0deg,transparent 0 7px,#ffffff20 7px 8px);
+ transform:rotate(-24deg);
+}
+.miniart .mini-wave{
+ position:absolute;inset:0;
+ display:flex;align-items:center;justify-content:center;gap:4%;
+ transform:rotate(-15deg);
+}
+.miniart .mini-wave::before{
+ content:"";position:absolute;inset:25% 7%;border-radius:50%;
+ border:1px solid color-mix(in srgb,var(--c,#70efc9) 60%,transparent);
+ transform:rotate(-9deg);
+ z-index:-1;
+}
+.miniart .mini-wave i{
+ display:block;width:6%;height:28%;border-radius:2px;
+ background:var(--c,#70efc9);
+ box-shadow:0 0 6px color-mix(in srgb,var(--c,#70efc9) 82%,transparent);
+}
+.miniart .mini-wave i:nth-child(2n){height:43%}
+.miniart .mini-wave i:nth-child(3n){height:54%}
+.miniart .mini-wave i:nth-child(5){height:66%}
+.miniart.has-cover .mini-wave{display:none}
+.miniart .mini-cover-image{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;padding:0}

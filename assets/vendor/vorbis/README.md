@@ -1,0 +1,1 @@
+ogg-encode.js is byte-for-byte from @audio/encode-ogg 1.3.1, from its published npm tarball. It includes the libvorbis/libogg build from wasm-media-encoders and compiler helpers. The license notices applicable to the bundled code are in this directory. The worker uses the locally bundled Vorbis WebAssembly encoder.

@@ -1,0 +1,18 @@
+.import-manager{margin:0 0 12px}
+.import-manager[hidden],.import-manager [hidden]{display:none}
+.import-manager-bar,.import-manager-controls,.import-manager-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.import-manager-bar{justify-content:space-between}
+.import-manager button{min-height:44px;padding:8px 11px;font-size:12px}
+.import-manager button:disabled{opacity:.5}
+.import-manager button:focus-visible,.import-manager input:focus-visible{outline:2px solid #83d6ca;outline-offset:3px}
+.import-manager-panel{display:grid;gap:10px;margin-top:8px;padding:10px;border:1px solid #394458;border-radius:8px;background:#0f1723}
+.import-manager-list{list-style:none;padding:0 3px;margin:0;max-height:230px;overflow:auto;scrollbar-color:#506480 #0f1723}
+.import-manager-list li+li{border-top:1px solid #293343}
+.import-manager-item{display:flex;min-height:44px;align-items:center;gap:10px;padding:5px 3px;cursor:pointer}
+.import-manager-item:has(input:checked){color:#bef3e6}
+.import-manager-item input{width:17px;height:17px;margin:0;flex:0 0 17px;accent-color:#83d6ca}
+.import-manager-details{min-width:0;display:grid;gap:1px;font-size:13px;overflow-wrap:anywhere}
+.import-manager-details small{font-size:11px}
+.import-manager-panel p{margin:0}
+.import-manager-footer{justify-content:space-between}
+.import-manager .import-manager-remove:not(:disabled){background:#2b1d26;border-color:#80536a;color:#ffc2cb}

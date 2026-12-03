@@ -105,3 +105,13 @@
 .skin-tools .settingrow input[type=text]{min-width:0;width:50%}
 .skin-builder-actions{flex-wrap:wrap;margin:0}
 #skinActionStatus:empty{display:none}
+#importRemovalList{max-height:160px;overflow:auto;padding-left:22px;color:var(--muted);font-size:13px}
+#exportOsu:not([hidden]){margin-top:8px;width:100%}
+.input-overlay:not([hidden]){display:flex;justify-content:center;gap:8px;margin:10px auto 0}
+.input-overlay kbd{min-width:40px;padding:5px 8px;text-align:center;border:1px solid #49556b;border-radius:6px;color:#cad7ec;background:#0d1523;font:700 13px ui-monospace,monospace}
+.input-overlay .is-held{color:#07141b;background:#89eedc;border-color:#c3fff4;box-shadow:0 0 12px #61eac488}
+.cover-image:not([hidden]){display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.cover.has-cover .covergrid,.cover.has-cover .cover-orbit,.cover.has-cover .cover-core{visibility:hidden}
+.cover.has-cover .coverlabel,.cover.has-cover .coverfooter{text-shadow:0 1px 5px #000;background:#07101aa6;padding:4px 6px;border-radius:4px}
+.cover-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.cover-actions button{font-size:11px;padding:7px 10px}
