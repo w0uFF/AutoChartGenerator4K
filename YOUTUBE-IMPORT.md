@@ -1,11 +1,9 @@
-# YouTube import on Windows 64-bit
+# YouTube import on Windows
 
-The companion runs on your PC, not on GitHub Pages. Use it only for videos you are allowed to download this way.
+Open **Import your own song → Use a YouTube link**. PulseFour checks whether the Windows helper is already running. If it is, the game connects without asking you to set it up again. If it is stopped, reopen the same helper and select **Check connection**. It reuses the setup files already on your PC.
 
-1. In **Free Play → Import from YouTube**, click **Install & connect**. Open the downloaded Windows application once to start setup. Windows or your browser may display a normal security or local-network prompt. An older copy of the helper must be closed first.
-2. The companion installs its pinned dependencies into your user directory without administrator access. The game shows setup progress and pairs automatically. The first setup downloads about 67 MB. You do not need to look up dependencies or copy a pairing code.
-3. Once PulseFour says **Ready on this PC**, paste the video link, confirm you may download it, and select **Import link**. Keep the game open during downloads. You can stop the companion with **Stop helper**. It does not configure automatic startup. When opened again, it reuses its verified downloaded files.
+On a first use only, expand **First-time setup (Windows 64-bit)**, download the companion and open it. Setup uses roughly 67 MB and does not require administrator access. The browser may ask for permission to contact the helper on this PC.
 
-No account, browser cookies, or file upload to a PulseFour server is required. Only a single audio track is imported. YouTube changes can still cause particular links to fail. If you have an authorized local recording, the regular MP3 or MP4 import never needs a companion. [YouTube Studio](https://support.google.com/youtube/answer/56100) lets you download videos you uploaded.
+When the status says **Ready on this PC**, paste a single video link, confirm you may download it, and select **Import link**. No account, browser cookies, or audio upload to a PulseFour server is required. YouTube changes can still cause particular links to fail.
 
-The companion is an unsigned Windows x64 executable. [Source code](downloads/PulseFour-YouTube-Setup-source.zip) and [SHA-256](downloads/PulseFour-YouTube-Setup.exe.sha256) are available for inspection. Installation was checked with dependency and browser protocol tests; actual installation on Windows and real YouTube retrieval require a compatible PC and an authorized clip.
+**Without installing anything:** download one of your own videos as MP4 from [YouTube Studio](https://support.google.com/youtube/answer/56100), then select **Import a file**. An authorized audio or MP4 file from another source also works. The [official YouTube APIs](https://developers.google.com/youtube/terms/developer-policies-guide) do not provide a public audio-extraction route, and GitHub Pages cannot run a server-side extractor.

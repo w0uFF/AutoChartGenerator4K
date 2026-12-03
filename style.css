@@ -169,3 +169,20 @@
 .youtube-connection-row .youtube-stop:not([hidden]){font-size:11px;padding:4px 7px;margin-left:auto}
 
 .video-export-banner strong{font-size:.875rem;color:#ffe4ae}
+
+.song-import-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+.song-import-choice.secondary{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:84px;padding:12px;text-align:left;background:#182532;border-color:#46586a}
+.song-import-choice.secondary:hover,.song-import-choice.secondary:focus-visible{background:#203841;border-color:#79d9be}
+.song-import-choice strong,.song-import-choice small{display:block}
+.song-import-choice small{margin-top:4px;color:#bccbd5;line-height:1.35;font-weight:400}
+.song-import-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;color:#91e2c9;background:#243947}
+.song-import-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.song-import-options{border-top:1px solid #39465b;padding:12px 0 4px}
+.song-import-options summary{cursor:pointer;color:#d7e3ed}
+#importModeSummary{margin-left:6px;color:#a8c6c1;font-size:.8rem}
+.chart-mode-help{margin:6px 0 0;font-size:11px}
+.song-import-guide{display:grid;gap:7px;margin-top:12px;color:#c0d0dc}
+.song-import-guide label,.song-import-guide-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.song-import-guide input[type=file]{max-width:100%;font-size:12px}
+.youtube-source-help{margin-top:8px;color:#b9c9d6}
+@media(max-width:620px){.song-import-sources{grid-template-columns:1fr}.song-import-choice.secondary{min-height:68px} .song-import-guide label{display:grid;max-width:100%}}
