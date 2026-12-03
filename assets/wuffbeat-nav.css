@@ -90,3 +90,17 @@ body>header #nav {justify-content:start;}
   width:calc((100% - 4px) * 2 / 3);
  }
 }
+
+/* Keep shortcuts available without covering the next keyboard focus target. */
+body>header:not([hidden]) {
+ position:sticky;
+ inset-block-start:0;
+ z-index:12;
+}
+html:has(body>header:not([hidden])) {scroll-padding-block-start:68px;}
+@media (max-width:860px) {
+ html:has(body>header:not([hidden])) {scroll-padding-block-start:100px;}
+}
+@media (max-width:575px) {
+ html:has(body>header:not([hidden])) {scroll-padding-block-start:142px;}
+}
