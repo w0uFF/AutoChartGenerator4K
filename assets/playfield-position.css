@@ -1,0 +1,10 @@
+.stage-slot { position: relative; min-width: 0; min-height: 0; }
+.stage-slot > .stage { position: absolute; inset: 0; }
+#game .game-side,#game .rightside { position: relative; z-index: 1; pointer-events: none; }
+#game::before {
+ translate: var(--hallway-shift-x,0) var(--hallway-shift-y,0);
+ scale: var(--hallway-shift-scale,1);
+}
+#game[style*="--hallway-shift-x"] { --hallway-shift-scale: 1.16; }
+.settings-recording-details summary { cursor:pointer; font-weight:700; }
+.settings-recording-details p { margin:6px 0 0; }

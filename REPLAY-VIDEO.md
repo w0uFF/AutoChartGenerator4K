@@ -10,7 +10,7 @@ Video is 1280 × 720 and includes the playfield, recorded lane inputs, score, ac
 
 ## Automatic capture while playing
 
-Turn on **Settings → Video → Automatically record runs** to capture your next Free Play or Campaign runs as you play. It is off by default. It records game graphics, keys and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
+Turn on **Settings → General → Auto-record runs** to capture your next Free Play or Campaign runs as you play. It is off by default. It records game graphics, keys and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
 
 Keep the game tab visible and focused. Switching away stops recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
 
@@ -24,8 +24,8 @@ Download an older video again from History to try indexing the existing recordin
 
 The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
-Set a nickname under **Settings → Profile**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The title card shows the song, difficulty and player name. Watch Replay also retains its on-screen countdown. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
+Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The title card shows the song, difficulty and player name. Watch Replay also retains its on-screen countdown. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
 
-New runs remember the equipped note and HUD skins along with hallway and HUD settings. Watching a replay restores that look. The video compositor uses the run's actual score, combo and judgment sprites, respecting hidden feedback while retaining the recorded key overlay. Older runs without a saved appearance use the current skin; removed local skin packs fall back to Arrow Neon. A video that was already downloaded must be exported again.
+New runs remember the equipped note and HUD skins along with scroll direction, playfield position, hallway and HUD settings. Watching a replay restores that look. The video compositor uses the run's actual score, combo and judgment sprites, respecting hidden feedback while retaining the recorded key overlay. Older runs without a saved appearance use the current skin; removed local skin packs fall back to Arrow Neon. A video that was already downloaded must be exported again.
 
 The replay performance panel separates current combo from maximum combo. Exported videos show running totals for Marvelous, Perfect, Great, Good, Bad and Miss; they are based on the actual replayed hits and misses.
