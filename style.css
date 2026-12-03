@@ -128,3 +128,14 @@
 .youtube-links{display:grid;gap:6px;font-size:12px}
 .youtube-links a{color:#93e5d4}
 #youtubeStatus{min-height:20px}
+
+.video-results{display:grid;gap:12px;margin:12px 0 18px}
+.video-results[hidden],.video-results [hidden]{display:none}
+.video-results>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border:1px solid #3b665f;border-radius:10px;background:#132522}
+.video-results>div h3{margin:4px 0;color:#e3fff7;font-size:17px}
+.video-results>div p{margin:0;color:#b1c9c7;font-size:13px}
+.video-results a{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap;min-height:44px}
+.video-results #videoExportIssue{background:#28201a;border-color:#785c48}
+.video-results #videoExportIssue h3{color:#ffe0cc}
+.video-results #videoExportError{color:#f0d7c7}
+@media (max-width:560px){.video-results>div{align-items:stretch;flex-direction:column}.video-results a{justify-content:center}}
