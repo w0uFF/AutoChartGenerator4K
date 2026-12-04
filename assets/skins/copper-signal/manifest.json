@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "copper-signal",
-  "name": "Copper Signal",
-  "atlas": "atlas.png",
+  "name": "Classic Circles",
+  "atlas": "circles-atlas.png",
   "background": "playfield.webp",
-  "preview": "preview.webp",
+  "preview": "reward-preview.webp",
   "colors": [
-    "#f87477",
-    "#70d7f0",
-    "#c7e77d",
-    "#c39afa"
+    "#69dfd0",
+    "#d4a9ff",
+    "#ffcb81",
+    "#83bbff"
   ],
   "sprites": {
     "tap-0": [
@@ -194,8 +194,8 @@
     "score": "score-label"
   },
   "noteAspect": 1,
-  "noteScale": 0.9,
-  "holdAtlas": "hold-atlas.png",
+  "noteScale": 0.88,
+  "holdAtlas": "circles-holds.png",
   "holdSprites": {
     "hold-head-0": [
       0,
