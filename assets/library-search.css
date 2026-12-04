@@ -60,3 +60,7 @@
  padding:2px 6px;border:1px solid var(--chrome-line-strong);border-radius:4px;
  color:var(--chrome-text);background:var(--chrome-well);
 }
+
+#menu .library-filters button[data-official-chapter] {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+#menu .campaign-chapter-list button[aria-disabled=true] {opacity:.78;cursor:default;}
+#menu #import[hidden] {display:none!important;}

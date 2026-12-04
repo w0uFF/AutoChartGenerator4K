@@ -12,7 +12,9 @@ WuffBeat is a browser rhythm game that turns your music into playable beatmaps. 
 
 ## Use your own music or maps
 
-Open **Import or generate**. **Generate from audio** is selected by default on the left; **Import a map** is on the right.
+In Free Play, choose **All songs**, **Official Songs**, **My songs**, or an official chapter to filter the song library. In Campaign, clear all four tracks in **Starter Playlist** to unlock **L’EMPIRE DU GAMING**. Campaign locks never limit Free Play.
+
+Open **Import or generate** in Free Play. **Generate from audio** is selected by default on the left; **Import a map** is on the right.
 
 - **Generate from audio:** Choose a local audio file. **Auto** generates playable charts; choose full charts with holds or tap-only charts. **Manual** starts a blank chart in **Chart Studio**, where you can also edit generated charts, playtest, save a separate copy, and recover local drafts.
 - **Import a map:** Open PulseFour `.pfmap` packs or osu!mania 4K `.osz` packs. You can also import one `.osu` with its original audio, or choose an osu! Songs folder to find 4K maps. Importing an existing map preserves its notes. Share maps as `.pfmap` or export to osu!mania as `.osz`.
