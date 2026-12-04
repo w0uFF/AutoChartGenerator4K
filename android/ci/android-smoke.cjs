@@ -115,11 +115,21 @@ async function duel(device) {
     await device.tap('#nav .multiplayer-nav');
     await device.tap('#roomJoin');
     assert.equal(await device.input('#roomCodeInput',code),code);
-    await device.tap('#roomUseCode');
+    await device.evalJs('document.querySelector("#roomCodeInput").blur(); true');
+    await delay(350);
+    await device.evalJs('document.querySelector("#roomUseCode").click(); true');
+    await waitFor(async()=>{
+      const status = await device.text('#roomStatus');
+      if(!/^Enter the six-character/.test(status) && !/Waiting for the host/.test(status)) {
+        console.log('Native room status after join:',status);
+      }
+      return /Waiting for the host/.test(status);
+    },'native app submitted the room join request',17000);
+    console.log('PASS: native app submitted the room join request to the live service.');
     await host.locator('#roomApprove').click({timeout:45000});
     await host.locator('#roomTrackShare:visible').waitFor({timeout:70000});
     const route = await waitFor(async()=>{let s=await device.text('#roomStatus');return /^Connected/.test(s)&&s;},'native WebView room connects',70000);
-    assert.equal(await host.locator('#roomPlayerRemote [data-platform-icon]').getAttribute('aria-label'),'Android');
+    await waitFor(async()=>await host.locator('#roomPlayerRemote [data-platform-icon]').getAttribute('aria-label')==='Android','host received native Android identity');
     await host.locator('#roomPackDetails summary').click();
     await host.locator('#roomTrackFile').setInputFiles(fixture);
     await host.locator('#roomSendPack').click();
