@@ -1,3 +1,4 @@
+import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,highwayPalette,normalizeHighwaySkin} from './highway-skin.js';
 import {refreshSelectMenus} from './select-menu.js';
 import {listSkins,loadSkin,drawPreview,skinSpriteURL} from './skins.js';
 import {listManiaSkins,importManiaSkin} from './mania-skin.js';
@@ -14,6 +15,9 @@ export const skinPanelMarkup=`
  <label class="settingrow">HUD &amp; judgments <select id="hudSelect"><option>Loading…</option></select></label>
  <div id="hudPreview" class="hud-preview" aria-label="HUD preview"></div>
  <p id="skinNotice" role="status"></p>
+ <label class="settingrow" for="highwaySkin"><span class="settings-label">Highway skin<small>The four lanes, borders and hit line. Does not change the backdrop or notes.</small></span><select id="highwaySkin">${Object.entries(HIGHWAY_SKINS).map(([id,item])=>`<option value="${id}">${item.label}</option>`).join('')}</select></label>
+ <div id="highwayPreview" class="skin-preview" aria-hidden="true"></div>
+ <p id="highwayHint" class="muted"></p>
  ${gameplayBackgroundMarkup}
  <details class="skin-tools"><summary>Import a skin</summary>
    <p>Import a WuffBeat .wbskin, an osu!mania 4K .osk/.zip, or an extracted osu! skin folder. Files stay in this browser.</p>
@@ -31,11 +35,21 @@ export const skinPanelMarkup=`
  </section>
  <p id="skinActionStatus" role="status"></p>`;
 
-export function mountSkinPanel({el,saveButton,notes,hud,gameplayBackground,skinAllowed=()=>true}){
+export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBackground,skinAllowed=()=>true}){
  const selectors={notes:el('skinSelect'),hud:el('hudSelect')};
  const sharing=el('existingSkin');
  const status=el('skinActionStatus'), notice=el('skinNotice'), sprites=el('skinPreview'), feedback=el('hudPreview');
  let choices={notes,hud}, models={}, token=0, busy=false;
+ const highway=el('highwaySkin'),highwayPreview=el('highwayPreview');
+ function updateHighway(){
+  const id=normalizeHighwaySkin(highway.value),p=highwayPalette(id,{skinned:true}),note=['#71e6ce','#f2bf8c','#ad9bf9','#84bdf4'];
+  highwayPreview.innerHTML=`<svg viewBox="0 0 320 66" width="320" height="66" focusable="false" style="display:block;width:min(100%,320px);height:auto;margin:auto;border-radius:4px">
+  ${note.map((color,i)=>`<path fill="${p.surface[i%2]}" d="M${i*80} 0h80v66h-80z"/><path stroke="${i===0?p.edge??color:p.rail??color}" stroke-width="2" d="M${i*80} 0v66"/><path fill="${color}" d="M${i*80+20} ${13+i%2*13}h40v5h-40z"/>`).join('')}
+  <path stroke="${p.hit}" stroke-width="2" d="M0 49h320"/><path stroke="${p.edge??'#344052'}" stroke-width="2" d="M319 0v66"/></svg>`;
+  el('highwayHint').textContent=HIGHWAY_SKINS[id].hint;
+ }
+ highway.value=normalizeHighwaySkin(highwaySkin);
+ highway.onchange=updateHighway;updateHighway();
  let shareable=[],backgroundBusy=false;
  const background=mountGameplayBackgroundPanel({el,initial:gameplayBackground,loadSkin,onBusy(value){backgroundBusy=value;enable();}});
  const connected=()=>selectors.hud.isConnected;
@@ -125,5 +139,5 @@ export function mountSkinPanel({el,saveButton,notes,hud,gameplayBackground,skinA
  el('exportOsuManiaSkin').onclick=()=>download(false);
  enable();
  refresh().catch(e=>{if(connected()){notice.textContent=e.message;saveButton.disabled=false;}});
- return {reset,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset};
+ return {reset,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_HIGHWAY;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
 }

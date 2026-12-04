@@ -1,3 +1,4 @@
+import {replayHighwaySkin} from './highway-skin.js';
 import {mobileFrameBudget,useMobileGameplay} from './mobile-gameplay.js';
 import {songList} from './lobby-song-list.js';
 import {mountPartyNotices} from './multiplayer-party-notices.js';
@@ -314,6 +315,7 @@ const settings=makeSettings({store,save,show:showSettingsModal,close:closeSettin
    game.clock.gain.gain.value=store.settings.volume;
    if(!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id,game.appearance);
    $('game').dataset.hallway=game.appearance.hallway;
+   $('game').dataset.highwaySkin=replayHighwaySkin(game.appearance);
    syncGameHud(game);paintHudEditStill(game);
    syncPerformanceReadout(game);
   }
@@ -2114,7 +2116,7 @@ function readGameAppearance(notes,hud,session=null){
  let backgroundSkin=normalizeBackgroundSkin(session?session.backgroundSkin:store.settings.gameplayBackgroundSkin);
  if(backgroundSkin!==DEFAULT_BACKGROUND&&!campaignSkinSelectable(store,backgroundSkin,'notes'))backgroundSkin=DEFAULT_BACKGROUND;
  const backgroundId=session?session.backgroundId:store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
- return normalizeReplayAppearance({notes,hud,hallway:store.settings.hallway,layout:store.settings.hudLayout,direction:store.settings.direction,playfieldPosition:store.settings.playfieldPosition,
+ return normalizeReplayAppearance({notes,hud,hallway:store.settings.hallway,highwaySkin:store.settings.highwaySkin,layout:store.settings.hudLayout,direction:store.settings.direction,playfieldPosition:store.settings.playfieldPosition,
   backgroundSkin,backgroundId,visibility:{...store.settings.hudVisibility,inputOverlay:store.settings.hudVisibility?.inputOverlay??store.settings.inputOverlay}});
 }
 function setGameplayBackground(art){
@@ -2156,6 +2158,7 @@ async function start(options={}){
   const [skin,hudSkin]=await Promise.all([fallback(savedAppearance?.notes??currentSkin(online?.noteSkin??store.settings.skinId,'notes')),
    fallback(savedAppearance?.hud??currentSkin(store.settings.hudId,'hud'))]);
   const appearance=savedAppearance??readGameAppearance(skin.id,hudSkin.id,replay?{}:null);
+  if(replay&&!savedAppearance)appearance.highwaySkin=replayHighwaySkin(null);
   if(appearance.backgroundId||appearance.backgroundSkin){
    backgroundArt=await resolveGameplayBackground(appearance,loadSkin);
    if(token!==loadToken){backgroundArt.revoke();return;}
@@ -2163,6 +2166,7 @@ async function start(options={}){
   const replayPreset=normalizeReplayPreset(store.settings.replayPreset);
   const replayHitAudio=replay||autoVideo?makeReplayHitAudio(ctx,clock,replayPreset,Boolean(videoFormat||autoVideo)):null;
   applyGameSkin(hudSkin,appearance.hallway);$('game').dataset.notes=skin.id;
+  $('game').dataset.highwaySkin=replayHighwaySkin(appearance);
   $('game').toggleAttribute('data-replay',Boolean(replay));
   const alignedDock=!editorPreview&&!studioReturn;
   $('game').toggleAttribute('data-aligned-dock',alignedDock);
@@ -2303,7 +2307,7 @@ function applyGameDirection(value){
 function syncReplayScene(g){
  const live=$('game'),shell=g.recordingShell;
  if(!shell)return;
- shell.dataset.direction=live.dataset.direction;shell.dataset.scrollAxis=live.dataset.scrollAxis;shell.dataset.hallway=g.appearance.hallway;
+ shell.dataset.direction=live.dataset.direction;shell.dataset.scrollAxis=live.dataset.scrollAxis;shell.dataset.hallway=g.appearance.hallway;shell.dataset.highwaySkin=live.dataset.highwaySkin;
  shell.toggleAttribute('data-hide-uploaded-gameplay-background',Boolean(g.mobileRender&&g.stage.mobileReduced&&g.backgroundArt?.uploaded));
  for(const axis of ['x','y'])shell.style.setProperty('--hallway-shift-'+axis,live.style.getPropertyValue('--hallway-shift-'+axis));
  const stage=shell.querySelector('#stage');

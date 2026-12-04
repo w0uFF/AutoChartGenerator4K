@@ -32,7 +32,7 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
   const settingsDialog=modal;
   const html=`<div class="settings-shell">
    <div class="settings-header">
-    <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${fromPause?'<p class="settings-pause-context">Paused. HUD, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>':''}</div>
+    <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${fromPause?'<p class="settings-pause-context">Paused. HUD, highway skin, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>':''}</div>
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph('M6 4h12v16H6Zm5 13h2')}<span>THIS DEVICE</span></span>
    </div>
    <div class="settings-layout">
@@ -69,7 +69,7 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
      ${settingsPane(4,`
       <div class="settings-group">
        <label class="settingrow"><span class="settings-label">Note direction<small>Choose how notes approach the hit line. Timing stays the same.</small></span><select id="optDirection">${Object.entries(SCROLL_DIRECTIONS).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
-       <label class="settingrow"><span class="settings-label">Hallway artwork<small>Reduce background detail without changing notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
+       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Show FPS<small>Display live frames per second during gameplay. Hidden in replay videos.</small></span><input id="optShowFPS" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Renderer</span><select id="optRenderer"><option value="auto">Auto (WebGL preferred)</option><option value="canvas">Canvas compatibility</option></select></label>
@@ -108,10 +108,10 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
    Object.assign(s,{nickname:normalizeNickname(el('optNickname').value),soundFx:normalizeSoundFx(soundOptions.read()),volume:number('optVolume',0,1,.8),previewVolume:number('optPreviewVolume',0,1,.6),
     speed:number('optSpeed',.5,3,1.55),offset:number('optOffset',-250,250,0),
     autoRecordRuns:el('optAutoRecord').checked,showFPS:el('optShowFPS').checked,previewAutoplay:el('optAutoplay').checked,inputOverlay:el('optInputOverlay').checked,countdown:Number(el('optCountdown').value),
-    hallway:el('optHallway').value,direction:el('optDirection').value,playfieldPosition,renderer:el('optRenderer').value,gameplayBackgroundSkin:gameplay.skin,gameplayBackgroundOverrides:gameplay.overrides,skinId:panel.selected().notes,hudId:panel.selected().hud,keys:[...keys],altKeys:[...altKeys],gamepadBindings:padEditor.read(),hudLayout,hudVisibility});
+    hallway:el('optHallway').value,direction:el('optDirection').value,playfieldPosition,renderer:el('optRenderer').value,highwaySkin:panel.highwaySkin(),gameplayBackgroundSkin:gameplay.skin,gameplayBackgroundOverrides:gameplay.overrides,skinId:panel.selected().notes,hudId:panel.selected().hud,keys:[...keys],altKeys:[...altKeys],gamepadBindings:padEditor.read(),hudLayout,hudVisibility});
    save();close();onSave();
   },closeOpts:close,resetOpts:()=>{
-   values(DEFAULT_SETTINGS);inputOverlayChanged=true;keys=[...DEFAULT_KEYS];altKeys=[...DEFAULT_ALT_KEYS];awaiting=null;renderKeys();padEditor.set(undefined);panel.reset();panel.resetBackground();hudLayout={};hudVisibility={};playfieldPosition=CENTER_PLAYFIELD;calibration.stop();
+   values(DEFAULT_SETTINGS);inputOverlayChanged=true;keys=[...DEFAULT_KEYS];altKeys=[...DEFAULT_ALT_KEYS];awaiting=null;renderKeys();padEditor.set(undefined);panel.reset();panel.resetBackground();panel.resetHighway();hudLayout={};hudVisibility={};playfieldPosition=CENTER_PLAYFIELD;calibration.stop();
   },keepLibrary:async()=>{
    const notice=el('storageNotice');
    try{
@@ -123,10 +123,10 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
   soundOptions=mountSoundSettings({root:settingsDialog,onPreview:onSoundPreview});
   const previousLabel=modal.getAttribute('aria-labelledby'),shell=modal.querySelector('.settings-shell');
   modal.setAttribute('aria-labelledby','settingsTitle');
-  const panel=mountSkinPanel({el,saveButton:el('saveOpts'),notes:returnToHud?.skin.notes??s.skinId,hud:returnToHud?.skin.hud??s.hudId,gameplayBackground:returnToHud?.gameplayBackground??{skin:s.gameplayBackgroundSkin,overrides:s.gameplayBackgroundOverrides},skinAllowed});
+  const panel=mountSkinPanel({el,saveButton:el('saveOpts'),notes:returnToHud?.skin.notes??s.skinId,hud:returnToHud?.skin.hud??s.hudId,highwaySkin:returnToHud?.highwaySkin??s.highwaySkin,gameplayBackground:returnToHud?.gameplayBackground??{skin:s.gameplayBackgroundSkin,overrides:s.gameplayBackgroundOverrides},skinAllowed});
   el('openHudLiveEditor')?.addEventListener('click',()=>onHudEdit({fromPause,settingsReturn:{
    scrollTop:el('settingsScroll').scrollTop,sectionPath:[...sectionPath],keys:[...keys],altKeys:[...altKeys],gamepadBindings:padEditor.read(),
-   hudLayout,hudVisibility,playfieldPosition,inputOverlayChanged,skin:{...panel.selected()},gameplayBackground:panel.gameplayBackground(),soundFx:soundOptions.read(),
+   hudLayout,hudVisibility,playfieldPosition,inputOverlayChanged,skin:{...panel.selected()},highwaySkin:panel.highwaySkin(),gameplayBackground:panel.gameplayBackground(),soundFx:soundOptions.read(),
    controls:Object.fromEntries([...Object.keys(fields),'optNickname','optAutoRecord','optAutoplay','optInputOverlay','optShowFPS'].map(id=>{
     const control=el(id);return [id,control.type==='checkbox'?control.checked:control.value];
    }))

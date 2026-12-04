@@ -2,6 +2,10 @@
 
 Open **Settings → Skins**. Arrow Neon is the default. Choose the **Notes & receptors** and **HUD & judgments** independently. Hallway brightness stays in **Display**. Click **Save settings** to equip the choices.
 
+## Highway skin
+
+In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Graphite Copper** is the default, with **Midnight Slate** and the original **Classic Copper** also available. Replays remember the selected style; older recordings keep Classic Copper.
+
 ## Gameplay background
 
 In **Options → Skins → Gameplay background**, choose the art separately from your notes and judgments. Pick a skin or **Default playfield**, choose a PNG, JPEG or WebP under 8 MiB, then select **Save settings**. The next run uses your image. **Restore original art** removes the override for that skin; it does not change note or judgment art. Menu backgrounds do not change. Hallway visibility remains in **Display**.
@@ -13,7 +17,5 @@ Native **.wbskin** exports can include the image assigned to the exported skin. 
 - **Import:** select an osu!mania 4K `.osk`, `.zip`, or an extracted skin folder. PulseFour reads the 4-key Mania section of `skin.ini`, common lane sprite names, static PNGs and @2x variants. Notes, hold parts, receptors and supported judgment sprites are mapped where available; missing parts get readable fallbacks. The exact osu! HUD layout and animated assets do not transfer. Skins and edits are saved in the current browser profile and never uploaded.
 - **Create:** choose a sprite-based skin, set lane colors or replace selected tap, hold or receptor sprites with PNGs. Preview your changes, then save as a local skin. Saving a remix or exporting a skin does not give you rights to redistribute someone else's art.
 - **Export:** click **Download .osk** and open the file with osu!. The package has a 4-key Mania section, PNG sprites and selected judgment images when available. It does not export the PulseFour hallway or UI layout. The package was structurally validated and re-imported in PulseFour; native osu! import was not part of this verification.
-
-The osu!mania exporter fits notes, receptors, hold parts and supported judgments to a dedicated legacy 4K lane layout. It includes both normal and @2x sprite variants. To replace a test version already imported in osu!, select the newly exported copy.
 
 For authors: use a `[Mania]` block with `Keys: 4`, `NoteImage0`–`NoteImage3` for taps, the `H`, `L` and `T` suffixes for hold heads, bodies and tails, and `KeyImage0`–`KeyImage3` with `D` entries for pressed receptors. See the [official osu! skin.ini reference](https://osu.ppy.sh/wiki/en/Skinning/skin.ini).

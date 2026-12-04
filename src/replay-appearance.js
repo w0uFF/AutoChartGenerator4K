@@ -1,3 +1,4 @@
+import {normalizeHighwaySkin} from './highway-skin.js';
 import {normalizePlayfieldPosition,normalizeScrollDirection} from './playfield-preferences.js';
 import {normalizeHudLayout,normalizeHudVisibility} from './hud-layout.js';
 import {DEFAULT_BACKGROUND,normalizeBackgroundSkin,validBackgroundId} from './gameplay-background.js';
@@ -9,6 +10,7 @@ export function normalizeReplayAppearance(value){
  const notes=skinId(value.notes),hud=skinId(value.hud),backgroundSkin=normalizeBackgroundSkin(value.backgroundSkin);
  if(!notes||!hud)return null;
  return {notes,hud,hallway:['full','dim','off'].includes(value.hallway)?value.hallway:'full',
+  ...(Object.hasOwn(value,'highwaySkin')?{highwaySkin:normalizeHighwaySkin(value.highwaySkin)}:{}),
   layout:normalizeHudLayout(value.layout),visibility:normalizeHudVisibility(value.visibility),
   ...(backgroundSkin!==DEFAULT_BACKGROUND?{backgroundSkin}:{}),
   ...(validBackgroundId(value.backgroundId)?{backgroundId:value.backgroundId}:{}),
