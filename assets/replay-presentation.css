@@ -29,3 +29,41 @@
  border-color:#96745a77;
 }
 #game[data-replay] .replay-live-combo {display:flex;flex-direction:column;gap:.22rem;}
+
+#game[data-replay][data-replay-palette=midnight] {
+ --replay-panel:#172234f2;--replay-line:#516487;--replay-accent:#a8c9ff;--replay-header:#182339;
+}
+#game[data-replay][data-replay-palette=noir] {
+ --replay-panel:#222326f2;--replay-line:#72747b;--replay-accent:#dedfe2;--replay-header:#252629;
+}
+#game[data-replay]:is([data-replay-palette=midnight],[data-replay-palette=noir]) .game-top {
+ background:linear-gradient(180deg,var(--replay-header),var(--replay-panel));border-color:var(--replay-line);
+}
+#game[data-replay]:is([data-replay-palette=midnight],[data-replay-palette=noir]) .game-layout > .game-side:not(.rightside),
+#game[data-replay]:is([data-replay-palette=midnight],[data-replay-palette=noir]) .game-layout > .game-side.rightside,
+#game[data-replay]:is([data-replay-palette=midnight],[data-replay-palette=noir]) > .input-overlay {
+ background:var(--replay-panel);border-color:var(--replay-line);
+}
+#game[data-replay]:is([data-replay-palette=midnight],[data-replay-palette=noir]) :is(.game-heading,.game-side) .eyebrow {color:var(--replay-accent);}
+#game[data-replay][data-replay-performance=false] .game-side:not(.rightside) {visibility:hidden;}
+.score-top #replayPresetButton {margin-block-start:.7rem;}
+.replay-preset-palette,.replay-preset-panels {
+ display:grid;gap:7px;min-width:0;margin:0 0 .85rem;padding:10px 12px;
+ border:1px solid #6b5347;border-radius:10px;
+}
+.replay-preset-palette legend,.replay-preset-panels legend {padding:0 5px;color:#f3c69d;font-weight:700;}
+.replay-preset-palette label {
+ display:grid;grid-template-columns:auto 28px minmax(0,1fr);align-items:center;gap:10px;
+ padding:8px;border:1px solid #59463b;border-radius:8px;cursor:pointer;background:#201916;
+}
+.replay-preset-palette label:has(input:checked) {border-color:#e4a77b;background:#2c211c;}
+.replay-preset-palette label:focus-within {outline:1px solid #f3c69d;outline-offset:1px;}
+.replay-preset-palette input,.replay-preset-panels input {accent-color:#e9ad84;}
+.replay-preset-palette small {display:block;margin-top:3px;color:#dfc7ba;}
+.replay-preset-swatch {width:27px;height:24px;border-radius:6px;border:1px solid #b68b73;background:#473529;}
+.replay-preset-swatch[data-palette=midnight] {border-color:#87a4d7;background:#1f3150;}
+.replay-preset-swatch[data-palette=noir] {border-color:#b4b6bd;background:#303036;}
+.replay-preset-panels label {display:flex;align-items:center;gap:8px;padding:4px;}
+
+#game[data-replay].themed .game-side #score::before {display:none;}
+#game[data-replay].themed .game-side small:has(+ #score) {display:block;}

@@ -18,3 +18,23 @@
  color:var(--chrome-muted);border:1px solid var(--chrome-line-strong);border-radius:4px;
  padding:1px 5px;
 }
+
+#menu .campaign-chapter-list button.has-album-cover {
+ grid-template-columns:auto minmax(0,1fr);
+ column-gap:10px;
+}
+.campaign-chapter-cover {
+ grid-row:1 / span 3;
+ align-self:center;
+ width:56px;height:56px;
+ border:1px solid var(--chrome-line-strong);
+ border-radius:7px;
+ object-fit:contain;
+}
+#menu #cover.has-album-cover {
+ background:#17151a;
+}
+#menu #cover.has-album-cover > .cover-image {
+ object-fit:contain;
+ background:#17151a;
+}
