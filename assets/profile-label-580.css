@@ -1,0 +1,22 @@
+#campaignProfilesView #newCampaignSave {
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:center;
+ text-align:start;
+ column-gap:12px;
+ inline-size:100%;
+ min-block-size:52px;
+ padding-inline:clamp(12px,2.1vw,20px);
+}
+#campaignProfilesView #newCampaignSave [data-wordmark="new-profile"] {
+ --word-height:clamp(16px,2.1vw,24px);
+ --word-ratio:7.14;
+ --word-image:url("wuffbeat/new-profile-inline-580.webp");
+ justify-self:start;
+}
+#trackOptionsToggle .track-options-chevron {
+ transform:translateY(2px) rotate(225deg);
+}
+#trackOptionsToggle[aria-expanded=true] .track-options-chevron {
+ transform:translateY(-2px) rotate(45deg);
+}
