@@ -1,19 +1,30 @@
 const windows='downloads/WuffBeat-Local-Bridge-582.exe';
 const linux='downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz';
 const arm64='downloads/WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz';
+const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
 export const bridgeDownloads=Object.freeze({
  windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-582-source.zip',
   instructions:'Open the EXE once. While running, the bridge appears near the Windows clock.'}),
  linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64, including Steam Deck in Desktop Mode',file:linux,source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
   instructions:'Extract the archive. From the extracted folder, run ./WuffBeat-Local-Bridge. Keep it open while importing; no sudo required.'}),
  'linux-arm64':Object.freeze({name:'Linux ARM64',platform:'Linux · ARM64 / aarch64, including Steam Frame in Desktop Mode',file:arm64,source:'downloads/WuffBeat-Local-Bridge-6081-linux-source.zip',
-  instructions:'In Desktop Mode, extract the archive and run ./WuffBeat-Local-Bridge from the extracted folder. Leave it open while importing; no sudo required.'})
+  instructions:'In Desktop Mode, extract the archive and run ./WuffBeat-Local-Bridge from the extracted folder. Leave it open while importing; no sudo required.'}),
+ macos:Object.freeze({name:'macOS',platform:'Intel and Apple Silicon · Preview',file:mac,source:'downloads/WuffBeat-Local-Bridge-609-macos-source.zip',
+  instructions:'Extract the archive and run ./WuffBeat-Local-Bridge from Terminal. This build is not notarized.'})
 });
 
+export function mobilePlatform(nav=globalThis.navigator){
+ const ua=nav?.userAgent??'',platform=nav?.userAgentData?.platform||nav?.platform||'';
+ if(/Steam[ -]?Frame/i.test(ua+' '+platform))return null;
+ if(/Android/i.test(ua+' '+platform))return 'android';
+ if(/iPad|iPhone|iPod|iOS/i.test(ua+' '+platform)||(/Macintosh|MacIntel/i.test(ua+' '+platform)&&nav?.maxTouchPoints>1))return 'apple-mobile';
+ return null;
+}
 export function recommendedBridge(nav=globalThis.navigator,clientHints){
  const ua=nav?.userAgent??'',platform=nav?.userAgentData?.platform||nav?.platform||'';
  if(/Steam[ -]?Frame/i.test(ua+' '+platform))return 'linux-arm64';
- if(nav?.userAgentData?.mobile||/Android|iPhone|iPad|iPod|CrOS/i.test(ua+' '+platform))return null;
+ if(mobilePlatform(nav)||nav?.userAgentData?.mobile||/CrOS/i.test(ua+' '+platform))return null;
+ if(/Macintosh|MacIntel|MacPPC|macOS/i.test(ua+' '+platform))return 'macos';
  if(/\bWindows\b|^Win(?:32|64)$/i.test(platform)||/Windows NT/i.test(ua))return 'windows';
  if(/\bLinux\b/i.test(platform)||/Linux|Steam Deck|SteamOS/i.test(ua)){
   const tags=platform+' '+(nav?.platform??'')+' '+ua;

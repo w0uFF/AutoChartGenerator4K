@@ -1,3 +1,4 @@
+import {mobilePlatform} from './bridge-downloads.js';
 import {fetchYouTubeSetup,helperWasPaired,rememberPairedHelper} from './youtube-import.js';
 
 const sourceNames=Object.freeze({
@@ -13,12 +14,26 @@ export function connectedBridgeDetails(platforms){
 }
 
 export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPaired,remember=rememberPairedHelper,
- queryPermission=()=>globalThis.navigator?.permissions?.query({name:'loopback-network'}),timeout=2300,heartbeat=15000}={}){
+ onMobileImport=()=>{},queryPermission=()=>globalThis.navigator?.permissions?.query({name:'loopback-network'}),timeout=2300,heartbeat=15000}={}){
  if(!root)return;
  const win=root.ownerDocument.defaultView,doc=root.ownerDocument;
  const get=name=>root.querySelector('[data-bridge-'+name+']');
  const heading=get('heading'),status=get('status'),description=get('description'),button=get('check');
  if(!heading||!status||!description||!button)return;
+ if(mobilePlatform(win.navigator)){
+  heading.textContent='Import audio files';
+  description.textContent='You can play in this browser without an app. Import a local audio file or beatmap pack; link import needs Local Bridge on a desktop computer.';
+  status.textContent='';
+  button.hidden=true;
+  const download=get('download');
+  if(download){
+   download.removeAttribute('data-bridge-versions');
+   download.removeAttribute('aria-haspopup');
+   download.textContent='Import audio';
+   download.addEventListener('click',()=>onMobileImport());
+  }
+  return;
+ }
  const connected=get('connected');
  let state='idle',busy=false,disposed=false,explicitSuccess=false,interval=null,controller=null;
  const write=(el,value)=>{if(el.textContent!==value)el.textContent=value;};

@@ -1,4 +1,4 @@
-import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads} from './bridge-downloads.js';
+import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads,mobilePlatform} from './bridge-downloads.js';
 import {normalizeLinkedAAC} from './link-aac.js';
 import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
 const localEndpoint='http://127.0.0.1:8937/v1/import';
@@ -110,8 +110,8 @@ const codePattern=/^[A-Za-z0-9_-]{22}$/;
 export function helperInformationMarkup(){
  const os=browserBridge();
  return `<div class="pf-helper-info">
-  <p>Local Bridge is an optional tool for Windows and Linux. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
-  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?'Extract the downloaded archive and run <code>./WuffBeat-Local-Bridge</code> from that folder. On Steam Deck or Steam Frame, use Desktop Mode.':'Choose an available build for the computer that will run it.'}</p>
+  <p>Local Bridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
+  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?'Extract the downloaded archive and run <code>./WuffBeat-Local-Bridge</code> from that folder. On Steam Deck or Steam Frame, use Desktop Mode.':os==='macos'?'Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized.':'Choose an available build for the computer that will run it.'}</p>
   <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os?bridgeVersionsButton():''}</div>
  </div>`;
@@ -136,6 +136,13 @@ export function rememberPairedHelper(storage){
 }
 
 export function openYouTubeImport({modal,show,close,importFile,onBack,initialState}){
+ if(mobilePlatform()){
+  show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Import audio on mobile</h2>
+   <p>You can play and import audio files or beatmap packs directly in this browser. Importing from a link requires the desktop Local Bridge for now.</p>
+   <div class="modal-actions"><button class="primary" type="button" id="mobileImportBack">${onBack?'Back to import choices':'Close'}</button>${bridgeVersionsButton()}</div>`,
+   {mobileImportBack:()=>onBack?onBack():close()});
+  return;
+ }
  const abort=new AbortController();
  const os=browserBridge(),build=bridgeDownloads[os];
  const el=id=>modal.querySelector('#'+id);

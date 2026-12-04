@@ -21,6 +21,7 @@ import {DEFAULT_LIBRARY_SORT,isDifficultySort,libraryReferenceSlot,libraryRefere
 import {searchLibrary} from './library-search.js';
 import {GAME_MODES,DEFAULT_GAME_MODE,normalizeGameMode} from './game-modes.js';
 import {createSoundEffects,gameplaySoundCues} from './sound-effects.js';
+import {mountMobileAppOffer} from './mobile-app-offer.js';
 import {mountBridgeDownloads} from './bridge-downloads.js';
 import {mountBridgeHome} from './bridge-home.js';
 import {mountPlayfieldPosition,normalizePlayfieldPosition,normalizeScrollDirection} from './playfield-preferences.js';
@@ -558,6 +559,7 @@ const trackOptions=createTrackOptions($('trackOptionsSlot'),$('trackOptionsToggl
 });
 const multiplayerDraft=showMultiplayerDraft(window.location);
 const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView'),{
+ getNickname:()=>store.settings.nickname,
  listTracks:()=>[...tracks,...custom].filter(canPickRoomTrack),
  async packTrack(id,level){
   const track=[...tracks,...custom].find(t=>t.id===id&&canPickRoomTrack(t));
@@ -2400,7 +2402,8 @@ $('landingHistory').onclick=()=>tabTo('scores');
 $('replayPresetButton').onclick=openReplayPreset;
 $('landingGenerate').onclick=()=>openSongImport();
 mountBridgeDownloads();
-mountBridgeHome($('landingBridge'));
+mountMobileAppOffer($('mobileAppOffer'));
+mountBridgeHome($('landingBridge'),{onMobileImport:()=>openSongImport()});
 $('landingStudio').onclick=()=>tabTo('studio');
 $('studioLaunchMapMenu').onclick=event=>{
  const action=event.target.closest('button[data-map-action]')?.dataset.mapAction;

@@ -18,7 +18,7 @@ Open **Import or generate** in Free Play. **Generate from audio** is selected by
 
 - **Generate from audio:** Choose a local audio file. **Auto** generates playable charts; choose full charts with holds or tap-only charts. **Manual** starts a blank chart in **Chart Studio**, where you can also edit generated charts, playtest, save a separate copy, and recover local drafts.
 - **Import a map:** Open PulseFour `.pfmap` packs or osu!mania 4K `.osz` packs. You can also import one `.osu` with its original audio, or choose an osu! Songs folder to find 4K maps. Importing an existing map preserves its notes. Share maps as `.pfmap` or export to osu!mania as `.osz`.
-- **Import from YouTube or SoundCloud:** Use the optional **Local Bridge** for Windows or Linux x86-64 to import a public track or video you have permission to download. Some links may not work. For Bandcamp purchases or free releases, download the audio from Bandcamp and choose the local file. Local files, gameplay, and saved tracks do not require the Bridge. See the [link import guide](YOUTUBE-IMPORT.md) for setup and limitations.
+- **Import from YouTube or SoundCloud:** Use the optional **Local Bridge** for Windows, Linux x86-64/ARM64, or macOS to import a public track or video you have permission to download. Some links may not work. For Bandcamp purchases or free releases, download the audio from Bandcamp and choose the local file. Local files, gameplay, and saved tracks do not require the Bridge. See the [link import guide](YOUTUBE-IMPORT.md) for setup and limitations.
 
 To skip an introduction or outro, enable **Trim intro or outro** before picking a single local song or importing a link. Preview the audio and choose the range to keep. WuffBeat generates or opens a new trimmed copy; your original file stays unchanged.
 
@@ -50,3 +50,5 @@ These are concepts, not announced modes or release dates.
 Created by **w0uFF**.
 
 AI-assisted coding: GPT (OpenAI).
+
+For Android and iPadOS, see the [mobile app and crossplay plan](MOBILE-CROSSPLAY.md). The browser game remains available without an app.
