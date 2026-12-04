@@ -192,8 +192,8 @@
     "combo": "hud-combo",
     "score": "hud-score"
   },
-  "noteScale": 0.91,
-  "noteAspect": 5.090909090909091,
+  "noteScale": 0.96,
+  "noteAspect": 3.65,
   "holdAtlas": "hold-atlas.png",
   "holdSprites": {
     "head-0": [

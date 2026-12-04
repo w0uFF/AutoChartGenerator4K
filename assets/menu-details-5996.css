@@ -1,0 +1,16 @@
+#menu .page-banner-context #menuKeys,
+#menu #sectionIntro[data-mode=pulsefour] .intro-right #menuKeys {
+ display:inline-block;padding:4px 8px;white-space:nowrap;
+ border:1px solid var(--chrome-line-strong,#765b49);border-radius:6px;
+ color:#f0d1b3;background:#241b18;text-shadow:none;
+}
+#menu #scoreView #replayPresetButton {
+ display:grid;place-items:center;min-block-size:44px;padding:8px 14px;
+ background:#251d19;border:1px solid #6f5747;box-shadow:none;
+}
+#menu #scoreView #replayPresetButton:hover {background:#30241d;border-color:#ac8b70;}
+#menu #scoreView #replayPresetButton [data-wordmark="edit-replay-look"] {
+ --word-image:url("wuffbeat/edit-replay-look-5996.webp");
+ --word-height:17px;--word-ratio:7.45;
+}
+#menu #scoreView #replayPresetButton [data-wordmark]::after {transform:none;}
