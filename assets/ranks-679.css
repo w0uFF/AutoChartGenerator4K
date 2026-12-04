@@ -1,0 +1,63 @@
+.song-rank-badge {
+ --rank-bright:#ede0cf;
+ --rank-rim:#9c806c;
+ --rank-fill:#3f3029;
+ --rank-deep:#211917;
+ display:inline-grid;
+ place-items:center;
+ position:relative;
+ vertical-align:middle;
+ flex:none;
+ box-sizing:border-box;
+ width:3.1rem;
+ aspect-ratio:1.55;
+ isolation:isolate;
+ color:var(--rank-bright);
+ background:linear-gradient(155deg,var(--rank-rim),var(--rank-fill) 40%,var(--rank-rim) 93%);
+ clip-path:polygon(10% 0,90% 0,100% 22%,100% 78%,90% 100%,10% 100%,0 78%,0 22%);
+ font-size:1.1rem;
+ user-select:none;
+}
+.song-rank-badge::before {
+ content:"";
+ position:absolute;
+ inset:1px;
+ z-index:-1;
+ clip-path:inherit;
+ background:linear-gradient(155deg,var(--rank-fill),var(--rank-deep) 82%);
+ box-shadow:inset 0 0 0 1px #fff1;
+}
+.song-rank-letter {
+ font:800 1em/1 system-ui,sans-serif;
+ letter-spacing:.025em;
+ transform:translateY(-.035em);
+}
+.song-rank-badge[data-rank="F"] {--rank-bright:#dbcac4;--rank-rim:#806c6c;--rank-fill:#3d3235;--rank-deep:#251e21;}
+.song-rank-badge[data-rank="E"] {--rank-bright:#ecc6b4;--rank-rim:#997061;--rank-fill:#4e342e;--rank-deep:#291d1b;}
+.song-rank-badge[data-rank="D"] {--rank-bright:#f4cba8;--rank-rim:#a67a55;--rank-fill:#533926;--rank-deep:#2c2119;}
+.song-rank-badge[data-rank="C"] {--rank-bright:#f3d9a8;--rank-rim:#a5905a;--rank-fill:#4e402a;--rank-deep:#2b2319;}
+.song-rank-badge[data-rank="B"] {--rank-bright:#d3e2d0;--rank-rim:#849884;--rank-fill:#35483e;--rank-deep:#1c2822;}
+.song-rank-badge[data-rank="A"] {--rank-bright:#cedeeb;--rank-rim:#869faa;--rank-fill:#344651;--rank-deep:#1e2830;}
+.song-rank-badge[data-rank="S"] {--rank-bright:#f1d8f0;--rank-rim:#aa8aa9;--rank-fill:#523c51;--rank-deep:#2c212e;}
+.song-rank-badge:is([data-rank="SS"],[data-rank="SSS"]) {--rank-bright:#ffebc5;--rank-rim:#bb9865;--rank-fill:#62472d;--rank-deep:#342519;}
+.song-rank-badge[data-rank="SSS"] {--rank-bright:#fff2c9;--rank-rim:#d7b16d;--rank-fill:#735632;}
+#libraryView .track .trackstate.has-song-rank {
+ display:grid;justify-items:center;align-content:center;gap:.22rem;
+ background:none;border:0;border-radius:0;box-shadow:none;padding:.2rem .15rem;min-width:3.35rem;
+ line-height:1.1;letter-spacing:normal;color:inherit;
+}
+#libraryView .track .trackstate.has-song-rank .song-rank-difficulty {
+ color:var(--muted);font-size:.64rem;max-width:5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;
+}
+.personal-best-value {display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;}
+#bestRank .song-rank-badge {width:2.55rem;font-size:.88rem;}
+.run-history-meta .song-rank-badge {width:2.65rem;font-size:.94rem;margin-inline-end:.15rem;}
+.rank-result-row {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;margin-block:.1rem .5rem;}
+.rank-result-row h2 {margin:0;}
+.rank-result-row .song-rank-badge {width:clamp(4.5rem,15vw,8rem);font-size:clamp(1.7rem,5vw,3rem);}
+.room-results .song-rank-badge {width:3.1rem;}
+@media (max-width:460px){
+ #libraryView .track .trackstate.has-song-rank {min-width:2.9rem;}
+ #libraryView .track .trackstate.has-song-rank .song-rank-badge {width:2.65rem;font-size:.94rem;}
+ #libraryView .track .trackstate.has-song-rank .song-rank-difficulty {max-width:3.7rem;}
+}
