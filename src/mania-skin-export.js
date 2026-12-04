@@ -3,6 +3,15 @@ const HIT_NAMES={Marvelous:'300g',Perfect:'300',Great:'200',Good:'100',Bad:'50',
 const MIME='application/zip', MAX_ARCHIVE=64*1024*1024, MAX_SPRITE=512;
 const textEncoder=new TextEncoder();
 const MANIA_COLUMN=44, MANIA_STAGE=480, MANIA_HIT=402;
+export const MANIA_EXPORT_TARGETS=Object.freeze({
+ stable:Object.freeze({label:'osu!stable',pixelScale:1}),
+ lazer:Object.freeze({label:'osu!lazer',pixelScale:1.6})
+});
+function maniaTarget(target){
+ if(!Object.hasOwn(MANIA_EXPORT_TARGETS,target))throw Error('Choose osu!stable or osu!lazer.');
+ return MANIA_EXPORT_TARGETS[target];
+}
+
 const BODY_RATIO=.53,TAIL_RATIO=BODY_RATIO*1.14;
 const bounded=(value,low,high,fallback)=>Number.isFinite(value)?Math.min(high,Math.max(low,value)):fallback;
 
@@ -144,8 +153,8 @@ function maniaSource(source){
  return {width:w,height:h};
 }
 
-export function maniaSpriteGeometry(skin,role,source){
- const {width:sourceWidth,height:sourceHeight}=maniaSource(source);
+export function maniaSpriteGeometry(skin,role,source,target='stable'){
+ const {width:sourceWidth,height:sourceHeight}=maniaSource(source),{pixelScale}=maniaTarget(target);
  const noteWidth=Math.round(MANIA_COLUMN*bounded(skin?.noteScale,.2,1,.92));
  const noteHeight=Math.round(bounded(noteWidth/bounded(skin?.noteAspect,.3,16,1),2,64,40));
  const geometry=(w,h)=>({width:w,height:h,x:Math.floor((MANIA_COLUMN-w)/2),y:0,canvasWidth:MANIA_COLUMN,canvasHeight:h});
@@ -155,12 +164,11 @@ export function maniaSpriteGeometry(skin,role,source){
   return {...geometry(w,h),flip:true};
  }
  if(role==='idle'||role==='pressed'){
-  const y=MANIA_HIT-noteHeight;
-  // A legacy key texture is anchored at the bottom of the 480-unit stage, not at the hit line.
-  return {...geometry(noteWidth,noteHeight),y:0,canvasHeight:MANIA_STAGE-y};
+  // Lazer converts stage coordinates to 768 units, but reads the key texture height in source pixels.
+  return {...geometry(noteWidth,Math.round(noteHeight*pixelScale)),canvasHeight:Math.round((MANIA_STAGE-MANIA_HIT+noteHeight)*pixelScale)};
  }
  if(role==='judge'){
-  const scale=Math.min(108/sourceWidth,27/sourceHeight);
+  const scale=pixelScale*Math.min(108/sourceWidth,27/sourceHeight);
   const w=Math.max(1,Math.round(sourceWidth*scale)),h=Math.max(1,Math.round(sourceHeight*scale));
   return {...geometry(w,h),x:0,canvasWidth:w};
  }
@@ -181,10 +189,12 @@ function maniaRaster(img,geometry,scale,stockBody){
  return out;
 }
 
-export async function exportManiaSkin(skin,{name,author,hudSkin=skin}={}){
+export async function exportManiaSkin(skin,{name,author,hudSkin=skin,target}={}){
  if(!skin||skin.native||!skin.sprites)throw Error('Choose a sprite-based note skin such as Arrow Neon to export.');
+ const profile=maniaTarget(target??'stable');
+ const targetLabel=target==null?'':` (${profile.label})`;
  const iniName=cleanMetadata(name,skin.name||'PulseFour 4K'),iniAuthor=cleanMetadata(author,'PulseFour');
- const rows=['[General]',`Name: ${iniName}`,`Author: ${iniAuthor}`,'Version: 2.7','','[Mania]','Keys: 4',
+ const rows=['[General]',`Name: ${iniName}${targetLabel}`,`Author: ${iniAuthor}`,'Version: 2.7','','[Mania]','Keys: 4',
   `ColumnWidth: ${LANES.map(()=>MANIA_COLUMN).join(',')}`,`WidthForNoteHeightScale: ${MANIA_COLUMN}`,
   'ColumnLineWidth: 1,1,1,1,1','BarlineHeight: 0.75','KeysUnderNotes: 1',`HitPosition: ${MANIA_HIT}`,'NoteBodyStyle: 0',
   'ColourColumnLine: 102,112,142,88','ColourBarline: 102,112,142,88','ColourJudgementLine: 154,171,210',
@@ -210,10 +220,10 @@ export async function exportManiaSkin(skin,{name,author,hudSkin=skin}={}){
  const transparent=await encode(makeCanvas(1,1));
  for(const stub of ['left','right','bottom','hint'])files.push([`mania-stage-${stub}.png`,transparent]);
  for(const {stub,source,role} of pending){
-  const geometry=maniaSpriteGeometry(skin,role,source);
+  const geometry=maniaSpriteGeometry(skin,role,source,target??'stable');
   const stockBody=role==='body'&&skin.id==='arrow-neon';
   for(const scale of [1,2])files.push([`${stub}${scale===2?'@2x':''}.png`,await encode(maniaRaster(source,geometry,scale,stockBody))]);
  }
  const filename=iniName.normalize('NFKD').replace(/[^a-zA-Z\d._-]+/g,'-').replace(/^[.-]+|[.-]+$/g,'').slice(0,80)||'PulseFour-4K';
- return {blob:new Blob([storeZip(files)],{type:MIME}),filename:filename+'.osk'};
+ return {blob:new Blob([storeZip(files)],{type:MIME}),filename:filename+(target==null?'':'-'+target)+'.osk'};
 }

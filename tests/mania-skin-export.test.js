@@ -100,3 +100,26 @@ test('mania geometry anchors actual sized receptors at hit and preserves hold wi
  const bar=maniaSpriteGeometry({noteScale:.84,noteAspect:4},'tap',{width:192,height:48});
  assert.deepEqual([bar.width,bar.height],[37,9]);
 });
+
+test('lazer scales intrinsic key height and judgment textures, not width-fitted notes',()=>{
+ const shape={noteScale:.92,noteAspect:1},key={width:147,height:148};
+ assert.deepEqual(maniaSpriteGeometry(shape,'tap',key,'lazer'),maniaSpriteGeometry(shape,'tap',key));
+ const idle=maniaSpriteGeometry(shape,'idle',key,'lazer');
+ assert.deepEqual([idle.canvasWidth,idle.canvasHeight,idle.width,idle.height],[44,189,40,64]);
+ assert.ok(Math.abs((768-idle.canvasHeight+idle.height)-402*1.6)<=.5);
+ const judge=maniaSpriteGeometry(shape,'judge',{width:427,height:96},'lazer');
+ assert.deepEqual([judge.width,judge.height],[173,39]);
+ assert.throws(()=>maniaSpriteGeometry(shape,'tap',key,'other'),/Choose osu/);
+});
+test('explicit client names distinguish imports; default API keeps its filename',async()=>{
+ const doc=globalThis.document;globalThis.document={createElement:()=>fakeCanvas()};
+ try{
+  for(const [target,filename,label] of [['stable','Arrow-Neon-stable.osk','osu!stable'],['lazer','Arrow-Neon-lazer.osk','osu!lazer']]){
+   const result=await exportManiaSkin(skin(),{target});
+   assert.equal(result.filename,filename);
+   const ini=new TextDecoder().decode(localFiles(new Uint8Array(await result.blob.arrayBuffer())).get('skin.ini'));
+   assert.ok(ini.includes(`Name: Arrow Neon (${label})\r\n`));
+  }
+  assert.equal((await exportManiaSkin(skin())).filename,'Arrow-Neon.osk');
+ }finally{if(doc===undefined)delete globalThis.document;else globalThis.document=doc;}
+});

@@ -2,7 +2,7 @@ import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,highwayPalette,normalizeHighwaySkin} from 
 import {refreshSelectMenus} from './select-menu.js';
 import {listSkins,loadSkin,drawPreview,skinSpriteURL} from './skins.js';
 import {listManiaSkins,importManiaSkin} from './mania-skin.js';
-import {exportManiaSkin} from './mania-skin-export.js';
+import {exportManiaSkin,MANIA_EXPORT_TARGETS} from './mania-skin-export.js';
 import {exportWuffBeatSkin} from './wuffbeat-skin.js';
 import {CAMPAIGN_REWARDS} from './campaign-rewards.js';
 import {gameplayBackgroundMarkup,mountGameplayBackgroundPanel} from './gameplay-background-panel.js';
@@ -27,6 +27,8 @@ export const skinPanelMarkup=`
  <section class="skin-tools skin-sharing" aria-labelledby="shareSkinHeading">
    <h4 id="shareSkinHeading">Share a skin</h4>
    <label for="existingSkin">Existing skin</label><select id="existingSkin"><option>Loading…</option></select>
+   <label for="maniaExportTarget">osu!mania export client</label>
+   <select id="maniaExportTarget">${Object.entries(MANIA_EXPORT_TARGETS).map(([id,{label}])=>`<option value="${id}">${label}</option>`).join('')}</select>
    <div class="skin-share-actions">
     <button class="secondary" id="exportWuffBeatSkin" type="button">Export WuffBeat (.wbskin)</button>
     <button class="secondary" id="exportOsuManiaSkin" type="button">Export osu!mania (.osk)</button>
@@ -37,7 +39,7 @@ export const skinPanelMarkup=`
 
 export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBackground,skinAllowed=()=>true}){
  const selectors={notes:el('skinSelect'),hud:el('hudSelect')};
- const sharing=el('existingSkin');
+ const sharing=el('existingSkin'),maniaTarget=el('maniaExportTarget');
  const status=el('skinActionStatus'), notice=el('skinNotice'), sprites=el('skinPreview'), feedback=el('hudPreview');
  let choices={notes,hud}, models={}, token=0, busy=false;
  const highway=el('highwaySkin'),highwayPreview=el('highwayPreview');
@@ -57,7 +59,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
   const ring=Object.values(models).length<2||busy||backgroundBusy;
   saveButton.disabled=ring;
   for(const id of ['arrowPreset','skinArchive','skinFolder'])el(id).disabled=busy;
-  sharing.disabled=busy||!shareable.length;
+  sharing.disabled=maniaTarget.disabled=busy||!shareable.length;
   for(const id of ['exportWuffBeatSkin','exportOsuManiaSkin'])el(id).disabled=busy||!shareable.some(skin=>skin.id===sharing.value);
  }
  async function previews(){
@@ -126,14 +128,15 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  const download=native=>run(async()=>{
   const item=shareable.find(skin=>skin.id===sharing.value);
   if(!item)throw Error('Choose an existing skin to export.');
+  const target=maniaTarget.value;
   const skin=await loadSkin(item.id);
-  const {blob,filename}=native?await exportWuffBeatSkin(skin,{gameplayBackground:await background.backgroundFor(item.id)}):await exportManiaSkin(skin,{hudSkin:skin.hasHud===false?null:skin});
+  const {blob,filename}=native?await exportWuffBeatSkin(skin,{gameplayBackground:await background.backgroundFor(item.id)}):await exportManiaSkin(skin,{hudSkin:skin.hasHud===false?null:skin,target});
   if(!connected())return '';
   const href=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=href;a.download=filename;a.click();
   setTimeout(()=>URL.revokeObjectURL(href),3000);
   return native?'Exported a WuffBeat skin package. Import the .wbskin to use it in another browser.':
-   'Exported a static 4K skin for osu!mania. Open the .osk with osu!.';
+   `Exported a static 4K skin for ${MANIA_EXPORT_TARGETS[target].label}. Open the .osk in that client.`;
  });
  el('exportWuffBeatSkin').onclick=()=>download(true);
  el('exportOsuManiaSkin').onclick=()=>download(false);
