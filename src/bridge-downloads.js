@@ -1,14 +1,15 @@
 const windows='downloads/WuffBeat-Local-Bridge-582.exe';
-const linux='downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz';
-const arm64='downloads/WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz';
+const linux='downloads/WuffBeat-Local-Bridge-x86_64.flatpak';
+const arm64='downloads/WuffBeat-Local-Bridge-aarch64.flatpak';
 const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
+export const linuxBridgeInstall='In SteamOS Desktop Mode, double-click the .flatpak file in Downloads. Open with Discover if asked, then choose Install. Launch WuffBeat Local Bridge from the Applications menu. Discover may download a runtime. This installer is not verified on Steam hardware.';
 export const bridgeDownloads=Object.freeze({
  windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-582-source.zip',
   instructions:'Open the EXE once. While running, the bridge appears near the Windows clock.'}),
- linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64, including Steam Deck in Desktop Mode',file:linux,source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
-  instructions:'Extract the archive. From the extracted folder, run ./WuffBeat-Local-Bridge. Keep it open while importing; no sudo required.'}),
- 'linux-arm64':Object.freeze({name:'Linux ARM64',platform:'Linux · ARM64 / aarch64, including Steam Frame in Desktop Mode',file:arm64,source:'downloads/WuffBeat-Local-Bridge-6081-linux-source.zip',
-  instructions:'In Desktop Mode, extract the archive and run ./WuffBeat-Local-Bridge from the extracted folder. Leave it open while importing; no sudo required.'}),
+ linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64 / amd64 · Steam Deck',file:linux,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
+  instructions:linuxBridgeInstall}),
+ 'linux-arm64':Object.freeze({name:'Linux ARM64',platform:'Linux · ARM64 / aarch64 · Steam Frame',file:arm64,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-6081-linux-source.zip',
+  instructions:linuxBridgeInstall}),
  macos:Object.freeze({name:'macOS',platform:'Intel and Apple Silicon · Preview',file:mac,source:'downloads/WuffBeat-Local-Bridge-609-macos-source.zip',
   instructions:'Extract the archive and run ./WuffBeat-Local-Bridge from Terminal. This build is not notarized.'})
 });
@@ -37,9 +38,10 @@ export function recommendedBridge(nav=globalThis.navigator,clientHints){
 }
 let architectureHints;
 export const browserBridge=()=>recommendedBridge(globalThis.navigator,architectureHints);
-export function bridgeDownloadMarkup(){
- const selection=bridgeDownloads[browserBridge()];
- return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>Download for ${selection.name} <span aria-hidden="true">↓</span></a>`:
+const downloadLabel=item=>`Download for ${item.name}${item.format?' ('+item.format+')':''}`;
+export function bridgeDownloadMarkup(os=browserBridge()){
+ const selection=Object.hasOwn(bridgeDownloads,os)?bridgeDownloads[os]:null;
+ return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>${downloadLabel(selection)} <span aria-hidden="true">↓</span></a>`:
   '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
 export function bridgeVersionsButton(){
@@ -70,8 +72,9 @@ export function mountBridgeDownloads(doc=document){
  <div class="bridge-versions-list">${Object.entries(bridgeDownloads).map(([id,item])=>`
   <article><h3>${item.name} ${id===choice?'<small>For this device</small>':''}</h3>
   <p>${item.platform}</p><p>${item.instructions}</p>
-  <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>Download for ${item.name}</a>
-  <a href="${item.source}" download>Source</a><a href="${item.file}.sha256">SHA-256</a></div></article>`).join('')}</div></div></div>`;
+  <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>${downloadLabel(item)}</a>
+  <a href="${item.source}" download>${item.archive?'Bridge source':'Source'}</a><a href="${item.file}.sha256">SHA-256</a>
+  ${item.archive?`<a href="${item.archive}" download>Manual archive (.tar.gz)</a> <a href="${item.archive}.sha256">Archive SHA-256</a>`: ''}</div></article>`).join('')}</div></div></div>`;
  dlg.querySelector('[data-bridge-close]').onclick=()=>dlg.close();
  };
  render();

@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommendedBridge,bridgeDownloads,mobilePlatform} from '../src/bridge-downloads.js';
+import {recommendedBridge,bridgeDownloads,mobilePlatform,bridgeDownloadMarkup,linuxBridgeInstall} from '../src/bridge-downloads.js';
 
 test('Windows and Steam Deck select their platform downloads',()=>{
  assert.equal(recommendedBridge({platform:'Win32',userAgent:'Mozilla Windows NT 10.0; Win64; x64'}),'windows');
  assert.equal(recommendedBridge({platform:'Linux x86_64',userAgentData:{platform:'Linux',mobile:false}}),'linux');
  assert.equal(recommendedBridge({userAgent:'WuffBeat Steam Deck SteamOS'}),'linux');
  assert.match(bridgeDownloads.windows.file,/\.exe$/);
- assert.match(bridgeDownloads.linux.file,/linux-x64\.tar\.gz$/);
+ assert.match(bridgeDownloads.linux.file,/-x86_64\.flatpak$/);
 });
 
 test('unsupported platforms see the picker, not an adjacent platform’s binary',()=>{
@@ -27,7 +27,7 @@ test('selects native ARM64 for Steam Frame and compatible Linux browsers',()=>{
  assert.equal(recommendedBridge({userAgent:'Mozilla Steam Frame'}),'linux-arm64');
  assert.equal(recommendedBridge({platform:'Linux x86_64'},{architecture:'arm',bitness:'64'}),'linux-arm64');
  assert.equal(recommendedBridge({platform:'Linux'},{architecture:'arm',bitness:'32'}),null);
- assert.match(bridgeDownloads['linux-arm64'].file,/linux-arm64\.tar\.gz$/);
+ assert.match(bridgeDownloads['linux-arm64'].file,/-aarch64\.flatpak$/);
 });
 
 test('uses the universal macOS download but keeps iPad desktop browsing distinct',()=>{
@@ -36,4 +36,18 @@ test('uses the universal macOS download but keeps iPad desktop browsing distinct
  assert.equal(mobilePlatform({platform:'MacIntel',userAgent:'Macintosh',maxTouchPoints:5}),'apple-mobile');
  assert.equal(mobilePlatform({userAgent:'Android 15'}),'android');
  assert.match(bridgeDownloads.macos.file,/macos-universal\.tar\.gz$/);
+});
+
+test('Linux primary download is an architecture-specific Flatpak; tarballs are separate fallbacks',()=>{
+ for(const [os,arch] of [['linux','x86_64'],['linux-arm64','aarch64']]){
+  assert.match(bridgeDownloads[os].file,new RegExp(arch+'[.]flatpak$'));
+  assert.match(bridgeDownloads[os].archive,/[.]tar[.]gz$/);
+  assert.match(bridgeDownloads[os].instructions,/Desktop Mode.*Discover.*Install/);
+  const html=bridgeDownloadMarkup(os);
+  assert.match(html,new RegExp(arch+'[.]flatpak" download'));
+  assert.doesNotMatch(html,/[.]tar[.]gz/);
+ }
+ assert.match(linuxBridgeInstall,/not verified on Steam hardware/);
+ assert.match(bridgeDownloadMarkup('windows'),/582[.]exe" download/);
+ assert.match(bridgeDownloadMarkup('macos'),/universal[.]tar[.]gz" download/);
 });

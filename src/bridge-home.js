@@ -1,4 +1,4 @@
-import {mobilePlatform} from './bridge-downloads.js';
+import {browserBridge,mobilePlatform} from './bridge-downloads.js';
 import {fetchYouTubeSetup,helperWasPaired,rememberPairedHelper} from './youtube-import.js';
 
 const sourceNames=Object.freeze({
@@ -42,7 +42,8 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
   root.dataset.state=next;
   write(heading,state==='connected'?'Local Bridge connected':'Download Local Bridge (Optional)');
   write(status,message);
-  write(description,details);
+  const install=state!=='connected'&&browserBridge()?.startsWith('linux')?' On SteamOS, open the Flatpak in Discover from Desktop Mode.':'';
+  write(description,details+install);
   const download=get('download');
   if(download)download.hidden=state==='connected';
   if(connected)connected.hidden=state!=='connected';
