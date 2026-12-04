@@ -1,0 +1,76 @@
+/* One overview: party on the left, currently selected map and personal setup on the right. */
+#multiplayerView .lobby-match-grid{
+ display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,2fr);gap:var(--lobby-panel-gap,16px);
+ align-items:start;min-width:0;
+}
+#multiplayerView:not([data-room-connected]) .lobby-workspace:not(:has(#roomStatus:not(:empty),#roomPlayers:not([hidden]),#roomHost:not([hidden]),#roomGuest:not([hidden]))) {display:none}
+#multiplayerView:not([data-room-connected]) .lobby-match-grid:not(:has(#roomPlayers:not([hidden]))){display:none}
+#multiplayerView:not([data-room-connected]) .lobby-match-grid{grid-template-columns:minmax(0,1fr)}
+#multiplayerView:not([data-room-connected]) .lobby-current-maps{display:none}
+#multiplayerView .lobby-match-grid #roomPlayers:not([hidden]){grid-template-columns:minmax(0,1fr);gap:8px}
+#multiplayerView .lobby-match-grid #roomLobbyControls{align-items:flex-start}
+#multiplayerView .lobby-current-maps{display:grid;align-content:start;gap:12px;min-width:0}
+#multiplayerView .lobby-current-maps:has(:is(#roomTrackOffer,#roomMatch):not([hidden])) .lobby-no-map,
+#multiplayerView[data-lobby-mode=coop] .lobby-song-workspace{display:none}
+#multiplayerView .lobby-current-maps .lobby-song-summary{
+ min-width:0;gap:clamp(10px,2.4vw,20px);padding:clamp(7px,1.65vw,14px);
+ border:1px solid var(--lobby-line,#936a527b);border-radius:11px;background:#1a1715;
+}
+#multiplayerView .lobby-current-maps .lobby-cover{width:clamp(54px,13vw,132px)}
+#multiplayerView .lobby-map-copy{display:grid;gap:4px;min-width:0}
+#multiplayerView .lobby-map-copy :is(p,strong){margin:0;min-width:0;overflow-wrap:anywhere}
+#multiplayerView .lobby-current-maps :is(#roomMatchName,#roomTrackName,.lobby-map-copy strong){
+ font-size:clamp(1rem,2.8vw,1.85rem);line-height:1.13;font-weight:790;color:var(--lobby-ink,#ffecdb);
+}
+#multiplayerView .lobby-current-maps :is(#roomMatchMeta,.lobby-no-map p){
+ color:var(--lobby-muted,#d8bca7);font-size:.77rem;line-height:1.4;font-weight:550;
+}
+#multiplayerView #roomMatchMeta:empty,#multiplayerView #roomChatStatus:empty{display:none}
+#multiplayerView .lobby-personal-options{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;align-items:start;
+}
+#multiplayerView .lobby-personal-options .lobby-fields{height:100%;padding:10px;border:1px solid #9a775750;border-radius:10px}
+#multiplayerView .lobby-personal-options .lobby-fields label{font-weight:690}
+#multiplayerView .lobby-personal-options p{font-size:.72rem;line-height:1.35;color:var(--lobby-muted,#d8bca7);overflow-wrap:anywhere}
+#multiplayerView #roomNoteSkinPreview:not([hidden]){
+ display:block;max-width:100%;width:min(142px,100%);height:45px;padding:3px;object-fit:contain;object-position:left center;
+ background:#161412;border-radius:6px;border:1px solid #9a775750;
+}
+#multiplayerView #roomChatLog{
+ display:block;min-width:0;height:clamp(132px,25vh,220px);padding:9px 11px;overflow:auto;overscroll-behavior:contain;
+ border:1px solid var(--lobby-line,#936a527b);border-radius:9px;background:#151312;color:var(--lobby-ink,#ffecdb);
+ font-size:.84rem;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+#multiplayerView #roomChatLog:empty::before{content:'No messages yet.';color:var(--lobby-muted,#d8bca7)}
+#multiplayerView #roomChatLog>*{margin:0 0 7px}
+#multiplayerView #roomChatLog [data-chat-meta]{color:var(--lobby-accent,#a7ead0);font-weight:650}
+#multiplayerView .lobby-chat-form{display:grid;min-width:0;gap:5px}
+#multiplayerView .lobby-chat-form>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#multiplayerView .lobby-chat-form button{min-height:42px}
+#multiplayerView :is(#roomChatInput,#roomChatLog):focus-visible{outline:2px solid #ffe6ad;outline-offset:2px}
+#multiplayerView #roomChatStatus{margin:0;color:var(--lobby-muted,#d8bca7);line-height:1.35;font-size:.77rem}
+@media (max-width:720px){
+ #multiplayerView .lobby-match-grid{grid-template-columns:minmax(0,1fr)}
+ #multiplayerView .lobby-match-grid #roomPlayers:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:390px){
+ #multiplayerView .lobby-personal-options{grid-template-columns:minmax(0,1fr)}
+ #multiplayerView .lobby-chat-form>div{gap:4px}
+}
+
+#multiplayerView #roomPlayers [data-player-ready]{color:var(--lobby-muted,#d8bca7);font-size:.72rem;overflow-wrap:anywhere}
+#multiplayerView #roomPlayers [data-player-ready]:empty{display:none}
+#multiplayerView [data-player-ready] {
+ --status-color:#ff8f87;
+ color:var(--status-color);display:flex;align-items:center;gap:6px;min-width:0;
+ margin-block-start:5px;font-weight:650;overflow-wrap:anywhere;
+}
+#multiplayerView [data-player-ready]::before {
+ content:"";width:.55em;height:.55em;border-radius:50%;background:currentColor;flex:none;
+}
+#multiplayerView [data-player-ready][data-readiness=has-map] {--status-color:#ffc077;}
+#multiplayerView [data-player-ready][data-readiness=ready] {--status-color:#91e8b6;}
+#multiplayerView #roomPlayers li:has([data-readiness]) {border-inline-start-width:3px;}
+#multiplayerView #roomPlayers li:has([data-readiness=no-map]) {border-inline-start-color:#ce6b66;}
+#multiplayerView #roomPlayers li:has([data-readiness=has-map]) {border-inline-start-color:#d6a165;}
+#multiplayerView #roomPlayers li:has([data-readiness=ready]) {border-inline-start-color:#75c79d;}

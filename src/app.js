@@ -47,7 +47,7 @@ import {initializeCampaignSaves,activeCampaignSave,createCampaignSave,selectCamp
 import {mountCampaignProfilePage} from './campaign-profile-page.js';
 import {exportCampaignBackup,hasCampaignBackupData,planCampaignBackupImport} from './campaign-backup.js';
 import {availableCampaignProfile,createCampaignPageChoice} from './campaign-entry.js';
-import {ORIGINAL,listSkins,loadSkin,skinSpriteURL} from './skins.js';
+import {ORIGINAL,listSkins,loadSkin,skinSpriteURL,drawPreview} from './skins.js';
 import {listManiaSkins} from './mania-skin.js';
 import {loadThree,createStage} from './render.js?v=exp5-2';import {JudgeEngine,AudioClock,JUDGES} from './play-session-exp5.js';import {store,save,saveSnapshot,getSeasonScores as getScores,recordSeason as record} from './store.js';
 import {campaignUnlocked,campaignGoals,commitCampaignRun} from './campaign.js';
@@ -581,12 +581,16 @@ const trackOptions=createTrackOptions($('trackOptionsSlot'),$('trackOptionsToggl
  }
 });
 const multiplayerDraft=showMultiplayerDraft(window.location);
-let partyInfo=null,pendingPartyRun=null,partyLobbyMode='duel',lastPartyOffer=null;
+let partyInfo=null,pendingPartyRun=null,partyLobbyMode='duel',lastPartyOffer=null,partyNoteSkin=null,roomSkinRevision=0;
 const partyIndicator=mountPartyIndicator($('partyIndicatorHost'),{
  onOpen:()=>tabTo('multiplayer'),onCampaign:()=>{setPartyLobbyMode('coop');tabTo('multiplayer');},onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
 });
 function updateParty(info){
- partyInfo=info;
+ const wasConnected=Boolean(partyInfo);partyInfo=info;
+ if(wasConnected!==Boolean(info)){
+  if(info)void refreshRoomSkinOptions();
+  else{partyNoteSkin=null;roomSkinRevision++;}
+ }
  if(!info){partyLobbyMode='duel';lastPartyOffer=null;}
  const offer=info?.offeredTitle&&info?.kind?info.kind+'|'+info.offeredTitle:null;
  if(offer&&offer!==lastPartyOffer){partyLobbyMode=info.kind==='coop'?'coop':'duel';}
@@ -607,6 +611,37 @@ function campaignPartyAccess(track,slot){
  const cleared=slot?.cleared??[];
  return Boolean(slot&&track?.official&&chapterUnlocked(track.chapter??CLASSIC_CHAPTER,publishedChapters(tracks),cleared)
   &&(cleared.includes(track.id)||campaignUnlocked(track,cleared)));
+}
+async function refreshRoomSkinOptions(){
+ const select=$('roomNoteSkin'),preview=$('roomNoteSkinPreview');
+ if(!select||!partyInfo)return;
+ const token=++roomSkinRevision;
+ select.disabled=true;
+ const [official,customSkins]=await Promise.all([listSkins().catch(()=>[{id:'arrow-neon',name:'Arrow Neon'}]),listManiaSkins().catch(()=>[])]);
+ if(!partyInfo||token!==roomSkinRevision)return;
+ const skins=[...official,...customSkins].filter(skin=>campaignSkinSelectable(store,skin.id,'notes'));
+ const wanted=partyNoteSkin??store.settings.skinId??'arrow-neon';
+ const initial=skins.some(skin=>skin.id===wanted)?wanted:'arrow-neon';
+ select.replaceChildren(...skins.map(skin=>new Option(skin.name,skin.id)));
+ select.value=initial;
+ select.disabled=false;
+ async function renderSkin(){
+  const target=select.value,version=++roomSkinRevision;
+  if(preview)preview.hidden=true;
+  const skin=await loadSkin(target).catch(()=>null);
+  if(version!==roomSkinRevision||!partyInfo||!skin||!preview)return;
+  const collection=document.createElement('div'),image=document.createElement('canvas');
+  drawPreview(collection,skin);image.width=144;image.height=36;
+  const ctx=image.getContext('2d');
+  for(const [i,tile] of [...collection.children].entries())ctx.drawImage(tile,i*36,0,36,36);
+  preview.src=image.toDataURL();preview.hidden=false;
+ }
+ select.onchange=()=>{
+  partyNoteSkin=select.value;
+  set('roomSkinStatus','Applies to your highway in this party.');
+  void renderSkin();
+ };
+ void renderSkin();
 }
 function setPartyLobbyMode(mode){
  partyLobbyMode=mode==='coop'?'coop':'duel';
@@ -719,7 +754,7 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
   if(tab!=='multiplayer')tabTo('multiplayer');
   const opponentDifficulty=options.opponentDifficulty??difficulty;
   await start({track,difficulty,online:{deadline,report,getOpponent,progress,opponentDifficulty,
-   opponentChart:track.charts[opponentDifficulty]??track.charts[difficulty],kind:track.partyCampaign?'coop':'duel'}});
+   opponentChart:track.charts[opponentDifficulty]??track.charts[difficulty],noteSkin:partyNoteSkin,kind:track.partyCampaign?'coop':'duel'}});
  },
  onPeerProgress(snapshot){game?.online?.stage?.update(snapshot);},
  onPeerResult(result){
@@ -1958,7 +1993,7 @@ async function start(options={}){
   const fallback=id=>loadSkin(id).catch(()=>loadSkin('arrow-neon').catch(()=>ORIGINAL));
   const savedAppearance=normalizeReplayAppearance(replay?.appearance);
   const currentSkin=(id,role)=>campaignSkinSelectable(store,id,role)?id:'arrow-neon';
-  const [skin,hudSkin]=await Promise.all([fallback(savedAppearance?.notes??currentSkin(store.settings.skinId,'notes')),
+  const [skin,hudSkin]=await Promise.all([fallback(savedAppearance?.notes??currentSkin(online?.noteSkin??store.settings.skinId,'notes')),
    fallback(savedAppearance?.hud??currentSkin(store.settings.hudId,'hud'))]);
   const appearance=savedAppearance??readGameAppearance(skin.id,hudSkin.id);
   const replayPreset=normalizeReplayPreset(store.settings.replayPreset);

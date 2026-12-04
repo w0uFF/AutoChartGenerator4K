@@ -8,6 +8,10 @@ The song picker, incoming song and next match show the cover when one is availab
 
 The game tries a direct connection first and can use a fallback relay if your networks do not allow it. Seeing the relay does not mean you have to be on the same Wi-Fi.
 
+The player list distinguishes **No map** (red), **Has map · Not ready** (orange), and **Ready** (green). Each player can choose a local note skin for this party without replacing their solo settings. Built-in and earned note skins use the same unlock rules as Options; custom opponent skins still appear as Arrow Neon.
+
+Use **Lobby chat** for short messages to your current party. The chat is private to the room, not saved, and clears when you disconnect.
+
 ## Duels
 
 The host offers a song and both players pick their own difficulty. If the guest already has the exact audio and charts, they can use their copy without transferring the song. Otherwise the guest can accept the package. When both are ready, the host starts the same song clock for both players.

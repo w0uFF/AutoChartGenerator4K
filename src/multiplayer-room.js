@@ -1,3 +1,4 @@
+import {mountLobbyChat} from './multiplayer-lobby-chat.js';
 import {makeRoomIdentityExchange,renderRoomIdentity,roomIdentity,roomPlatform} from './multiplayer-identity.js';
 import {makeRoomChoice,roomDifficulties} from './multiplayer-room-library.js';
 import {decodeRoomAudio,usableRoomCharts} from './multiplayer-room-audio.js';
@@ -127,15 +128,34 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   }else if(op==='proposal-failed'&&grant===m.id){
    clearGrant();repaint();status('The suggested song could not be used. The party is still connected.');
   }else if(op==='proposal-loaded'&&leaderRole==='guest'&&grant===m.id&&awaitingGuest&&m.key===offeredMapKey){
+   peerHasMap=true;
    awaitingGuest=false;offeredMapKey=null;clearGrant();localProposal=null;
    q('roomMatch').hidden=false;match.loaded();repaint();status('Ready: '+map.title+'.');
   }
   return true;
  }
 
- let remoteIdentity=null,lastParty='',roomState={},preparing=false,offering=false,awaitingGuest=false,pendingOffer=null,offeredMapKey=null;
+ let remoteIdentity=null,lastParty='',roomState={},preparing=false,offering=false,awaitingGuest=false,pendingOffer=null,offeredMapKey=null,peerHasMap=false;
  let waitingLobby=false,lobbyTimer=null,sendingReplay=false,gotOpponentReplay=false,roundGeneration=0;
+ let chosen=null;
  const connected=()=>chosen?.readyState==='open';
+ const chatRoot=q('roomChat');
+ const chat=chatRoot?mountLobbyChat(chatRoot,{isConnected:connected,getLocalName:()=>getNickname(),
+  getRemoteName:()=>remoteIdentity?.name,send:packet=>chosen.send(JSON.stringify(packet))}):null;
+ function showReadiness(){
+  for(const [id,hasMap,ready,difficulty,done] of [
+   ['roomPlayerLocal',Boolean(map),roomState.local,roomState.difficulty,roomState.localDone],
+   ['roomPlayerRemote',peerHasMap||Boolean(map&&!awaitingGuest&&roomState.remote),Boolean(map&&!awaitingGuest&&roomState.remote),map?roomState.opponentDifficulty:null,roomState.remoteDone]]){
+   const state=q(id)?.querySelector('[data-player-ready]');
+   if(!state)continue;
+   const level=hasMap&&difficulty?map?.difficulties?.[difficulty]||difficulty:'';
+   const label=!hasMap?'No map':roomState.running?(done?'Finished':'Playing'):ready?'Ready':'Has map · Not ready';
+   const text=level?label+' · '+level:label;
+   state.dataset.readiness=hasMap?(ready||roomState.running?'ready':'has-map'):'no-map';
+   if(state.textContent!==text)state.textContent=text;
+  }
+ }
+
  const roomBusy=()=>Boolean(roomState.running||roomState.busy||preparing||offering||awaitingGuest||pendingOffer||receiveBusy||grant||handoff||exchange?.busy());
  function publishParty(){
   const info=connected()&&role?{...(remoteIdentity??roomIdentity('Player','unknown')),role:leaderRole,busy:roomBusy(),connected:true,...(pendingOffer??{})}:null;
@@ -170,7 +190,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  const signal=makeRoomSignal(root.dataset.signalEndpoint);
  const relayEnabled=root.dataset.relayEnabled==='true';
  let availableSongs=[],localCopy=null,offerSerial=0;
- let control=null,access=null,timer=null,joinTimer=null,relayTimer=null,relay=null,chosen=null,relayStarting=false,answerStarted=false,offerStarted=false,approvalFailures=0,quickPollUntil=0,answerPublished=false,localOfferCode=null;
+ let control=null,access=null,timer=null,joinTimer=null,relayTimer=null,relay=null,relayStarting=false,answerStarted=false,offerStarted=false,approvalFailures=0,quickPollUntil=0,answerPublished=false,localOfferCode=null;
  const sessionFields=()=>({code:access.code,token:access.token});
  function stopWaiting(){
   clearTimeout(timer);clearTimeout(joinTimer);clearTimeout(relayTimer);timer=null;joinTimer=null;relayTimer=null;
@@ -198,6 +218,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  };
  const status=message=>{q('roomStatus').textContent=message;};
  function close(){
+  if(chatRoot)chatRoot.hidden=true;chat?.setConnected(false);chat?.reset();peerHasMap=false;
   epoch++;roundGeneration++;clearRound();remoteIdentity=null;roomState={};preparing=false;offering=false;awaitingGuest=false;pendingOffer=null;offeredMapKey=null;closeInvite();relay?.close();relay=null;chosen=null;relayStarting=false;answerStarted=false;offerStarted=false;approvalFailures=0;quickPollUntil=0;answerPublished=false;localOfferCode=null;match?.close();match=null;map=null;prepared=null;opponent=null;exchange?.close();peer?.close();exchange=null;peer=null;role=null;
   clearGrant();clearHandoff();leaderRole='host';lobbyPolicy='host';localProposal=null;remoteProposal=null;receiveBusy=false;
   selectedKey=null;offerKey=null;receivingKey=null;artwork?.close();artwork=null;selectionCover(null);
@@ -214,7 +235,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  function bindChannel(channel,token,viaRelay=false){
     if(token!==epoch){channel.close();return;}
     if(chosen){if(chosen!==channel)channel.close();return;}
-    chosen=channel;
+    chosen=channel;if(chatRoot)chatRoot.hidden=false;chat?.setConnected(true);
     if(viaRelay)peer?.close();else{relay?.close();relay=null;}
     const disconnected=message=>{
      if(token!==epoch)return;
@@ -228,6 +249,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
     });
     artwork=createLobbyArtworkExchange({send:data=>channel.send(JSON.stringify(data)),onCover:keepCover,allowKey:key=>[remoteProposal?.id,offerKey,receivingKey,selectedKey].includes(key)});
     function updateControls(){
+     showReadiness();
      const {difficulty,opponentDifficulty,local,remote,running,busy,error}=roomState;
      if(difficulty&&map?.charts[difficulty])q('roomMatchDifficulty').value=difficulty;
      q('roomReady').disabled=!map?.charts[difficulty]||roomBusy()||q('roomMatch').hidden;
@@ -263,7 +285,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
     onReplay:replay=>{gotOpponentReplay=true;onPeerReplay?.(replay);settleLobby();},
     onAbort(info){prepared=null;opponent=null;onPeerProgress?.(null);onPeerAbort?.(info);},
     onLoaded(){
-     awaitingGuest=false;offeredMapKey=null;clearGrant();
+     awaitingGuest=false;peerHasMap=true;offeredMapKey=null;clearGrant();
      q('roomMatch').hidden=false;updateControls();
     },onChange(state){
      const stopped=roomState.running&&!state.running;
@@ -290,6 +312,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      });
     },onProgress(snapshot){onPeerProgress?.(snapshot);},onResult(result){if(opponent)opponent.result=result;onPeerResult?.(result);settleLobby();}});
     const dismissHostOffer=message=>{
+     peerHasMap=false;
      awaitingGuest=false;offeredMapKey=null;selectedKey=null;clearGrant();refreshCovers();map=null;prepared=null;q('roomMatch').hidden=true;updateControls();
      if(message)status(message);
     };
@@ -298,7 +321,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      allowPeerOffer:meta=>!handoff&&!roomState.running&&!roomState.busy&&!preparing&&!offering&&!awaitingGuest&&!receiveBusy&&
       (leaderRole==='guest'&&!meta.proposalId&&!grant||leaderRole==='host'&&lobbyPolicy==='both'&&grant&&meta.proposalId===grant&&meta.choice?.kind==='duel'&&meta.choice.slot===remoteProposal?.level),
      onControl:m=>{
-      if(artwork?.receive(m)||handleLobby(m,channel))return;
+      if(chat?.receive(m)||artwork?.receive(m)||handleLobby(m,channel))return;
       if(m?.kind==='match'&&m.op==='offer-failed'&&awaitingGuest&&m.key===offeredMapKey){
        dismissHostOffer('Your friend could not use this song. You can choose another without leaving the party.');return;
       }
@@ -309,16 +332,18 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      onError:error=>disconnected(error.message),
      onOffer(meta){
       if(meta&&roomState.running){exchange.decline();return;}
+      if(meta)peerHasMap=true;
       pendingOffer=meta&&!meta.proposalId?{offeredTitle:meta.choice?.title||meta.name,kind:meta.choice?.kind==='coop'?'coop':'duel'}:null;
       offerKey=meta?.choice?.key??null;
       if(meta&&meta.proposalId&&grant===meta.proposalId){clearTimeout(grantTimer);grantTimer=null;}
-      refreshCovers();updateControls();
+      refreshCovers();
       const generation=++offerSerial;localCopy=null;
       const accept=q('roomAcceptTrack');
       accept.disabled=false;accept.textContent='Download & use';
       if(meta){q('roomMatch').hidden=true;map=null;prepared=null;opponent=null;clearDownload();}
       q('roomTrackOffer').hidden=!meta||Boolean(meta.proposalId);
       q('roomTrackName').textContent=meta?meta.choice?`${meta.choice.title} · ${meta.choice.slot.toUpperCase()}`:`${meta.name} · ${(meta.size/1048576).toFixed(2)} MiB`:'';
+      updateControls();
       if(!meta)return;
       const acceptGranted=()=>{
        if(!meta.proposalId||grant!==meta.proposalId)return;
@@ -365,6 +390,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
        }
        if(current!==epoch)return;
        selectedKey=key;receivingKey=null;refreshCovers();
+       peerHasMap=true;
        map={...received,kind:meta.choice?.kind==='coop'?'coop':'duel',trackId:meta.choice?.trackId||''};
        const level=renderMap(meta.choice?.slot);
        match.select(key,level,Object.keys(map.charts));
@@ -567,6 +593,11 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  q('roomCodeInput').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();q('roomUseCode').click();}};
  function renderMap(preferred){
   q('roomMatchName').textContent=map.title;
+  if(q('roomMatchMeta')){
+   const seconds=Math.round(map.buffer.duration),length=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+   const count=Object.keys(map.charts).length;
+   q('roomMatchMeta').textContent=[map.artist,length,count+(count===1?' difficulty':' difficulties')].filter(Boolean).join(' · ');
+  }
   if(q('roomMatchMode'))q('roomMatchMode').textContent=map.kind==='coop'?'CAMPAIGN CO-OP':'DUEL · 1V1';
   q('roomMatchDifficulty').replaceChildren(...Object.entries(map.charts).map(([id])=>new Option(map.difficulties[id]||id,id)));
   const current=map.charts[preferred]?preferred:map.charts.hard?'hard':Object.keys(map.charts)[0];
@@ -614,7 +645,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    const choice=identity?{...identity,key,kind,...(source.setKey?{setKey:source.setKey}:{})}:null;
    exchange.offer(file,choice,{proposalId});
    selectedKey=key;refreshCovers();sendArtwork(key,source?.track);
-   awaitingGuest=true;offeredMapKey=key;clearRound();
+   awaitingGuest=true;peerHasMap=false;offeredMapKey=key;clearRound();
    q('roomMatch').hidden=true;map={...verified,kind,trackId:identity?.trackId||''};prepared=null;opponent=null;
    const requested=renderMap(level);
    match.select(key,requested,Object.keys(map.charts));
@@ -663,7 +694,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  });
  q('roomStart').onclick=()=>{if(leaderRole==='host'&&!roomBusy())match?.schedule();};
  q('roomAcceptTrack').onclick=()=>void action(()=>{if(!pendingOffer)return;receiveBusy=true;receivingKey=offerKey;if(!exchange.useLocal(localCopy))exchange.accept();repaint();});
- q('roomDeclineTrack').onclick=()=>void action(()=>exchange.decline());
+ q('roomDeclineTrack').onclick=()=>void action(()=>{peerHasMap=false;exchange.decline();});
  q('roomLeave').onclick=close;
  globalThis.addEventListener?.('pagehide',close);
  return {close,returnToLobby,isConnected:connected,
