@@ -47,4 +47,6 @@ These are concepts, not announced modes or release dates.
 
 ## Credits
 
+Created by **w0uFF**.
+
 AI-assisted coding: GPT (OpenAI).
