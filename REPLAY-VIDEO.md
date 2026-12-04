@@ -16,9 +16,9 @@ Both players need a version that records duel replays. Earlier matches and incom
 
 ## Automatic capture while playing
 
-Turn on **Settings → General → Auto-record runs** to capture your next Free Play or Campaign runs as you play. It is off by default. It records game graphics, keys and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
+Turn on **Settings → General → Auto-record runs** to capture your next Free Play, Campaign, 1v1 or Campaign Co-op runs as you play. It is off by default. In multiplayer, it applies only to the player who enabled it and keeps both highways in that player’s video. The video is never sent to the other player. It records game graphics, keys and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
 
-Keep the game tab visible and focused. Switching away stops recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
+Keep the game tab visible and focused. Switching away stops recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal solo in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
 
 The browser keeps up to five auto-recordings, within a 512 MiB cache, separate from the latest manual export. Download files you want to keep. Clearing site data removes the cached copies.
 
@@ -32,7 +32,7 @@ Download an older video again from History to try indexing the existing recordin
 
 The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
-Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The header keeps WuffBeat PulseFour, the song, difficulty, and player name visible. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
+Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The header keeps WuffBeat PulseFour, the song, difficulty, and player name visible. Solo auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown. Multiplayer auto-recording uses the match’s shared countdown and never delays the start.
 
 New runs remember the equipped note and HUD skins along with scroll direction, playfield position, hallway and HUD settings. Watching a replay restores that look. The video compositor uses the run's actual score, combo and judgment sprites, respecting hidden feedback while retaining the recorded key overlay. Older runs without a saved appearance use the current skin; removed local skin packs fall back to Arrow Neon. A video that was already downloaded must be exported again.
 
