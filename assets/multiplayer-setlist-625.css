@@ -1,0 +1,9 @@
+#multiplayerView .lobby-setlist:not([hidden]){padding:10px 12px;border:1px solid var(--lobby-line);background:#26201db3;border-radius:10px}
+#multiplayerView[data-lobby-mode=coop] .lobby-setlist,#nextPartySongStatus:empty{display:none}
+#multiplayerView .lobby-setlist summary{cursor:pointer;color:var(--lobby-ink);font-weight:680;min-height:26px}
+#multiplayerView .lobby-setlist ol{max-height:14rem;overflow:auto;overscroll-behavior:contain;padding-inline-start:24px;margin:6px 0 10px}
+#multiplayerView .lobby-setlist ol:empty{display:none}
+#multiplayerView .lobby-setlist li{padding:5px 0;border-bottom:1px solid var(--lobby-line)}
+#multiplayerView .lobby-setlist li span{overflow-wrap:anywhere}
+#multiplayerView .lobby-setlist li button{margin-inline-start:.6rem;min-height:34px}
+#multiplayerView .lobby-picker-actions .lobby-action-row{flex-wrap:wrap}
