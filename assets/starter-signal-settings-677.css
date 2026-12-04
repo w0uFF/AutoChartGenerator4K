@@ -1,0 +1,51 @@
+#settingsModal #settingsPane4 {grid-template-columns: minmax(0,1fr)}
+#settingsModal .settings-note-direction {
+ display: grid;
+ grid-template-columns: minmax(0,1fr) minmax(0,max-content);
+ row-gap: .75rem;
+ padding-block: 1rem;
+ align-items: start;
+}
+#settingsModal .settings-note-direction .settings-label {min-width: 0}
+#settingsModal .settings-note-direction .settings-label small {margin-top: .3rem}
+#settingsModal #noteDirectionChoices[hidden],
+#settingsModal #lockedNoteDirection[hidden],
+#settingsModal .settings-perspective-warning[hidden] {display: none}
+#settingsModal #lockedNoteDirection {
+ display: inline-flex;
+ justify-content: space-between;
+ align-items: center;
+ justify-self: end;
+ gap: .75rem;
+ padding: .65rem .85rem;
+ min-height: 44px;
+ cursor: not-allowed;
+}
+#settingsModal #lockedNoteDirection small {
+ font-weight: 700;
+ color: #ffaaa7;
+}
+#settingsModal .settings-direction-alert {grid-column: 1/-1;min-width: 0}
+#settingsModal .settings-direction-alert:empty {display: none}
+#settingsModal .settings-perspective-warning,
+#settingsModal #settingsPerspectivePrompt strong {
+ display: block;
+ color: #ffaaa7;
+ font-weight: 750;
+ line-height: 1.55;
+}
+#settingsModal .settings-perspective-warning {
+ box-sizing: border-box;
+ margin: 0;
+ padding: .75rem .9rem;
+ border: 1px solid #9a5c54;
+ border-radius: .6rem;
+ background: #3b2326;
+}
+#settingsModal #perspectiveNotesHint {margin-block: .85rem 1rem}
+#settingsModal #settingsPerspectivePrompt span {display: block;margin-top: .65rem}
+@media (max-width: 660px) {
+ #settingsModal .settings-note-direction {grid-template-columns: minmax(0,1fr)}
+ #settingsModal #noteDirectionChoices,
+ #settingsModal #lockedNoteDirection {grid-column: 1/-1;justify-self: stretch}
+}
