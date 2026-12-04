@@ -43,5 +43,20 @@
     "id": "ethereal-prism",
     "name": "Ethereal Prism",
     "manifest": "ethereal-prism/manifest.json"
+  },
+  {
+    "id": "arcade-keycaps",
+    "name": "Arcade Keycaps",
+    "manifest": "arcade-keycaps/manifest.json"
+  },
+  {
+    "id": "pack-paws",
+    "name": "Pack Paws",
+    "manifest": "pack-paws/manifest.json"
+  },
+  {
+    "id": "starter-signal",
+    "name": "Starter Signal",
+    "manifest": "starter-signal/manifest.json"
   }
 ]

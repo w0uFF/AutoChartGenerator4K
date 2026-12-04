@@ -1,0 +1,70 @@
+[
+  {
+    "id": "dog-doggo-eye-joe",
+    "title": "Doggo Eye Joe",
+    "color": "#f2b676",
+    "audio": "assets/audio/dog-doggo-eye-joe.mp3",
+    "chart": "assets/charts/dog-doggo-eye-joe.json",
+    "requires": []
+  },
+  {
+    "id": "dog-good-dog",
+    "title": "Good Dog",
+    "color": "#92d7b1",
+    "audio": "assets/audio/dog-good-dog.mp3",
+    "chart": "assets/charts/dog-good-dog.json",
+    "requires": [
+      "dog-doggo-eye-joe"
+    ]
+  },
+  {
+    "id": "dog-force",
+    "title": "Dog Force - Through the Leash and the Garden",
+    "color": "#e29282",
+    "audio": "assets/audio/dog-force.mp3",
+    "chart": "assets/charts/dog-force.json",
+    "requires": [
+      "dog-good-dog"
+    ]
+  },
+  {
+    "id": "dog-sweet-home-dogabama",
+    "title": "Sweet Home Dogabama",
+    "color": "#b9cc88",
+    "audio": "assets/audio/dog-sweet-home-dogabama.mp3",
+    "chart": "assets/charts/dog-sweet-home-dogabama.json",
+    "requires": [
+      "dog-force"
+    ]
+  },
+  {
+    "id": "the-funeral",
+    "title": "Band Of Dog - The Funeral",
+    "audio": "assets/audio/the-funeral.mp3",
+    "chart": "assets/charts/the-funeral.json",
+    "color": "#f58eb2",
+    "requires": [
+      "dog-sweet-home-dogabama"
+    ]
+  },
+  {
+    "id": "dog-goofy-dog",
+    "title": "Goofy Dog",
+    "color": "#9faeea",
+    "audio": "assets/audio/dog-goofy-dog.mp3",
+    "chart": "assets/charts/dog-goofy-dog.json",
+    "requires": [
+      "the-funeral"
+    ]
+  },
+  {
+    "id": "dog-a-la-meute",
+    "title": "The a la meute",
+    "color": "#dfa2c3",
+    "audio": "assets/audio/dog-a-la-meute.mp3",
+    "chart": "assets/charts/dog-a-la-meute.json",
+    "requires": [
+      "dog-goofy-dog"
+    ]
+  }
+]

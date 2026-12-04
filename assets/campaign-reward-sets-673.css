@@ -1,0 +1,5 @@
+.campaign-reward-groups { display:grid; gap:9px; }
+.campaign-reward-groups > details { border:1px solid #aa7f5960; border-radius:12px; background:#201b21; }
+.campaign-reward-groups > details > summary { cursor:pointer; padding:13px 15px; color:#f2ded0; font-weight:700; }
+.campaign-reward-groups > details > ul { margin:0; padding:0 10px 10px; }
+@media (max-width:480px) { .campaign-reward-groups > details > ul { padding-inline:5px; } }

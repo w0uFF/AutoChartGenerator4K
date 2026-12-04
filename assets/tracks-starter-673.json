@@ -1,0 +1,34 @@
+[
+  {
+    "id": "mon-petit",
+    "title": "Mon petit du matin",
+    "audio": "assets/audio/mon-petit.mp3",
+    "chart": "assets/charts/mon-petit.json",
+    "color": "#53e1ce",
+    "route": "Starter track 1 / 3",
+    "requires": []
+  },
+  {
+    "id": "quel-luxe-original",
+    "title": "Quel luxe au matin",
+    "audio": "assets/audio/quel-luxe-original.mp3",
+    "chart": "assets/charts/quel-luxe-original.json",
+    "color": "#bda0ff",
+    "route": "Starter track 2 / 3",
+    "requires": [
+      "mon-petit"
+    ]
+  },
+  {
+    "id": "quel-luxe-final",
+    "title": "L’éclat du matin",
+    "audio": "assets/audio/quel-luxe-final.mp3",
+    "chart": "assets/charts/quel-luxe-final.json",
+    "color": "#ffad83",
+    "route": "Starter track 3 / 3",
+    "requires": [
+      "mon-petit",
+      "quel-luxe-original"
+    ]
+  }
+]
