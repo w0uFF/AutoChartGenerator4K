@@ -1,0 +1,50 @@
+#game[data-replay][data-aligned-dock]:not([hidden]) {
+ display:flex;flex-direction:column;
+ padding-block-start:max(52px,calc(env(safe-area-inset-top) + 46px));
+ padding-block-end:calc(var(--dock-height,86px) + env(safe-area-inset-bottom));
+}
+#game[data-replay][data-aligned-dock] > .game-layout {
+ order:1;flex:1 0 auto;height:auto;min-height:min(260px,52dvh);
+}
+#game[data-replay][data-aligned-dock]:not([hidden]) > .game-top {
+ order:3;position:fixed;inset:auto 0 0;z-index:5;
+ border-top:1px solid #96745a66;border-bottom:0;
+ background:linear-gradient(145deg,#2c221d9e,#1613148f);
+}
+#game[data-replay][data-aligned-dock][data-replay-palette=midnight] > .game-top {
+ background:linear-gradient(145deg,#182339a6,#1722349e);border-top-color:#51648799;
+}
+#game[data-replay][data-aligned-dock][data-replay-palette=noir] > .game-top {
+ background:linear-gradient(145deg,#252629a6,#2223269e);border-top-color:#72747b99;
+}
+#game[data-replay][data-aligned-dock] > .game-bottom {display:none;}
+#game[data-replay][data-aligned-dock] #backToSongs {
+ position:fixed;inset-block-start:max(7px,env(safe-area-inset-top));
+ inset-inline-start:max(12px,env(safe-area-inset-left));z-index:12;
+ background:var(--chrome-panel,#241a20);
+}
+#game[data-replay][data-aligned-dock] > .input-overlay:not([hidden]) {
+ bottom:calc(var(--dock-height,86px) + max(9px,env(safe-area-inset-bottom)));
+}
+#game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-layout > .game-side:not(.rightside) {padding-block:7px;}
+#game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side .judges {margin-top:3px;padding-top:3px;}
+#game[data-replay][data-aligned-dock] .game-time:not([role=button]) {cursor:default;}
+#game[data-replay][data-aligned-dock] .game-heading-text h2 {max-width:100%;}
+@media (max-height:520px) and (orientation:landscape) {
+ #game[data-replay][data-aligned-dock] > .game-top {min-height:60px;padding-block:6px;gap:10px;}
+ #game[data-replay][data-aligned-dock][data-dock-stacked] > .game-top {min-height:0;}
+ #game[data-replay][data-aligned-dock] > .game-top h2 {font-size:clamp(.85rem,2.1vw,1.15rem);}
+ #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] > .game-layout {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(135px,1fr) auto;
+  min-height:0;padding-block:6px;gap:6px;
+ }
+ #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-layout > .game-side:not(.rightside) {padding:4px 10px 6px;}
+ #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side :is(.eyebrow,.judges) {display:none;}
+ #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side small {grid-row:1;margin:0;}
+ #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] :is(#score,#accuracy,#maxCombo) {grid-row:2;}
+}
+#game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .replay-live-combo {
+ flex-direction:row;align-items:baseline;gap:8px;margin-block-start:5px;
+}
+#game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side .judges {row-gap:0;}

@@ -18,7 +18,7 @@ The browser keeps up to five auto-recordings, within a 512 MiB cache, separate f
 
 ## Playing or downloading a video
 
-In **History → Edit replay look**, choose the panel style, show or hide Performance, and preview the result on your last replay. The same saved look applies to manual exports and automatic recordings. The game, song, difficulty, and player names stay visible. Already exported videos do not change.
+In **History → Edit replay look**, choose the panel style, show or hide Performance, and preview the result on your last replay. The same saved look applies to manual exports and automatic recordings. In the same menu, optional **Note hit sounds** can be enabled for the shared replay/video mix, using Original, Soft or Arcade. Live gameplay sound settings are independent. The game, song, difficulty, and player names stay visible. Already exported videos do not change.
 
 Watch Replay and new recordings use the same WuffBeat presentation, including the on-stage countdown. The saved hallway, note skin, combo and judgment positions are respected; the surrounding replay panels keep a consistent layout. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
 

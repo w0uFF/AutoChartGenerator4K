@@ -1,0 +1,19 @@
+#settingsModal .skin-tools.skin-sharing{
+ display:grid;
+ min-inline-size:0;
+ gap:8px;
+}
+#settingsModal .skin-sharing h4{margin:0;font-size:1rem;}
+#settingsModal .skin-sharing label{font-size:.85rem;font-weight:650;}
+#settingsModal .skin-sharing :is(select,.pf-select){
+ min-inline-size:0;
+ inline-size:100%;
+}
+#settingsModal .skin-share-actions{display:flex;flex-wrap:wrap;gap:7px;}
+#settingsModal .skin-share-actions button{
+ min-inline-size:0;
+ flex:1 1 11rem;
+ min-block-size:44px;
+ line-height:1.35;
+}
+#settingsModal .skin-sharing p{margin:0;color:var(--chrome-muted,#dbc7b4);font-size:.82rem;}

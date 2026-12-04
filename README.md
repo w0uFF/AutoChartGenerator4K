@@ -12,7 +12,7 @@ WuffBeat is a browser rhythm game that turns your music into playable beatmaps. 
 
 ## Use your own music or maps
 
-In Free Play, choose **All songs**, **Official Songs**, **My songs**, or an official chapter to filter the song library. In Campaign, clear all four tracks in **Starter Playlist** to unlock **L’EMPIRE DU GAMING**. Campaign locks never limit Free Play. The shared banner player keeps the preview going between pages. Use its previous, play/pause and next controls. The volume button mutes only the menu preview; hover or focus it to set the level. Launching gameplay stops preview audio. Use **Playlists → Manage** to make a local playlist that mixes official and imported songs. Deleting a playlist never deletes songs or scores.
+In Free Play, choose **All songs**, **Official Songs**, **My songs**, or an official chapter to filter the song library. In Campaign, clear all four tracks in **Starter Playlist** to unlock **L’EMPIRE DU GAMING**. Campaign locks never limit Free Play. The shared banner player keeps the preview going between pages. Use its previous, play/pause and next controls. The volume button mutes only the menu preview; hover or focus it to set the level. In **Options → Skins**, choose an existing shareable skin and export it as a WuffBeat package or an osu!mania .osk. You can import either format. Campaign rewards stay exclusive to Campaign. Launching gameplay stops preview audio. Use **Playlists → Manage** to make a local playlist that mixes official and imported songs. Deleting a playlist never deletes songs or scores.
 
 Open **Import or generate** in Free Play. **Generate from audio** is selected by default on the left; **Import a map** is on the right.
 
@@ -33,3 +33,18 @@ Imported songs, campaign progress, drafts, and runs stay in the current browser 
 [Controls](CONTROLS.md) · [Library and map sharing](PLAYER-LIBRARY.md) · [Skins](SKINS.md) · [Replay video](REPLAY-VIDEO.md)
 
 WuffBeat is in active development. Feedback and bug reports are welcome.
+
+## Roadmap
+
+**PulseFour is the current focus.** It is WuffBeat's four-key rhythm mode. The priority is to build a solid foundation for play, chart editing, and automatic chart generation before expanding the game.
+
+Longer term, WuffBeat is planned to support other rhythm-game modes beyond osu!mania-style four-key play. Each mode will get an automatic chart generator adapted to its own controls and chart patterns. Ideas for future exploration include:
+
+- **Strum mode, inspired by Guitar Hero:** hold the right fret inputs and strum in time, rather than tapping each note.
+- **An Audiosurf-inspired ride:** move through a course generated from the music and react to its rhythmic patterns.
+
+These are concepts, not announced modes or release dates.
+
+## Credits
+
+AI-assisted coding: GPT (OpenAI).
