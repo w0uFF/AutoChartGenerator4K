@@ -1,0 +1,27 @@
+#menu > #menuFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 24px;
+  row-gap: 10px;
+}
+#menuFooter .pf-footer-project {
+  display: grid;
+  min-inline-size: 0;
+  row-gap: 3px;
+  line-height: 1.5;
+}
+#menuFooter .pf-footer-project small { font-size: .75rem; }
+#menuFooter .pf-footer-project a {
+  color: #f5d6b1;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+#menuFooter .pf-footer-project a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  #menu > #menuFooter { align-items: flex-start; text-align: start; }
+  #menuFooter .pf-footer-project { flex-basis: 100%; }
+}
