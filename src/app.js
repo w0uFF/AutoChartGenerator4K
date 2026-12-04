@@ -37,6 +37,7 @@ import {mountPlayfieldPosition,normalizePlayfieldPosition,normalizeScrollDirecti
 import {importOsuFolder} from './osu-folder-import.js';
 import {exportBulkMaps,MAX_BULK_MAP_BYTES} from './bulk-map-export.js';
 import {normalizeReplayAppearance} from './replay-appearance.js';
+import {DEFAULT_BACKGROUND,normalizeBackgroundSkin,resolveGameplayBackground} from './gameplay-background.js';
 import {renderMapDifficultyList} from './map-difficulty-list.js';
 import {createNativeMapPack,importNativeMapPack} from './native-map-pack.js';
 import {importOsuArchive,parseMania4K} from './osu-import.js';
@@ -311,7 +312,7 @@ const settings=makeSettings({store,save,show:showSettingsModal,close:closeSettin
   syncLandingProfile();songPreview.refresh();updateBannerPreview();syncControlBadges();
   if(game?.paused){
    game.clock.gain.gain.value=store.settings.volume;
-   if(!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id);
+   if(!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id,game.appearance);
    $('game').dataset.hallway=game.appearance.hallway;
    syncGameHud(game);paintHudEditStill(game);
    syncPerformanceReadout(game);
@@ -401,7 +402,7 @@ function closeLiveHudEditor(saveDraft){
    returnToHud={...returnToHud,controls,hudVisibility,hudLayout:store.settings.hudLayout,playfieldPosition:store.settings.playfieldPosition};
   }
   save();
-  if(game&&!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id);
+  if(game&&!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id,game.appearance);
  }
  if(game?.editorPreview&&!game.paused)setHudEditorTransport(false);
  liveHudEditor=null;editor.controls.destroy();
@@ -2109,10 +2110,21 @@ function leavePlaySession(){
  exitGame();
  restore?.();
 }
-function readGameAppearance(notes,hud){
+function readGameAppearance(notes,hud,session=null){
+ let backgroundSkin=normalizeBackgroundSkin(session?session.backgroundSkin:store.settings.gameplayBackgroundSkin);
+ if(backgroundSkin!==DEFAULT_BACKGROUND&&!campaignSkinSelectable(store,backgroundSkin,'notes'))backgroundSkin=DEFAULT_BACKGROUND;
+ const backgroundId=session?session.backgroundId:store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
  return normalizeReplayAppearance({notes,hud,hallway:store.settings.hallway,layout:store.settings.hudLayout,direction:store.settings.direction,playfieldPosition:store.settings.playfieldPosition,
-  visibility:{...store.settings.hudVisibility,inputOverlay:store.settings.hudVisibility?.inputOverlay??store.settings.inputOverlay}});
+  backgroundSkin,backgroundId,visibility:{...store.settings.hudVisibility,inputOverlay:store.settings.hudVisibility?.inputOverlay??store.settings.inputOverlay}});
 }
+function setGameplayBackground(art){
+ const root=$('game');
+ root.toggleAttribute('data-gameplay-background',Boolean(art?.url));
+ root.toggleAttribute('data-uploaded-gameplay-background',Boolean(art?.uploaded));
+ if(art?.url)root.style.setProperty('--gameplay-background',`url(${JSON.stringify(art.url)})`);
+ else root.style.removeProperty('--gameplay-background');
+}
+
 async function start(options={}){
  const replay=options.replay??null,videoFormat=options.videoFormat??null,editorPreview=options.editorPreview===true,studioReturn=options.studioReturn??null,t=options.track??selected,d=options.difficulty??diff,mode=editorPreview?'hud-edit':studioReturn?'studio':replay?'replay':tab;
  const online=options.online??null;
@@ -2128,6 +2140,7 @@ async function start(options={}){
   ...normalizeKeyBindings(replay?.settings?.keys??store.settings.keys,replay?.settings?.keys?replay.settings.altKeys:store.settings.altKeys)
  };
  songPreview.release();busy=true;renderSelection();const token=++loadToken;
+ let backgroundArt;
  try{
   const buffer=await decode(t);if(token!==loadToken)return;
   const queue=replay?createReplayQueue(replay.events,{useRecordedAdvance:replay.useRecordedAdvance}):null;
@@ -2142,7 +2155,11 @@ async function start(options={}){
   const currentSkin=(id,role)=>campaignSkinSelectable(store,id,role)?id:'arrow-neon';
   const [skin,hudSkin]=await Promise.all([fallback(savedAppearance?.notes??currentSkin(online?.noteSkin??store.settings.skinId,'notes')),
    fallback(savedAppearance?.hud??currentSkin(store.settings.hudId,'hud'))]);
-  const appearance=savedAppearance??readGameAppearance(skin.id,hudSkin.id);
+  const appearance=savedAppearance??readGameAppearance(skin.id,hudSkin.id,replay?{}:null);
+  if(appearance.backgroundId||appearance.backgroundSkin){
+   backgroundArt=await resolveGameplayBackground(appearance,loadSkin);
+   if(token!==loadToken){backgroundArt.revoke();return;}
+  }
   const replayPreset=normalizeReplayPreset(store.settings.replayPreset);
   const replayHitAudio=replay||autoVideo?makeReplayHitAudio(ctx,clock,replayPreset,Boolean(videoFormat||autoVideo)):null;
   applyGameSkin(hudSkin,appearance.hallway);$('game').dataset.notes=skin.id;
@@ -2166,11 +2183,12 @@ async function start(options={}){
   stage.mobileReduced=Boolean(frameBudget?.reduced);
   $('game').toggleAttribute('data-mobile-lite',stage.mobileReduced);
   set('rendererStatus',mobileRender?'Mobile performance · '+stage.kind:stage.kind);
-  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,mobileRender,frameBudget,perfOverride:perfParam.has('perf'),fpsMeter:null,modifier,engine:new JudgeEngine(chart,{modifier}),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
+  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,mobileRender,backgroundArt,frameBudget,perfOverride:perfParam.has('perf'),fpsMeter:null,modifier,engine:new JudgeEngine(chart,{modifier}),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
    replay,queue,video:null,videoFormat,autoVideo,videoLead:0,videoNotice:'',lastVideoFrame:undefined,started:false,recorder:replay?null:createRunRecorder(),pressed:queue?.pressed??[false,false,false,false],
    inputs:Array.from({length:4},()=>new Set()),paused:false,ended:false,lastEvent:-10,raf:0,resumeRaf:0,resumeDeadline:null};
   syncPerformanceReadout(game);
   game.controllerBindings=store.settings.gamepadBindings;
+  setGameplayBackground(backgroundArt);
   game.gamepad=replay?null:createGamepadLaneInput(game.controllerBindings,{onPress:gameplayGamepadPress,onRelease:release});
   game.gamepad?.waitForNeutral();
   $('game').toggleAttribute('data-online',Boolean(online||replay?.opponent));
@@ -2270,6 +2288,7 @@ async function start(options={}){
   if(!videoFormat&&settingsModal.open){pause(false,{showMenu:false});pauseSettingsGame=current;}
   else if(!videoFormat&&(document.hidden||!document.hasFocus()))pause(true);else frame();
  }catch(e){
+  if(!game)backgroundArt?.revoke();
   console.error('PulseFour could not start the play session:',e);
   if(videoFormat){busy=false;videoFailure(e.message||'Could not start the video recording.',replay,videoFormat);return;}
   toast('Cannot start: '+e.message);
@@ -2285,6 +2304,7 @@ function syncReplayScene(g){
  const live=$('game'),shell=g.recordingShell;
  if(!shell)return;
  shell.dataset.direction=live.dataset.direction;shell.dataset.scrollAxis=live.dataset.scrollAxis;shell.dataset.hallway=g.appearance.hallway;
+ shell.toggleAttribute('data-hide-uploaded-gameplay-background',Boolean(g.mobileRender&&g.stage.mobileReduced&&g.backgroundArt?.uploaded));
  for(const axis of ['x','y'])shell.style.setProperty('--hallway-shift-'+axis,live.style.getPropertyValue('--hallway-shift-'+axis));
  const stage=shell.querySelector('#stage');
  for(const key of ['left','top','width','height'])stage.style[key]=$('stage').style[key];
@@ -2533,7 +2553,7 @@ function resume(){
  tick(performance.now());
 }
 function restart(){if(!game||game.online)return;const g=game;exitGame();if(g.studioReturn){void start({track:g.track,difficulty:g.diff,studioReturn:g.studioReturn});return;}if(g.replay){watchReplay(g.replay);return;}selected=g.track;diff=g.diff;void start();}
-function exitGame(){soundFx.stop('game');pauseSettingsGame=null;if(settingsModal.open)closeSettings();if(game){game.online?.stage?.close();game.opponentReplayStage?.close();clearTimeout(game.online?.replayTimeout);game.refreshReplayDock?.destroy();game.recordingShell?.remove();game.video?.cancel();game.replayHitAudio?.close();cancelAnimationFrame(game.raf);if(game.resumeDeadline!=null)clearResumeCountdown(game);game.clock.dispose();game.stage.dispose();game=null;}closeModal();$('game').hidden=true;$('game').removeAttribute('data-replay');$('game').removeAttribute('data-mobile-render');$('game').removeAttribute('data-gamepad-active');$('game').removeAttribute('data-mobile-lite');$('game').removeAttribute('data-online');$('game').removeAttribute('data-duel-replay');placeReplayInputs($('game'),false);$('menu').hidden=false;$('videoExportBanner').hidden=true;$('pause').hidden=false;$('pause').disabled=false;document.querySelector('header').hidden=false;if(tab==='scores')renderScores();else renderMenu();}
+function exitGame(){soundFx.stop('game');pauseSettingsGame=null;if(settingsModal.open)closeSettings();if(game){game.online?.stage?.close();game.opponentReplayStage?.close();clearTimeout(game.online?.replayTimeout);game.refreshReplayDock?.destroy();game.recordingShell?.remove();game.video?.cancel();game.replayHitAudio?.close();cancelAnimationFrame(game.raf);if(game.resumeDeadline!=null)clearResumeCountdown(game);game.clock.dispose();game.stage.dispose();game.backgroundArt?.revoke();game=null;}setGameplayBackground(null);closeModal();$('game').hidden=true;$('game').removeAttribute('data-replay');$('game').removeAttribute('data-mobile-render');$('game').removeAttribute('data-gamepad-active');$('game').removeAttribute('data-mobile-lite');$('game').removeAttribute('data-online');$('game').removeAttribute('data-duel-replay');placeReplayInputs($('game'),false);$('menu').hidden=false;$('videoExportBanner').hidden=true;$('pause').hidden=false;$('pause').disabled=false;document.querySelector('header').hidden=false;if(tab==='scores')renderScores();else renderMenu();}
 async function saveCompletedDuel(g){
  const online=g.online;
  if(!g.ended||!online.result||!online.peerReplay||!online.getOpponent()||online.saving||online.run)return;
