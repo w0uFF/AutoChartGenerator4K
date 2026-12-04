@@ -25,3 +25,15 @@ test('native note skin uses its geometric notes instead of stale sprite art',()=
  assert.deepEqual(images,[]);
  assert.equal(canvas.dataset.previewNoteSkin,'original');
 });
+test('the preview displays a hold with the selected skin’s real body, cap, and head',()=>{
+ const {images,attributes,canvas}=makePreview();
+ const names=['tap','idle','body','tail','head'],sprites=Object.fromEntries(names.map(id=>[id,{id,width:36,height:16}]));
+ const skin={id:'custom',name:'Custom',noteScale:.8,noteAspect:2,tap:['tap','tap','tap','tap'],idle:['idle','idle','idle','idle'],
+  hold:{body:[null,null,'body'],tail:[null,null,'tail'],head:[null,null,'head']},sprites};
+ paintHighwayPreview(canvas,'midnight-slate',skin);
+ assert.equal(images.filter(([sprite])=>sprite.id==='tap').length,3);
+ assert(images.some(([sprite])=>sprite.id==='body'));
+ assert(images.some(([sprite])=>sprite.id==='tail'));
+ assert(images.some(([sprite])=>sprite.id==='head'));
+ assert.match(attributes['aria-label'],/a hold note/);
+});

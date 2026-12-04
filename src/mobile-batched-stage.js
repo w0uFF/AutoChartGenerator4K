@@ -1,4 +1,4 @@
-import {highwayPalette,highwayIdForHost} from './highway-skin.js';
+import {highwayPalette,highwayIdForHost,graphiteDeckArt,highwayDeckArt} from './highway-skin.js';
 import {mobileRenderScale,observeStageSize} from './mobile-gameplay.js';
 import {normalizeScrollDirection,playfieldLaneAt} from './playfield-projection.js';
 import {spriteSize} from './skins.js';
@@ -80,13 +80,15 @@ function makeAtlas(doc,skin,max){
  )];
  if(names.length>28||names.some(id=>!skin.sprites?.[id]?.width||!skin.sprites[id].height))throw Error('Mobile GPU skin is unsupported.');
  const canvas=doc.createElement('canvas'),regions=new Map();
- canvas.width=names.length?COLS*SIZE:4;canvas.height=names.length?Math.ceil((names.length+1)/COLS)*SIZE:4;
+ canvas.width=names.length?COLS*SIZE:SIZE;canvas.height=names.length?Math.ceil((names.length+1)/COLS)*SIZE:SIZE;
  if(canvas.width>max||canvas.height>max)throw Error('Mobile GPU atlas exceeds the device limit.');
  const ctx=canvas.getContext('2d');
  if(!ctx)throw Error('Mobile GPU atlas could not be built.');
  const region=(x,y,w,h,aspect=h/w)=>[(x+.5)/canvas.width,(y+.5)/canvas.height,(x+w-.5)/canvas.width,(y+h-.5)/canvas.height,aspect];
  ctx.fillStyle='#fff';ctx.fillRect(0,0,2,2);
- const white=region(0,0,2,2);
+ const white=region(0,0,2,2),art=graphiteDeckArt(doc);
+ const deck=region(4,1,SIZE-5,SIZE-2);
+ if(art)ctx.drawImage(art,4,1,SIZE-5,SIZE-2);
  names.forEach((id,index)=>{
   const img=skin.sprites[id],slot=index+1,x=slot%COLS*SIZE+1,y=Math.floor(slot/COLS)*SIZE+1;
   const scale=Math.min(1,(SIZE-2)/Math.max(img.width,img.height));
@@ -94,7 +96,7 @@ function makeAtlas(doc,skin,max){
   ctx.drawImage(img,x,y,w,h);
   regions.set(id,region(x,y,w,h,img.height/img.width));
  });
- return {canvas,white,regions};
+ return {canvas,white,regions,deck,art};
 }
 
 export class MobileBatchedStage {
@@ -129,8 +131,8 @@ export class MobileBatchedStage {
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-   const {canvas:atlas,regions,white}=makeAtlas(host.ownerDocument,this.skin,gl.getParameter(gl.MAX_TEXTURE_SIZE));
-   this.regions=regions;this.white=white;
+   const {canvas:atlas,regions,white,deck,art}=makeAtlas(host.ownerDocument,this.skin,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+   this.regions=regions;this.white=white;this.deck=deck;this.deckImage=art;
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
    if(gl.getError()!==gl.NO_ERROR)throw Error('Mobile GPU atlas upload rejected.');
    gl.disable(gl.DEPTH_TEST);gl.disable(gl.DITHER);
@@ -168,19 +170,29 @@ export class MobileBatchedStage {
   const lw=w/4,y=h*HIT,skin=this.skin,thisColor=this.colors;
   const dims=skin?spriteSize(skin,lw):null,nw=dims?.[0],nh=dims?.[1];
   this.quads=0;
-  const p=highwayPalette(highwayIdForHost(this.host),{skinned:Boolean(skin)}),t=tints(p);
+  const highway=highwayIdForHost(this.host),p=highwayPalette(highway,{skinned:Boolean(skin)}),t=tints(p);
+  const art=highwayDeckArt(highway,this.host.ownerDocument),deck=art&&this.deck;
+  if(art&&art!==this.deckImage){
+   const tile=this.deckTile??=this.host.ownerDocument.createElement('canvas');
+   tile.width=SIZE-5;tile.height=SIZE-2;
+   tile.getContext('2d').drawImage(art,0,0,tile.width,tile.height);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,4,1,gl.RGBA,gl.UNSIGNED_BYTE,tile);
+   this.deckImage=art;
+  }
+  if(deck)this.quad(0,0,w,h,deck);
   for(let i=0;i<4;i++){
    const x=(i+.5)*lw,down=pressed[i];
    const type=down?2:i%2;
-   this.quad(i*lw,0,lw,h,this.white,t.surface[type],p.opacity[type]);
-   this.quad(i*lw,0,1,h,this.white,i===0&&p.edgeAlpha?t.edge:t.rail??thisColor[i],i===0&&p.edgeAlpha?p.edgeAlpha:p.railAlpha);
+   if(!deck||down)this.quad(i*lw+(deck?2:0),0,lw-(deck?4:0),h,this.white,t.surface[type],p.opacity[type]);
+   if(!deck)this.quad(i*lw,0,1,h,this.white,i===0&&p.edgeAlpha?t.edge:t.rail??thisColor[i],i===0&&p.edgeAlpha?p.edgeAlpha:p.railAlpha);
    if(skin)this.sprite(down?skin.pressed[i]:skin.idle[i],x,y,nw,nh);
    else{
     this.quad(i*lw+8,y-10,lw-16,20,this.white,thisColor[i]);
     this.quad(i*lw+9,y-9,lw-18,18,this.white,down?thisColor[i]:RECEPTOR_IDLE);
    }
   }
-  if(p.edgeAlpha)this.quad(w-1,0,1,h,this.white,t.edge,p.edgeAlpha);
+  if(!deck&&p.edgeAlpha)this.quad(w-1,0,1,h,this.white,t.edge,p.edgeAlpha);
   this.quad(0,y-1,w,1,this.white,t.hit,p.hitAlpha);
   const list=this.visible(notes,time,lead,active),rate=y/lead;
   for(const n of list){

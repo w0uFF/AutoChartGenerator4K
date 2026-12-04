@@ -1,4 +1,4 @@
-import {CLASSIC_HIGHWAY,highwayPalette,highwayIdForHost} from './highway-skin.js';
+import {CLASSIC_HIGHWAY,highwayPalette,highwayIdForHost,highwayDeckArt} from './highway-skin.js';
 import {mobileRenderScale} from './mobile-gameplay.js';
 import {spriteSize} from './skins.js';
 
@@ -71,14 +71,39 @@ function perspectivePad(painter,f,u,p,image,color,width,depth,lift,alpha,top){
  else painter.poly(face,color,alpha*.68);
 }
 
+const perspectiveDeckCache=new WeakMap();
+function perspectiveDeck(source,doc){
+ if(perspectiveDeckCache.has(source))return perspectiveDeckCache.get(source);
+ if(!doc?.createElement)return null;
+ const w=384,h=640,dest=doc.createElement('canvas');
+ dest.width=w;dest.height=h;
+ const ctx=dest.getContext('2d');
+ if(!ctx)return null;
+ const f=projectedPlayfield(w,h,'perspective'),[far,near]=f.bounds;
+ const top=Math.max(0,Math.floor(f.project(0,far)[1])),bottom=Math.min(h,Math.ceil(f.project(0,near)[1]));
+ const sourceW=source.naturalWidth??source.width,sourceH=source.naturalHeight??source.height;
+ if(!sourceW||!sourceH)return null;
+ for(let y=top;y<bottom;y++){
+  // The actual lane width and the depth coordinate each follow the same camera equation.
+  const scale=1/3.55+((y+.5)/h-.14)/.66*(1-1/3.55);
+  const depth=clamp(1-(1/scale-1)/2.55,far,near);
+  const sy=clamp((depth-far)/(near-far)*sourceH-.5,0,sourceH-1);
+  const left=f.project(0,depth)[0],right=f.project(1,depth)[0];
+  ctx.drawImage(source,0,sy,sourceW,1,left,y,right-left,1);
+ }
+ perspectiveDeckCache.set(source,dest);
+ return dest;
+}
+
 function flatSprite(painter,image,x,y,w,h,alpha=1,angle=0) {
  if(image&&w>0&&h>0)painter.sprite(image,x,y,w,h,alpha,angle);
 }
 
-export function drawProjectedField(painter,{width,height,direction,notes,time,lead,pressed,keys,active,visible,skin,splashAlpha,highwaySkin}) {
+export function drawProjectedField(painter,{width,height,direction,notes,time,lead,pressed,keys,active,visible,skin,splashAlpha,highwaySkin,doc}) {
  const f=projectedPlayfield(width,height,direction), [far,near]=f.bounds;
  const colors=skin?.colors??COLORS;
  const surface=highwayPalette(highwaySkin,{projected:true}),classic=highwaySkin===CLASSIC_HIGHWAY,{bridge,beam}=surface;
+ const deck=painter.textureQuad?highwayDeckArt(highwaySkin,doc,f.perspective):null;
  const lw=f.span/4*(f.perspective?.9:1);
  const [noteW,noteH]=skin?spriteSize(skin,lw):[Math.max(14,lw-16),14];
  const noteAlong=Math.min(noteH,f.travel*.13);
@@ -111,13 +136,22 @@ export function drawProjectedField(painter,{width,height,direction,notes,time,le
    painter.poly(quad(f,-.057,p-.002,1.057,p,-.008),'#678697',.68);
   }
  }
+ if(deck){
+  if(f.perspective){
+   const image=perspectiveDeck(deck,doc);
+   if(image)painter.sprite(image,width/2,height/2,width,height,.96);
+  }else{
+   const [a,b,c,d]=quad(f,0,far,1,near);
+   painter.textureQuad(deck,[d,c,b,a],.96);
+  }
+ }
  for(let i=0;i<4;i++){
   const u=i/4;
   const type=pressed[i]?2:i%2;
-  drawPoly(u,far,u+.25,near,surface.surface[type],classic&&f.perspective&&!pressed[i]?.96:surface.opacity[type]);
-  drawPoly(u-.0015,far,u+.0015,near,i===0&&!classic?surface.edge:surface.rail??colors[i],i===0&&!classic?surface.edgeAlpha:surface.railAlpha);
+  if(!deck||pressed[i])drawPoly(u+(deck?.005:0),far,u+.25-(deck?.005:0),near,surface.surface[type],classic&&f.perspective&&!pressed[i]?.96:surface.opacity[type]);
+  if(!deck)drawPoly(u-.0015,far,u+.0015,near,i===0&&!classic?surface.edge:surface.rail??colors[i],i===0&&!classic?surface.edgeAlpha:surface.railAlpha);
  }
- drawPoly(.998,far,1,near,surface.edge,surface.edgeAlpha);
+ if(!deck)drawPoly(.998,far,1,near,surface.edge,surface.edgeAlpha);
  if(f.perspective){
   for(const [a,b] of [[-.036,-.005],[1.005,1.036]]){
    prism(painter,f,a,far,b,near,-.028,.015,beam,.98);
@@ -289,7 +323,7 @@ export function installScrollProjection(stage,{host,direction,skin,visible}){
    stage.ctx.setTransform(d,0,0,d,0,0);
    painter??=new ProjectedCanvasPainter(stage.ctx,stage.mobile);
   }else painter??=new ProjectedThreePainter(stage.T,stage.r);
-  drawProjectedField(painter,{width,height,direction:mode,notes,time,lead,pressed,keys:stage.mobile?[]:keys,active,visible,highwaySkin:highwayIdForHost(host),skin:skin?.native?null:skin,splashAlpha:stage.mobileReduced?null:stage.opacity?.bind(stage)});
+  drawProjectedField(painter,{width,height,direction:mode,notes,time,lead,pressed,keys:stage.mobile?[]:keys,active,visible,doc:host.ownerDocument,highwaySkin:highwayIdForHost(host),skin:skin?.native?null:skin,splashAlpha:stage.mobileReduced?null:stage.opacity?.bind(stage)});
  };
  stage.dispose=()=>{painter?.dispose?.();dispose();};
  return stage;

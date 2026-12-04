@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "id": "glass-circuit",
+  "name": "Glass Circuit",
+  "atlas": "atlas.png",
+  "background": "playfield.webp",
+  "colors": [
+    "#73f3ee",
+    "#87b8ff",
+    "#dbabff",
+    "#f9dc8b"
+  ],
+  "sprites": {
+    "tap-0": [
+      6,
+      6,
+      144,
+      64
+    ],
+    "tap-1": [
+      157,
+      6,
+      144,
+      64
+    ],
+    "tap-2": [
+      308,
+      6,
+      144,
+      64
+    ],
+    "tap-3": [
+      459,
+      6,
+      144,
+      64
+    ],
+    "idle-0": [
+      6,
+      109,
+      144,
+      64
+    ],
+    "idle-1": [
+      157,
+      109,
+      144,
+      64
+    ],
+    "idle-2": [
+      308,
+      109,
+      144,
+      64
+    ],
+    "idle-3": [
+      459,
+      109,
+      144,
+      64
+    ],
+    "pressed-0": [
+      6,
+      212,
+      144,
+      64
+    ],
+    "pressed-1": [
+      157,
+      212,
+      144,
+      64
+    ],
+    "pressed-2": [
+      308,
+      212,
+      144,
+      64
+    ],
+    "pressed-3": [
+      459,
+      212,
+      144,
+      64
+    ],
+    "splash-0": [
+      6,
+      315,
+      144,
+      64
+    ],
+    "splash-1": [
+      157,
+      315,
+      144,
+      64
+    ],
+    "splash-2": [
+      308,
+      315,
+      144,
+      64
+    ],
+    "splash-3": [
+      459,
+      315,
+      144,
+      64
+    ],
+    "judge-marvelous": [
+      6,
+      414,
+      298,
+      76
+    ],
+    "judge-perfect": [
+      310,
+      414,
+      298,
+      76
+    ],
+    "judge-great": [
+      6,
+      495,
+      298,
+      76
+    ],
+    "judge-good": [
+      310,
+      495,
+      298,
+      76
+    ],
+    "judge-bad": [
+      6,
+      576,
+      298,
+      76
+    ],
+    "judge-miss": [
+      310,
+      576,
+      298,
+      76
+    ],
+    "hud-combo": [
+      86,
+      657,
+      208,
+      58
+    ],
+    "hud-score": [
+      310,
+      657,
+      208,
+      58
+    ]
+  },
+  "tap": [
+    "tap-0",
+    "tap-1",
+    "tap-2",
+    "tap-3"
+  ],
+  "idle": [
+    "idle-0",
+    "idle-1",
+    "idle-2",
+    "idle-3"
+  ],
+  "pressed": [
+    "pressed-0",
+    "pressed-1",
+    "pressed-2",
+    "pressed-3"
+  ],
+  "splash": [
+    "splash-0",
+    "splash-1",
+    "splash-2",
+    "splash-3"
+  ],
+  "judgments": {
+    "Marvelous": "judge-marvelous",
+    "Perfect": "judge-perfect",
+    "Great": "judge-great",
+    "Good": "judge-good",
+    "Bad": "judge-bad",
+    "Miss": "judge-miss"
+  },
+  "hud": {
+    "combo": "hud-combo",
+    "score": "hud-score"
+  },
+  "noteScale": 0.96,
+  "noteAspect": 2.25,
+  "holdAtlas": "hold-atlas.png",
+  "holdSprites": {
+    "head-0": [
+      6,
+      6,
+      144,
+      64
+    ],
+    "body-0": [
+      43,
+      108,
+      68,
+      40
+    ],
+    "tail-0": [
+      6,
+      154,
+      144,
+      64
+    ],
+    "head-1": [
+      157,
+      6,
+      144,
+      64
+    ],
+    "body-1": [
+      194,
+      108,
+      68,
+      40
+    ],
+    "tail-1": [
+      157,
+      154,
+      144,
+      64
+    ],
+    "head-2": [
+      308,
+      6,
+      144,
+      64
+    ],
+    "body-2": [
+      345,
+      108,
+      68,
+      40
+    ],
+    "tail-2": [
+      308,
+      154,
+      144,
+      64
+    ],
+    "head-3": [
+      459,
+      6,
+      144,
+      64
+    ],
+    "body-3": [
+      496,
+      108,
+      68,
+      40
+    ],
+    "tail-3": [
+      459,
+      154,
+      144,
+      64
+    ]
+  },
+  "hold": {
+    "head": [
+      "head-0",
+      "head-1",
+      "head-2",
+      "head-3"
+    ],
+    "body": [
+      "body-0",
+      "body-1",
+      "body-2",
+      "body-3"
+    ],
+    "tail": [
+      "tail-0",
+      "tail-1",
+      "tail-2",
+      "tail-3"
+    ]
+  }
+}

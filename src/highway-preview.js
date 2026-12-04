@@ -1,5 +1,7 @@
-import {highwayPalette, HIGHWAY_SKINS} from './highway-skin.js';
+import {highwayPalette, HIGHWAY_SKINS, highwayDeckArt} from './highway-skin.js';
 import {spriteSize} from './skins.js';
+import {paintHold} from './hold-render.js';
+import {paintHoldArt} from './skin-hold-art.js';
 
 const WIDTH=320,HEIGHT=144,LANE=WIDTH/4,HIT=HEIGHT*.82;
 const DEFAULT_COLORS=['#77ddf7','#a59bff','#a59bff','#77ddf7'];
@@ -12,7 +14,9 @@ export function paintHighwayPreview(canvas,id,skin){
  ctx.setTransform(canvas.width/WIDTH,0,0,canvas.height/HEIGHT,0,0);
  const colors=skin?.colors??DEFAULT_COLORS,p=highwayPalette(id,{skinned:Boolean(skin&&!skin.native)});
  ctx.fillStyle='#101317';ctx.fillRect(0,0,WIDTH,HEIGHT);
- {
+ const deck=highwayDeckArt(id,doc);
+ if(deck)ctx.drawImage(deck,0,0,WIDTH,HEIGHT);
+ else{
   for(let i=0;i<4;i++){
    ctx.fillStyle=p.surface[i%2];ctx.globalAlpha=p.opacity[i%2];ctx.fillRect(i*LANE,0,LANE,HEIGHT);
    ctx.fillStyle=i===0&&p.edgeAlpha?p.edge:p.rail??colors[i];ctx.globalAlpha=i===0&&p.edgeAlpha?p.edgeAlpha:p.railAlpha;
@@ -27,7 +31,8 @@ export function paintHighwayPreview(canvas,id,skin){
   const factor=Math.min(1,48/baseW,32/baseH);
   const nw=baseW*factor,nh=baseH*factor;
   function draw(role,i,x,y){
-   const sprite=skin.sprites?.[skin[role]?.[i]];
+   const ref=role==='head'?skin.hold?.head?.[i]:skin[role]?.[i];
+   const sprite=skin.sprites?.[ref]??(role==='head'?skin.sprites?.[skin.tap?.[i]]:null);
    if(sprite){ctx.drawImage(sprite,x-nw/2,y-nh/2,nw,nh);return;}
    if(!skin.native)return;
    ctx.strokeStyle=ctx.fillStyle=colors[i];
@@ -37,10 +42,15 @@ export function paintHighwayPreview(canvas,id,skin){
   for(let i=0;i<4;i++){
    const x=(i+.5)*LANE;
    draw('idle',i,x,HIT);
-   draw('tap',i,x,[47,71,35,62][i]);
+   if(i!==2){draw('tap',i,x,[47,71,0,62][i]);continue;}
+   const span={top:28,bottom:76,tail:28,active:false};
+   const body=skin.sprites?.[skin.hold?.body?.[i]],tail=skin.sprites?.[skin.hold?.tail?.[i]];
+   if(body?.width&&body.height&&tail?.width&&tail.height)paintHoldArt(ctx,span,x,nw*.53,body,tail);
+   else paintHold(ctx,span,x,nw*.42,colors[i]);
+   draw('head',i,x,span.bottom);
   }
  }
  canvas.dataset.previewHighway=id;
  canvas.dataset.previewNoteSkin=skin?.id??'';
- canvas.setAttribute('aria-label',skin?`${HIGHWAY_SKINS[id].label} highway preview with ${skin.name} notes and receptors`:'Highway preview, loading note skin');
+ canvas.setAttribute('aria-label',skin?`${HIGHWAY_SKINS[id].label} highway preview with ${skin.name} taps, a hold note, and receptors`:'Highway preview, loading note skin');
 }

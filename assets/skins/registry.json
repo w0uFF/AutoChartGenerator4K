@@ -23,5 +23,15 @@
     "id": "classic-bars",
     "name": "Classic Bars",
     "manifest": "classic-bars/manifest.json"
+  },
+  {
+    "id": "glass-circuit",
+    "name": "Glass Circuit",
+    "manifest": "glass-circuit/manifest.json"
+  },
+  {
+    "id": "ember-glyph",
+    "name": "Ember Glyph",
+    "manifest": "ember-glyph/manifest.json"
   }
 ]

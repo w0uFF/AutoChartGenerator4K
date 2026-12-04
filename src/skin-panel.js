@@ -1,4 +1,4 @@
-import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,normalizeHighwaySkin} from './highway-skin.js';
+import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,normalizeHighwaySkin,preloadHighwayArt} from './highway-skin.js';
 import {paintHighwayPreview} from './highway-preview.js';
 import {refreshSelectMenus} from './select-menu.js';
 import {listSkins,loadSkin,drawPreview,skinSpriteURL} from './skins.js';
@@ -47,6 +47,10 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  function updateHighway(){
   const id=normalizeHighwaySkin(highway.value);
   paintHighwayPreview(highwayPreview,id,models.notes);
+  if(HIGHWAY_SKINS[id].art)void preloadHighwayArt(id,highwayPreview.ownerDocument).then(()=>{
+   if(highwayPreview.isConnected&&normalizeHighwaySkin(highway.value)===id)
+    paintHighwayPreview(highwayPreview,id,models.notes);
+  });
   el('highwayHint').textContent=HIGHWAY_SKINS[id].hint;
  }
  highway.value=normalizeHighwaySkin(highwaySkin);

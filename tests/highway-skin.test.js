@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CLASSIC_HIGHWAY,DEFAULT_HIGHWAY,HIGHWAY_SKINS,highwayPalette,normalizeHighwaySkin,replayHighwaySkin,paintLaneSurface,paintLaneHit} from '../src/highway-skin.js';
+import {CLASSIC_HIGHWAY,DEFAULT_HIGHWAY,FOUNDRY_HIGHWAY,HIGHWAY_SKINS,graphiteDeckArt,highwayDeckArt,highwayPalette,normalizeHighwaySkin,replayHighwaySkin,paintLaneSurface,paintLaneHit} from '../src/highway-skin.js';
 import {normalizeReplayAppearance} from '../src/replay-appearance.js';
 
 test('new defaults and old replay snapshots keep independent lane choices',()=>{
@@ -27,4 +27,20 @@ test('native, skinned, and projected defaults share one distinct palette per hig
  assert.deepEqual(ops.filter(row=>row[4]===100).map(row=>row[0]),[p.surface[0],p.surface[1],p.surface[2],p.surface[1]]);
  assert.deepEqual(ops.at(-1),[p.hit,p.hitAlpha,0,410,400,1]);
  assert.equal(ctx.globalAlpha,1);
+});
+
+test('Foundry generates one cached material per projection without touching alternate styles',()=>{
+ const stamps=[];
+ const gradient={addColorStop(){}};
+ const ctx={createLinearGradient:()=>gradient,fillRect(...args){stamps.push(args);},beginPath(){},moveTo(){},lineTo(){},closePath(){},save(){},clip(){},restore(){}};
+ const doc={createElement:()=>({getContext:()=>ctx})};
+ const level=graphiteDeckArt(doc),draws=stamps.length;
+ assert.equal(level.width,288);
+ assert.equal(level.height,512);
+ assert.ok(draws>100);
+ assert.equal(graphiteDeckArt(doc),level);
+ assert.equal(stamps.length,draws);
+ assert.notEqual(graphiteDeckArt(doc,true),level);
+ assert.equal(highwayDeckArt(FOUNDRY_HIGHWAY,doc),level);
+ for(const legacy of [DEFAULT_HIGHWAY,CLASSIC_HIGHWAY,'midnight-slate'])assert.equal(highwayDeckArt(legacy,doc),null);
 });
