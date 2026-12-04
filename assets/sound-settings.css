@@ -18,3 +18,18 @@
  .sound-fx-event--voice{grid-template-columns:minmax(0,1fr) auto}
  .sound-fx-event--voice .sound-fx-toggle{grid-column:1 / -1}
 }
+.sound-fx-custom {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;
+ margin:0 0 7px;padding:8px 9px;border:1px solid var(--settings-line,#59463b);border-radius:8px;
+}
+.sound-fx-custom-copy {min-width:0;}
+.sound-fx-custom-copy strong,.sound-fx-custom-copy small {display:block;overflow-wrap:anywhere;}
+.sound-fx-custom-copy strong {font-size:.77rem;}
+.sound-fx-custom-copy small {margin-top:4px;color:var(--settings-muted,#e2cbd8);font-size:.68rem;}
+.sound-fx-custom-actions {display:flex;flex-wrap:wrap;gap:4px;justify-content:end;}
+.sound-fx-custom-actions button {min-height:32px;padding:4px 7px;font-size:.68rem;white-space:nowrap;}
+.sound-fx-custom-hint {margin:3px 0 7px;font-size:.73rem;}
+@media (max-width:365px) {
+ .sound-fx-custom {grid-template-columns:minmax(0,1fr);}
+ .sound-fx-custom-actions {justify-content:start;}
+}

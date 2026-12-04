@@ -1,0 +1,37 @@
+#menu .page-banner-art::before {
+ content:"";position:absolute;z-index:2;pointer-events:none;
+ inset-inline-start:var(--carving-x,48%);inset-block-start:var(--carving-y,75%);
+ inline-size:clamp(35px,5vw,73px);block-size:clamp(28px,4.2vw,62px);
+ transform:translate(-50%,-50%);
+ background:var(--carving) center bottom / contain no-repeat;
+ opacity:.69;
+}
+#menu .page-banner[data-page-banner="home"] {--carving-x:21%;--carving-y:85%;}
+#menu .page-banner[data-page-banner="free"] {
+ --carving-x:64%;--carving-y:76%;
+}
+#menu .page-banner[data-page-banner="scores"] {
+ --carving-x:50%;--carving-y:78%;
+}
+#menu .page-banner[data-page-banner="studio"] {
+ --carving-x:48%;--carving-y:78%;
+}
+#menu .page-banner[data-page-banner="campaign"] {--carving-x:51%;--carving-y:78%;}
+#menu .page-banner[data-page-banner="campaign-profiles"] {
+ --carving-x:51%;--carving-y:76%;
+}
+#menu .page-banner[data-page-banner] {--carving:url("wuffbeat/dogs/sit.webp");}
+#menu .page-banner[data-page-banner="free"],
+#menu .page-banner[data-page-banner="studio"] {--carving:url("wuffbeat/dogs/stand.webp");}
+#menu .page-banner[data-page-banner="scores"],
+#menu .page-banner[data-page-banner="campaign-profiles"] {--carving:url("wuffbeat/dogs/shepherd.webp");}
+body:has(#game[hidden]):has(#menu)::before {
+ background:linear-gradient(var(--shared-veil),var(--shared-veil)),
+ url("wuffbeat/dogs/stand.webp") left clamp(8px,2.1vw,36px) bottom clamp(17px,7vh,65px) / clamp(42px,6.1vw,90px) auto no-repeat,
+ url("wuffbeat/banner-continuation-568.webp") center top / cover no-repeat;
+}
+@media (max-width:570px) {
+ #menu .page-banner[data-page-banner="home"] {--carving-x:14%;--carving-y:82%;}
+ #menu .page-banner-art::before {inline-size:36px;block-size:29px;}
+}
+@media (forced-colors:active) {#menu .page-banner-art::before {content:none;}}

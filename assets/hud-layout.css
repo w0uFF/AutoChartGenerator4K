@@ -136,7 +136,7 @@
 }
 .hud-layout-map::before{
  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
- background:linear-gradient(180deg,#0b172b80,#0e162a95),url("../assets/playfield/obsidian-hall.webp") center center/cover;
+ background:linear-gradient(180deg,#0b172b80,#0e162a95),url("../assets/playfield/copper-highway-597.webp") center center/cover;
 }
 .hud-layout-map[data-sim-hallway="off"]::before{display:none}
 .hud-layout-map[data-sim-hallway="dim"]::before{opacity:.42}

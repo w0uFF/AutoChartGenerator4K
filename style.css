@@ -44,7 +44,7 @@
   pointer-events:none;
   background:
     linear-gradient(180deg,#0a121529 0%,transparent 42%,#06090c73 100%),
-    url("assets/playfield/obsidian-hall.webp") center center/cover no-repeat;
+    url("assets/playfield/copper-highway-597.webp") center center/cover no-repeat;
 }
 #game .stage,#game.themed .stage{
   background:linear-gradient(180deg,#09121b96 0%,#080d149c 66%,#090f19bd 100%);
