@@ -26,8 +26,9 @@
  grid-template-columns:minmax(200px,1.25fr) minmax(160px,.95fr) minmax(0,2.65fr);
  background:var(--chrome-panel,#302623);box-shadow:0 6px 12px #100a0740;
 }
-#menu #freeLibraryToolbar .library-difficulty {min-width:0;}
-#menu #freeLibraryToolbar .library-difficulty .pf-select {flex:1;min-width:0;}
+#menu #freeLibraryToolbar .library-sort {display:flex;align-items:center;gap:7px;min-width:0;}
+#menu #freeLibraryToolbar .library-sort > label {font-size:.84rem;font-weight:650;color:var(--chrome-muted,#dbc7b4);}
+#menu #freeLibraryToolbar .library-sort .pf-select {flex:1;min-width:0;}
 #menu #freeLibraryToolbar .library-filters {justify-content:flex-end;}
 @media (max-width:1180px){
  #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(160px,.45fr);}
@@ -35,10 +36,10 @@
 }
 @media (max-width:640px){
  #menu > #freeLibraryToolbar:not([hidden]){gap:6px;grid-template-columns:minmax(0,1fr) minmax(109px,.72fr);}
- #menu #freeLibraryToolbar .library-difficulty>label {
+ #menu #freeLibraryToolbar .library-sort>label {
   position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;
  }
- #menu #freeLibraryToolbar .library-difficulty .pf-select-trigger {min-height:44px;}
+ #menu #freeLibraryToolbar .library-sort .pf-select-trigger {min-height:44px;}
  #menu #freeLibraryToolbar .library-search-field {grid-template-columns:16px minmax(0,1fr) auto;gap:2px;padding-inline:5px 1px;}
  #menu #freeLibraryToolbar .library-search-field button:not([hidden]) {width:34px;}
  #menu #freeLibraryToolbar .library-search-field input::placeholder {font-size:.77rem;}
