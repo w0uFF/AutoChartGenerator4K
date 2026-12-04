@@ -1,0 +1,56 @@
+.skin-studio{container:skin-studio / inline-size;color:#f4e4d8}
+.skin-studio-preset,.skin-config-card,#settingsModal .skin-studio .gameplay-background-panel{
+ border:1px solid #aa826158;border-radius:12px;background:linear-gradient(145deg,#392923a8,#221a1abf);padding:16px;min-width:0;
+}
+.skin-studio-preset{display:grid;grid-template-columns:1fr minmax(176px,34%);gap:14px;align-items:center;border-color:#c49c7577;background:linear-gradient(110deg,#5b3b305a,#302124ad)}
+.skin-studio-preset label,.skin-config-card header label,#settingsModal .skin-studio .gameplay-background-panel h4{
+ display:block;color:#fff2e4;font-size:clamp(16px,2.1cqi,20px);line-height:1.28;font-weight:700;letter-spacing:-.01em
+}
+.skin-studio p{margin:0;color:#e4cfc0;font-size:14px;line-height:1.45}
+.skin-studio-preset p{margin-top:5px}
+.skin-config-grid{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-rows:max-content minmax(0,1fr);gap:16px;margin-block:16px 21px}
+.skin-config-column{display:grid;align-content:start;gap:14px;min-width:0}
+.skin-config-card{display:grid;gap:12px}
+.skin-config-card header{position:static;display:grid;grid-template-columns:1fr minmax(124px,46%);align-items:center;gap:8px;min-width:0;background:none;border:0;padding:0}
+.skin-studio :is(.pf-select,.pf-select-trigger){width:100%;min-width:0;max-width:100%}
+.skin-studio .pf-select-trigger{min-block-size:45px;padding-inline:12px;font-size:14px}
+.skin-studio .pf-select-value{white-space:normal;overflow-wrap:anywhere}
+#settingsModal .skin-studio :is(.skin-preview,.hud-preview){
+ margin:0;padding:14px;min-width:0;border-color:#aa82615c;background:radial-gradient(ellipse at 50% 34%,#ffffff0d,transparent 68%),#191519
+}
+#settingsModal .skin-studio #skinPreview{
+ display:flex;align-items:center;justify-content:center;gap:clamp(7px,1.5cqi,17px);min-height:110px
+}
+#skinPreview canvas{width:min(19%,72px);max-width:100%;height:auto;object-fit:contain}
+#settingsModal .skin-studio #hudPreview{
+ display:flex;align-items:center;justify-content:center;gap:clamp(10px,2.4cqi,22px);min-height:85px
+}
+#settingsModal .skin-studio #hudPreview img{max-width:47%;width:min(42%,145px);max-height:42px;height:auto;object-fit:contain}
+#settingsModal .skin-studio .skin-highway-sample{padding:9px}
+#highwayPreview{display:block;width:100%;height:auto;aspect-ratio:20/9;border-radius:7px}
+#settingsModal .skin-studio .gameplay-background-panel{margin:0;display:grid;gap:8px}
+#settingsModal .skin-studio .gameplay-background-panel h4{margin:0}
+.skin-studio .gameplay-background-panel label{font-size:14px}
+.skin-studio .gameplay-background-panel .gameplay-background-preview:not([hidden]){width:100%;max-height:150px}
+.skin-config-visuals{grid-area:1 / 1}
+.skin-config-environment{grid-area:1 / 2 / span 2}
+.skin-config-local{grid-area:2 / 1}
+#settingsModal .skin-studio .skin-tools{margin:0;padding:16px;border:1px solid #aa826158;border-radius:12px;background:linear-gradient(145deg,#392923a8,#221a1abf)}
+.skin-studio .skin-tools :is(summary,h4){color:#fff2e4;font-size:16px;font-weight:700}
+.skin-studio .skin-tools h4{margin:0}
+.skin-studio .skin-tools>label{font-size:13px}
+.skin-studio .skin-tools input[type=file]{font-size:12px}
+.skin-studio .skin-sharing{width:100%;box-sizing:border-box}
+#skinLocalStatus:empty{position:absolute}
+@container skin-studio (max-width:680px){
+ .skin-config-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:12px}
+ .skin-studio-preset,.skin-config-card,#settingsModal .skin-studio .gameplay-background-panel{padding:12px}
+ .skin-config-column{grid-area:auto;gap:12px}
+ #settingsModal .skin-studio .skin-tools{padding:12px}
+ .skin-studio .pf-select-trigger{font-size:13px}
+ #settingsModal .skin-studio #skinPreview{min-height:82px}
+ #settingsModal .skin-studio #hudPreview{min-height:61px}
+}
+@container skin-studio (max-width:366px){
+ .skin-studio-preset,.skin-config-card header{grid-template-columns:minmax(0,1fr)}
+}

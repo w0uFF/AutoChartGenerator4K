@@ -29,3 +29,5 @@ Native **.wbskin** exports can include the image assigned to the exported skin. 
 Choose **osu!stable** or **osu!lazer** before exporting an .osk. Notes and hold art are the same in both variants; receptor and judgment dimensions are adjusted for the selected client. In osu!, select the newly exported copy.
 
 For authors: use a `[Mania]` block with `Keys: 4`, `NoteImage0`–`NoteImage3` for taps, the `H`, `L` and `T` suffixes for hold heads, bodies and tails, and `KeyImage0`–`KeyImage3` with `D` entries for pressed receptors. See the [official osu! skin.ini reference](https://osu.ppy.sh/wiki/en/Skinning/skin.ini).
+
+On wide screens, **Import a skin** and **Custom skins** sit under the note and HUD previews. On narrow screens, they follow the gameplay background settings. **Share a skin** stays full width below.
