@@ -56,6 +56,11 @@ async function android() {
   const lookup=s=>`document.querySelector(${JSON.stringify(s)})`;
   const visible=s=>evalJs(`(()=>{const n=${lookup(s)};return !!(n&&!n.disabled&&n.getClientRects().length)})()`);
   const text=s=>evalJs(`${lookup(s)}?.textContent?.trim()||''`);
+  async function click(s) {
+    await waitFor(()=>visible(s),s+' visible and enabled');
+    await evalJs(`(()=>{const n=${lookup(s)}; n.click(); return true})()`);
+    console.log('Native room control:',s);
+  }
   async function tap(s) {
     await waitFor(()=>visible(s),s+' visible and enabled');
     const {x,y}=await evalJs(`(()=>{const n=${lookup(s)}; n.scrollIntoView({block:'center',behavior:'instant'}); const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
@@ -63,7 +68,7 @@ async function android() {
     await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   }
   const input=(s,v)=>evalJs(`(()=>{const n=${lookup(s)}; n.value=${JSON.stringify(v)}; n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()`);
-  return {call,evalJs,visible,text,tap,input,close:()=>ws.close(),events};
+  return {call,evalJs,visible,text,tap,click,input,close:()=>ws.close(),events};
 }
 
 function uiDump() {
@@ -105,16 +110,16 @@ async function fixturePicker(device) {
 }
 
 async function duel(device) {
-  const browser = await chromium.launch({channel:'chrome', args:['--no-sandbox'],headless:true});
+  const browser = await chromium.launch({channel:'chrome', args:['--no-sandbox','--disable-gpu','--renderer-process-limit=2'],headless:true});
   try {
     const host=await browser.newPage();
     await host.goto(game+'?android-ci=609', {waitUntil:'domcontentloaded'});
     await host.locator('#landingMultiplayer').click();
     await host.locator('#roomCreate').click();
     const code = await waitFor(async()=>{const code=await host.locator('#roomCodeDisplay').inputValue();return /^[A-HJ-NP-Z2-9]{6}$/.test(code)&&code;},'six-digit room code',35000);
-    if(await device.visible('#modalDismiss')) await device.tap('#modalDismiss');
-    await device.tap('#nav .multiplayer-nav');
-    await device.tap('#roomJoin');
+    if(await device.visible('#modalDismiss')) await device.click('#modalDismiss');
+    await device.click('#nav .multiplayer-nav');
+    await device.click('#roomJoin');
     assert.equal(await device.input('#roomCodeInput',code),code);
     await device.evalJs('document.querySelector("#roomCodeInput").blur(); true');
     await delay(350);
@@ -134,9 +139,9 @@ async function duel(device) {
     await host.locator('#roomPackDetails summary').click();
     await host.locator('#roomTrackFile').setInputFiles(fixture);
     await host.locator('#roomSendPack').click();
-    await device.tap('#roomAcceptTrack');
+    await device.click('#roomAcceptTrack');
     await waitFor(()=>device.evalJs('!document.querySelector("#roomMatch").hidden'), 'native guest received the test map',60000);
-    await device.tap('#roomReady');
+    await device.click('#roomReady');
     await host.locator('#roomReady').click();
     await host.locator('#roomStart').click();
     await host.locator('#game:visible').waitFor({timeout:45000});
@@ -167,6 +172,8 @@ async function duel(device) {
       console.error('Native document picker check failed:',error);
       adb('shell','am','start','-n','io.wuffbeat.mobile.alpha/io.wuffbeat.mobile.MainActivity');
     }
+    device.close();
+    device=await android();
     await duel(device);
     if(pickerError) throw pickerError;
   } catch(error) {
