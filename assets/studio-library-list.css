@@ -55,3 +55,12 @@
  .studio-library-song{grid-template-columns:minmax(0,1fr);}
  .studio-library-charts{justify-content:start;}
 }
+
+#studioLaunchLibrary .studio-library-remove{
+ color:#f7d2c8;
+ border-color:#875c55;
+}
+#studioLaunchLibrary .studio-library-remove:hover{
+ background:#4d2d2b;
+ border-color:#d79984;
+}

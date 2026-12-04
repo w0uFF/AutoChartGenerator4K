@@ -1,0 +1,27 @@
+/* Menu furniture follows the warm WuffBeat palette, not the HUD skin. */
+#settingsModal .settings-shell .pf-select .pf-select-trigger,
+#settingsModal .settings-shell :is(input[type=text],input[type=number],select:not(.pf-select-native)) {
+ background:var(--chrome-raised);
+ border-color:var(--chrome-line-strong);
+ color:var(--chrome-text);
+}
+#settingsModal .settings-shell .pf-select .pf-select-trigger:is(:hover,[aria-expanded=true]):not(:disabled) {
+ background:var(--chrome-hover);
+ border-color:var(--chrome-primary);
+ color:var(--chrome-text);
+}
+#game #backToSongs,
+#game .game-top #pause {
+ background:var(--chrome-raised);
+ border-color:var(--chrome-line-strong);
+ color:var(--chrome-text);
+}
+#game :is(#backToSongs,.game-top #pause):not(:disabled):hover {
+ background:var(--chrome-hover);
+ border-color:var(--chrome-primary);
+ color:var(--chrome-text);
+}
+#game :is(#backToSongs,.game-top #pause):focus-visible {
+ outline:2px solid var(--chrome-primary);
+ outline-offset:3px;
+}

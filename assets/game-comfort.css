@@ -75,8 +75,8 @@
 #game[data-replay].themed .custom-hud-layer .hud-widget[data-hud-item="judgment"]>#judgment:not(:empty) {
  width:min(100px,34vw);margin:0;
 }
-#game[data-replay] :is(.song-return,#pause,.video-export-banner,.custom-hud-layer .hud-widget:has(>small,>#judges),.custom-hud-layer .hud-widget>.game-time) {
- background:#281b29ec;border-color:#785774;color:#fff4e8;
+#game[data-replay] :is(.video-export-banner,.custom-hud-layer .hud-widget:has(>small,>#judges),.custom-hud-layer .hud-widget>.game-time) {
+ background:var(--chrome-panel);border-color:var(--chrome-line-strong);color:var(--chrome-text);
 }
 #game[data-replay] .replay-live-combo strong { color:#ffe1b4; }
 #game[data-replay] .custom-hud-layer .hud-widget > small { color:#ddc8d8; }
