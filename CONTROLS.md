@@ -10,6 +10,8 @@ Changes to settings apply when you choose **Save settings**.
 
 ## Gamepad
 
+With a standard-layout controller, use the **D-pad** or **left stick** to move through menus, **A / Cross** to confirm, and **B / Circle** to go back. The focused control is highlighted. Text fields and system file pickers still use your system keyboard or controls.
+
 Open **Options → Controls → Gamepad bindings**, press a controller button to wake it, then choose a lane slot and press a button or move a stick. You can bind two controller controls per lane, in addition to the existing keyboard and touch controls. Choose **Save settings**.
 
 WuffBeat reads controllers directly if your browser exposes them to the page. A controller that does not appear here is not available for direct binding in the current browser or session.
