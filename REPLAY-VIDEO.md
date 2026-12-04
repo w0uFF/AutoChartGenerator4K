@@ -8,6 +8,12 @@ If encoding fails, History shows the error and a retry. MP4 is preferred where t
 
 Video is 1280 × 720 and includes the playfield, recorded lane inputs, score, accuracy and the song. It is generated locally and not sent to YouTube. Share only recordings for which you have permission to publish the sound and art.
 
+## Multiplayer duels
+
+After a completed 1v1, wait for the results to say that the two-player replay is saved. Select **Watch replay** or **Export video** there or in **History**. Your highway stays in the lead and the opponent’s drops, lane inputs, score and combo run alongside it on the same song clock. Campaign skins are shown when equipped; custom opponent skins fall back to Arrow Neon.
+
+Both players need a version that records duel replays. Earlier matches and incomplete opponent recordings cannot be reconstructed. Duel replays and their audio are kept locally, with storage bounded to up to 32 duels and 256 MiB.
+
 ## Automatic capture while playing
 
 Turn on **Settings → General → Auto-record runs** to capture your next Free Play or Campaign runs as you play. It is off by default. It records game graphics, keys and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.

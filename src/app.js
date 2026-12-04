@@ -1,6 +1,8 @@
 import {canPickRoomTrack,roomDifficulties,chartRoomKey,roomAudioKey} from './multiplayer-room-library.js';
-import {matchBuffer} from './multiplayer-room-audio.js';
+import {decodeRoomAudio,matchBuffer} from './multiplayer-room-audio.js';
 import {createLibraryScrollMemory,libraryScrollKey} from './library-scroll-memory.js';
+import {readDuelReplay,saveDuelReplay,duelReplayIds} from './multiplayer-replay-library.js';
+import {verifyOpponentReplay} from './multiplayer-replay.js';
 import {mountOpponentStage,opponentSnapshot} from './multiplayer-opponent.js';
 import {mountMultiplayerRoom} from './multiplayer-room.js';
 import {showMultiplayerDraft} from './multiplayer-entry.js';
@@ -588,13 +590,22 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
   songPreview.pause();
   const ac=await audioContext();
   const buffer=matchBuffer(ac,map.buffer,map.charts[level]);
-  return {id:'multiplayer-session',title:map.title,chartNames:map.difficulties,charts:map.charts,buffer,color:'#dca780'};
+  return {id:'multiplayer-session',title:map.title,chartNames:map.difficulties,charts:map.charts,buffer,duelAudio:map.audio,color:'#dca780'};
  },
  async startMatch(track,difficulty,deadline,report,getOpponent,progress){
   await start({track,difficulty,online:{deadline,report,getOpponent,progress}});
  },
  onPeerProgress(snapshot){game?.online?.stage?.update(snapshot);},
- onPeerResult(result){if(game?.online&&game.ended)showOnlineOpponent(result);}
+ onPeerResult(result){if(game?.online&&game.ended){showOnlineOpponent(result);void saveCompletedDuel(game);}},
+ onPeerReplay(replay){if(game?.online){game.online.peerReplay=replay;void saveCompletedDuel(game);}},
+ onPeerDisconnect(){
+  const g=game;if(!g?.online)return;
+  g.online.disconnected=true;
+  if(g.ended&&!g.online.run&&!g.online.saving){
+   if(!g.online.getOpponent())set('onlineOpponentScore','Opponent disconnected');
+   set('duelReplayStatus','A two-player replay is unavailable because the opponent disconnected.');
+  }
+ }
 }):null;
 function showOnlineOpponent(result){
  if(!result||!$('onlineOpponentScore')||!game?.online?.result)return;
@@ -927,15 +938,38 @@ function replayTrack(run){
  const t=[...tracks,...custom].find(t=>t.id===run.trackId);
  return t&&t.charts[run.difficulty]&&chartFingerprint(t.charts[run.difficulty])===run.fingerprint?t:null;
 }
-function watchReplay(run){
- if(busy||game)return;
- const t=replayTrack(run);
- if(!t){toast('The original song or chart is not available on this device.');return;}
- void start({track:t,difficulty:run.difficulty,replay:run});
+const storedDuelIds=new Set();
+let sessionDuel=null,loadingDuel=false;
+const duelAvailable=run=>storedDuelIds.has(run.id)||sessionDuel?.id===run.id;
+async function refreshDuelReplays(){
+ try{
+  const ids=await duelReplayIds();
+  storedDuelIds.clear();for(const id of ids)storedDuelIds.add(id);
+  if(tab==='scores'&&!game)renderScores();
+ }catch{}
 }
+async function startStoredReplay(run,videoFormat){
+ if(busy||game||loadingDuel)return;
+ if(run.mode!=='multiplayer'){
+  const track=replayTrack(run);
+  if(!track){toast('The original song or chart is not available on this device.');return;}
+  return start({track,difficulty:run.difficulty,replay:run,videoFormat});
+ }
+ loadingDuel=true;
+ try{
+  await audioContext();
+  const entry=sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id);
+  if(!entry||chartFingerprint(entry.chart)!==run.fingerprint)throw Error('This duel replay is no longer available on this device.');
+  const track={id:run.trackId,title:run.title,charts:{[run.difficulty]:entry.chart},chartNames:{[run.difficulty]:run.difficultyLabel},duelAudio:entry.audio};
+  return start({track,difficulty:run.difficulty,replay:{...run,events:entry.events,opponent:entry.opponent},videoFormat});
+ }catch(error){toast(error.message);}
+ finally{loadingDuel=false;}
+}
+function watchReplay(run){void startStoredReplay(run);}
+void refreshDuelReplays();
 function openReplayPreset(){
  if(busy||game)return;
- const recent=readRunHistory().find(run=>Array.isArray(run.events)&&replayTrack(run));
+ const recent=readRunHistory().find(run=>run.mode==='multiplayer'?duelAvailable(run):Array.isArray(run.events)&&replayTrack(run));
  const hint='Song, difficulty, player and key inputs always stay visible.';
  const commit=(preview=false)=>{
   const palette=modalContent.querySelector('input[name=replayPalette]:checked')?.value;
@@ -973,7 +1007,7 @@ function openReplayPreset(){
  if(!recent)set('replayPresetHint',hint+' Finish one run to preview the look here.');
 }
 function offerVideoExport(run,preferredFormat){
- if(busy||game||!run||!replayTrack(run))return;
+ if(busy||game||!run||!(run.mode==='multiplayer'?duelAvailable(run):replayTrack(run)))return;
  const formats=replayVideoFormats();
  if(!formats.length){toast('This browser does not support local video recording.');return;}
  const top=formats[0], mp4=formats.find(f=>f.extension==='mp4');
@@ -984,7 +1018,7 @@ function offerVideoExport(run,preferredFormat){
   <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">Start export</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`,{
   startVideoExport:()=>{
    const selectedFormat=formats[Number($('videoFormat').value)]??top;
-   closeModal();const t=replayTrack(run);if(t)void start({track:t,difficulty:run.difficulty,replay:run,videoFormat:selectedFormat});
+   closeModal();void startStoredReplay(run,selectedFormat);
   },closeVideoExport:closeModal});
  const select=$('videoFormat');
  select.replaceChildren(...formats.map((f,i)=>new Option(f.label??(f.extension==='mp4'?'MP4':'WebM'),String(i))));
@@ -1101,7 +1135,7 @@ function renderScores(){
   image.alt='';image.loading='lazy';image.src=cover;
   host.append(image);host.classList.add('has-song-image');
  };
- renderRunHistory($('scoreTable'),{entries,renderCover,onWatch:watchReplay,onExport:offerVideoExport,canWatch:run=>Boolean(replayTrack(run)),
+ renderRunHistory($('scoreTable'),{entries,renderCover,onWatch:watchReplay,onExport:offerVideoExport,hasReplay:run=>run.mode==='multiplayer'?duelAvailable(run):Array.isArray(run.events),canWatch:run=>run.mode==='multiplayer'?duelAvailable(run):Boolean(replayTrack(run)),
   hasVideo:run=>savedRunVideos.has(run.id)||pendingRunVideos.has(run.id)||sessionRunVideo?.id===run.id,onDownload:downloadRunVideo});enhanceSelectMenus($('scoreTable'));
 }
 async function audioContext(){ctx??=new AudioContext();await ctx.resume();return ctx;}
@@ -1109,6 +1143,7 @@ let decodedTrack=null,decodedPromise=null;
 async function decode(t){
  const ac=await audioContext();
  if(t.buffer)return t.buffer;
+ if(t.duelAudio)return decodeRoomAudio(t.duelAudio).then(buffer=>matchBuffer(ac,buffer,Object.values(t.charts)[0]));
  let task=decodedTrack===t?decodedPromise:null;
  if(!task){
   task=(async()=>{if(t.persisted){const file=await readSong(t.id);if(!file)throw Error('Local audio is missing. Import it again.');return ac.decodeAudioData(await file.arrayBuffer());}const r=await fetch(t.audio);if(!r.ok)throw Error(`Audio HTTP ${r.status}`);return ac.decodeAudioData(await r.arrayBuffer());})();
@@ -1794,18 +1829,31 @@ async function start(options={}){
   game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,engine:new JudgeEngine(chart),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
    replay,queue,video:null,videoFormat,autoVideo,videoLead:0,videoNotice:'',lastVideoFrame:undefined,started:false,recorder:replay?null:createRunRecorder(),pressed:queue?.pressed??[false,false,false,false],
    inputs:Array.from({length:4},()=>new Set()),paused:false,ended:false,lastEvent:-10,raf:0,resumeRaf:0,resumeDeadline:null};
-  $('game').toggleAttribute('data-online',Boolean(online));
+  $('game').toggleAttribute('data-online',Boolean(online||replay?.opponent));
+  $('game').toggleAttribute('data-duel-replay',Boolean(replay?.opponent));
   if(online){
    online.index=new WeakMap(game.engine.notes.map((note,index)=>[note,index]));
    online.stage=mountOpponentStage($('opponentStage'),chart);
    online.pulses=0;online.lastReport=-Infinity;online.progressBlocked=false;
+  }
+  set('opponentStageName',replay?.opponent?playerName(replay.opponent.nickname):'Opponent');
+  if(replay?.opponent){
+   const engine=new JudgeEngine(chart),other=replay.opponent;
+   const index=new WeakMap(engine.notes.map((note,i)=>[note,i]));
+   game.opponentReplayStage=mountOpponentStage($('opponentStage'),chart,{replay:{
+    ...other,engine,index,queue:createReplayQueue(other.events,{useRecordedAdvance:true})
+   }});
+   const building=game;
+   await building.opponentReplayStage.ready;
+   if(game!==building)return;
+   building.opponentReplayStage.draw(performance.now(),-1);
   }
   set('gameTitle',t.title);set('gameDifficulty',difficultyName(t,d)+' · '+chart.bpm+' BPM est. · '+playerName(nickname));
   $('videoExportBanner').hidden=!videoFormat&&!autoVideo;$('pause').hidden=Boolean(replay||online);$('pause').disabled=Boolean(videoFormat);$('backToSongs').hidden=Boolean(videoFormat||editorPreview||studioReturn);$('backToSongs').disabled=true;
   const monitor=$('videoMonitorMute');monitor.hidden=!videoFormat;monitor.disabled=false;
   monitor.setAttribute('aria-pressed','false');
   $('cancelReplayVideo').textContent=videoFormat?'Cancel export':'Stop recording';
-  set('gameMode',(replay?'WuffBeat · PulseFour':GAME_MODES[activeGameMode].name.toUpperCase())+' · '+(editorPreview?'HUD EDITOR':studioReturn?'STUDIO TEST':replay?'REPLAY':mode==='campaign'?'CAMPAIGN':online?'MULTIPLAYER':'FREE PLAY'));
+  set('gameMode',(replay?'WuffBeat · PulseFour':GAME_MODES[activeGameMode].name.toUpperCase())+' · '+(editorPreview?'HUD EDITOR':studioReturn?'STUDIO TEST':replay?.opponent?'MULTIPLAYER REPLAY':replay?'REPLAY':mode==='campaign'?'CAMPAIGN':online?'MULTIPLAYER':'FREE PLAY'));
   set('total',fmt(buffer.duration));set('speedLabel',`Scroll: ${prefs.speed.toFixed(2)} s`);
   set('timingLabel',`AUDIO CLOCK · ${prefs.offset} ms OFFSET`);
   const keyCap=k=>{const el=document.createElement('kbd');el.textContent=keyName(k);el.dataset.key=k;return el;};
@@ -1979,6 +2027,7 @@ if($('holdStatus').textContent!==holdHint)set('holdStatus',holdHint);
 g.stage.draw(g.engine.notes,replayIntro?0:t,g.prefs.speed,g.pressed,keys,active);
 const lead=(g.replay||g.video)?now:t;const count=lead<0?String(Math.min(g.replay?REPLAY_COUNTDOWN:Infinity,Math.ceil(-lead))):'';if($('countdown').textContent!==count)set('countdown',count);set('score',String(g.engine.score).padStart(7,'0'));set('accuracy',g.engine.accuracy.toFixed(2)+'%');set('maxCombo',g.engine.maxCombo);if(g.replay)set('replayLiveComboValue',g.engine.combo);for(const j of JUDGES)set('judge'+j,g.engine.counts[j]);set('elapsed',fmt(g.clock.now()));$('bar').style.width=`${Math.max(0,Math.min(100,g.clock.now()/g.clock.buffer.duration*100))}%`;
 const stamp=performance.now();
+g.opponentReplayStage?.draw(stamp,now);
 if(g.online){
  g.online.stage?.draw(stamp,now);
  if(!g.online.progressBlocked&&stamp-g.online.lastReport>=125){
@@ -2084,15 +2133,55 @@ function resume(){
  tick(performance.now());
 }
 function restart(){if(!game||game.online)return;const g=game;exitGame();if(g.studioReturn){void start({track:g.track,difficulty:g.diff,studioReturn:g.studioReturn});return;}if(g.replay){watchReplay(g.replay);return;}selected=g.track;diff=g.diff;void start();}
-function exitGame(){soundFx.stop('game');pauseSettingsGame=null;if(settingsModal.open)closeSettings();if(game){game.online?.stage?.close();game.refreshReplayDock?.destroy();game.recordingShell?.remove();game.video?.cancel();game.replayHitAudio?.close();cancelAnimationFrame(game.raf);if(game.resumeDeadline!=null)clearResumeCountdown(game);game.clock.dispose();game.stage.dispose();game=null;}closeModal();$('game').hidden=true;$('game').removeAttribute('data-replay');$('game').removeAttribute('data-online');placeReplayInputs($('game'),false);$('menu').hidden=false;$('videoExportBanner').hidden=true;$('pause').hidden=false;$('pause').disabled=false;document.querySelector('header').hidden=false;if(tab==='scores')renderScores();else renderMenu();}
+function exitGame(){soundFx.stop('game');pauseSettingsGame=null;if(settingsModal.open)closeSettings();if(game){game.online?.stage?.close();game.opponentReplayStage?.close();clearTimeout(game.online?.replayTimeout);game.refreshReplayDock?.destroy();game.recordingShell?.remove();game.video?.cancel();game.replayHitAudio?.close();cancelAnimationFrame(game.raf);if(game.resumeDeadline!=null)clearResumeCountdown(game);game.clock.dispose();game.stage.dispose();game=null;}closeModal();$('game').hidden=true;$('game').removeAttribute('data-replay');$('game').removeAttribute('data-online');$('game').removeAttribute('data-duel-replay');placeReplayInputs($('game'),false);$('menu').hidden=false;$('videoExportBanner').hidden=true;$('pause').hidden=false;$('pause').disabled=false;document.querySelector('header').hidden=false;if(tab==='scores')renderScores();else renderMenu();}
+async function saveCompletedDuel(g){
+ const online=g.online;
+ if(!g.ended||!online.result||!online.peerReplay||!online.getOpponent()||online.saving||online.run)return;
+ clearTimeout(online.replayTimeout);
+ const events=online.events,opponent=online.peerReplay;
+ if(!events||!verifyOpponentReplay(g.chart,opponent,online.getOpponent())){
+  if(game===g)set('duelReplayStatus','A complete two-player recording was not available.');
+  return;
+ }
+ online.saving=true;
+ const fingerprint=chartFingerprint(g.chart),date=new Date().toISOString();
+ const entry={audio:g.track.duelAudio,chart:g.chart,events,opponent};
+ const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),mode:'multiplayer',date,
+  nickname:g.nickname,...online.result,chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:g.appearance,useRecordedAdvance:true});
+ online.run=saved.run;
+ sessionDuel={id:saved.run.id,entry};
+ let durable=false;
+ try{await saveDuelReplay(saved.run.id,entry);durable=saved.stored;await refreshDuelReplays();}catch{}
+ if(game!==g)return;
+ set('duelReplayStatus',durable?'Two-player replay saved in History.':'Replay available for this session. Browser storage could not keep a copy.');
+ $('watchDuelReplay').hidden=false;$('exportDuelReplay').hidden=false;
+}
 function finish(){const g=game;if(!g||g.ended)return;g.ended=true;g.clock.pause();g.queue?.advance(g.engine,Infinity);const r=g.engine.result(),cleared=r.accuracy>=75;
 if(g.videoFormat&&g.video){void finishVideo(g);return;}
 let completedReplay=null,completedRun=null;
 if(g.online){
  g.online.result={score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo};
- modalOpen('<span class="eyebrow">MULTIPLAYER · 1V1</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><div class="modal-actions"><button id="back" class="primary">Back to room</button></div>',{back:leavePlaySession});
+ g.online.events=g.recorder.snapshot();
+ modalOpen('<span class="eyebrow">MULTIPLAYER · 1V1</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><p id="duelReplayStatus" role="status">Saving both players’ runs…</p><div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div>',{
+  back:leavePlaySession,watchDuelReplay:()=>{exitGame();watchReplay(g.online.run);},
+  exportDuelReplay:()=>{exitGame();offerVideoExport(g.online.run);}
+ });
  set('onlineScoreMine',r.score.toLocaleString());set('onlineAccuracyMine',r.accuracy.toFixed(2)+'%');set('onlineComboMine',r.maxCombo.toLocaleString());
- showOnlineOpponent(g.online.getOpponent());g.online.report(g.online.result);return;
+ showOnlineOpponent(g.online.getOpponent());
+ if(g.online.disconnected){
+  if(!g.online.getOpponent())set('onlineOpponentScore','Opponent disconnected');
+  set('duelReplayStatus','A two-player replay is unavailable because the opponent disconnected.');
+ }else{
+  g.online.replayTimeout=setTimeout(()=>{
+   if(game===g&&!g.online.run&&!g.online.saving)set('duelReplayStatus','No two-player replay received yet. Both players need the latest version.');
+  },18000);
+  try{
+   void Promise.resolve(g.online.report(g.online.result,{events:g.online.events,nickname:g.nickname,
+    offset:g.prefs.offset,speed:g.prefs.speed,direction:g.appearance.direction,appearance:{notes:g.skin.id,hud:g.hudSkin.id}
+   })).catch(()=>{});
+  }catch{}
+ }
+ void saveCompletedDuel(g);return;
 }
 if(!g.replay&&!g.studioReturn){
  const date=new Date().toISOString();

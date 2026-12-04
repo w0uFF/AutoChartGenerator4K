@@ -6,9 +6,9 @@ import {makeRoomSignal,normalizeInviteCode} from './multiplayer-signal-client.js
 import {createRoomMatch,roomMapKey} from './multiplayer-match.js';
 import {createRoomPeer} from './multiplayer-peer.js';
 import {importNativeMapPack} from './native-map-pack.js';
-import {roomTrackMetadata,MAX_ROOM_TRACK_BYTES,createRoomTrackExchange} from './multiplayer-track.js';
+import {roomTrackMetadata,MAX_ROOM_TRACK_BYTES,createRoomTrackExchange,waitWritable} from './multiplayer-track.js';
 
-export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,getNickname=()=>''}={}){
+export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,getNickname=()=>''}={}){
  const q=id=>root.querySelector('#'+id);
  let peer=null,exchange=null,epoch=0,role=null,match=null,map=null,prepared=null,opponent=null;
  const urls=new Set();
@@ -68,7 +68,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      send:data=>{if(channel.readyState==='open')try{channel.send(JSON.stringify(data));}catch{}},
      onChange:showPlayers
     });
-    match=createRoomMatch({role,send:data=>channel.send(JSON.stringify(data)),onLoaded(){
+    match=createRoomMatch({role,send:data=>channel.send(JSON.stringify(data)),waitWritable:()=>waitWritable(channel),onReplay:replay=>onPeerReplay?.(replay),onLoaded(){
      q('roomMatch').hidden=false;
      match.configure(q('roomMatchDifficulty').value);
     },onChange({difficulty,local,remote,running,busy,error}){
@@ -84,7 +84,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      if(!prepared||!map?.charts[difficulty])return;
      q('roomSendTrack').disabled=true;
      const token=epoch;
-     void startMatch(prepared,difficulty,deadline,r=>{if(token===epoch&&channel.readyState==='open')match.report(r);},()=>opponent,snapshot=>{if(token===epoch&&channel.readyState==='open')match.progress(snapshot);});
+     void startMatch(prepared,difficulty,deadline,(result,replay)=>{if(token===epoch&&channel.readyState==='open'){match.report(result);if(replay)return match.sendReplay(replay);}},()=>opponent,snapshot=>{if(token===epoch&&channel.readyState==='open')match.progress(snapshot);});
     },onProgress(snapshot){onPeerProgress?.(snapshot);},onResult(result){opponent=result;onPeerResult?.(result);}});
     exchange=createRoomTrackExchange(channel,{role,onControl:m=>{if(!identity.receive(m))match?.receive(m);},
      onStatus:status,onError(error){status(error.message);q('roomTrackShare').hidden=true;q('roomTrackOffer').hidden=true;},
@@ -139,7 +139,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
     channel.addEventListener('close',()=>{
      if(token!==epoch)return;
      status('Disconnected. Create a new invite to reconnect.');showPlayers(null,false);
-     match?.close();q('roomMatch').hidden=true;q('roomTrackShare').hidden=true;q('roomTrackOffer').hidden=true;
+     onPeerDisconnect?.();match?.close();q('roomMatch').hidden=true;q('roomTrackShare').hidden=true;q('roomTrackOffer').hidden=true;
     });
  }
  function scheduleRelay(){

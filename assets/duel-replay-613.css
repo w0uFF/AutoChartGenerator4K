@@ -1,0 +1,15 @@
+#game[data-duel-replay] #opponentStageName {overflow-wrap:anywhere;}
+#game[data-duel-replay] .opponent-stage canvas {max-height:48dvh;}
+#game[data-duel-replay] [data-opponent-state] {display:none;}
+@media (max-width:760px) {
+ #game[data-duel-replay] .replay-live-combo {grid-column:1/-1;margin:0;}
+}
+@media (max-height:520px) and (orientation:landscape) {
+ #game[data-duel-replay][data-replay][data-aligned-dock][data-scroll-axis] > .game-layout {
+  grid-template-columns:minmax(0,1fr) clamp(118px,26vw,195px);
+  grid-template-rows:auto minmax(100px,1fr);
+ }
+ #game[data-duel-replay] .game-layout > .game-side:not(.rightside) {grid-column:1/-1;grid-row:1;}
+ #game[data-duel-replay] .stage-slot {grid-row:2;grid-column:1;}
+ #game[data-duel-replay] .opponent-stage {grid-row:2;grid-column:2;}
+}

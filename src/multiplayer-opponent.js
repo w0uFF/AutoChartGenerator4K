@@ -31,10 +31,10 @@ export function validOpponentSnapshot(p){
   &&Array.isArray(p.holds)&&p.holds.length===4&&p.holds.every(i=>int(i,-1,1000000))
   &&Array.isArray(p.judged)&&p.judged.length<=48&&p.judged.every(i=>int(i,0,1000000)));
 }
-export function mountOpponentStage(root,chart,{getSkin=loadSkin}={}){
+export function mountOpponentStage(root,chart,{getSkin=loadSkin,replay}={}){
  const board=root.querySelector('canvas'),ctx=board.getContext('2d',{alpha:true});
  const score=root.querySelector('[data-opponent-score]'),combo=root.querySelector('[data-opponent-combo]');
- const state=root.querySelector('[data-opponent-state]'),notes=chart.notes;
+ const state=root.querySelector('[data-opponent-state]'),notes=replay?.engine.notes??chart.notes;
  let info=null,arrived=0,lastFrame=-Infinity,flashes=[-1,-1,-1,-1],closed=false,noteSkin=null;
  const desired={},generation={};
  const clearSkin=role=>{
@@ -56,7 +56,7 @@ export function mountOpponentStage(root,chart,{getSkin=loadSkin}={}){
    }
    lastFrame=-Infinity;
   };
-  void getSkin(id).catch(()=>id===ARROW?null:getSkin(ARROW).catch(()=>null)).then(skin=>{
+  return getSkin(id).catch(()=>id===ARROW?null:getSkin(ARROW).catch(()=>null)).then(skin=>{
    if(skin&&!skin.native)apply(skin);
    else if(!closed&&generation[role]===version)clearSkin(role);
   });
@@ -72,21 +72,32 @@ export function mountOpponentStage(root,chart,{getSkin=loadSkin}={}){
  function draw(stamp,localTime){
   if(closed||!ctx||stamp-lastFrame<30)return;
   lastFrame=stamp;
-  const w=board.clientWidth,h=board.clientHeight,dpr=Math.min(globalThis.devicePixelRatio||1,2);
+  const width=board.clientWidth,height=board.clientHeight,dpr=Math.min(globalThis.devicePixelRatio||1,2);
+  const turn=replay?.direction,side=turn==='left'||turn==='right';
+  const w=side?height:width,h=side?width:height;
   if(!w||!h)return;
-  const pxw=Math.round(w*dpr),pxh=Math.round(h*dpr);
+  const pxw=Math.round(width*dpr),pxh=Math.round(height*dpr);
   if(board.width!==pxw||board.height!==pxh){board.width=pxw;board.height=pxh;}
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h);
+  ctx.clearRect(0,0,width,height);
+  if(turn==='up'){ctx.translate(0,height);ctx.scale(1,-1);}
+  if(side){ctx.translate(width/2,height/2);ctx.rotate(turn==='left'?Math.PI/2:-Math.PI/2);ctx.translate(-w/2,-h/2);}
   const lw=w/4,line=h*.83,skin=noteSkin;
   const [nw,nh]=skin?spriteSize(skin,lw):[0,0];
+  if(replay){
+   if(localTime>=0)replay.queue.advance(replay.engine,localTime+replay.offset/1000);
+   replay.engine.events.length=0;
+   score.textContent=replay.engine.score.toLocaleString();combo.textContent=String(replay.engine.combo);
+  }
   const gap=info?(stamp-arrived)/1000:0;
   if(info&&gap>1.5)state.textContent='Waiting for update';
-  const time=info?info.t/1000+Math.min(.35,Math.max(0,gap)):localTime;
-  const yFor=t=>line-(t-time)*line/LOOKAHEAD;
+  const time=replay?Math.max(0,localTime)+(localTime>=0?replay.offset/1000:0):info?info.t/1000+Math.min(.35,Math.max(0,gap)):localTime;
+  const lookahead=replay?.speed??LOOKAHEAD;
+  const litLane=l=>replay?replay.queue.pressed[l]:Boolean((info?.pressed??0)&(1<<l))||stamp<flashes[l];
+  const yFor=t=>line-(t-time)*line/lookahead;
   const drawSprite=(id,x,y,width=nw,height=nh)=>ctx.drawImage(skin.sprites[id],x-width/2,y-height/2,width,height);
   for(let l=0;l<4;l++){
-   const lit=Boolean((info?.pressed??0)&(1<<l))||stamp<flashes[l];
+   const lit=litLane(l);
    ctx.fillStyle=lit?'#b7875c49':l%2?'#15101e50':'#100d173c';
    ctx.fillRect(l*lw,0,lw,h);
    ctx.fillStyle='#edd2a929';ctx.fillRect(l*lw,0,1,h);
@@ -94,15 +105,15 @@ export function mountOpponentStage(root,chart,{getSkin=loadSkin}={}){
   ctx.fillStyle='#eed1ab7f';ctx.fillRect(0,line,w,1);
   if(!skin)return;
   for(let l=0;l<4;l++){
-   const lit=Boolean((info?.pressed??0)&(1<<l))||stamp<flashes[l];
+   const lit=litLane(l);
    drawSprite(lit?skin.pressed[l]:skin.idle[l],(l+.5)*lw,line);
   }
-  const gone=new Set(info?.judged??[]),holds=info?.holds??[-1,-1,-1,-1],visible=[];
+  const gone=new Set(info?.judged??[]),holds=replay?replay.engine.holds.map(n=>n?(replay.index.get(n)??-1):-1):info?.holds??[-1,-1,-1,-1],visible=[];
   function note(index,holding=false){
-   const n=notes[index];if(!n||gone.has(index)||n.lane<0||n.lane>3)return;
+   const n=notes[index];if(!n||(replay?n.state===1:gone.has(index))||n.lane<0||n.lane>3)return;
    const lane=n.lane,x=(lane+.5)*lw,y=holding?line:yFor(n.t);
    if(y<-nh/2||y>line+nh/2||(holding&&n.end<time))return;
-   const span=holdSpan(holding?{...n,state:2}:n,time,LOOKAHEAD,line);
+   const span=holdSpan(holding?{...n,state:2}:n,time,lookahead,line);
    if(span&&skin.hold){
     ctx.globalAlpha=holding?1:.82;
     paintHoldArt(ctx,span,x,nw*.53,skin.sprites[skin.hold.body[lane]],skin.sprites[skin.hold.tail[lane]]);
@@ -111,13 +122,14 @@ export function mountOpponentStage(root,chart,{getSkin=loadSkin}={}){
    visible.push({id:span&&skin.hold?skin.hold.head[lane]:skin.tap[lane],x,y});
   }
   for(const idx of holds)if(idx>=0)note(idx,true);
-  for(let i=firstNote(notes,time-.10);i<notes.length&&notes[i].t<=time+LOOKAHEAD+.05;i++){
+  for(let i=firstNote(notes,time-.10);i<notes.length&&notes[i].t<=time+lookahead+.05;i++){
    if(!holds.includes(i))note(i);
   }
   for(const {id,x,y} of visible)drawSprite(id,x,y);
  }
- state.textContent='Waiting for opponent';
+ state.textContent=replay?'Recorded play':'Waiting for opponent';
  score.textContent='—';combo.textContent='—';root.hidden=false;
- useSkin('notes',ARROW);useSkin('hud',ARROW);
- return {update,draw,close(){closed=true;root.hidden=true;clearSkin('notes');clearSkin('hud');}};
+ const appearance=publicOpponentAppearance(replay?.appearance);
+ const ready=Promise.all([useSkin('notes',appearance.notes),useSkin('hud',appearance.hud)]);
+ return {ready,update,draw,close(){closed=true;root.hidden=true;clearSkin('notes');clearSkin('hud');}};
 }
