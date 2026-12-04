@@ -1,0 +1,84 @@
+#personalPlaylists{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:end;
+ gap:8px;
+ min-inline-size:0;
+}
+#personalPlaylists .playlist-filter{
+ flex:1 1 11rem;
+ display:grid;
+ min-inline-size:0;
+ gap:4px;
+ color:var(--chrome-muted,var(--muted));
+ font-size:.78rem;
+}
+#personalPlaylists :is(select,.pf-select){
+ min-inline-size:0;
+ inline-size:100%;
+}
+#personalPlaylists button{min-block-size:40px;padding:7px 12px;}
+#modal:has(.personal-playlist-modal){width:min(680px,calc(100% - 24px));}
+.personal-playlist-modal,
+.personal-playlist-modal form{
+ display:grid;
+ gap:10px;
+ min-inline-size:0;
+}
+.playlist-modal-top{
+ display:flex;
+ gap:8px;
+ align-items:end;
+}
+.playlist-modal-top label{
+ display:grid;
+ gap:4px;
+ flex:1 1 auto;
+ min-inline-size:0;
+}
+.playlist-modal-top select{
+ inline-size:100%;
+ min-inline-size:0;
+}
+.personal-playlist-modal form>label{margin-block-end:-6px;}
+.personal-playlist-modal form>input,
+.playlist-song-search input{inline-size:100%;min-inline-size:0;}
+.personal-playlist-modal .playlist-track-editor{
+ min-inline-size:0;
+ border:1px solid var(--chrome-line,#53606d);
+ border-radius:10px;
+ padding:10px;
+ margin:7px 0 0;
+}
+.playlist-track-editor legend{padding-inline:6px;font-weight:650;}
+.playlist-song-search{display:grid;gap:4px;font-size:.82rem;margin-block-end:8px;}
+#playlistSongChoices{
+ display:grid;
+ gap:4px;
+ max-block-size:min(240px,30dvh);
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+#playlistSongChoices label{
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ gap:8px;
+ align-items:center;
+ min-block-size:40px;
+ padding:5px 8px;
+ border:1px solid var(--chrome-line,#53606d);
+ border-radius:7px;
+ cursor:pointer;
+ overflow-wrap:anywhere;
+}
+#playlistSongChoices label:focus-within{border-color:var(--accent,#70efc9);}
+#playlistSongChoices input{margin:0;accent-color:var(--accent,#70efc9);}
+#playlistStatus{margin:0;min-block-size:1.2em;}
+.playlist-modal-top button,
+.playlist-modal-actions button{min-block-size:44px;}
+.playlist-modal-actions{display:flex;flex-wrap:wrap;gap:8px;}
+.playlist-modal-actions .primary{inline-size:auto;letter-spacing:inherit;text-transform:none;}
+@media (max-width:470px){
+ #personalPlaylists>*{flex:1 1 100%;}
+ .playlist-modal-actions button{flex:1 1 100%;justify-content:center;}
+}
