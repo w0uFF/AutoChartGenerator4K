@@ -7,3 +7,9 @@ During gameplay, **Escape** or **Space** opens the pause menu. Open **Settings**
 In **Chart Studio**, Escape or Space plays or pauses the audio preview. Escape is still the cancel shortcut during a manual video export.
 
 Changes to settings apply when you choose **Save settings**.
+
+## Gamepad
+
+Open **Options → Controls → Gamepad bindings**, press a controller button to wake it, then choose a lane slot and press a button or move a stick. You can bind two controller controls per lane, in addition to the existing keyboard and touch controls. Choose **Save settings**.
+
+WuffBeat reads controllers directly if your browser exposes them to the page. A controller that does not appear here is not available for direct binding in the current browser or session.
