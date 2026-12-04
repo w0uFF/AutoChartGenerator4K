@@ -67,3 +67,10 @@
 
 #game[data-replay].themed .game-side #score::before {display:none;}
 #game[data-replay].themed .game-side small:has(+ #score) {display:block;}
+
+.replay-preset-panels .replay-effects-level {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,1fr) 4ch;
+ gap:8px;align-items:center;
+}
+.replay-effects-level input {min-width:0;width:100%;accent-color:#edbd91;}
+.replay-effects-level output {text-align:right;color:#f3c69d;font-variant-numeric:tabular-nums;}
