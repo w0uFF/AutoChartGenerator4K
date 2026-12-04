@@ -1,0 +1,23 @@
+#menu #campaignSavesButton:not([hidden]) {
+ display:inline-grid;place-items:center;
+ min-block-size:44px;padding-inline:14px;
+}
+#menu #campaignSavesButton [data-wordmark="campaign-saves"] {
+ --word-image:url("wuffbeat/campaign-saves-wordmark.webp");
+ --word-height:17px;
+ --word-ratio:9.15;
+}
+@media (forced-colors:active) {
+ #menu #campaignSavesButton .word-copy {white-space:nowrap;}
+}
+#menu #cover #coverLabel {
+ position:absolute;z-index:1;inset:12px auto auto 12px;
+ box-sizing:border-box;min-block-size:23px;padding:4px 8px;
+ border:1px solid #e6c6ab55;border-radius:5px;
+ background:#211815e6;color:#fff0df;text-shadow:none;
+ font:600 10px/13px ui-monospace,monospace;letter-spacing:.11em;
+ white-space:nowrap;
+}
+@media (forced-colors:active) {
+ #menu #cover #coverLabel {background:Canvas;color:CanvasText;border-color:CanvasText;}
+}

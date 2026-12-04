@@ -1,0 +1,27 @@
+#game[data-aligned-dock]:not([hidden]) > .game-top {
+ display:grid;
+ grid-template-columns: minmax(0,var(--dock-leading,35%)) minmax(0,var(--dock-span,30%)) minmax(0,1fr);
+ gap:0;
+ padding-inline:0;
+ background:linear-gradient(145deg,#2c221d9e,#1613148f);
+ border-top-color:#96745a66;
+}
+#game[data-aligned-dock] .game-top > .game-heading {
+ grid-column:1;justify-content:center;text-align:center;padding-inline:12px;
+}
+#game[data-aligned-dock] .game-top > .game-time {
+ grid-column:2;display:grid;align-content:center;
+ inline-size:100%;min-inline-size:0;min-block-size:44px;
+ cursor:pointer;border-radius:6px;
+}
+#game[data-aligned-dock] .game-top > .game-time:focus-visible {outline:2px solid var(--chrome-primary);outline-offset:3px;}
+#game[data-aligned-dock] .game-top > .game-time .progress {height:5px;box-shadow:none;border:0;background:#d9b49442;}
+#game[data-aligned-dock] .game-top > .game-time .progress i {background:#edb07b;box-shadow:none;}
+#game[data-aligned-dock] .game-top > #pause {display:none;}
+#game[data-aligned-dock][data-dock-stacked] > .game-top {padding-block:7px;min-height:0;}
+#game[data-aligned-dock][data-dock-stacked] .game-top > .game-heading {grid-column:1 / -1;grid-row:1;}
+#game[data-aligned-dock][data-dock-stacked] .game-top > .game-time {grid-column:2;grid-row:2;}
+@media (max-height:520px) and (orientation:landscape) {
+ #game[data-aligned-dock] .game-top {padding-block:4px;}
+ #game[data-aligned-dock][data-dock-stacked] .game-top {padding-block:3px;}
+}
