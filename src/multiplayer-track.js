@@ -13,7 +13,9 @@ function validatedChoice(choice){
  if(!choice||typeof choice.title!=='string'||choice.title.length>120||!['easy','normal','hard','expert'].includes(choice.slot)
   ||typeof choice.trackId!=='string'||choice.trackId.length>100|| !sha(choice.audioKey)||!sha(choice.chartKey)||!sha(choice.key))
   throw Error('The sender advertised an invalid song identity.');
- return {title:choice.title,slot:choice.slot,trackId:choice.trackId,audioKey:choice.audioKey,chartKey:choice.chartKey,key:choice.key};
+ if((choice.kind!==undefined&&!['duel','coop'].includes(choice.kind))||(choice.setKey!==undefined&&!sha(choice.setKey))
+  ||(choice.kind==='coop'&&(!choice.trackId||!choice.setKey)))throw Error('The sender advertised invalid party charts.');
+ return {title:choice.title,slot:choice.slot,trackId:choice.trackId,audioKey:choice.audioKey,chartKey:choice.chartKey,key:choice.key,...(choice.kind?{kind:choice.kind}:{}),...(choice.setKey?{setKey:choice.setKey}:{})};
 }
 function validatedTrack(value){
  const meta=roomTrackMetadata(value);
@@ -36,7 +38,7 @@ export function waitWritable(channel){
   if(channel.bufferedAmount<=channel.bufferedAmountLowThreshold)low();
  });
 }
-export function createRoomTrackExchange(channel,{role,onOffer=()=>{},onTrack=()=>{},onStatus=()=>{},onError=()=>{},onControl=()=>{}}={}){
+export function createRoomTrackExchange(channel,{role,onOffer=()=>{},onTrack=()=>{},onStatus=()=>{},onError=()=>{},onControl=()=>{},onDecline=()=>{}}={}){
  let sendFile=null,sentChoice=null,receiving=null,offer=null,sending=false,closed=false;
  channel.binaryType='arraybuffer';channel.bufferedAmountLowThreshold=BUFFER_LIMIT/2;
  const control=data=>channel.send(JSON.stringify(data));
@@ -76,7 +78,7 @@ export function createRoomTrackExchange(channel,{role,onOffer=()=>{},onTrack=()=
    if(msg?.kind==='local'&&role==='host'&&sendFile&&!sending&&sentChoice?.key===msg.key){
     sendFile=null;sentChoice=null;onStatus('Your friend already has this chart and audio.');return;
    }
-   if(msg?.kind==='decline'&&role==='host'&&sendFile&&!sending){sendFile=null;sentChoice=null;onStatus('Guest declined the track.');return;}
+   if(msg?.kind==='decline'&&role==='host'&&sendFile&&!sending){sendFile=null;sentChoice=null;onStatus('Guest declined the track.');onDecline();return;}
    if(msg?.kind==='done'&&role==='guest'&&receiving?.size===receiving?.meta.size&&receiving){
     const {meta,parts}=receiving;receiving=null;
     onTrack(new Blob(parts,{type:meta.type}),meta);

@@ -1,0 +1,15 @@
+# Private parties
+
+Use **Multiplayer** to create or join a private party by code. Entering the code joins directly; share it only with the friend you want in your party. The party stays connected when you visit the main menu, Campaign, History, or Chart Studio. Use **Room** to return without reinviting anyone or **Leave party** to disconnect. Leaving a round does not leave the party. Both players need the latest game version.
+
+## Duels
+
+The host offers a song and both players pick their own difficulty. If the guest already has the exact audio and charts, they can use their copy without transferring the song. Otherwise the guest can accept the package. When both are ready, the host starts the same song clock for both players.
+
+Raw scores are normalized out of 1,000,000. Match points use the raw score plus 0% on Easy, 1% on Normal, 2% on Hard, or 3% on Expert. A higher difficulty breaks the tie between equally perfect runs, but cannot make up for a weak performance. The result screen shows both raw score and match points. Replays and exports keep both players' actual charts and gameplay.
+
+## Campaign Co-op
+
+Both players use their own Campaign profiles. The host chooses a Campaign stage, the guest accepts it, and both select a difficulty and ready up. The stage must already be unlocked on both profiles. Both players must finish with at least 75% accuracy to clear together. On completion, each player earns their own medals based on their performance.
+
+Solo play is unavailable until you leave the party. The party lasts while both browsers remain connected; it does not persist across reloads or lost connections.

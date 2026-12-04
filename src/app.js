@@ -1,4 +1,6 @@
-import {canPickRoomTrack,roomDifficulties,chartRoomKey,roomAudioKey} from './multiplayer-room-library.js';
+import {mountPartyIndicator} from './multiplayer-party-ui.js';
+import {partyDuelScore,partyCoopCleared} from './multiplayer-party-scoring.js';
+import {canPickRoomTrack,roomDifficulties,chartRoomKey,roomAudioKey,roomChartSetKey} from './multiplayer-room-library.js';
 import {decodeRoomAudio,matchBuffer} from './multiplayer-room-audio.js';
 import {createLibraryScrollMemory,libraryScrollKey} from './library-scroll-memory.js';
 import {readDuelReplay,saveDuelReplay,duelReplayIds} from './multiplayer-replay-library.js';
@@ -39,7 +41,7 @@ import {createTrackOptions} from './track-options.js';
 import {listStudioDrafts,readStudioDraft,writeStudioDraft,deleteStudioDraft} from './studio-drafts.js';
 import {blankStudioChart,buildStudioCopy,studioDifficulty} from './chart-studio-library.js';
 import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
-import {normalizeNickname,playerName,MAX_NICKNAME_LENGTH} from './player-profile.js';
+import {DEFAULT_PLAYER_NAME,normalizeNickname,playerName,MAX_NICKNAME_LENGTH} from './player-profile.js';
 import {initializeCampaignSaves,activeCampaignSave,createCampaignSave,selectCampaignSave,renameCampaignSave,deleteCampaignSave,getCampaignScores,recordCampaignScore,MAX_CAMPAIGN_SAVES} from './campaign-saves.js';
 import {mountCampaignProfilePage} from './campaign-profile-page.js';
 import {exportCampaignBackup,hasCampaignBackupData,planCampaignBackupImport} from './campaign-backup.js';
@@ -66,6 +68,7 @@ import {openYouTubeImport,helperInformationMarkup} from './youtube-import.js';
 import {CHART_MODES,DEFAULT_CHART_MODE,chartMode,chartTitle,legacyChartTitle} from './engine-modes.js';
 import {enhanceSelectMenus,refreshSelectMenus} from './select-menu.js';
 import {chartModeFields,readChartMode,createSongImportMenu} from './song-import-menu.js';
+import {openSongImportOptions} from './song-import-options.js';
 import {makeSettings,SETTINGS_SECTION} from './settings-menu.js';
 import {createPersonalPlaylists} from './personal-playlists.js';
 const REPLAY_COUNTDOWN=3;
@@ -453,14 +456,29 @@ function chooseCampaignChapter(chapter){
 function syncLandingProfile(){
  const input=$('landingNickname');
  input.value=store.settings.nickname;
+ if($('partyNickname'))$('partyNickname').value=store.settings.nickname;
 }
-function saveLandingProfile({feedback=false,force=false}={}){
- const nickname=normalizeNickname($('landingNickname').value);
+function savePlayerNickname(input,{force=false}={}){
+ const nickname=normalizeNickname(input);
  const changed=nickname!==store.settings.nickname;
  store.settings.nickname=nickname;
  const saved=!changed&&!force||save();
+ if(changed)multiplayerRoom?.updateIdentity();
  syncLandingProfile();
+ return saved;
+}
+function saveLandingProfile({feedback=false,force=false}={}){
+ const saved=savePlayerNickname($('landingNickname').value,{force});
  if(feedback)set('landingNameStatus',saved?'Name saved':'Saved for this session only');
+}
+function savePartyNickname(input,status){
+ const name=normalizeNickname(input);
+ if(!name||name.toLowerCase()===DEFAULT_PLAYER_NAME.toLowerCase()){
+  set(status,'Enter a nickname other than Player.');return false;
+ }
+ const saved=savePlayerNickname(name,{force:true});
+ set(status,saved?'Nickname saved.':'Nickname updated for this session only.');
+ return true;
 }
 function campaignSlots(){
  const before=store.campaignSaves;
@@ -560,16 +578,49 @@ const trackOptions=createTrackOptions($('trackOptionsSlot'),$('trackOptionsToggl
  }
 });
 const multiplayerDraft=showMultiplayerDraft(window.location);
+let partyInfo=null,pendingPartyRun=null;
+const partyIndicator=mountPartyIndicator($('partyIndicatorHost'),{
+ onOpen:()=>tabTo('multiplayer'),onCampaign:requestCampaign,onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
+});
+function updateParty(info){
+ partyInfo=info;
+ partyIndicator.update(info);
+ for(const button of [$('landingFree'),document.querySelector('#nav [data-tab="free"]')]){
+  button.disabled=Boolean(info);
+  if(info)button.title='Leave the party to play solo.';
+  else button.removeAttribute('title');
+ }
+ $('landingCampaign').querySelector('strong').textContent=info?'Campaign Co-op':'Campaign';
+ const navCampaign=document.querySelector('#nav [data-tab="campaign"]');
+ navCampaign.setAttribute('aria-label',info?'Campaign Co-op':'Campaign');
+ if(!game&&['campaign','free'].includes(tab))renderSelection();
+}
+function campaignPartyAccess(track,slot){
+ const cleared=slot?.cleared??[];
+ return Boolean(slot&&track?.official&&chapterUnlocked(track.chapter??CLASSIC_CHAPTER,publishedChapters(tracks),cleared)
+  &&(cleared.includes(track.id)||campaignUnlocked(track,cleared)));
+}
+function playWithParty(){
+ if(!partyInfo){void start();return;}
+ if(tab!=='campaign'){toast('Leave the party to play solo.');return;}
+ if(partyInfo.role!=='host'){toast('The party host chooses the Campaign stage.');return;}
+ if(!selected||!isUnlocked(selected)||busy||game)return;
+ const track=selected,level=diff;
+ tabTo('multiplayer');
+ void multiplayerRoom?.offerCampaignTrack(track.id,level).catch(error=>toast(error.message));
+}
 const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView'),{
- getNickname:()=>store.settings.nickname,
+ getNickname:()=>store.settings.nickname,onPartyChange:updateParty,
  listTracks:()=>[...tracks,...custom].filter(canPickRoomTrack),
  async packTrack(id,level){
   const track=[...tracks,...custom].find(t=>t.id===id&&canPickRoomTrack(t));
   if(!track||!track.charts[level]?.notes?.length)throw Error('This map or difficulty is no longer in your library.');
   const audio=await studioSourceFile(track);
-  const charts={[level]:track.charts[level]},difficulties={[level]:difficultyName(track,level)};
+  const slots=roomDifficulties(track);
+  const charts=Object.fromEntries(slots.map(slot=>[slot,track.charts[slot]]));
+  const difficulties=Object.fromEntries(slots.map(slot=>[slot,difficultyName(track,slot)]));
   const pack=await createNativeMapPack({title:track.title,artist:track.subtitle,audio,charts,difficulties});
-  return {file:new File([pack.blob],pack.filename,{type:pack.blob.type}),track,audio,chart:charts[level]};
+  return {file:new File([pack.blob],pack.filename,{type:pack.blob.type}),track,audio,chart:charts[level],setKey:await roomChartSetKey({charts})};
  },
  async findRoomTrack(choice){
   const rows=[...tracks,...custom].filter(t=>canPickRoomTrack(t)&&roomDifficulties(t).includes(choice.slot));
@@ -577,6 +628,8 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
   rows.sort((a,b)=>Number(b.id===choice.trackId)-Number(a.id===choice.trackId)
     ||Number(normalize(b.title)===normalize(choice.title))-Number(normalize(a.title)===normalize(choice.title)));
   for(const candidate of rows){
+   if(choice.kind==='coop'&&(!candidate.official||candidate.id!==choice.trackId))continue;
+   if(choice.setKey&&await roomChartSetKey(candidate)!==choice.setKey)continue;
    if(await chartRoomKey(candidate.charts[choice.slot])!==choice.chartKey)continue;
    try{
     const audio=await studioSourceFile(candidate);
@@ -589,16 +642,42 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
  async prepareMatch(map,level){
   songPreview.pause();
   const ac=await audioContext();
-  const buffer=matchBuffer(ac,map.buffer,map.charts[level]);
-  return {id:'multiplayer-session',title:map.title,chartNames:map.difficulties,charts:map.charts,buffer,duelAudio:map.audio,color:'#dca780'};
+  const buffer=Object.values(map.charts).reduce((audio,chart)=>matchBuffer(ac,audio,chart),map.buffer);
+  let partyCampaign=null;
+  if(map.kind==='coop'){
+   const source=tracks.find(t=>t.official&&t.id===map.trackId),slot=activeCampaignSave(store);
+   if(!slot)throw Error('Select a Campaign profile, then return to the party and ready up.');
+   if(!campaignPartyAccess(source,slot))throw Error('Unlock this stage on your Campaign profile first.');
+   if(await roomChartSetKey(source)!==await roomChartSetKey(map)||await roomAudioKey(await studioSourceFile(source))!==await roomAudioKey(map.audio))
+    throw Error('This co-op stage does not match your campaign chart and audio.');
+   partyCampaign={id:source.id,saveId:slot.id};
+  }
+  return {id:'multiplayer-session',title:map.title,chartNames:map.difficulties,charts:map.charts,buffer,duelAudio:map.audio,color:'#dca780',partyCampaign};
  },
- async startMatch(track,difficulty,deadline,report,getOpponent,progress){
-  await start({track,difficulty,online:{deadline,report,getOpponent,progress}});
+ async startMatch(track,difficulty,deadline,report,getOpponent,progress,options={}){
+  if(game||busy){multiplayerRoom?.returnToLobby({abort:true});toast('Finish the current activity before starting a party match.');return;}
+  if(modal.open)closeModal();
+  if(tab!=='multiplayer')tabTo('multiplayer');
+  const opponentDifficulty=options.opponentDifficulty??difficulty;
+  await start({track,difficulty,online:{deadline,report,getOpponent,progress,opponentDifficulty,
+   opponentChart:track.charts[opponentDifficulty]??track.charts[difficulty],kind:track.partyCampaign?'coop':'duel'}});
  },
  onPeerProgress(snapshot){game?.online?.stage?.update(snapshot);},
- onPeerResult(result){if(game?.online&&game.ended){showOnlineOpponent(result);void saveCompletedDuel(game);}},
- onPeerReplay(replay){if(game?.online){game.online.peerReplay=replay;void saveCompletedDuel(game);}},
+ onPeerResult(result){
+  const g=game?.online?game:pendingPartyRun;
+  if(g?.ended){if(game===g)showOnlineOpponent(result);void saveCompletedDuel(g);}
+ },
+ onPeerReplay(replay){
+  const g=game?.online?game:pendingPartyRun;
+  if(g?.online){g.online.peerReplay=replay;void saveCompletedDuel(g);}
+ },
+ onPeerAbort(){
+  pendingPartyRun=null;
+  const g=game;if(!g?.online)return;
+  ++loadToken;exitGame();tabTo('multiplayer');toast('Your teammate left the match. The party is still connected.');
+ },
  onPeerDisconnect(){
+  pendingPartyRun=null;
   const g=game;if(!g?.online)return;
   g.online.disconnected=true;
   if(g.ended&&!g.online.run&&!g.online.saving){
@@ -610,8 +689,12 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
 function showOnlineOpponent(result){
  if(!result||!$('onlineOpponentScore')||!game?.online?.result)return;
  const mine=game.online.result;
- set('onlineOpponentScore',result.score===mine.score?'Draw':result.score>mine.score?'Opponent wins':'You win');
+ const g=game,coop=g.online.kind==='coop';
+ const a=partyDuelScore(mine.score,g.diff),b=partyDuelScore(result.score,g.online.opponentDifficulty);
+ set('onlineOpponentScore',coop?(partyCoopCleared(mine,result)?'Stage cleared together':'Stage not cleared'):a===b?'Draw':b>a?'Opponent wins':'You win');
+ set('onlineOpponentDifficulty',difficultyName(g.track,g.online.opponentDifficulty));
  set('onlineScoreOther',result.score.toLocaleString());
+ set('onlineMatchPointsOther',b.toLocaleString());
  set('onlineAccuracyOther',result.accuracy.toFixed(2)+'%');
  set('onlineComboOther',result.maxCombo.toLocaleString());
 }
@@ -621,7 +704,6 @@ function tabTo(t,{focus=true,restoreFree=false}={}){
  if(t==='campaign'&&(!activeCampaignSave(store)||activeCampaignSave(store).id!==campaignPageChoice.id)){requestCampaign();return;}
  if(tab==='home'&&t!=='home')saveLandingProfile();
  const pageChanged=tab!==t;
- if(pageChanged&&tab==='multiplayer')multiplayerRoom?.close();
  if(pageChanged)message('');
  if(tab==='free'&&t!=='free')lastFreeSelection={track:selected,difficulty:diff};
  trackOptions.close();
@@ -653,7 +735,7 @@ function tabTo(t,{focus=true,restoreFree=false}={}){
  if(profiles){campaignProfilePage.show(focus);return;}
  campaignProfilePage.hide();
  if(t==='studio'){renderStudioLauncher({focus});return;}
- if(t==='multiplayer'){if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
+ if(t==='multiplayer'){$('partyNickname').value=store.settings.nickname;if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
  if(t==='home'){syncLandingProfile();if(focus)$('landingTitle').focus({preventScroll:true});return;}
  $('sectionIntro').dataset.section=t;
  syncLibraryMode();
@@ -933,7 +1015,7 @@ function renderDifficultyRatings(){
   rating.setAttribute('aria-label',estimate?starFormat.format(estimate.stars)+' estimated stars':'Star estimate unavailable');
  }
 }
-function renderSelection(){trackOptions.update(tab==='free',selected,busy);importManager.update({enabled:tab==='free',tracks:available(),busy});if(busy)songPreview.pause();songPreview.showTrack(selected);if(!selected)return;const t=selected;diff=studioDifficulty(t,diff);const c=t.charts[diff];renderSessionImport(t);$('removeSong').hidden=!t.imported&&!t.persisted;$('removeSong').disabled=busy;$('exportOsu').hidden=$('removeSong').hidden;$('exportOsu').disabled=busy;$('exportNative').hidden=tab!=='free'||t.official||(!t.audio&&!t.imported&&!t.persisted);$('exportNative').disabled=busy;$('coverActions').hidden=$('removeSong').hidden;$('changeCover').disabled=busy;$('resetCover').disabled=busy||!t.artworkOverride;renderLabButtons(t.official);renderCampaignGoals(t,c);$('cover').style.setProperty('--c',t.color);drawArtwork($('cover'),$('coverImage'),t);set('coverLabel',t.official?`STAGE ${String(chapterTracks(tracks,t.chapter??CLASSIC_CHAPTER).indexOf(t)+1).padStart(2,'0')}`:'CUSTOM TRACK');set('trackSource',t.official?'OFFICIAL / FIXED CHART':t.source==='studio'?'LOCAL / STUDIO CHART':t.source==='osu'?'LOCAL / OSU!MANIA 4K':t.source==='native'?'LOCAL / SHARED MAP':'LOCAL / GENERATED');set('trackTitle',t.title);set('trackMeta',`${t.subtitle?t.subtitle+' · ':''}${fmt(c.duration)} · ${c.bpm} BPM estimate`);renderDifficulties(t);set('difficultyHint',importedMaps(t)?'Original map names':({easy:'Core rhythm',normal:'Balanced',hard:'Fast patterns',expert:'Dense patterns'})[diff]);set('noteCount',c.notes.length);set('holdCount',c.notes.reduce((n,x)=>n+Number(x.end>x.t),0)+' HOLDS');set('density',(c.notes.length/c.duration).toFixed(2));set('best',(tab==='campaign'&&t.official?getCampaignScores(activeCampaignSave(store),t.id,diff):getScores(t.id,diff))[0]?.score.toLocaleString()||'—');$('play').disabled=busy||!isUnlocked(t)||!c.notes.length;$('play').innerHTML=!isUnlocked(t)?'STAGE LOCKED <span>×</span>':busy?'LOADING AUDIO…':'<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">→</span>';set('playHint',!isUnlocked(t)?'See the campaign route to unlock this stage.':'SPACE to start · ESC for settings');}
+function renderSelection(){trackOptions.update(tab==='free',selected,busy);importManager.update({enabled:tab==='free',tracks:available(),busy});if(busy)songPreview.pause();songPreview.showTrack(selected);if(!selected)return;const t=selected;diff=studioDifficulty(t,diff);const c=t.charts[diff];renderSessionImport(t);$('removeSong').hidden=!t.imported&&!t.persisted;$('removeSong').disabled=busy;$('exportOsu').hidden=$('removeSong').hidden;$('exportOsu').disabled=busy;$('exportNative').hidden=tab!=='free'||t.official||(!t.audio&&!t.imported&&!t.persisted);$('exportNative').disabled=busy;$('coverActions').hidden=$('removeSong').hidden;$('changeCover').disabled=busy;$('resetCover').disabled=busy||!t.artworkOverride;renderLabButtons(t.official);renderCampaignGoals(t,c);$('cover').style.setProperty('--c',t.color);drawArtwork($('cover'),$('coverImage'),t);set('coverLabel',t.official?`STAGE ${String(chapterTracks(tracks,t.chapter??CLASSIC_CHAPTER).indexOf(t)+1).padStart(2,'0')}`:'CUSTOM TRACK');set('trackSource',t.official?'OFFICIAL / FIXED CHART':t.source==='studio'?'LOCAL / STUDIO CHART':t.source==='osu'?'LOCAL / OSU!MANIA 4K':t.source==='native'?'LOCAL / SHARED MAP':'LOCAL / GENERATED');set('trackTitle',t.title);set('trackMeta',`${t.subtitle?t.subtitle+' · ':''}${fmt(c.duration)} · ${c.bpm} BPM estimate`);renderDifficulties(t);set('difficultyHint',importedMaps(t)?'Original map names':({easy:'Core rhythm',normal:'Balanced',hard:'Fast patterns',expert:'Dense patterns'})[diff]);set('noteCount',c.notes.length);set('holdCount',c.notes.reduce((n,x)=>n+Number(x.end>x.t),0)+' HOLDS');set('density',(c.notes.length/c.duration).toFixed(2));set('best',(tab==='campaign'&&t.official?getCampaignScores(activeCampaignSave(store),t.id,diff):getScores(t.id,diff))[0]?.score.toLocaleString()||'—');$('play').disabled=busy||!isUnlocked(t)||!c.notes.length||Boolean(partyInfo&&(tab!=='campaign'||partyInfo.role!=='host'));$('play').innerHTML=!isUnlocked(t)?'STAGE LOCKED <span>×</span>':busy?'LOADING AUDIO…':'<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">→</span>';if(partyInfo&&tab==='campaign'&&isUnlocked(t)&&!busy)set('play','Play in co-op');set('playHint',partyInfo?(tab==='campaign'?(partyInfo.role==='host'?'Both players must ready up in Multiplayer.':'The party host chooses the stage.'):'Leave the party to play solo.'):!isUnlocked(t)?'See the campaign route to unlock this stage.':'SPACE to start · ESC for settings');}
 function replayTrack(run){
  const t=[...tracks,...custom].find(t=>t.id===run.trackId);
  return t&&t.charts[run.difficulty]&&chartFingerprint(t.charts[run.difficulty])===run.fingerprint?t:null;
@@ -1226,13 +1308,22 @@ const showSongImport=createSongImportMenu({modal,show:modalOpen,close:closeModal
  chooseFile:options=>{
   pendingLocalImport=options;
   const input=$('file');
-  input.multiple=!options.manual&&!options.trim;
+  input.multiple=!options.manual;
   input.accept='audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm';
   input.click();
  },
  chooseOsu:()=>{$('osuPackageFile').multiple=true;$('osuPackageFile').click();},
  chooseOsuFolder:()=>$('osuFolder').click(),
- chooseYouTube:(options,onBack)=>openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack,importFile:(file,thumbnail,source,retryLink,coverHint)=>importWithIntent(file,{...options,source,thumbnail,retryLink,coverHint})})});
+ chooseYouTube:(options,onBack)=>openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack,
+  importFile:(file,thumbnail,source,retryLink,coverHint)=>showAudioImportOptions([file],{...options,source,thumbnail,retryLink,coverHint},retryLink)})});
+function showAudioImportOptions(files,options={},onBack=()=>showSongImport(null,null,options.manual?'manual':'auto','generate')){
+ if(busy||game||!files.length)return;
+ openSongImportOptions({modal,show:modalOpen,close:closeModal,files,options,onBack,onContinue:next=>{
+  const backToOptions=()=>showAudioImportOptions(files,next,onBack);
+  if(files.length>1){void importBatch(files,{engine:next.engine});return;}
+  return importWithIntent(files[0],{...next,backToOptions});
+ }});
+}
 function openSongImport(flow='generate',intent='auto',engine=DEFAULT_CHART_MODE){
  if(busy||game||(!selected&&!tracks.length))return;
  if(tab!=='free'&&tab!=='studio')tabTo('free');
@@ -1250,7 +1341,7 @@ async function prepareTrimmedImport(file,options){
   if(!progress.open())return;
   busy=false;
   openAudioTrimDialog({modal,show:modalOpen,close:()=>{},file,buffer,
-   onCancel:()=>{closeModal();openSongImport('generate',options.manual?'manual':'auto',options.engine);},
+   onCancel:()=>{if(options.backToOptions)options.backToOptions();else{closeModal();openSongImport('generate',options.manual?'manual':'auto',options.engine);}},
    onApply:async({start,end})=>{
     if(busy||game)return;
     busy=true;dismissButton.disabled=true;
@@ -1729,6 +1820,7 @@ function setGameMode(value){
  syncLibraryMode();
 }
 function openPlayModes(){
+ if(partyInfo){toast('Leave the party to play solo.');return;}
  if(busy||game)return;
  modalOpen(`<section class="library-modal play-mode-dialog"><span class="eyebrow">WUFFBEAT</span><h2 id="playModesTitle">Choose a game mode</h2>
   <div class="play-mode-list">${Object.entries(GAME_MODES).map(([id,mode])=>`
@@ -1774,7 +1866,8 @@ async function prepareStudio(track,file=null,artworkOverride,preferredDifficulty
  finally{busy=false;renderSelection();$('file').value='';}
 }
 function leavePlaySession(){
- const restore=game?.studioReturn;
+ const restore=game?.studioReturn,online=game?.online;
+ if(online){multiplayerRoom?.returnToLobby({abort:false});exitGame();tabTo('multiplayer');return;}
  exitGame();
  restore?.();
 }
@@ -1784,8 +1877,9 @@ function readGameAppearance(notes,hud){
 }
 async function start(options={}){
  const replay=options.replay??null,videoFormat=options.videoFormat??null,editorPreview=options.editorPreview===true,studioReturn=options.studioReturn??null,t=options.track??selected,d=options.difficulty??diff,mode=editorPreview?'hud-edit':studioReturn?'studio':replay?'replay':tab;
- if(busy||game||!t||(!replay&&!isUnlocked(t))||!t.charts[d]?.notes?.length)return;
  const online=options.online??null;
+ if(busy||game||!t||(!replay&&!online&&!isUnlocked(t))||!t.charts[d]?.notes?.length)return;
+ if(partyInfo&&!online&&!replay&&!studioReturn&&!editorPreview){toast('Leave the party to play solo.');return;}
  const autoVideo=!online&&!replay&&!studioReturn&&!editorPreview&&store.settings.autoRecordRuns;
  const campaignSave=mode==='campaign'&&t.official?activeCampaignSave(store):null;
  if(mode==='campaign'&&!campaignSave)return;
@@ -1833,14 +1927,14 @@ async function start(options={}){
   $('game').toggleAttribute('data-duel-replay',Boolean(replay?.opponent));
   if(online){
    online.index=new WeakMap(game.engine.notes.map((note,index)=>[note,index]));
-   online.stage=mountOpponentStage($('opponentStage'),chart);
+   online.stage=mountOpponentStage($('opponentStage'),online.opponentChart);
    online.pulses=0;online.lastReport=-Infinity;online.progressBlocked=false;
   }
-  set('opponentStageName',replay?.opponent?playerName(replay.opponent.nickname):'Opponent');
+  set('opponentStageName',replay?.opponent?playerName(replay.opponent.nickname):online&&partyInfo?.name?partyInfo.name:'Opponent');
   if(replay?.opponent){
-   const engine=new JudgeEngine(chart),other=replay.opponent;
+   const other=replay.opponent,otherChart=other.chart??chart,engine=new JudgeEngine(otherChart);
    const index=new WeakMap(engine.notes.map((note,i)=>[note,i]));
-   game.opponentReplayStage=mountOpponentStage($('opponentStage'),chart,{replay:{
+   game.opponentReplayStage=mountOpponentStage($('opponentStage'),otherChart,{replay:{
     ...other,engine,index,queue:createReplayQueue(other.events,{useRecordedAdvance:true})
    }});
    const building=game;
@@ -1853,7 +1947,7 @@ async function start(options={}){
   const monitor=$('videoMonitorMute');monitor.hidden=!videoFormat;monitor.disabled=false;
   monitor.setAttribute('aria-pressed','false');
   $('cancelReplayVideo').textContent=videoFormat?'Cancel export':'Stop recording';
-  set('gameMode',(replay?'WuffBeat · PulseFour':GAME_MODES[activeGameMode].name.toUpperCase())+' · '+(editorPreview?'HUD EDITOR':studioReturn?'STUDIO TEST':replay?.opponent?'MULTIPLAYER REPLAY':replay?'REPLAY':mode==='campaign'?'CAMPAIGN':online?'MULTIPLAYER':'FREE PLAY'));
+  set('gameMode',(replay?'WuffBeat · PulseFour':GAME_MODES[activeGameMode].name.toUpperCase())+' · '+(editorPreview?'HUD EDITOR':studioReturn?'STUDIO TEST':replay?.opponent?'MULTIPLAYER REPLAY':replay?'REPLAY':mode==='campaign'?'CAMPAIGN':online?.kind==='coop'?'CAMPAIGN CO-OP':online?'MULTIPLAYER':'FREE PLAY'));
   set('total',fmt(buffer.duration));set('speedLabel',`Scroll: ${prefs.speed.toFixed(2)} s`);
   set('timingLabel',`AUDIO CLOCK · ${prefs.offset} ms OFFSET`);
   const keyCap=k=>{const el=document.createElement('kbd');el.textContent=keyName(k);el.dataset.key=k;return el;};
@@ -2139,13 +2233,24 @@ async function saveCompletedDuel(g){
  if(!g.ended||!online.result||!online.peerReplay||!online.getOpponent()||online.saving||online.run)return;
  clearTimeout(online.replayTimeout);
  const events=online.events,opponent=online.peerReplay;
- if(!events||!verifyOpponentReplay(g.chart,opponent,online.getOpponent())){
+ if(!events||!verifyOpponentReplay(online.opponentChart,opponent,online.getOpponent())){
   if(game===g)set('duelReplayStatus','A complete two-player recording was not available.');
   return;
  }
  online.saving=true;
+ if(pendingPartyRun===g)pendingPartyRun=null;
  const fingerprint=chartFingerprint(g.chart),date=new Date().toISOString();
- const entry={audio:g.track.duelAudio,chart:g.chart,events,opponent};
+ const entry={audio:g.track.duelAudio,chart:g.chart,events,opponent:{...opponent,
+  ...(online.opponentChart!==g.chart?{chart:online.opponentChart}:{}),difficulty:online.opponentDifficulty}};
+ if(online.kind==='coop'&&partyCoopCleared(online.result,online.getOpponent())){
+  const match=g.track.partyCampaign,slot=activeCampaignSave(store);
+  if(match&&slot?.id===match.saveId){
+   commitCampaignRun(slot,match.id,g.diff,g.chart,online.campaignResult);
+   recordCampaignScore(slot,match.id,g.diff,{...online.campaignResult,date,mode:'campaign'});
+   updateCampaignRewards(store,tracks);save();
+   if(game===g)set('partyCampaignReport','Campaign progress saved for your profile.');
+  }
+ }
  const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),mode:'multiplayer',date,
   nickname:g.nickname,...online.result,chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:g.appearance,useRecordedAdvance:true});
  online.run=saved.run;
@@ -2161,11 +2266,21 @@ if(g.videoFormat&&g.video){void finishVideo(g);return;}
 let completedReplay=null,completedRun=null;
 if(g.online){
  g.online.result={score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo};
+ g.online.campaignResult=r;pendingPartyRun=g;
+ const coop=g.online.kind==='coop';
  g.online.events=g.recorder.snapshot();
- modalOpen('<span class="eyebrow">MULTIPLAYER · 1V1</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><p id="duelReplayStatus" role="status">Saving both players’ runs…</p><div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div>',{
+ const proposeName=playerName(g.nickname).toLowerCase()===DEFAULT_PLAYER_NAME.toLowerCase();
+ modalOpen(`<span class="eyebrow">${coop?'CAMPAIGN CO-OP':'MULTIPLAYER · 1V1'}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">—</td></tr><tr ${coop?'hidden':''}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">—</td></tr><tr><th scope="row">Score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><p id="partyCampaignReport" ${coop?'':'hidden'}></p><p id="duelReplayStatus" role="status">Saving both players’ runs…</p>${proposeName?`<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>`:''}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div>`,{
   back:leavePlaySession,watchDuelReplay:()=>{exitGame();watchReplay(g.online.run);},
   exportDuelReplay:()=>{exitGame();offerVideoExport(g.online.run);}
  });
+ if(proposeName)$('resultNicknameForm').onsubmit=event=>{
+  event.preventDefault();
+  if(savePartyNickname($('resultNickname').value,'resultNicknameStatus')){
+   $('resultNickname').disabled=true;event.currentTarget.querySelector('button').disabled=true;
+  }
+ };
+ set('onlineMineDifficulty',difficultyName(g.track,g.diff));set('onlineMatchPointsMine',partyDuelScore(r.score,g.diff).toLocaleString());
  set('onlineScoreMine',r.score.toLocaleString());set('onlineAccuracyMine',r.accuracy.toFixed(2)+'%');set('onlineComboMine',r.maxCombo.toLocaleString());
  showOnlineOpponent(g.online.getOpponent());
  if(g.online.disconnected){
@@ -2473,7 +2588,7 @@ for(const img of document.querySelectorAll('#nav img,.brand-wordmark')){
  img.addEventListener('error',useImage);
  if(img.complete)useImage();
 }
-$('nav').onclick=e=>{const target=e.target.closest?.('button[data-tab]')?.dataset.tab;if(target==='campaign')requestCampaign();else if(target)tabTo(target,{restoreFree:target==='free'});};$('home').onclick=e=>{e.preventDefault();tabTo('home');};$('settings').onclick=()=>openSettings();$('play').onclick=()=>void start();$('generateCurrent').onclick=offerGeneratePreview;
+$('nav').onclick=e=>{const target=e.target.closest?.('button[data-tab]')?.dataset.tab;if(target==='campaign')requestCampaign();else if(target)tabTo(target,{restoreFree:target==='free'});};$('home').onclick=e=>{e.preventDefault();tabTo('home');};$('settings').onclick=()=>openSettings();$('play').onclick=playWithParty;$('generateCurrent').onclick=offerGeneratePreview;
 $('import').onclick=()=>openSongImport();
 $('landingNickname').maxLength=MAX_NICKNAME_LENGTH;
 $('landingNickname').oninput=()=>set('landingNameStatus','');
@@ -2517,6 +2632,15 @@ $('landingCalibration').onclick=()=>{
 $('landingHelper').onclick=()=>{
  if(!busy&&!game)modalOpen('<span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2>Local Bridge</h2>'+helperInformationMarkup(),{});
 };
+$('partyNicknameForm').onsubmit=event=>{
+ event.preventDefault();savePartyNickname($('partyNickname').value,'partyNicknameStatus');
+};
+$('partyNickname').maxLength=MAX_NICKNAME_LENGTH;
+$('partyNickname').onchange=()=>{
+ const name=normalizeNickname($('partyNickname').value);
+ if(name&&name!==store.settings.nickname&&name.toLowerCase()!==DEFAULT_PLAYER_NAME.toLowerCase())
+  savePartyNickname(name,'partyNicknameStatus');
+};
 syncLandingProfile();
 $('openChartStudio').onclick=()=>{if(selected&&tab==='free')void prepareStudio(selected);};
 $('file').addEventListener('cancel',()=>{pendingLocalImport=null;});
@@ -2524,18 +2648,18 @@ $('file').onchange=()=>{
  const files=[...$('file').files],file=files[0],options=pendingLocalImport;
  pendingLocalImport=null;$('file').value='';
  if(!file)return;
- if(options?.manual){
-  if(/\.(osz|osu|pfmap)$/i.test(file.name)){toast('Choose an audio file for this map creation mode.');return;}
-  if($('importTitle')&&modal.open)closeModal();void importWithIntent(file,options);return;
+ if(files.some(item=>/\.(osz|osu|pfmap)$/i.test(item.name))){
+  if(options?.manual){toast('Choose an audio file for this map creation mode.');return;}
+  if(files.length>1){void importBatch(files);return;}
+  if(/\.(osz|pfmap)$/i.test(file.name)){void importOsu(file);return;}
+  toast('Use Import a map to add a .osu chart with its original audio.');return;
  }
- if(files.length>1){void importBatch(files,options??undefined);return;}
- if(/\.(osz|pfmap)$/i.test(file.name)){void importOsu(file);return;}
- void importWithIntent(file,options??undefined);
+ showAudioImportOptions(files,options??undefined);
 };
 $('backToSongs').onclick=()=>{
  const g=game;
  if(!g||g.videoFormat||liveHudEditor||g.editorPreview||g.studioReturn)return;
- if(g.online){++loadToken;exitGame();multiplayerRoom?.close();return;}
+ if(g.online){++loadToken;multiplayerRoom?.returnToLobby({abort:!g.ended});exitGame();tabTo('multiplayer');return;}
  const target=g.replay?.mode==='campaign'&&g.track.official?'campaign':g.replay?'free':tab;
  ++loadToken;
  exitGame();
@@ -2584,7 +2708,7 @@ window.addEventListener('keydown',e=>{
   if(game.videoFormat)return;
   if(e.code==='Space'){e.preventDefault();if(!game.ended)game.resumeDeadline!=null?pause():game.paused?resume():pause();return;}
   const lane=findBoundLane(game.prefs,e.code);if(lane>=0){e.preventDefault();hit(lane,e.code);}
- }else if(e.code==='Space'&&!modal.open&&(tab==='free'||tab==='campaign')&&!['BUTTON','INPUT','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();start();}
+ }else if(e.code==='Space'&&!modal.open&&(tab==='free'||tab==='campaign')&&!['BUTTON','INPUT','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();playWithParty();}
 });
 window.addEventListener('keyup',e=>{const l=game?findBoundLane(game.prefs,e.code):-1;if(l>=0)release(l,e.code);});function handleGameFocusLost(){
  if(!game||game.ended)return;
