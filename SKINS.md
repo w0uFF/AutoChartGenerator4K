@@ -4,19 +4,19 @@ Open **Settings → Skins**. Ethereal Prism is the default for new profiles. Exi
 
 ## Appearance presets
 
-Choose a complete starter set in **Options → Skins → Appearance preset**. It sets notes and receptors, HUD and judgments, the matching highway and the gameplay background. The separate selectors remain available; when you mix components, the preset shows **Custom mix**. Campaign rewards and local imports are still separate.
+Choose a complete starter set in **Options → Customization → Skins → Appearance preset**. It sets notes and receptors, HUD and judgments, the matching highway and the gameplay background. The separate selectors remain available; when you mix components, the preset shows **Custom mix**. Campaign rewards and local imports are still separate.
 
 ## Highway skin
 
-In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Ethereal Prism · Foundry** is the default for new profiles. Other highways show their matching preset family first, and the original **Classic Copper** stays available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.
+In **Options → Customization → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Ethereal Prism · Foundry** is the default for new profiles. Other highways show their matching preset family first, and the original **Classic Copper** stays available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.
 
 ## Manage custom skins
 
-In **Options → Skins → Manage custom skins**, select one or more skins added to this browser and confirm removal. Built-in skins and Campaign rewards are not listed. If an active skin is removed, Arrow Neon is used in its place. Runs and scores are not deleted.
+In **Options → Customization → Skins → Manage custom skins**, select one or more skins added to this browser and confirm removal. Built-in skins and Campaign rewards are not listed. If an active skin is removed, Arrow Neon is used in its place. Runs and scores are not deleted.
 
 ## Gameplay background
 
-In **Options → Skins → Gameplay background**, choose the art separately from your notes and judgments. Pick a skin or **Default playfield**, choose a PNG, JPEG or WebP under 8 MiB, then select **Save settings**. The next run uses your image. **Restore original art** removes the override for that skin; it does not change note or judgment art. Menu backgrounds do not change. Hallway visibility remains in **Display**.
+In **Options → Customization → Skins → Gameplay background**, choose the art separately from your notes and judgments. Pick a skin or **Default playfield**, choose a PNG, JPEG or WebP under 8 MiB, then select **Save settings**. The next run uses your image. **Restore original art** removes the override for that skin; it does not change note or judgment art. Menu backgrounds do not change. Hallway visibility remains in **Display**.
 
 Native **.wbskin** exports can include the image assigned to the exported skin. Older native skin packs still import. osu!mania **.osk** exports do not include the WuffBeat gameplay background.
 

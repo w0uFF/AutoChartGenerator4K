@@ -1,0 +1,16 @@
+body [data-wordmark="customization"] {
+ --word-image:url("customization-661.svg");
+ --word-ratio:8.9231;
+}
+@media (max-width:660px) {
+ #settingsModal .settings-tabs {grid-template-columns:repeat(6,minmax(52px,1fr)) minmax(100px,1.65fr)}
+ #settingsModal [data-wordmark="customization"] {--word-height:10px;}
+}
+#settingsModal .settings-actions{flex-wrap:wrap}
+#settingsModal .settings-reset-buttons{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#settingsModal .settings-reset-status{flex:0 0 100%;margin:0;color:#eacfb5;font-size:.81rem}
+#settingsModal .settings-reset-status:empty{display:none}
+#settingsModal .settings-reset-confirm{width:100%;padding:10px;border:1px solid #bc927071;border-radius:8px;background:#31221e}
+#settingsModal .settings-reset-confirm[hidden],#settingsModal .settings-reset[hidden]{display:none}
+#settingsModal .settings-reset-confirm p{margin:0 0 8px;color:#edded1;font-size:.85rem}
+#settingsModal .settings-reset-confirm button{margin:0 4px 3px 0}
