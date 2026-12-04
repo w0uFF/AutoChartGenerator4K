@@ -1,0 +1,7 @@
+header .brand,
+header .brand * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
