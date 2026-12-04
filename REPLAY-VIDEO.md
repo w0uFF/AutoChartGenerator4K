@@ -41,3 +41,5 @@ The replay performance panel separates current combo from maximum combo. Exporte
 New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Keep the recording tab visible and focused.
 
 Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
+
+Turn on **Options → General → Auto-record runs** to reveal quick controls for note hit sounds and the recorded skin. The default preset changes only the automatic video, not the live or saved replay skin.
