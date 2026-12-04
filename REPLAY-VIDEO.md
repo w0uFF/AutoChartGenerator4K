@@ -18,13 +18,13 @@ The browser keeps up to five auto-recordings, within a 512 MiB cache, separate f
 
 ## Playing or downloading a video
 
-Manual exports and automatic recordings both begin with an animated title card and a 3‑2‑1 countdown. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
+Watch Replay and new recordings use the same WuffBeat presentation, including the on-stage countdown. The saved hallway, note skin, combo and judgment positions are respected; the surrounding replay panels keep a consistent layout. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
 
 Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again to get the new intro; redownloading the cached video does not add one.
 
 The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
-Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The title card shows the song, difficulty and player name. Watch Replay also retains its on-screen countdown. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
+Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The header keeps WuffBeat PulseFour, the song, difficulty, and player name visible. Auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
 
 New runs remember the equipped note and HUD skins along with scroll direction, playfield position, hallway and HUD settings. Watching a replay restores that look. The video compositor uses the run's actual score, combo and judgment sprites, respecting hidden feedback while retaining the recorded key overlay. Older runs without a saved appearance use the current skin; removed local skin packs fall back to Arrow Neon. A video that was already downloaded must be exported again.
 

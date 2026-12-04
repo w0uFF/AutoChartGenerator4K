@@ -1,0 +1,31 @@
+#game .video-export-banner:not([hidden]) {
+ position:fixed;z-index:12;right:clamp(10px,2vw,24px);bottom:clamp(10px,2vw,24px);
+ left:auto;max-width:min(360px,calc(100vw - 20px));justify-content:start;
+ border:1px solid #81624d;border-radius:12px;background:#231b1af5;color:#f7e3ce;
+ box-shadow:0 12px 32px #0007;padding:.7rem .8rem;
+}
+#game .video-export-banner strong { line-height:1.35;color:#f3c69d; }
+#game[data-replay] .game-top {
+ border-color:#806047;
+ background:linear-gradient(180deg,#2c211cf7,#1f1718f4);
+}
+#game[data-replay] .game-heading .eyebrow {color:#ebad80;}
+#game[data-replay] .countdown:not(:empty) {color:#fff2df;text-shadow:0 0 24px #291712,0 3px 4px #18101e;}
+#game.replay-capture-mirror {
+ position:fixed;inset:0;pointer-events:none;opacity:0;z-index:-10;
+}
+#game[data-replay] .rightside .keylegend {display:none;}
+#game[data-replay] > .input-overlay:not([hidden]) {
+ position:fixed;right:clamp(10px,2vw,24px);bottom:clamp(10px,2vw,24px);
+ z-index:4;margin:0;padding:7px;max-width:calc(100vw - 20px);
+ border:1px solid #81624d;border-radius:10px;background:#231b1af5;
+}
+#game[data-replay] .video-export-banner:not([hidden]) {right:auto;left:clamp(10px,2vw,24px);}
+#game[data-replay] .game-heading-text h2 {max-width: min(58vw, 35rem);}
+
+#game[data-replay]:not([hidden]) .game-top,
+#game[data-replay]:not([hidden]) .game-layout > .game-side:not(.rightside) {
+ background:linear-gradient(155deg,#2c221de0,#171315bf);
+ border-color:#96745a77;
+}
+#game[data-replay] .replay-live-combo {display:flex;flex-direction:column;gap:.22rem;}

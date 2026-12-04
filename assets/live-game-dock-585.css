@@ -1,0 +1,52 @@
+/* Keep the action rail out of recorded/replay layouts. */
+#game:not([hidden]):not([data-replay]) {
+ display:flex;
+ flex-direction:column;
+ padding-block-start:max(52px,calc(env(safe-area-inset-top) + 46px));
+}
+#game:not([data-replay]) > .video-export-banner {order:0;}
+#game:not([data-replay]) > .game-layout {
+ order:1;
+ flex:1 0 auto;
+ height:auto;
+ min-height:min(260px,52dvh);
+}
+#game:not([data-replay]) > .input-overlay {order:2;margin-block-end:6px;}
+#game:not([data-replay]) > .game-top {
+ order:3;
+ border-top:1px solid var(--chrome-line,#674853);
+ border-bottom:0;
+}
+#game:not([data-replay]) > .game-bottom {
+ order:4;
+ padding-block-end:env(safe-area-inset-bottom);
+}
+#game:not([data-replay]) #backToSongs {
+ position:fixed;
+ inset-block-start:max(7px,env(safe-area-inset-top));
+ inset-inline-start:max(12px,env(safe-area-inset-left));
+ z-index:12;
+ background:var(--chrome-panel,#241a20);
+}
+@media (max-height:520px) and (orientation:landscape) {
+ #game:not([data-replay]) > .game-top {min-height:60px;padding-block:6px;gap:10px;}
+ #game:not([data-replay]) > .game-top h2 {font-size:clamp(.85rem,2.1vw,1.15rem);}
+ #game[data-scroll-axis=horizontal]:not([data-replay]) > .game-layout {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(135px,1fr) auto;
+  min-height:0;
+  padding-block:6px;
+  gap:6px;
+ }
+ #game[data-scroll-axis=horizontal]:not([data-replay]) .game-layout > .game-side:not(.rightside) {padding:4px 10px 6px;}
+ #game[data-scroll-axis=horizontal]:not([data-replay]) .game-side :is(.eyebrow,.judges),
+ #game[data-scroll-axis=horizontal]:not([data-replay]) .game-layout > .rightside {display:none;}
+ #game[data-scroll-axis=horizontal]:not([data-replay]) .game-side small {grid-row:1;margin:0;}
+ #game[data-scroll-axis=horizontal]:not([data-replay]) :is(#score,#accuracy,#maxCombo) {grid-row:2;}
+}
+#game:not([hidden]):not([data-replay]) > .game-top,
+#game:not([hidden]):not([data-replay]) .game-layout > .game-side:not(.rightside) {
+ background:linear-gradient(155deg,#2c221dc9,#171315b8);
+ border-color:#96745a77;
+}
+#game:not([hidden]) .game-layout > .rightside {display:none;}
