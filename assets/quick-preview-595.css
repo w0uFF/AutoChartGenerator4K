@@ -34,11 +34,25 @@
 #quickPreviewHost .banner-preview-actions button[data-art-ready]>img {display:block;}
 #quickPreviewHost .banner-preview-actions button[data-art-ready]>svg {display:none;}
 #quickPreviewHost .banner-preview-volume-pop {
- display:none;inset:100% auto auto 50%;transform:translateX(-50%);padding:4px 2px;
+ display:grid;inset:100% auto auto 50%;transform:translate(-50%,-2px);padding:4px 2px;
+ visibility:hidden;opacity:0;pointer-events:none;
+ transition:opacity 110ms ease 45ms,transform 110ms ease 45ms,visibility 0s linear 155ms;
 }
-#quickPreviewHost .banner-preview-volume:is([data-touch-open],:not([data-input]):focus-within) .banner-preview-volume-pop {display:grid;}
+#quickPreviewHost .banner-preview-volume:is([data-touch-open],:not([data-input]):focus-within) .banner-preview-volume-pop {
+ visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0);
+ transition-delay:0s;
+}
 @media (hover:hover) {
- #quickPreviewHost .banner-preview-volume:hover .banner-preview-volume-pop {display:grid;}
+ #quickPreviewHost .banner-preview-volume:hover .banner-preview-volume-pop {
+  visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0);
+  transition-delay:55ms,55ms,0s;
+ }
+ #quickPreviewHost .banner-preview-volume:not([data-input]):focus-within .banner-preview-volume-pop {
+  transition-delay:0s;
+ }
+}
+@media (prefers-reduced-motion:reduce) {
+ #quickPreviewHost .banner-preview-volume-pop {transition:none;transform:translateX(-50%);}
 }
 #quickPreviewHost .banner-preview-volume-pop input {
  appearance:auto;writing-mode:vertical-lr;direction:rtl;
