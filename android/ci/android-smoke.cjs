@@ -86,7 +86,7 @@ async function fixturePicker(device) {
   await device.tap('#pickMapImport');
   await device.tap('#chooseOsuPackage');
   await waitFor(()=>/documentsui/i.test(adb('shell','dumpsys','activity','activities').split('\n').filter(line=>/ResumedActivity|mResumedActivity/.test(line)).join(' ')), 'Android DocumentsUI opened');
-  let xml=uiDump();
+  let xml=await waitFor(()=>{const data=uiDump();return /<hierarchy/.test(data)&&data;},'stable Android DocumentsUI hierarchy',50000);
   if(!tapNode(xml,/text="Alpha-Import(?:\.pfmap)?"/i)) {
     assert(tapNode(xml,/content-desc="Show roots"/i),'system picker sidebar available');
     xml=await waitFor(()=>{const data=uiDump();return /text="Downloads"/.test(data)&&data;},'Downloads sidebar');
@@ -97,7 +97,8 @@ async function fixturePicker(device) {
   // With multi-select DocumentsUI can select a file without returning until Open is pressed.
   await delay(700);
   if(/documentsui/i.test(adb('shell','dumpsys','activity','activities').split('\n').filter(line=>/ResumedActivity|mResumedActivity/.test(line)).join(' '))) {
-    tapNode(uiDump(),/text="Open"|resource-id="[^"]+action_menu_select"/i);
+    const confirm=await waitFor(()=>{const data=uiDump();return /<hierarchy/.test(data)&&data;},'stable picker confirmation',20000);
+    tapNode(confirm,/text="Open"|resource-id="[^"]+action_menu_select"/i);
   }
   await waitFor(()=>device.evalJs('document.body.innerText.includes("Android Alpha Fixture")'), 'imported map appears in the native game',45000);
   console.log('PASS: Android system picker imported the test chart into the native game.');
@@ -158,10 +159,18 @@ async function duel(device) {
       tracks:document.querySelectorAll("script[src]").length}))()`);
     assert(proof.mobile&&proof.secure&&proof.bundle==='1'&&proof.tracks>=1,JSON.stringify(proof));
     console.log('PASS: APK-loaded game bundle in trusted HTTPS context.');
-    await fixturePicker(device);
+    let pickerError;
+    try {
+      await fixturePicker(device);
+    } catch (error) {
+      pickerError=error;
+      console.error('Native document picker check failed:',error);
+      adb('shell','am','start','-n','io.wuffbeat.mobile.alpha/io.wuffbeat.mobile.MainActivity');
+    }
     await duel(device);
+    if(pickerError) throw pickerError;
   } catch(error) {
-    await fs.writeFile(path.join(temp,'wuffbeat-failure.xml'),uiDump()).catch(()=>{});
+    try {await fs.writeFile(path.join(temp,'wuffbeat-failure.xml'),uiDump());} catch {}
     console.error(error);
     if(device) console.error(await device.text('#roomStatus').catch(()=>'?'));
     process.exitCode=1;
