@@ -1,0 +1,7 @@
+/* The archive uses its own original surface without replacing the game header. */
+:root body:has(#game[hidden]):has(#patchNotesView:not([hidden])) {
+  background: #151315;
+}
+:root body:has(#game[hidden]):has(#patchNotesView:not([hidden]))::before {
+  background: radial-gradient(ellipse at top, #30221d, transparent 37rem), #151315;
+}
