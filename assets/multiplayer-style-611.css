@@ -1,0 +1,33 @@
+/* Multiplayer uses the same wordmark, touch target and banner frame as the other pages. */
+body[data-multiplayer-draft]>header #nav .multiplayer-nav {
+ min-width:44px;
+}
+@media (max-width:575px) {
+ body[data-multiplayer-draft]>header #nav .multiplayer-nav {min-width:0;}
+}
+#menu #multiplayerView .multiplayer-hero {
+ display:grid;align-items:stretch;min-height:0;height:auto;padding:0;
+ container-type:inline-size;
+}
+#menu #multiplayerView .multiplayer-hero::after {content:none;}
+#menu #multiplayerTitle {
+ position:absolute;z-index:1;inset:0;display:grid;place-items:center;
+ margin:0;padding:8px;
+ font:900 italic clamp(1.45rem,6.1vw,4.7rem)/1.07 var(--menu-display,system-ui,sans-serif);
+ text-transform:uppercase;text-align:center;color:#ffe9cf;
+}
+#menu .multiplayer-hero:has(#multiplayerTitle:focus-visible) {outline:2px solid #edc49d;outline-offset:-3px;}
+@media (forced-colors:none) {
+ #menu .multiplayer-hero:has([data-page-banner-image][data-ready]) #multiplayerTitle {
+  clip-path:inset(50%);white-space:nowrap;overflow:hidden;
+ }
+}
+#menu .multiplayer-hero .menu-dog {
+ inset-inline-start:var(--dog-x);inset-block-start:var(--dog-y,94.5%);
+ inline-size:clamp(44px,6.3vw,82px);block-size:clamp(44px,6.3vw,82px);
+}
+#menu .multiplayer-hero .menu-dog--multiplayer-bulldog {--dog-x:22%;}
+#menu .multiplayer-hero .menu-dog--multiplayer-collie {--dog-x:78%;}
+@media (max-width:570px) {
+ #menu .multiplayer-hero .menu-dog {inline-size:44px;block-size:44px;--dog-y:89%;}
+}
