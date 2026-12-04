@@ -1,0 +1,46 @@
+#menu .page-banner-art[data-dog-ready]::before {content:none;}
+body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
+ background:linear-gradient(var(--shared-veil),var(--shared-veil)),
+ url("wuffbeat/banner-continuation-568.webp") center top / cover no-repeat;
+}
+#menu button.menu-dog {
+ appearance:none;display:grid;place-items:center;min-inline-size:44px;min-block-size:44px;
+ margin:0;padding:0;border:0;border-radius:6px;box-shadow:none;background:none;cursor:pointer;
+}
+#menu button.menu-dog:focus-visible {outline:2px solid #ffce9c;outline-offset:1px;}
+#menu button.menu-dog .menu-dog-art {
+ display:block;background:var(--carving) center bottom / contain no-repeat;
+ transform-origin:center 96%;pointer-events:none;
+}
+#menu .page-banner-art .menu-dog--banner {
+ position:absolute;z-index:2;
+ inset-inline-start:var(--carving-x,48%);inset-block-start:var(--carving-y,75%);
+ inline-size:clamp(44px,5vw,73px);block-size:clamp(44px,4.2vw,62px);
+ transform:translate(-50%,-50%);
+}
+#menu .menu-dog--banner .menu-dog-art {
+ inline-size:clamp(35px,5vw,73px);block-size:clamp(28px,4.2vw,62px);opacity:.69;
+}
+#menu :is([data-page-banner="campaign"],[data-page-banner="campaign-profiles"],[data-page-banner="scores"]) .menu-dog--banner {
+ inset-inline-start:calc(50% + var(--dog-paw-x) * max(100cqw,300cqh));
+ inset-block-start:calc(50% + var(--dog-paw-y) * max(calc(100cqw / 3),100cqh));
+ transform:translate(-50%,-100%);align-items:end;
+}
+#menu button.menu-dog--background {
+ --carving:url("wuffbeat/dogs/stand.webp");
+ flex:none;
+}
+#menu .menu-dog--background .menu-dog-art {
+ inline-size:clamp(42px,6.1vw,90px);aspect-ratio:1.12;opacity:.81;
+}
+@media(min-width:1350px){
+ #menu button.menu-dog--background {
+  position:fixed;left:clamp(8px,2.1vw,36px);bottom:clamp(17px,7vh,65px);z-index:1;
+ }
+}
+@media (max-width:570px) {
+ #menu .menu-dog--banner .menu-dog-art {inline-size:36px;block-size:29px;}
+}
+@media (forced-colors:active) {
+ #menu button.menu-dog:focus-visible {outline-color:Highlight;}
+}
