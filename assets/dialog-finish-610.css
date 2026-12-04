@@ -1,0 +1,132 @@
+:root {
+ --dialog-glass-fg:var(--chrome-text,#fff1de);
+ --dialog-glass-muted:var(--chrome-muted,#dbc7b4);
+ --dialog-glass-edge:color-mix(in srgb,var(--chrome-primary,#deaf88) 45%,#4c352a);
+ --dialog-glass-top:color-mix(in srgb,var(--chrome-panel,#302623) 93%,transparent);
+ --dialog-glass-bottom:color-mix(in srgb,var(--chrome-well,#251c17) 90%,transparent);
+ --dialog-glass-card:color-mix(in srgb,var(--chrome-well,#251c17) 72%,transparent);
+ --dialog-close-art:url("wuffbeat/controls/close-610.webp");
+}
+body :is(dialog#modal:has(#modalContent),dialog#settingsModal,dialog#bridgeVersions,.hud-live-editor .hud-live-panel,.pf-select-popover[popover]) {
+ color:var(--dialog-glass-fg);
+ background:linear-gradient(145deg,var(--dialog-glass-top),var(--dialog-glass-bottom)) !important;
+ border-color:var(--dialog-glass-edge);
+ box-shadow:0 16px 54px #130b08a8,inset 0 1px #ffdeb017;
+ -webkit-backdrop-filter:blur(13px);
+ backdrop-filter:blur(13px);
+}
+:is(dialog#modal,dialog#settingsModal,dialog#bridgeVersions)::backdrop { background:rgb(17 11 8 / .61); }
+#settingsModal .settings-shell :is(.settings-header,.settings-tabs,.settings-scroll,.settings-actions) {
+ background:linear-gradient(135deg,#402c2038,#1e15122b);
+ border-color:color-mix(in srgb,var(--dialog-glass-edge) 65%,transparent);
+}
+#settingsModal .settings-shell .settings-group { background:var(--dialog-glass-card); }
+.hud-live-editor {
+ --hue:var(--chrome-primary,#deaf88);
+ --ink:var(--dialog-glass-fg);
+ --muted:var(--dialog-glass-muted);
+ --line:color-mix(in srgb,var(--dialog-glass-edge) 72%,transparent);
+}
+.hud-live-editor .hud-live-panel { -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+.hud-live-editor .hud-live-panel .hud-live-select[aria-pressed=true],
+.hud-live-editor .hud-live-panel .hud-live-select:hover,
+.hud-live-editor .hud-live-panel .hud-live-reset:not(:disabled):hover,
+.hud-live-editor .hud-live-position input {
+ background:color-mix(in srgb,var(--chrome-raised,#493323) 90%,transparent);
+ border-color:var(--dialog-glass-edge);
+}
+#bridgeVersions #bridgeVersionsTitle { margin:3px 0 0; line-height:1.13; }
+#bridgeVersions {
+ width:min(676px,calc(100% - 24px));
+ scrollbar-width:thin;
+ scrollbar-color:var(--dialog-glass-edge) transparent;
+ overscroll-behavior:contain;
+}
+#bridgeVersions article {
+ display:flex; flex-direction:column; gap:5px;
+ background:var(--dialog-glass-card);
+ border-color:color-mix(in srgb,var(--dialog-glass-edge) 65%,transparent);
+ min-width:0;
+ overflow-wrap:anywhere;
+}
+#bridgeVersions article p { margin:0; }
+#bridgeVersions article p:nth-of-type(2) { margin-block-end:5px; font-size:.86rem; }
+#bridgeVersions .bridge-versions-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#bridgeVersions .bridge-version-actions { margin-block-start:auto; padding-block-start:5px; }
+#bridgeVersions .bridge-version-actions .primary {
+ color:#251710; background:var(--chrome-primary,#dfb590);
+ display:flex; align-items:center; min-block-size:42px; inline-size:100%;
+}
+#bridgeVersions .bridge-version-actions .primary:hover { background:#f0d0a8; }
+#bridgeVersions .bridge-version-actions :not(.primary) {
+ color:var(--dialog-glass-muted); text-underline-offset:3px; font-size:.81rem;
+}
+#bridgeVersions [data-bridge-close] { margin:-5px -5px 0 0; }
+@media (max-width:560px) {
+ #bridgeVersions .bridge-versions-list {grid-template-columns:minmax(0,1fr);}
+}
+:is(#modal,#settingsModal,#bridgeVersions,.hud-live-panel,.pf-select-popover) button.wuff-close {
+ display:grid;place-items:center;flex:none;
+ box-sizing:border-box; inline-size:44px; block-size:44px;
+ min-inline-size:44px; min-block-size:44px;
+ padding:0; border:0; border-radius:10px;
+ background:none; box-shadow:none; color:var(--dialog-glass-fg);
+ font:650 23px/1 system-ui,sans-serif;
+ isolation:isolate;
+}
+button.wuff-close:not(.modal-dismiss) { position:relative; }
+:is(#modal,#settingsModal,#bridgeVersions,.hud-live-panel,.pf-select-popover) button.wuff-close:hover {
+ background:color-mix(in srgb,var(--chrome-primary,#dfb590) 14%,transparent);
+}
+:is(#modal,#settingsModal,#bridgeVersions,.hud-live-panel,.pf-select-popover) button.wuff-close:focus-visible {
+ outline:2px solid var(--chrome-primary,#dfb590); outline-offset:1px;
+}
+button.wuff-close:disabled { opacity:.45;cursor:default; }
+button.wuff-close::before {
+ content:""; position:absolute; inset:4px;
+ background:var(--dialog-close-art) center / contain no-repeat;
+ pointer-events:none; z-index:1;
+}
+button.wuff-close:hover:not(:disabled)::before { filter:brightness(1.13); }
+button.wuff-close:active:not(:disabled)::before { filter:brightness(.94); }
+:is(#modal,#settingsModal)>.modal-dismiss { inset-block-start:9px; inset-inline-end:10px; }
+#modal:not(:has(.settings-shell))>#modalContent>:is(h2,.eyebrow) { padding-inline-end:48px; }
+#settingsModal .settings-shell .settings-header { padding-inline-end:64px; }
+.pf-select-popover .pf-select-bar {
+ min-height:46px; background:var(--dialog-glass-top); padding-block:0;
+ border-color:var(--dialog-glass-edge);
+}
+@media (prefers-reduced-transparency:reduce) {
+ :root {
+  --dialog-glass-top:var(--chrome-panel,#302623);
+  --dialog-glass-bottom:var(--chrome-well,#251c17);
+  --dialog-glass-card:var(--chrome-well,#251c17);
+ }
+ body :is(dialog#modal:has(#modalContent),dialog#settingsModal,dialog#bridgeVersions,.hud-live-editor .hud-live-panel,.pf-select-popover[popover]) {
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+ }
+}
+@media (forced-colors:active) {
+ :is(#modal,#settingsModal,#bridgeVersions,.hud-live-panel,.pf-select-popover) button.wuff-close {
+  color:ButtonText; background:ButtonFace; border:1px solid ButtonText;
+ }
+ button.wuff-close::before { content:none; }
+}
+
+#bridgeVersions { overflow:hidden; }
+#bridgeVersions .bridge-versions-content {
+ display:grid; grid-template-rows:auto minmax(0,1fr);
+ max-height:calc(100dvh - 26px);
+}
+#bridgeVersions .bridge-versions-scroll {
+ min-height:0; overflow:auto; overscroll-behavior:contain;
+ scrollbar-width:thin; scrollbar-color:var(--dialog-glass-edge) transparent;
+ padding-inline-end:3px;
+}
+html:has(#freeLibraryToolbar:not([hidden])) { overflow-anchor:none; }
+#settingsModal .settings-shell { grid-template-columns:minmax(0,1fr); }
+@media (max-width:360px) {
+ #settingsModal .settings-actions { column-gap:4px; padding-inline:7px; }
+ #settingsModal .settings-commit { gap:3px; }
+ #settingsModal .settings-shell .settings-actions button { padding-inline:6px; min-inline-size:0; }
+}

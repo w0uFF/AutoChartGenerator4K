@@ -686,6 +686,11 @@ function visibleFreeScrollAnchor(){
  return null;
 }
 function saveFreeScroll(){if(tab==='free'&&!game)freeScrollMemory.save(currentFreeScrollKey(),{top:window.scrollY,anchor:visibleFreeScrollAnchor()});}
+function renderFreeSortChange(){
+ const {scrollY:top,scrollX:left}=window;
+ renderTrackList();
+ if(window.scrollY!==top||window.scrollX!==left)window.scrollTo({top,left,behavior:'instant'});
+}
 function renderFreeFilterChange(){
  renderTrackList();
  const position=freeScrollMemory.read(currentFreeScrollKey());
@@ -708,7 +713,7 @@ const starsLabel=stars=>starFormat.format(stars)+' ★ est.';
 const librarySort=$('librarySort');
 let libraryRatingsUnavailable=false;
 const ratings=makeLibraryRatings({
- onUpdate:()=>{if(game)return;if(tab==='free')renderTrackList();else if(tab==='campaign')renderDifficultyRatings();},
+ onUpdate:()=>{if(game)return;if(tab==='free')renderFreeSortChange();else if(tab==='campaign')renderDifficultyRatings();},
  onUnavailable:()=>{libraryRatingsUnavailable=true;}
 });
 const referenceRating=track=>libraryRatingsUnavailable?null:libraryReferenceRating(track,ratings.get(track)?.ratings,isDifficultySort(librarySearchState.sort));
@@ -739,7 +744,7 @@ librarySort.addEventListener('click',event=>{
   if(librarySearchState.sort===rule.choices[rule.current])rule.current=1-rule.current;
   librarySearchState.sort=rule.choices[rule.current];
  }
- syncSortButtons();renderFreeFilterChange();
+ syncSortButtons();renderFreeSortChange();saveFreeScroll();
 });
 syncSortButtons();
 const libraryQuery=$('libraryQuery');

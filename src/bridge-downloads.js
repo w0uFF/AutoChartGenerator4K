@@ -63,14 +63,15 @@ export function mountBridgeDownloads(doc=document){
  const render=()=>{
  const choice=browserBridge();
  dlg.innerHTML=`<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2 id="bridgeVersionsTitle">Local Bridge downloads</h2></div>
- <button class="secondary" type="button" data-bridge-close aria-label="Close versions" autofocus>×</button></header>
+ <button class="wuff-close" type="button" data-bridge-close aria-label="Close versions" title="Close versions" autofocus><span aria-hidden="true">×</span></button></header>
+ <div class="bridge-versions-scroll">
  <p>Pick the system you’ll run Local Bridge on. Local audio files and beatmaps don’t need it.</p>
  ${!choice?'<p class="bridge-versions-note">No build was detected for this device. You can still download a version for another computer.</p>':''}
  <div class="bridge-versions-list">${Object.entries(bridgeDownloads).map(([id,item])=>`
   <article><h3>${item.name} ${id===choice?'<small>For this device</small>':''}</h3>
   <p>${item.platform}</p><p>${item.instructions}</p>
   <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>Download for ${item.name}</a>
-  <a href="${item.source}" download>Source</a><a href="${item.file}.sha256">SHA-256</a></div></article>`).join('')}</div></div>`;
+  <a href="${item.source}" download>Source</a><a href="${item.file}.sha256">SHA-256</a></div></article>`).join('')}</div></div></div>`;
  dlg.querySelector('[data-bridge-close]').onclick=()=>dlg.close();
  };
  render();
