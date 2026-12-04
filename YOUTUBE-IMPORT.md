@@ -1,8 +1,8 @@
-# Import music from a link on Windows
+# Import music from a link
 
-Open **Import or generate → Generate from audio → Import from YouTube or SoundCloud**. This option uses **Local Bridge** for Windows (64-bit). For first-time setup, expand **About Local Bridge & download** to get the executable, source code, and SHA-256 checksum. The executable is unsigned; do not bypass operating system or antivirus warnings. Setup installs verified dependencies in your Windows user folder and does not require administrator access.
+In WuffBeat, open **Import from YouTube or SoundCloud**. **Download Local Bridge** recommends the build for your device. **All versions** lists the Windows and Linux downloads, source code and SHA-256 checksums, even if you're downloading for a different computer. Builds are unsigned; do not bypass operating system or antivirus warnings. First run downloads verified dependencies in your user folder. No administrator access needed.
 
-Open Local Bridge and select **Check connection** if needed. If the browser requests local network access, allow it only if you intend to use Local Bridge. The running Bridge appears near the Windows clock, sometimes under hidden icons. It does not start automatically with Windows.
+Open Local Bridge and select **Check connection** if needed. If the browser requests local network access, allow it only if you intend to use Local Bridge. On Windows, the running Bridge appears near the clock, sometimes under hidden icons. On Linux x86-64, extract the archive and run `./WuffBeat-Local-Bridge` in a terminal in the extracted folder. Keep the terminal open while importing. On Steam Deck, [switch to Desktop Mode](https://help.steampowered.com/en/faqs/view/671A-4453-E8D2-323C) first. Use **Stop helper** or Ctrl+C to stop the Linux build.
 
 Paste one public YouTube video or full SoundCloud track URL, confirm you have permission to download it, then select **Import link**. Not every link works; the importer does not support private, sign-in-only, or playlist imports. For Bandcamp or other services, use an audio file downloaded with the artist's permission.
 

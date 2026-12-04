@@ -1,0 +1,312 @@
+import {bridgeDownloadMarkup,bridgeVersionsButton,recommendedBridge,bridgeDownloads} from './bridge-downloads.js';
+import {normalizeLinkedAAC} from './link-aac.js';
+import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
+const localEndpoint='http://127.0.0.1:8937/v1/import';
+const maxBytes=64*1024*1024;
+const mediaEndpoint='http://127.0.0.1:8937/v2/media-import';
+const supportedTypes={'.m4a':'audio/mp4','.webm':'audio/webm','.mp3':'audio/mpeg','.opus':'audio/ogg','.mp4':'video/mp4'};
+const platforms={youtube:'YouTube',soundcloud:'SoundCloud',bandcamp:'Bandcamp',vimeo:'Vimeo',dailymotion:'Dailymotion'};
+const platformList=Object.values(platforms).join(', ');
+const videoId=/^[A-Za-z0-9_-]{11}$/;
+
+export function youtubeVideoURL(input){
+ let url;
+ try{url=new URL(String(input).trim());}catch{throw Error('Paste a single YouTube video link.');}
+ if(url.protocol!=='https:'||url.port||url.username||url.password)throw Error('Use an HTTPS YouTube video link.');
+ const path=url.pathname.split('/').filter(Boolean);
+ let id='';
+ if(url.hostname==='youtu.be'&&path.length===1)id=path[0];
+ else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)){
+  if(path.length===1&&path[0]==='watch'){
+   const ids=url.searchParams.getAll('v');if(ids.length===1)id=ids[0];
+  }else if(path.length===2&&path[0]==='shorts')id=path[1];
+ }
+ if(!videoId.test(id))throw Error('Use a single YouTube watch, Shorts or youtu.be link.');
+ return 'https://www.youtube.com/watch?v='+id;
+}
+
+export function mediaLink(input){
+ const raw=String(input).trim();
+ let url;
+ try{url=new URL(raw);}catch{throw Error('Paste a link to one public track or video.');}
+ if(url.protocol!=='https:'||url.port||url.username||url.password||raw.length>1024)throw Error('Use an HTTPS link to a single public track or video.');
+ const h=url.hostname;
+ if(['youtu.be','youtube.com','www.youtube.com','m.youtube.com'].includes(h))return {platform:'youtube',url:youtubeVideoURL(raw)};
+ const platform=
+  /^(www\.|m\.)?soundcloud\.com$/.test(h)?'soundcloud':
+  /^[a-z0-9-]+\.bandcamp\.com$/.test(h)?'bandcamp':
+  /^(www\.)?vimeo\.com$/.test(h)?'vimeo':
+  /^(www\.)?dailymotion\.com$/.test(h)||h==='dai.ly'?'dailymotion':null;
+ if(!platform)throw Error('Supported sources: '+platformList+'.');
+ url.hash='';
+ return {platform,url:url.href};
+}
+export function fetchYouTubeAudio({url,...options}){
+ return fetchLinkedAudio({canonical:youtubeVideoURL(url),endpoint:localEndpoint,...options});
+}
+export function fetchMediaAudio({url,...options}){
+ const link=mediaLink(url);
+ return fetchLinkedAudio({canonical:link.url,endpoint:mediaEndpoint,platform:link.platform,...options});
+}
+async function fetchLinkedAudio({canonical,endpoint,platform,code,authorized,signal,request=fetch}){
+ const key=String(code).trim();
+ if(!codePattern.test(key))throw Error('Connect Local Bridge first.');
+ if(authorized!==true)throw Error('Confirm that you are allowed to download this media.');
+ let response;
+ try{
+  response=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-PulseFour-Code':key},
+   body:JSON.stringify({url:canonical,authorized:true}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',
+   referrerPolicy:'no-referrer',targetAddressSpace:'loopback',signal});
+ }catch(e){
+  if(e?.name==='AbortError')throw e;
+  throw Error('Could not reach the local helper. Open it and allow local network access for WuffBeat if prompted.');
+ }
+ if(!response.ok){
+  const payload=await response.json().catch(()=>({}));
+  throw Error(typeof payload.error==='string'?payload.error.slice(0,250):'The helper could not retrieve this media.');
+ }
+ const ext=response.headers.get('X-PulseFour-Extension'),type=Object.hasOwn(supportedTypes,ext)?supportedTypes[ext]:null;
+ const length=Number(response.headers.get('Content-Length'));
+ if(!type||!Number.isSafeInteger(length)||length<1||length>maxBytes)
+  throw Error('The local audio format or size is not supported.');
+ const body=await response.blob();
+ if(body.size!==length||body.size>maxBytes)throw Error('The audio transfer did not complete.');
+ let name='Imported audio';
+ try{name=decodeURIComponent(response.headers.get('X-PulseFour-Title')||name);}catch{}
+ name=name.replace(/[\x00-\x1f\x7f/\\]/g,' ').trim().slice(0,100)||'Imported audio';
+ const file=new File([body],name+ext,{type});
+ return platform==='soundcloud'&&ext==='.m4a'?normalizeLinkedAAC(file,signal):file;
+}
+
+const thumbnailEndpoint='http://127.0.0.1:8937/v2/thumbnail';
+const maxThumbnailBytes=512*1024;
+export function fetchYouTubeThumbnail(options){
+ return fetchPlatformThumbnail(options,'youtube');
+}
+export function fetchSoundCloudThumbnail(options){
+ return fetchPlatformThumbnail(options,'soundcloud');
+}
+async function fetchPlatformThumbnail({url,code,authorized,signal,request=fetch},platform){
+ if(authorized!==true||!codePattern.test(String(code).trim())||signal?.aborted)return null;
+ try{
+  const link=mediaLink(url);
+  if(link.platform!==platform)return null;
+  const response=await request(thumbnailEndpoint,{method:'POST',
+   headers:{'Content-Type':'application/json','X-PulseFour-Code':String(code).trim()},
+   body:JSON.stringify({url:link.url,authorized:true}),mode:'cors',credentials:'omit',
+   cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',targetAddressSpace:'loopback',signal});
+  if(!response.ok||response.headers.get('Content-Type')?.toLowerCase().split(';')[0]!=='image/jpeg')return null;
+  const length=Number(response.headers.get('Content-Length'));
+  if(!Number.isSafeInteger(length)||length<1||length>maxThumbnailBytes)return null;
+  const blob=await response.blob();
+  return blob.size===length?blob:null;
+ }catch{return null;}
+}
+
+const setupEndpoint='http://127.0.0.1:8937/v2/setup';
+const stopEndpoint='http://127.0.0.1:8937/v2/stop';
+const codePattern=/^[A-Za-z0-9_-]{22}$/;
+
+export function helperInformationMarkup(){
+ const os=recommendedBridge();
+ return `<div class="pf-helper-info">
+  <p>Local Bridge is an optional tool for Windows and Linux. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
+  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os==='linux'?'Extract the downloaded archive and run <code>./WuffBeat-Local-Bridge</code> from that folder. On Steam Deck, use Desktop Mode.':'Choose an available build for the computer that will run it.'}</p>
+  <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
+  <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os?bridgeVersionsButton():''}</div>
+ </div>`;
+}
+
+export async function fetchYouTubeSetup({signal,request=fetch}={}){
+ const response=await request(setupEndpoint,{method:'GET',mode:'cors',credentials:'omit',
+  cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',targetAddressSpace:'loopback',signal});
+ if(!response.ok)throw Error('Local setup is not responding.');
+ const status=await response.json();
+ if(status?.version!==2||!['installing','ready','error'].includes(status.status))throw Error('Unexpected local setup response.');
+ if(status.status==='ready'&&!codePattern.test(status.code))throw Error('Local setup did not send a valid pairing code.');
+ return {status:status.status,step:status.step,code:status.code,mediaPlatforms:Array.isArray(status.mediaPlatforms)?status.mediaPlatforms.filter(p=>typeof p==='string'&&Object.hasOwn(platforms,p)):['youtube'],coverPlatforms:Array.isArray(status.coverPlatforms)?status.coverPlatforms.filter(p=>p==='youtube'||p==='soundcloud'):['youtube'],message:typeof status.message==='string'?status.message.slice(0,230):''};
+}
+
+const companionKey='pulse-four-youtube-helper-paired:'+new URL('../',import.meta.url).pathname;
+export function helperWasPaired(storage){
+ try{return (storage??globalThis.localStorage)?.getItem(companionKey)==='true';}catch{return false;}
+}
+export function rememberPairedHelper(storage){
+ try{(storage??globalThis.localStorage)?.setItem(companionKey,'true');}catch{}
+}
+
+export function openYouTubeImport({modal,show,close,importFile,onBack,initialState}){
+ const abort=new AbortController();
+ const os=recommendedBridge(),build=bridgeDownloads[os];
+ const el=id=>modal.querySelector('#'+id);
+ const retry=initialState=>openYouTubeImport({modal,show,close,importFile,onBack,initialState});
+ const clearError=()=>{
+  const error=el('youtubeError');error.hidden=true;error.textContent='';
+ };
+ let pending=false,pairedCode='',readyPlatforms=[],coverPlatforms=[],poll=null,pollUntil=0,checking=false,known=helperWasPaired();
+ const remember=()=>{known=true;rememberPairedHelper();};
+ const offline=()=>{
+  connection('idle',known?'Helper not running':'Not connected');
+  el('youtubeSetup').hidden=false;
+  el('youtubeAbout').hidden=false;
+  el('youtubeStatus').textContent=known?
+   'Open your existing Local Bridge, then select “Check connection”. No reinstall needed.':
+   'Link imports need Local Bridge. If you already have it, open it and select “Check connection”. Otherwise, download it below.';
+ };
+ const update=()=>{
+  let isSoundCloud=false;
+  try{isSoundCloud=mediaLink(el('youtubeUrl').value).platform==='soundcloud';}catch{}
+  el('soundCloudCoverBridgeHint').hidden=!(isSoundCloud&&pairedCode&&readyPlatforms.includes('soundcloud')&&!coverPlatforms.includes('soundcloud'));
+  el('startYouTube').disabled=pending||!el('youtubeUrl').value.trim()||!el('youtubeAuthorized').checked||!pairedCode;
+  el('youtubeStop').hidden=!pairedCode;
+  el('youtubeTrayTip').hidden=!pairedCode;
+  el('youtubeStop').disabled=pending;
+ };
+ const endPoll=()=>{if(poll!==null)clearTimeout(poll);poll=null;pollUntil=0;};
+ const connection=(state,label)=>{
+  const pill=el('youtubeConnection');
+  if(pill.dataset.status!==state)pill.dataset.status=state;
+  if(pill.textContent!==label)pill.textContent=label;
+ };
+ const steps={
+  verify:'Checking the local setup…',
+  'download-yt-dlp':'Downloading the audio importer…',
+  'download-deno':'Downloading its runtime…'
+ };
+ const check=async()=>{
+  if(checking||abort.signal.aborted||!el('youtubeConnection'))return;
+  checking=true;
+  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),2200);
+  const closed=()=>stop.abort();
+  abort.signal.addEventListener('abort',closed,{once:true});
+  try{
+   const status=await fetchYouTubeSetup({signal:stop.signal});
+   if(abort.signal.aborted)return;
+   if(status.status==='ready'){
+    pairedCode=status.code;readyPlatforms=status.mediaPlatforms;coverPlatforms=status.coverPlatforms;remember();endPoll();connection('ready','Ready on this device');
+    el('youtubeSetup').hidden=true;el('youtubeAbout').hidden=true;
+    const listed=readyPlatforms.filter(p=>p==='youtube'||p==='soundcloud');
+    el('youtubeStatus').textContent=listed.length?'Link sources: '+listed.map(source=>platforms[source]).join(', ')+'. Some links may not work.':'No verified link sources are available on this connection.';
+    update();return;
+   }
+   if(status.status==='error'){
+    endPoll();el('youtubeSetup').hidden=false;el('youtubeAbout').hidden=false;connection('error','Setup needs attention');
+    el('youtubeStatus').textContent=status.message||'Setup could not finish. Open the companion to see what happened.';
+    return;
+   }
+   el('youtubeSetup').hidden=false;el('youtubeAbout').hidden=false;connection('waiting','Installing');
+   if(!pollUntil)pollUntil=Date.now()+240000;
+   const hint=steps[status.step]||'Preparing the local companion…';
+   if(el('youtubeStatus').textContent!==hint)el('youtubeStatus').textContent=hint;
+  }catch{
+   if(abort.signal.aborted)return;
+   if(pollUntil&&Date.now()>=pollUntil){
+    endPoll();offline();return;
+   }
+   if(!pollUntil)offline();
+  }finally{
+   clearTimeout(timer);abort.signal.removeEventListener('abort',closed);checking=false;
+   if(!abort.signal.aborted&&pollUntil)poll=setTimeout(check,900);
+  }
+ };
+ const stopHelper=async()=>{
+  if(pending||!pairedCode)return;
+  pending=true;update();
+  const status=el('youtubeStatus');
+  try{
+   const response=await fetch(stopEndpoint,{method:'POST',headers:{'X-PulseFour-Code':pairedCode},mode:'cors',
+    credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',targetAddressSpace:'loopback',signal:abort.signal});
+   if(!response.ok)throw Error('The local helper could not stop.');
+   if(!status.isConnected)return;
+   pairedCode='';readyPlatforms=[];coverPlatforms=[];endPoll();offline();
+  }catch(e){if(status.isConnected&&e.name!=='AbortError')status.textContent=e.message||String(e);}
+  finally{pending=false;if(status.isConnected)update();}
+ };
+ const begin=(installing)=>{
+  if(checking)return;
+  endPoll();pollUntil=Date.now()+(installing?240000:8000);
+  connection('waiting',installing?'Waiting for setup':'Connecting');
+  el('youtubeStatus').textContent=installing?
+   (os==='linux'?'Extract the archive and run the bridge. Setup progress will appear here.':'Open the downloaded companion once. Setup progress will appear here.'):
+   'Looking for Local Bridge on this device. Allow local network access if your browser asks.';
+  void check();
+ };
+ const recheckOnFocus=()=>{if(!pending&&!pairedCode&&!pollUntil)void check();};
+ const destroy=()=>{endPoll();abort.abort();modal.removeEventListener('close',destroy);window.removeEventListener('focus',recheckOnFocus);};
+ show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2 id="youtubeTitle" data-dialog-title>Import from a link</h2>
+  <p>Paste a public YouTube or SoundCloud link you have permission to download. Not all tracks can be imported.</p>
+  <div class="youtube-connection-row"><span id="youtubeConnection" role="status" data-status="waiting">Checking this device…</span><span class="youtube-local-label">On this device</span><button class="secondary youtube-stop" id="youtubeStop" type="button" hidden>Stop helper</button></div>
+  <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">⌃</span><span>${os==='windows'?'Connection controls are available near the Windows clock, including under hidden icons.':'Keep Local Bridge running while importing. Use Stop helper to close it.'}</span></p>
+  <label class="youtube-field">Track or video link <input id="youtubeUrl" type="url" placeholder="https://…" autocomplete="off"></label>
+  <div class="pf-media-sources"><a class="pf-media-source" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube <span aria-hidden="true">↗</span></a><a class="pf-media-source" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud <span aria-hidden="true">↗</span></a></div>
+  <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the Local Bridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build?`<a href="${build.file}" download>download the updated Local Bridge</a>`:`<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
+  <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download this track or video.</label>
+  <p id="youtubeStatus" role="status">Checking which sources are available…</p>
+  <div class="youtube-setup" id="youtubeSetup" hidden>
+   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${build?bridgeVersionsButton():''}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
+  </div>
+  <details class="youtube-help youtube-about" id="youtubeAbout" hidden>
+   <summary>About Local Bridge &amp; download</summary>
+   <div class="youtube-about-inner">${helperInformationMarkup()}</div>
+  </details>
+  <p class="youtube-source-help">Choose <strong>Import files</strong> to add audio already on your device.</p>
+  ${songWorkMarkup('youtubeWorkProgress','youtube',true)}
+  <p class="pf-media-error" id="youtubeError" role="alert" hidden></p>
+  <div class="modal-actions"><button class="primary" id="startYouTube" disabled>Import link</button><button class="secondary" id="cancelYouTube">${onBack?'Back':'Cancel'}</button></div>`,{cancelYouTube:()=>{destroy();if(onBack)onBack();else close();},youtubeConnect:()=>begin(false),youtubeStop:stopHelper,startYouTube:async()=>{
+   if(pending)return;
+   pending=true;update();clearError();
+   const status=el('youtubeStatus'),error=el('youtubeError');
+   const state={url:el('youtubeUrl').value,authorized:el('youtubeAuthorized').checked};
+   let issue='';
+   status.textContent='Fetching audio on this device…';
+   const progress=el('youtubeWorkProgress');showSongWorkStep(progress,'download');
+   try{
+    const link=mediaLink(state.url);
+    if(link.platform==='bandcamp')throw Error('Download the file from your Bandcamp purchase or free release, then choose the file in WuffBeat.');
+    if(link.platform!=='youtube'&&link.platform!=='soundcloud')throw Error('Direct import currently offers YouTube and SoundCloud. Choose an audio file for other sources.');
+    if(!readyPlatforms.includes(link.platform))throw Error('This connection does not accept '+platforms[link.platform]+' links. You can import the audio as a local file instead.');
+    const options={url:link.url,code:pairedCode,authorized:state.authorized};
+    const isYouTube=link.platform==='youtube';
+    const audio=await (isYouTube?fetchYouTubeAudio:fetchMediaAudio)({...options,signal:abort.signal});
+    if(!status.isConnected||abort.signal.aborted)return;
+    let thumbnail;
+    const needsCoverBridge=!isYouTube&&!coverPlatforms.includes(link.platform);
+    if(coverPlatforms.includes(link.platform)){
+     status.textContent='Getting the cover image…';showSongWorkStep(progress,'thumbnail');
+     const artworkRequest=new AbortController();
+     const abortArtwork=()=>artworkRequest.abort();
+     const timer=setTimeout(abortArtwork,6000);
+     abort.signal.addEventListener('abort',abortArtwork,{once:true});
+     const fetchCover=isYouTube?fetchYouTubeThumbnail:fetchSoundCloudThumbnail;
+     try{thumbnail=await fetchCover({...options,signal:artworkRequest.signal});}
+     finally{clearTimeout(timer);abort.signal.removeEventListener('abort',abortArtwork);}
+    }
+    if(!status.isConnected||abort.signal.aborted)return;
+    showSongWorkOutcome(progress,'thumbnail',thumbnail?'done':'unavailable',thumbnail?'Cover image received':needsCoverBridge?'Update Local Bridge for SoundCloud covers':'Cover image unavailable');
+    remember();destroy();close();
+    await importFile(audio,thumbnail,isYouTube?'youtube':'link',()=>retry(state),needsCoverBridge?'update-bridge':undefined);
+   }catch(e){if(status.isConnected&&e.name!=='AbortError')issue=e.message||'The import did not complete.';}
+   finally{
+    pending=false;
+    if(status.isConnected){
+     progress.hidden=true;update();
+     if(issue){
+      status.textContent='';
+      error.hidden=false;error.textContent='Import failed: '+issue;
+      error.scrollIntoView({block:'nearest'});
+     }
+    }
+   }
+  }});
+ for(const download of modal.querySelectorAll('a[data-bridge-download]'))download.addEventListener('click',()=>begin(true));
+ if(initialState){
+  el('youtubeUrl').value=initialState.url;
+  el('youtubeAuthorized').checked=initialState.authorized;
+ }
+ el('youtubeUrl').addEventListener('input',()=>{clearError();update();});
+ el('youtubeAuthorized').addEventListener('change',update);
+ window.addEventListener('focus',recheckOnFocus);
+ modal.addEventListener('close',destroy,{once:true});
+ el('youtubeUrl').focus({preventScroll:true});
+ void check();
+}
