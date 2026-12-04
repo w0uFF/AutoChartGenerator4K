@@ -7,7 +7,7 @@ WuffBeat is a browser rhythm game that turns your music into playable beatmaps. 
 ## Play
 
 - **Free Play:** Preview songs and search by title or artist. Filter by source and difficulty, from Easy to Insane. Each chart shows an estimated osu!mania-style star rating calculated locally, not an official osu! rating.
-- **Campaign:** Create or load a profile and play the four tracks in **Starter Playlist** in order. Clearing all four unlocks **L’Empire du Gaming**, a 14-track chapter with four chart difficulties per song. Medals are optional and campaign saves and scores are kept separate from Free Play.
+- **Campaign:** Create or load a profile and play the four tracks in **Starter Playlist** in order. Clearing all four unlocks **L’Empire du Gaming**, a 14-track chapter with four chart difficulties per song. Campaign saves and scores are kept separate from Free Play. Distinct optional quest medals unlock Copper Signal notes (4 in Starter Playlist) and the Vinyl Gold HUD (10 across Campaign). Earned skins stay available on this browser and never equip automatically.
 - **History:** Review past runs and watch replays with the input overlay. Export new replay videos on browsers that support recording; MP4 availability depends on the browser and its codecs.
 
 ## Use your own music or maps

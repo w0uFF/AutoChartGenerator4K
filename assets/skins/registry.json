@@ -8,5 +8,15 @@
     "id": "arrow-neon",
     "name": "Arrow Neon",
     "manifest": "arrow-neon/manifest.json"
+  },
+  {
+    "id": "copper-signal",
+    "name": "Copper Signal",
+    "manifest": "copper-signal/manifest.json"
+  },
+  {
+    "id": "vinyl-gold",
+    "name": "Vinyl Gold",
+    "manifest": "vinyl-gold/manifest.json"
   }
 ]

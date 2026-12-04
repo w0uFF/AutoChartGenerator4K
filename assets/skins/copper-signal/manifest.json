@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "id": "copper-signal",
+  "name": "Copper Signal",
+  "atlas": "atlas.png",
+  "background": "playfield.webp",
+  "preview": "preview.webp",
+  "colors": [
+    "#f87477",
+    "#70d7f0",
+    "#c7e77d",
+    "#c39afa"
+  ],
+  "sprites": {
+    "tap-0": [
+      0,
+      0,
+      128,
+      128
+    ],
+    "tap-1": [
+      132,
+      0,
+      128,
+      128
+    ],
+    "tap-2": [
+      264,
+      0,
+      128,
+      128
+    ],
+    "tap-3": [
+      396,
+      0,
+      128,
+      128
+    ],
+    "idle-0": [
+      528,
+      0,
+      128,
+      128
+    ],
+    "idle-1": [
+      660,
+      0,
+      128,
+      128
+    ],
+    "idle-2": [
+      0,
+      132,
+      128,
+      128
+    ],
+    "idle-3": [
+      132,
+      132,
+      128,
+      128
+    ],
+    "pressed-0": [
+      264,
+      132,
+      128,
+      128
+    ],
+    "pressed-1": [
+      396,
+      132,
+      128,
+      128
+    ],
+    "pressed-2": [
+      528,
+      132,
+      128,
+      128
+    ],
+    "pressed-3": [
+      660,
+      132,
+      128,
+      128
+    ],
+    "splash-0": [
+      0,
+      264,
+      128,
+      128
+    ],
+    "splash-1": [
+      132,
+      264,
+      128,
+      128
+    ],
+    "splash-2": [
+      264,
+      264,
+      128,
+      128
+    ],
+    "splash-3": [
+      396,
+      264,
+      128,
+      128
+    ],
+    "Marvelous": [
+      0,
+      396,
+      420,
+      90
+    ],
+    "Perfect": [
+      424,
+      396,
+      420,
+      90
+    ],
+    "Great": [
+      0,
+      490,
+      420,
+      90
+    ],
+    "Good": [
+      424,
+      490,
+      420,
+      90
+    ],
+    "Bad": [
+      0,
+      584,
+      420,
+      90
+    ],
+    "Miss": [
+      424,
+      584,
+      420,
+      90
+    ],
+    "combo-label": [
+      0,
+      678,
+      220,
+      56
+    ],
+    "score-label": [
+      224,
+      678,
+      220,
+      56
+    ]
+  },
+  "tap": [
+    "tap-0",
+    "tap-1",
+    "tap-2",
+    "tap-3"
+  ],
+  "idle": [
+    "idle-0",
+    "idle-1",
+    "idle-2",
+    "idle-3"
+  ],
+  "pressed": [
+    "pressed-0",
+    "pressed-1",
+    "pressed-2",
+    "pressed-3"
+  ],
+  "splash": [
+    "splash-0",
+    "splash-1",
+    "splash-2",
+    "splash-3"
+  ],
+  "judgments": {
+    "Marvelous": "Marvelous",
+    "Perfect": "Perfect",
+    "Great": "Great",
+    "Good": "Good",
+    "Bad": "Bad",
+    "Miss": "Miss"
+  },
+  "hud": {
+    "combo": "combo-label",
+    "score": "score-label"
+  },
+  "noteAspect": 1,
+  "noteScale": 0.9,
+  "holdAtlas": "hold-atlas.png",
+  "holdSprites": {
+    "hold-head-0": [
+      0,
+      0,
+      128,
+      128
+    ],
+    "hold-head-1": [
+      132,
+      0,
+      128,
+      128
+    ],
+    "hold-head-2": [
+      264,
+      0,
+      128,
+      128
+    ],
+    "hold-head-3": [
+      396,
+      0,
+      128,
+      128
+    ],
+    "hold-body-0": [
+      0,
+      132,
+      96,
+      42
+    ],
+    "hold-body-1": [
+      100,
+      132,
+      96,
+      42
+    ],
+    "hold-body-2": [
+      200,
+      132,
+      96,
+      42
+    ],
+    "hold-body-3": [
+      300,
+      132,
+      96,
+      42
+    ],
+    "hold-tail-0": [
+      400,
+      132,
+      128,
+      80
+    ],
+    "hold-tail-1": [
+      0,
+      216,
+      128,
+      80
+    ],
+    "hold-tail-2": [
+      132,
+      216,
+      128,
+      80
+    ],
+    "hold-tail-3": [
+      264,
+      216,
+      128,
+      80
+    ]
+  },
+  "hold": {
+    "head": [
+      "hold-head-0",
+      "hold-head-1",
+      "hold-head-2",
+      "hold-head-3"
+    ],
+    "body": [
+      "hold-body-0",
+      "hold-body-1",
+      "hold-body-2",
+      "hold-body-3"
+    ],
+    "tail": [
+      "hold-tail-0",
+      "hold-tail-1",
+      "hold-tail-2",
+      "hold-tail-3"
+    ]
+  }
+}

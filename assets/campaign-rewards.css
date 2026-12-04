@@ -1,0 +1,26 @@
+#libraryView #campaignRewards {
+ margin-block:10px;
+ padding:clamp(10px,1.3vw,16px);
+ border:1px solid var(--chrome-line,#695141);
+ border-radius:12px;
+ background:var(--chrome-panel,#302623);
+ min-inline-size:0;
+}
+#campaignRewards p {font-size:.84rem;margin-block:4px 10px;color:var(--chrome-muted,#dbc7b4);}
+#campaignRewards ul {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:0;}
+#campaignRewards li {
+ display:grid;
+ align-content:start;
+ gap:3px;
+ min-inline-size:0;
+ overflow-wrap:anywhere;
+ border:1px solid var(--chrome-line,#695141);
+ border-radius:7px;
+ padding:8px;
+}
+#campaignRewards li[data-unlocked=true] {border-color:var(--chrome-primary,#deaf88);}
+#campaignRewards :is(small,li>span){font-size:.78rem;color:var(--chrome-muted,#dbc7b4);}
+#campaignRewards progress{inline-size:100%;margin-block:2px;accent-color:var(--chrome-primary,#deaf88);}
+@media (max-width:400px) {
+ #campaignRewards ul{grid-template-columns:minmax(0,1fr);}
+}
