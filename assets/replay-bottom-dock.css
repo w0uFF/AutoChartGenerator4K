@@ -24,7 +24,10 @@
  background:var(--chrome-panel,#241a20);
 }
 #game[data-replay][data-aligned-dock] > .input-overlay:not([hidden]) {
- bottom:calc(var(--dock-height,86px) + max(9px,env(safe-area-inset-bottom)));
+ left:clamp(min(50vw,115px),var(--dock-axis,50%),max(50vw,calc(100vw - 115px)));
+ right:auto;transform:translateX(-50%);width:max-content;
+ max-width:min(212px,calc(100vw - 20px));
+ bottom:calc(var(--dock-height,86px) + max(7px,env(safe-area-inset-bottom)));
 }
 #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-layout > .game-side:not(.rightside) {padding-block:7px;}
 #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side .judges {margin-top:3px;padding-top:3px;}
@@ -48,3 +51,9 @@
  flex-direction:row;align-items:baseline;gap:8px;margin-block-start:5px;
 }
 #game[data-replay][data-aligned-dock][data-scroll-axis=horizontal] .game-side .judges {row-gap:0;}
+#game[data-replay] > .video-export-banner:has(#videoMonitorMute:not([hidden])) {
+ inset:max(7px,env(safe-area-inset-top)) auto auto max(10px,env(safe-area-inset-left));
+}
+#game #videoMonitorMute[aria-pressed=true] {
+ border-color:#efae79;color:#ffe1c1;background:#553521;
+}

@@ -76,12 +76,12 @@
  #menu #landingView .pf-hero #landingProfile::before {content:none;}
 }
 #menu #replayPresetButton {
- min-block-size:43px;padding-inline:12px;
+ min-block-size:44px;padding-inline:14px;
 }
 #menu #replayPresetButton [data-wordmark="edit-replay-look"] {
- --word-image:url("wuffbeat/edit-replay-look-594.webp");
- --word-height:17px;
- --word-ratio:8.6;
+ --word-image:url("wuffbeat/edit-replay-look-596.webp");
+ --word-height:20px;
+ --word-ratio:8.42;
 }
 @media (forced-colors:active){
  #menu #replayPresetButton .word-copy {white-space:nowrap;}

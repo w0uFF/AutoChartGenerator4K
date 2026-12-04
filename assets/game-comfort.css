@@ -58,23 +58,6 @@
 
 /* Keep replay feedback quiet and retain recorded HUD artwork and placements. */
 #game[data-replay] #gameMode { text-transform:none; }
-#game[data-replay] #combo {
- font-size:clamp(17px,3vw,24px);line-height:1;
- color:#fff3e5;text-shadow:0 2px 6px #1b111b;
-}
-#game[data-replay].themed #combo:not(:empty)::before {
- width:clamp(36px,8vw,48px);height:12px;
-}
-#game[data-replay]:not(.themed) #judgment {
- font-size:clamp(10px,2.1vw,12px);letter-spacing:.11em;line-height:1.15;
- color:#fff1e6;text-shadow:0 2px 6px #1b111b;
-}
-#game[data-replay].themed #judgment:not(:empty) {
- width:min(100px,34vw,65%);margin-top:5px;
-}
-#game[data-replay].themed .custom-hud-layer .hud-widget[data-hud-item="judgment"]>#judgment:not(:empty) {
- width:min(100px,34vw);margin:0;
-}
 #game[data-replay] :is(.video-export-banner,.custom-hud-layer .hud-widget:has(>small,>#judges),.custom-hud-layer .hud-widget>.game-time) {
  background:var(--chrome-panel);border-color:var(--chrome-line-strong);color:var(--chrome-text);
 }
