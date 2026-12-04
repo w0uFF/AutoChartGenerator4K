@@ -2,6 +2,10 @@
 
 Open **Settings → Skins**. Arrow Neon is the default. Choose the **Notes & receptors** and **HUD & judgments** independently. Hallway brightness stays in **Display**. Click **Save settings** to equip the choices.
 
+## Appearance presets
+
+Choose a complete starter set in **Options → Skins → Appearance preset**. It sets notes and receptors, HUD and judgments, and the matching highway. The separate selectors remain available; when you mix components, the preset shows **Custom mix**. Campaign rewards and local imports are still separate.
+
 ## Highway skin
 
 In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Graphite Copper** is the default, with **Midnight Slate** and the original **Classic Copper** also available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.

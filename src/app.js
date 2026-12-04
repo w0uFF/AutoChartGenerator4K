@@ -1,3 +1,4 @@
+import {createLiveSkinUpdater,replaySkinSnapshot} from './live-skins.js';
 import {replayHighwaySkin} from './highway-skin.js';
 import {mobileFrameBudget,useMobileGameplay} from './mobile-gameplay.js';
 import {songList} from './lobby-song-list.js';
@@ -125,7 +126,7 @@ function modalOpen(html,handlers){
   modal.setAttribute('aria-labelledby',heading.id);
  }else modal.removeAttribute('aria-labelledby');
  for(const [id,fn] of Object.entries(handlers))$(id).onclick=fn;
- const label=game?.paused?'Resume game':game?.ended?'Close results':'Close dialog';
+ const label=game?.paused?'Resume game':game?.ended?'Close results':game?.liveMenuOpen?'Back to match':'Close dialog';
  dismissButton.setAttribute('aria-label',label);dismissButton.title=label;dismissButton.disabled=false;
  if(!modal.open)modal.showModal();
  enhanceSelectMenus(modal);
@@ -139,6 +140,7 @@ function dismissModal(){
  }
  if(busy)return;
  if(game?.paused){resume();return;}
+ if(game?.liveMenuOpen&&!game.ended){closeOnlineGameMenu(game);return;}
  if(game?.ended){leavePlaySession();return;}
  if(activeStudio?.root?.isConnected){activeStudio.dismiss();return;}
  if(!game)closeModal();
@@ -306,6 +308,57 @@ function showSettingsModal(html,handlers){
  if(!settingsModal.open)settingsModal.showModal();
  enhanceSelectMenus(settingsModal);
 }
+function paintPausedAppearance(g){
+ if(!g.replay)g.appearance=readGameAppearance(g.skin.id,g.hudSkin.id,g.appearance);
+ $('game').dataset.hallway=g.appearance.hallway;
+ $('game').dataset.highwaySkin=replayHighwaySkin(g.appearance);
+ syncGameHud(g);paintHudEditStill(g);
+}
+function setLiveSkinStatus(g,state,failed=[]){
+ const names=failed.map(role=>role==='notes'?'note skin':'HUD skin').join(' and ');
+ g.liveSkinNotice=state==='loading'?'Applying skins…':state==='deferred'?'Skin choices saved for your next live run. This session keeps its original skins.':
+  state==='error'?'Could not apply the '+names+' to this run.':'';
+ const notice=$('pauseSkinNotice');
+ if(notice){notice.hidden=!g.liveSkinNotice;notice.textContent=g.liveSkinNotice;}
+ else if(state==='error')toast(g.liveSkinNotice);
+}
+function swapLiveNotes(g,skin){
+ const host=$('renderHost'),oldStage=g.stage,children=[...host.childNodes];
+ let nextStage;
+ try{
+  nextStage=createStage(host,skin,g.stageRenderer,normalizeScrollDirection(g.appearance.direction),{mobile:g.mobileRender});
+  nextStage.mobileReduced=oldStage.mobileReduced;
+  const t=g.clock.now()+g.prefs.offset/1000;
+  nextStage.draw(g.engine.notes,t,g.prefs.speed,g.pressed,g.controllerLabels??g.prefs.keys.map(keyName),g.engine.holds);
+ }catch{
+  try{nextStage?.dispose();}catch{}
+  host.replaceChildren(...children);return false;
+ }
+ g.stage=nextStage;g.skin=skin;
+ try{oldStage.dispose();}catch{}
+ $('game').dataset.notes=skin.id;
+ set('rendererStatus',g.mobileRender?'Mobile performance · '+g.stage.kind:g.stage.kind);
+ return true;
+}
+function applyLiveSkinChoices(g,{notes,hud}){
+ const before={notes:g.skin.id,hud:g.hudSkin.id},failed=[];
+ if(notes&&!swapLiveNotes(g,notes))failed.push('notes');
+ if(hud){
+  const judgment=g.liveJudgment,badge=hud.native?null:hud.judgments?.[judgment];
+  g.hudSkin=hud;applyGameSkin(hud,g.appearance.hallway);
+  if(badge)$('judgment').style.setProperty('--badge',`url("${skinSpriteURL(hud,badge)}")`);
+ }
+ if(g.skin.id!==before.notes||g.hudSkin.id!==before.hud){
+  g.replaySkinIds??=before;
+  if(g.online)g.appearance={...g.appearance,notes:g.skin.id,hud:g.hudSkin.id};
+  else paintPausedAppearance(g);
+ }
+ return failed;
+}
+const updateLiveSkins=createLiveSkinUpdater({
+ load:loadSkin,allowed:(id,role)=>campaignSkinSelectable(store,id,role),
+ current:g=>game===g&&(g.paused||g.online)&&!g.ended&&!g.editorPreview,apply:applyLiveSkinChoices,onStatus:setLiveSkinStatus
+});
 const settings=makeSettings({store,save,show:showSettingsModal,close:closeSettings,modal:settingsModal,keyName,toast,skinAllowed:(id,role)=>campaignSkinSelectable(store,id,role),onCalibrationStart:()=>songPreview.pause(),
  onHudEdit:openLiveHudEdit,
  onSoundPreview:(event,cfg)=>audioContext().then(()=>soundFx.play(event,cfg,{preview:true})).catch(()=>false),
@@ -314,18 +367,19 @@ const settings=makeSettings({store,save,show:showSettingsModal,close:closeSettin
   syncLandingProfile();songPreview.refresh();updateBannerPreview();syncControlBadges();
   if(game?.paused){
    game.clock.gain.gain.value=store.settings.volume;
-   if(!game.replay)game.appearance=readGameAppearance(game.skin.id,game.hudSkin.id,game.appearance);
-   $('game').dataset.hallway=game.appearance.hallway;
-   $('game').dataset.highwaySkin=replayHighwaySkin(game.appearance);
-   syncGameHud(game);paintHudEditStill(game);
+   paintPausedAppearance(game);
    syncPerformanceReadout(game);
   }
+  if(game&&!game.ended&&(game.paused||game.online))void updateLiveSkins(game,{notes:store.settings.skinId,hud:store.settings.hudId});
  }});
 function closeSettings(){
  const g=pauseSettingsGame;
  pauseSettingsGame=null;settingsNav=null;
  if(settingsModal.open)settingsModal.close();
- if(g&&game===g&&g.paused&&!g.ended){
+ if(g&&game===g&&g.liveMenuOpen&&!g.ended){
+  if(!modal.open)showOnlineGameMenu(g);
+  $('onlineMenuOptions')?.focus({preventScroll:true});
+ }else if(g&&game===g&&g.paused&&!g.ended){
   const button=$('pauseOptions');
   if(!button||!modal.open||g.videoNotice)showPauseMenu(g);
   $('pauseOptions')?.focus({preventScroll:true});
@@ -356,12 +410,16 @@ function openSettings({section=0,returnToHud=null}={}){
  if(settingsModal.open||game?.videoFormat)return;
  if(!returnToHud&&!game&&tab==='home'&&!modal.open)saveLandingProfile();
  const activeGame=game;
- if(activeGame?.started&&!activeGame.ended&&(!activeGame.paused||activeGame.resumeDeadline!=null))pause();
+ if(activeGame?.online&&!activeGame.ended){
+  if(!activeGame.started)return;
+  if(!activeGame.liveMenuOpen)showOnlineGameMenu(activeGame);
+ }else if(activeGame?.started&&!activeGame.ended&&(!activeGame.paused||activeGame.resumeDeadline!=null))pause();
  pauseSettingsGame=activeGame&&!activeGame.ended?activeGame:null;
  const fromPause=Boolean(activeGame?.paused&&!activeGame.ended);
- settingsDismiss.setAttribute('aria-label',fromPause?'Back to pause':'Close settings');
- settingsDismiss.title=fromPause?'Back to pause':'Close settings';
- settingsNav=settings({fromPause,section,returnToHud,allowHudEdit:!modal.open||fromPause});
+ const onlineMatch=Boolean(activeGame?.liveMenuOpen&&!activeGame.ended);
+ const label=onlineMatch?'Back to match menu':fromPause?'Back to pause':'Close settings';
+ settingsDismiss.setAttribute('aria-label',label);settingsDismiss.title=label;
+ settingsNav=settings({fromPause,onlineMatch,section,returnToHud,allowHudEdit:!onlineMatch&&(!modal.open||fromPause)});
 }
 function openPauseSettings(g){
  if(game===g&&g.paused&&!g.ended)openSettings();
@@ -2172,8 +2230,8 @@ async function start(options={}){
   $('game').toggleAttribute('data-replay',Boolean(replay));
   const alignedDock=!editorPreview&&!studioReturn;
   $('game').toggleAttribute('data-aligned-dock',alignedDock);
-  if(alignedDock&&!videoFormat&&!online){
-   const action=replay?'Pause replay':'Pause track';
+  if(alignedDock&&!videoFormat){
+   const action=online?'Open match menu':replay?'Pause replay':'Pause track';
    gameTimeline.setAttribute('role','button');gameTimeline.setAttribute('aria-label',action);
    gameTimeline.tabIndex=0;
    gameTimeline.title=action;
@@ -2183,13 +2241,14 @@ async function start(options={}){
   applyReplayPreset($('game'),replayPreset);
   playfieldPosition.set(appearance.playfieldPosition);
   applyGameDirection(appearance.direction);
-  const stage=createStage($('renderHost'),skin,mobileRender&&autoVideo?'canvas':store.settings.renderer,normalizeScrollDirection(appearance.direction),{mobile:mobileRender});
+  const stageRenderer=mobileRender&&autoVideo?'canvas':store.settings.renderer;
+  const stage=createStage($('renderHost'),skin,stageRenderer,normalizeScrollDirection(appearance.direction),{mobile:mobileRender});
   const perfParam=new URLSearchParams(location.search);
   const frameBudget=mobileRender?mobileFrameBudget(perfParam.get('perf')==='low'):null;
   stage.mobileReduced=Boolean(frameBudget?.reduced);
   $('game').toggleAttribute('data-mobile-lite',stage.mobileReduced);
   set('rendererStatus',mobileRender?'Mobile performance · '+stage.kind:stage.kind);
-  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,mobileRender,backgroundArt,frameBudget,perfOverride:perfParam.has('perf'),fpsMeter:null,modifier,engine:new JudgeEngine(chart,{modifier}),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
+  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,mobileRender,backgroundArt,frameBudget,perfOverride:perfParam.has('perf'),fpsMeter:null,modifier,engine:new JudgeEngine(chart,{modifier}),clock,stage,stageRenderer,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
    replay,queue,video:null,videoFormat,autoVideo,videoLead:0,videoNotice:'',lastVideoFrame:undefined,started:false,recorder:replay?null:createRunRecorder(),pressed:queue?.pressed??[false,false,false,false],
    inputs:Array.from({length:4},()=>new Set()),paused:false,ended:false,lastEvent:-10,raf:0,resumeRaf:0,resumeDeadline:null};
   syncPerformanceReadout(game);
@@ -2217,7 +2276,7 @@ async function start(options={}){
    building.opponentReplayStage.draw(performance.now(),-1);
   }
   set('gameTitle',t.title);set('replayPlayerName',playerName(nickname));set('gameDifficulty',difficultyName(t,d)+' · '+chart.bpm+' BPM est. · '+playerName(nickname)+(modifier!=='standard'?' · '+modifierLabel(modifier):''));
-  $('videoExportBanner').hidden=!videoFormat&&!autoVideo;$('pause').hidden=Boolean(replay||online);$('pause').disabled=Boolean(videoFormat);$('backToSongs').hidden=Boolean(videoFormat||editorPreview||studioReturn);$('backToSongs').disabled=true;
+  $('videoExportBanner').hidden=!videoFormat&&!autoVideo;$('pause').hidden=Boolean(replay);$('pause').disabled=Boolean(videoFormat);$('pause').setAttribute('aria-label',online?'Open match menu':'Pause track');$('backToSongs').hidden=Boolean(videoFormat||editorPreview||studioReturn);$('backToSongs').disabled=true;
   const monitor=$('videoMonitorMute');monitor.hidden=!videoFormat;monitor.disabled=false;
   monitor.setAttribute('aria-pressed','false');
   $('cancelReplayVideo').textContent=videoFormat?'Cancel export':'Stop recording';
@@ -2452,7 +2511,7 @@ if(g.online){
  g.online.stage?.draw(stamp,now);
  if(!g.online.progressBlocked&&stamp-g.online.lastReport>=125){
   g.online.lastReport=stamp;
-  try{g.online.progress(opponentSnapshot(g.engine,t,g.pressed,g.online.pulses,g.online.index,{notes:g.skin.id,hud:g.hudSkin.id}));}
+  try{g.online.progress(opponentSnapshot(g.engine,t,g.pressed,g.online.pulses,g.online.index,g.replaySkinIds??{notes:g.skin.id,hud:g.hudSkin.id}));}
   catch{g.online.progressBlocked=true;}
   g.online.pulses=0;
  }
@@ -2477,7 +2536,7 @@ if(g.video){
 }
 if(g.clock.now()>=g.clock.buffer.duration+.20){if(g.editorPreview){setHudEditorTransport(false);return;}finish();return;}g.raf=requestAnimationFrame(frame);}
 function hit(l,source){
- const g=game;if(!g||g.ended||g.replay)return;
+ const g=game;if(!g||g.ended||g.replay||g.liveMenuOpen)return;
  if(activeController&&(isBindableKey(source)||typeof source==='number'))setActiveController(null);
  const lane=g.inputs[l],first=!lane.size;
  if(lane.has(source))return;
@@ -2503,11 +2562,22 @@ function release(l,source){
  if(isBindableKey(source))g.recorder.record('input',t,{key:source,down:false});
  if(!g.inputs[l].size){g.recorder.record('release',t,l);g.engine.release(l,t);}
 }
+function showOnlineGameMenu(g){
+ if(game!==g||!g.online||!g.started||g.ended)return;
+ g.liveMenuOpen=true;
+ modalOpen('<span class="eyebrow">MULTIPLAYER</span><h2>Match menu</h2><p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">→</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button></div>',{backToOnlineMatch:()=>closeOnlineGameMenu(g),onlineMenuOptions:()=>openSettings()});
+ if(g.liveSkinNotice){const notice=$('pauseSkinNotice');notice.hidden=false;notice.textContent=g.liveSkinNotice;}
+}
+function closeOnlineGameMenu(g){
+ if(game!==g||!g.liveMenuOpen||g.ended)return;
+ g.liveMenuOpen=false;closeModal();
+}
 function showPauseMenu(g){
  modalOpen(`<span class="eyebrow">${g.replay?'REPLAY PAUSED':'SESSION PAUSED'}</span><h2>Take a moment.</h2>
   <p>${g.replay?'Replay resumes after a three-second countdown.':'The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready.'}</p>
-  ${g.videoNotice?'<p id="pauseVideoNotice" role="status"></p>':''}<div class="modal-actions"><button class="primary" id="resume">RESUME <span>→</span></button><button class="secondary" id="pauseOptions">Settings</button><button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn?'Back to Studio':'Exit to menu'}</button></div>`,{resume,pauseOptions:()=>openPauseSettings(g),retry:restart,quit:leavePlaySession});
+  ${g.videoNotice?'<p id="pauseVideoNotice" role="status"></p>':''}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>→</span></button><button class="secondary" id="pauseOptions">Settings</button><button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn?'Back to Studio':'Exit to menu'}</button></div>`,{resume,pauseOptions:()=>openPauseSettings(g),retry:restart,quit:leavePlaySession});
  if(g.videoNotice)set('pauseVideoNotice',g.videoNotice);
+ $('pauseSkinNotice').hidden=!g.liveSkinNotice;set('pauseSkinNotice',g.liveSkinNotice??'');
 }
 function clearResumeCountdown(g){
  if(g.resumeRaf)cancelAnimationFrame(g.resumeRaf);
@@ -2517,7 +2587,8 @@ function clearResumeCountdown(g){
 function pause(lostFocus=false,{showMenu=true}={}){
  if(game?.online){
   if(lostFocus===true)stopAutoVideo(game,'Recording stopped because the game tab lost focus. Your match will continue.');
-  else toast('Online matches cannot be paused.');
+  else if(game.liveMenuOpen)closeOnlineGameMenu(game);
+  else showOnlineGameMenu(game);
   return;
  }
  const g=game;if(!g||g.ended)return;
@@ -2586,7 +2657,7 @@ async function saveCompletedDuel(g){
   }
  }
  const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),mode:'multiplayer',date,
-  nickname:g.nickname,...online.result,rawScore:online.result.score,score:modifierAdjustedScore(online.result.score,g.modifier),chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:g.appearance,useRecordedAdvance:true});
+  nickname:g.nickname,...online.result,rawScore:online.result.score,score:modifierAdjustedScore(online.result.score,g.modifier),chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:replaySkinSnapshot(g.appearance,g.replaySkinIds),useRecordedAdvance:true});
  online.run=saved.run;
  sessionDuel={id:saved.run.id,entry};
  let durable=false;
@@ -2605,6 +2676,8 @@ function finish(){const g=game;if(!g||g.ended)return;g.ended=true;g.clock.pause(
 if(g.videoFormat&&g.video){void finishVideo(g);return;}
 let completedReplay=null,completedRun=null;
 if(g.online){
+ g.liveMenuOpen=false;
+ if(settingsModal.open&&pauseSettingsGame===g)closeSettings();
  g.online.result={score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo};
  g.online.campaignResult=r;pendingPartyRun=g;
  const coop=g.online.kind==='coop';
@@ -2638,7 +2711,7 @@ if(g.online){
   },18000);
   try{
    void Promise.resolve(g.online.report(g.online.result,{events:g.online.events,nickname:g.nickname,
-    offset:g.prefs.offset,speed:g.prefs.speed,direction:g.appearance.direction,appearance:{notes:g.skin.id,hud:g.hudSkin.id}
+    offset:g.prefs.offset,speed:g.prefs.speed,direction:g.appearance.direction,appearance:g.replaySkinIds??{notes:g.skin.id,hud:g.hudSkin.id}
    })).catch(()=>{});
   }catch{}
  }
@@ -2648,7 +2721,7 @@ if(!g.replay&&!g.studioReturn){
  const date=new Date().toISOString();
  const entry={trackId:g.track.id,title:g.track.title,titleStyle:1,difficulty:g.diff,...(importedMaps(g.track)?{difficultyLabel:difficultyName(g.track,g.diff)}:{}),mode:g.mode,date,nickname:g.nickname,
   score:modifierAdjustedScore(r.score,g.modifier),rawScore:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,chartVersion:g.chart.version??'',fingerprint:chartFingerprint(g.chart),
-  settings:g.prefs,appearance:g.appearance,events:g.recorder.snapshot(),useRecordedAdvance:true};
+  settings:g.prefs,appearance:replaySkinSnapshot(g.appearance,g.replaySkinIds),events:g.recorder.snapshot(),useRecordedAdvance:true};
  const saved=saveRun(entry);completedRun=saved.run;
  if(Array.isArray(entry.events))completedReplay={...entry,id:saved.run?.id};
  const score={...r,score:modifierAdjustedScore(r.score,g.modifier),rawScore:r.score,date,historyId:saved.run?.id,mode:g.mode};
@@ -3047,7 +3120,7 @@ function pauseFromTimeline(){
 }
 gameTimeline.addEventListener('click',pauseFromTimeline);
 gameTimeline.addEventListener('keydown',event=>{
- if(event.key==='Enter'&&$('game').hasAttribute('data-aligned-dock')){event.preventDefault();pauseFromTimeline();}
+ if((event.key==='Enter'||event.key===' '&&game?.online)&&!event.repeat&&$('game').hasAttribute('data-aligned-dock')){event.preventDefault();pauseFromTimeline();}
 });
 window.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing)return;
@@ -3080,6 +3153,7 @@ window.addEventListener('keydown',e=>{
    const lane=findBoundLane(game.prefs,e.code);
    if(lane>=0&&!game.paused){e.preventDefault();hit(lane,e.code);}return;
   }
+  if(game.liveMenuOpen)return;
   if(modal.open&&e.code==='Space'&&document.activeElement?.closest?.('button,input,select'))return;
   if(game.videoFormat)return;
   if(game.replay&&e.code==='Space'){e.preventDefault();if(!game.ended)game.resumeDeadline!=null?pause():game.paused?resume():pause();return;}
@@ -3105,7 +3179,7 @@ window.addEventListener('gamepaddisconnected',event=>{
 window.addEventListener('blur',()=>{soundFx.stop();handleGameFocusLost();});document.addEventListener('visibilitychange',()=>{if(document.hidden)handleGameFocusLost();else songPreview.refresh();});const pointers=new Map();$('stage').addEventListener('pointerdown',e=>{if(!game||game.replay||(game.paused&&game.resumeDeadline==null)||game.ended)return;e.preventDefault();const r=$('stage').getBoundingClientRect(),l=game.stage.laneAt(e.clientX-r.left,e.clientY-r.top,r.width,r.height);pointers.set(e.pointerId,l);$('stage').setPointerCapture(e.pointerId);hit(l,e.pointerId);});for(const name of ['pointerup','pointercancel','lostpointercapture'])$('stage').addEventListener(name,e=>{if(pointers.has(e.pointerId)){release(pointers.get(e.pointerId),e.pointerId);pointers.delete(e.pointerId);}});
 enhanceSelectMenus(document);
 mountGamepadMenu({
- canNavigate:()=>!game||settingsModal.open||(modal.open&&(game.paused||game.ended)),
+ canNavigate:()=>!game||settingsModal.open||(modal.open&&(game.paused||game.liveMenuOpen||game.ended)),
  onActive:setActiveController,
  onBack:scope=>{
   if(scope===settingsModal){settingsBack();return;}

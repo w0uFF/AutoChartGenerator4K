@@ -33,7 +33,7 @@ function unpack(atlas,rects,sprites){
 const json=async url=>{const r=await fetch(url);if(!r.ok)throw Error('Skin request failed: '+url);return r.json();};
 const image=url=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Skin image failed: '+url));i.src=url;});
 let registryPromise;const cache=new Map([['original',Promise.resolve(ORIGINAL)]]);
-export function listSkins(){return registryPromise??=json(new URL('registry.json?v=650',base)).then(items=>items.map(item=>item.id===ORIGINAL.id?{...item,name:ORIGINAL.name}:item)).catch(e=>{registryPromise=null;throw e;});}
+export function listSkins(){return registryPromise??=json(new URL('registry.json?v=651',base)).then(items=>items.map(item=>item.id===ORIGINAL.id?{...item,name:ORIGINAL.name}:item)).catch(e=>{registryPromise=null;throw e;});}
 export function loadSkin(id){if(id?.startsWith('osu-')||id?.startsWith('wb-'))return loadManiaSkin(id);if(cache.has(id))return cache.get(id);const p=(async()=>{const item=(await listSkins()).find(s=>s.id===id);if(!item||item.native)throw Error('Unknown skin: '+id);const url=new URL(item.manifest,base);url.searchParams.set('build',id==='copper-signal'?'607':id==='classic-bars'?'5996':'exp5-2');const m=await json(url);if(m.id!==id)throw Error('Skin ID mismatch');const atlas=await image(new URL(m.atlas,url));validateManifest(m,atlas.width,atlas.height);const background=new URL(m.background,url).href;await image(background);const sprites={};unpack(atlas,m.sprites,sprites);
  if(m.holdAtlas||m.holdSprites||m.hold){
   const holdAtlas=await image(new URL(m.holdAtlas,url));

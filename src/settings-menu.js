@@ -28,12 +28,12 @@ const settingsPane=(i,content)=>`<section class="settings-pane" id="settingsPane
  ${content}
 </section>`;
 export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,onCalibrationStart,onHudEdit,onSoundPreview,skinAllowed}){
- return ({fromPause=false,allowHudEdit=true,section=0,returnToHud=null}={})=>{
+ return ({fromPause=false,onlineMatch=false,allowHudEdit=true,section=0,returnToHud=null}={})=>{
   const s=store.settings;
   const settingsDialog=modal;
   const html=`<div class="settings-shell">
    <div class="settings-header">
-    <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${fromPause?'<p class="settings-pause-context">Paused. HUD, highway skin, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>':''}</div>
+    <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${onlineMatch?'<p class="settings-pause-context">This match keeps playing while Settings is open.</p>':fromPause?'<p class="settings-pause-context">Paused. HUD, highway skin, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>':''}</div>
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph('M6 4h12v16H6Zm5 13h2')}<span>THIS DEVICE</span></span>
    </div>
    <div class="settings-layout">

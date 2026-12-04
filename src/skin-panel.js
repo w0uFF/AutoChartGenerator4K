@@ -1,3 +1,4 @@
+import {APPEARANCE_PRESETS,appearancePreset,matchAppearancePreset} from './appearance-presets.js';
 import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,normalizeHighwaySkin,preloadHighwayArt} from './highway-skin.js';
 import {paintHighwayPreview} from './highway-preview.js';
 import {refreshSelectMenus} from './select-menu.js';
@@ -11,17 +12,25 @@ import {gameplayBackgroundMarkup,mountGameplayBackgroundPanel} from './gameplay-
 
 const rewardIds=new Set(CAMPAIGN_REWARDS.map(reward=>reward.id));
 export const skinPanelMarkup=`
- <div class="skin-panel-presets"><button class="secondary" id="arrowPreset" type="button">Use Arrow Neon preset</button></div>
+ <label class="settingrow" for="appearancePreset"><span class="settings-label">Appearance preset<small>Applies matching notes, receptors, HUD, judgments and highway. You can mix any part below.</small></span><select id="appearancePreset"><option value="">Custom mix</option>${APPEARANCE_PRESETS.map(p=>`<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
+ <div class="skin-config-layout">
+  <div class="skin-config-grid">
+   <div class="skin-config-column" role="group" aria-label="Note and HUD configuration">
  <label class="settingrow">Notes &amp; receptors <select id="skinSelect"><option>Loading…</option></select></label>
  <div id="skinPreview" class="skin-preview" aria-label="Note skin preview"></div>
  <label class="settingrow">HUD &amp; judgments <select id="hudSelect"><option>Loading…</option></select></label>
  <div id="hudPreview" class="hud-preview" aria-label="HUD preview"></div>
  <p id="skinNotice" role="status"></p>
+   </div>
+   <div class="skin-config-column" role="group" aria-label="Highway and background configuration">
  <label class="settingrow" for="highwaySkin"><span class="settings-label">Highway skin<small>The four lanes, borders and hit line. Does not change the backdrop or notes.</small></span><select id="highwaySkin">${Object.entries(HIGHWAY_SKINS).map(([id,item])=>`<option value="${id}">${item.label}</option>`).join('')}</select></label>
  <div class="skin-preview"><canvas id="highwayPreview" width="320" height="144" role="img" aria-label="Highway preview" style="display:block;width:min(100%,320px);height:auto;margin:auto;border-radius:6px"></canvas></div>
  <p id="highwayHint" class="muted"></p>
  ${gameplayBackgroundMarkup}
- <details class="skin-tools"><summary>Import a skin</summary>
+   </div>
+  </div>
+ </div>
+ <details class="skin-tools" open><summary>Import a skin</summary>
    <p>Import a WuffBeat .wbskin, an osu!mania 4K .osk/.zip, or an extracted osu! skin folder. Files stay in this browser.</p>
    <label>Skin package <input type="file" id="skinArchive" accept=".wbskin,.osk,.zip" aria-label="Skin package"></label>
    <label>Extracted osu! skin folder <input type="file" id="skinFolder" webkitdirectory multiple aria-label="Extracted osu! skin folder"></label>
@@ -45,7 +54,12 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  const sharing=el('existingSkin'),maniaTarget=el('maniaExportTarget');
  const status=el('skinActionStatus'), notice=el('skinNotice'), sprites=el('skinPreview'), feedback=el('hudPreview');
  let choices={notes,hud}, models={}, token=0, busy=false;
- const highway=el('highwaySkin'),highwayPreview=el('highwayPreview');
+ const highway=el('highwaySkin'),highwayPreview=el('highwayPreview'),presetChoice=el('appearancePreset');
+ let choicesReady=false;
+ function syncPreset(){
+  presetChoice.value=matchAppearancePreset({notes:selectors.notes.value,hud:selectors.hud.value,highway:highway.value});
+  refreshSelectMenus(presetChoice);
+ }
  function updateHighway(){
   const id=normalizeHighwaySkin(highway.value);
   paintHighwayPreview(highwayPreview,id,models.notes);
@@ -53,7 +67,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
    if(highwayPreview.isConnected&&normalizeHighwaySkin(highway.value)===id)
     paintHighwayPreview(highwayPreview,id,models.notes);
   });
-  el('highwayHint').textContent=HIGHWAY_SKINS[id].hint;
+  el('highwayHint').textContent=HIGHWAY_SKINS[id].hint;syncPreset();
  }
  highway.value=normalizeHighwaySkin(highwaySkin);
  highway.onchange=updateHighway;updateHighway();
@@ -75,7 +89,8 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  function enable(){
   const ring=Object.values(models).length<2||busy||backgroundBusy;
   saveButton.disabled=ring;
-  for(const id of ['arrowPreset','skinArchive','skinFolder'])el(id).disabled=busy;
+  for(const id of ['skinArchive','skinFolder'])el(id).disabled=busy;
+  presetChoice.disabled=!choicesReady||busy;refreshSelectMenus(presetChoice);
   el('manageCustomSkins').disabled=busy||backgroundBusy;
   sharing.disabled=maniaTarget.disabled=busy||!shareable.length;
   for(const id of ['exportWuffBeatSkin','exportOsuManiaSkin'])el(id).disabled=busy||!shareable.some(skin=>skin.id===sharing.value);
@@ -116,6 +131,11 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
    select.replaceChildren(...items.map(item=>new Option(item.native?'Minimal (legacy)':item.name+(item.local?' · local':''),item.id)));
    select.value=items.some(item=>item.id===next[role])?next[role]:'arrow-neon';
   }
+  choicesReady=true;
+  for(const option of presetChoice.options){
+   const set=appearancePreset(option.value);
+   option.disabled=Boolean(set&&(![...selectors.notes.options].some(o=>o.value===set.notes)||![...selectors.hud.options].some(o=>o.value===set.hud)));
+  }
   background.populate([...base,...local].filter(item=>skinAllowed(item.id,'notes')));
   shareable=[...base,...local].filter(item=>!item.native&&!rewardIds.has(item.id)&&skinAllowed(item.id,'notes'));
   sharing.replaceChildren(...shareable.map(item=>new Option(item.name+(item.local?' · local':''),item.id)));
@@ -139,7 +159,12 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
   await refresh({notes:skin.id,hud:choices.hud},skin.id);
   return 'Skin saved locally. Save settings to use it in a run.';
  });
- el('arrowPreset').onclick=reset;
+ presetChoice.onchange=()=>{
+  const set=appearancePreset(presetChoice.value);
+  if(!set||!choicesReady){syncPreset();return;}
+  selectors.notes.value=set.notes;selectors.hud.value=set.hud;highway.value=set.highway;
+  refreshSelectMenus(presetChoice.closest('dialog'));void previews();
+ };
  selectors.notes.onchange=selectors.hud.onchange=()=>void previews();
  el('skinArchive').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)void importing(file);};
  el('skinFolder').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';if(files.length)void importing(files);};

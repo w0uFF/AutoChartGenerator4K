@@ -38,5 +38,10 @@
     "id": "quartz-pulse",
     "name": "Quartz Pulse",
     "manifest": "quartz-pulse/manifest.json"
+  },
+  {
+    "id": "ethereal-prism",
+    "name": "Ethereal Prism",
+    "manifest": "ethereal-prism/manifest.json"
   }
 ]

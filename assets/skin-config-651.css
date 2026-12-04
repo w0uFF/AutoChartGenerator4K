@@ -1,0 +1,17 @@
+.skin-config-layout{container:skin-config / inline-size}
+.skin-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:18px;margin-block:14px}
+.skin-config-column{display:grid;align-content:start;gap:8px;min-width:0;padding:12px;border:1px solid #aa826158;border-radius:10px;background:#33272155}
+.skin-config-column .settingrow{gap:8px;min-width:0;margin:0;padding-block:4px 8px}
+.skin-config-column .settingrow .settings-label{min-width:0}
+.skin-config-column .settingrow .pf-select{flex:0 0 min(152px,48%);min-width:0;max-width:48%}
+.skin-config-column :is(.skin-preview,.hud-preview){margin:0;min-width:0}
+.skin-config-column :is(#skinNotice,#highwayHint){margin:0;font-size:.82rem}
+.skin-config-column .gameplay-background-panel{margin:0;min-width:0}
+#skinPreview canvas{width:min(17%,72px);height:auto}
+@container skin-config (max-width:690px){
+ .skin-config-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .skin-config-column{padding:9px}
+}
+.skin-config-column .settingrow .pf-select-trigger{inline-size:100%}
+.skin-config-column .settingrow .pf-select-value{white-space:normal;overflow-wrap:anywhere}
+.skin-config-column .gameplay-background-panel h4{margin:0}
