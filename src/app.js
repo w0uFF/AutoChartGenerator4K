@@ -17,7 +17,8 @@ import {showMultiplayerDraft} from './multiplayer-entry.js';
 import {hardResetCampaign,hasCampaignProgress} from './campaign-hard-reset.js';
 import {placeReplayInputs} from './replay-frame.js';
 import {makeReplayHitAudio} from './replay-hit-audio.js';
-import {campaignSkinSelectable,renderCampaignRewards,updateCampaignRewards} from './campaign-rewards.js';
+import {mountCampaignMedalDialog} from './campaign-medal-dialog.js';
+import {campaignSkinSelectable,updateCampaignRewards} from './campaign-rewards.js';
 import {initializePageBannerImages,updateSharedPageBanner} from './page-banners.js';
 import {makeBannerPreview,previewNeighbor} from './banner-preview.js';
 import {mountLiveDock} from './live-dock.js';
@@ -55,7 +56,7 @@ import {exportCampaignBackup,hasCampaignBackupData,planCampaignBackupImport} fro
 import {availableCampaignProfile,createCampaignPageChoice} from './campaign-entry.js';
 import {ORIGINAL,listSkins,loadSkin,skinSpriteURL,drawPreview} from './skins.js';
 import {listManiaSkins} from './mania-skin.js';
-import {loadThree,createStage} from './render.js?v=exp5-2';import {JudgeEngine,AudioClock,JUDGES} from './play-session-exp5.js';import {store,save,saveSnapshot,getSeasonScores as getScores,recordSeason as record} from './store.js';
+import {loadThree,createStage} from './render.js?v=exp5-2';import {JudgeEngine,AudioClock,JUDGES} from './play-session-exp5.js';import {store,save,saveSnapshot,readSavedCampaignState,getSeasonScores as getScores,recordSeason as record} from './store.js';
 import {campaignUnlocked,campaignGoals,commitCampaignRun} from './campaign.js';
 import {CLASSIC_CHAPTER,CAMPAIGN_CHAPTERS,chapterTracks,publishedChapters,chapterClears,chapterUnlocked,chapterLockHint,nextCampaignTrack,loadEmpireChapter} from './campaign-chapters.js';
 import {setupSongPreview} from './song-preview.js';
@@ -918,6 +919,7 @@ function tabTo(t,{focus=true,restoreFree=false}={}){
  if(t==='campaign'&&(!activeCampaignSave(store)||activeCampaignSave(store).id!==campaignPageChoice.id)){requestCampaign();return;}
  if(tab==='home'&&t!=='home')saveLandingProfile();
  const pageChanged=tab!==t;
+ if(pageChanged&&t!=='campaign')campaignMedalDialog.close();
  if(pageChanged)message('');
  if(tab==='free'&&t!=='free')lastFreeSelection={track:selected,difficulty:diff};
  trackOptions.close();
@@ -1169,11 +1171,11 @@ function renderLabButtons(official){
  $('generateCurrent').hidden=tab!=='free'||!official;
  $('generateCurrent').disabled=busy;
 }
+const campaignMedalDialog=mountCampaignMedalDialog($('campaignRewards'),{store,readStore:readSavedCampaignState,trackTitle:id=>tracks.find(track=>track.id===id)?.title});
 function renderCampaignGoals(track,chart){
  const panel=$('campaignGoals'),rewards=$('campaignRewards');
  rewards.hidden=panel.hidden=tab!=='campaign';
  if(panel.hidden)return;
- renderCampaignRewards(rewards,store);
  const prior=campaignProgress().medals[track.id+'/'+diff]||[];
  const list=$('campaignGoalList');list.replaceChildren();
  for(const goal of campaignGoals(chart)){

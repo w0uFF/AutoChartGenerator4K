@@ -54,7 +54,7 @@
 }
 #menu #campaignGoalList li[data-earned=true] b::after {content:none;}
 
-#libraryView :is(#campaignGoals,#campaignRewards) {
+#libraryView #campaignGoals {
   padding: clamp(14px,1.5vw,20px);
   margin-block: 14px;
   min-inline-size: 0;
@@ -63,14 +63,14 @@
   background: var(--chrome-panel,#302623);
   container-type: inline-size;
 }
-#libraryView :is(#campaignGoals,#campaignRewards) h3 { margin: 0; font-size: 1.08rem; line-height: 1.35; }
-#campaignUnlock,#campaignRewards .reward-intro {
+#libraryView #campaignGoals h3 { margin: 0; font-size: 1.08rem; line-height: 1.35; }
+#campaignUnlock {
   margin: 6px 0 14px;
   color: var(--chrome-muted,#dbc7b4);
   font-size: .88rem;
   line-height: 1.55;
 }
-#campaignGoalList,#campaignRewards ul { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
+#campaignGoalList { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
 #menu #campaignGoalList > li {
   align-items: center;
   gap: 10px;
@@ -92,48 +92,74 @@
   #campaignGoalList .campaign-medal-status { grid-column: 2; justify-self: start; }
 }
 
-#campaignRewards li {
-  display: grid;
-  grid-template-columns: minmax(0,1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  min-inline-size: 0;
-  border: 1px solid var(--chrome-line,#695141);
-  border-radius: 11px;
-  background: var(--chrome-well,#251c17);
-  overflow-wrap: anywhere;
+#campaignRewards:not([hidden]){margin:12px 0;}
+#campaignRewards .campaign-rewards-trigger{inline-size:100%;display:flex;justify-content:space-between;align-items:center;}
+#campaignMedalDialog {
+ box-sizing:border-box; width:min(660px,calc(100% - 24px)); max-width:none;
+ max-height:calc(100dvh - 24px); margin:auto; padding:0;
+ border:1px solid var(--chrome-line-strong,#816b59); border-radius:16px;
+ background:var(--chrome-panel,#302623); color:var(--chrome-text,#fff1de);
+ overflow:hidden;
 }
-#campaignRewards .reward-preview {
-  display: block;
-  width: 100%; height: auto; aspect-ratio: 288 / 140;
-  max-width: 190px;
-  justify-self: center;
-  object-fit: contain;
-  border: 1px solid var(--chrome-line,#695141);
-  border-radius: 8px;
-  background: #171413;
+#campaignMedalDialog[open]{display:flex;flex-direction:column;}
+#campaignMedalDialog::backdrop{background:#140e0b99;}
+#campaignMedalDialog .campaign-medal-head{
+ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start;
+ padding:clamp(14px,4vw,24px); border-bottom:1px solid var(--chrome-line,#695141);
 }
-#campaignRewards .reward-info { display: grid; gap: 5px; min-inline-size: 0; }
-#campaignRewards .reward-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-#campaignRewards .reward-top strong { font-size: .98rem; line-height: 1.3; }
-#campaignRewards .reward-kind,#campaignRewards .reward-requirement { color: var(--chrome-muted,#dbc7b4); font-size: .83rem; line-height: 1.42; }
-#campaignRewards .reward-requirement { margin: 0; }
-#campaignRewards .reward-state {
-  border: 1px solid var(--chrome-line-strong,#816b59);
-  border-radius: 999px;
-  padding: 2px 6px;
-  font-size: .72rem;
-  line-height: 1.4;
-  color: var(--chrome-muted,#dbc7b4);
-  white-space: nowrap;
+#campaignMedalDialog :is(h2,h3,p){margin:0;}
+#campaignMedalDialog h2{font-size:clamp(1.25rem,4vw,1.7rem);}
+#campaignMedalDialog p,#campaignMedalDialog small{color:var(--chrome-muted,#dbc7b4);font-size:.875rem;line-height:1.45;}
+#campaignMedalDialog .campaign-medal-head p{margin-top:5px;}
+#campaignMedalDialog .medal-close{min-width:36px;min-height:36px;padding:0;font-size:1.3rem;}
+#campaignMedalDialog .campaign-medal-content{
+ padding:clamp(14px,4vw,24px); overflow:auto; overscroll-behavior:contain;
 }
-#campaignRewards li[data-unlocked=true] { border-color: var(--chrome-primary,#deaf88); }
-#campaignRewards li[data-unlocked=true] .reward-state { color: var(--chrome-well,#251c17); background: var(--chrome-primary,#deaf88); }
-#campaignRewards progress { width: 100%; height: 8px; margin: 3px 0; accent-color: var(--chrome-primary,#deaf88); }
-@container (min-width: 285px) {
-  #campaignRewards li { grid-template-columns: clamp(104px,33cqi,148px) minmax(0,1fr); }
+#campaignMedalDialog .campaign-medal-wallet{
+ display:grid; gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:8px;
 }
-@media (forced-colors:active) {
-  #campaignRewards li[data-unlocked=true] .reward-state { color: HighlightText; background: Highlight; }
+#campaignMedalDialog .campaign-medal-wallet div{
+ padding:9px; display:grid; gap:2px; border-radius:9px; border:1px solid var(--chrome-line,#695141);
+ background:var(--chrome-well,#251c17); text-align:center;
 }
+#campaignMedalDialog .campaign-medal-wallet div:last-child{border-color:var(--chrome-primary,#deaf88);}
+#campaignMedalDialog .campaign-medal-wallet strong{font-size:1.15rem;}
+#campaignMedalDialog .campaign-medal-list{display:grid;gap:12px;padding:0;list-style:none;margin:15px 0 0;}
+#campaignMedalDialog .campaign-medal-list > li{
+ display:grid; grid-template-columns:clamp(96px,25%,142px) minmax(0,1fr) auto;
+ align-items:start; gap:10px; padding:11px; min-inline-size:0;
+ border:1px solid var(--chrome-line,#695141);border-radius:11px;background:var(--chrome-well,#251c17);
+}
+#campaignMedalDialog .campaign-medal-list > li[data-unlocked=true]{border-color:var(--chrome-primary,#deaf88);}
+#campaignMedalDialog .reward-preview{
+ display:block;width:100%;height:auto;aspect-ratio:288/140;object-fit:contain;
+ border-radius:8px;background:#171413;
+}
+#campaignMedalDialog .reward-info{display:grid;gap:5px;min-inline-size:0;overflow-wrap:anywhere;}
+#campaignMedalDialog .reward-info h3{font-size:1rem;}
+#campaignMedalDialog progress{width:100%;height:8px;accent-color:var(--chrome-primary,#deaf88);}
+#campaignMedalDialog .reward-state{
+ border:1px solid var(--chrome-line-strong,#816b59);border-radius:999px;
+ padding:3px 7px;font-size:.73rem;line-height:1.4;
+}
+#campaignMedalDialog [data-unlocked=true] .reward-state{
+ background:var(--chrome-primary,#deaf88);color:var(--chrome-well,#251c17);
+}
+#campaignMedalDialog .campaign-medal-confirm:not([hidden]){
+ display:grid;gap:7px;margin-top:12px;padding:12px;
+ border:1px solid var(--chrome-primary,#deaf88);border-radius:9px;background:var(--chrome-well,#251c17);
+}
+#campaignMedalDialog .campaign-medal-confirm div{display:flex;flex-wrap:wrap;gap:8px;}
+#campaignMedalDialog .campaign-medal-status-live:not([hidden]){margin-top:12px;}
+#campaignMedalDialog button:not(.medal-close){justify-self:start;min-height:36px;white-space:normal;}
+:root:has(#campaignMedalDialog[open]){overflow:hidden;scrollbar-gutter:stable;}
+@media(max-width:515px){
+ #campaignMedalDialog .campaign-medal-list > li{grid-template-columns:82px minmax(0,1fr);}
+ #campaignMedalDialog .reward-state{grid-column:1;grid-row:2;justify-self:start;}
+ #campaignMedalDialog .reward-info{grid-row:span 2;}
+}
+#campaignMedalDialog .campaign-medal-achievements{margin-top:14px;padding:12px;border:1px solid var(--chrome-line,#695141);border-radius:9px;}
+#campaignMedalDialog summary{cursor:pointer;font-weight:650;}
+#campaignMedalDialog .campaign-medal-achievements ul{padding:0;list-style:none;margin:8px 0 0;}
+#campaignMedalDialog .campaign-medal-achievements li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:5px 0;border-top:1px solid var(--chrome-line,#695141);}
+#campaignMedalDialog .campaign-medal-achievements span{color:var(--chrome-muted,#dbc7b4);font-size:.875rem;}

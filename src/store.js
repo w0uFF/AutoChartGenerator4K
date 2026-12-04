@@ -42,3 +42,8 @@ export function recordSeason(id,diff,result){
   .sort((a,b)=>b.score-a.score||b.accuracy-a.accuracy).slice(0,10);
  save();
 }
+
+export function readSavedCampaignState(){
+ const persisted=JSON.parse(localStorage.getItem(KEY)??'{}');
+ return {campaignRewards:persisted?.campaignRewards,campaignRewardEpoch:persisted?.campaignRewardEpoch};
+}

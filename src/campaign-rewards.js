@@ -1,3 +1,4 @@
+import {medalWallet} from './campaign-medal-wallet.js';
 import {CLASSIC_CHAPTER,EMPIRE_CHAPTER,EMPIRE_TRACK_IDS} from './campaign-chapters.js';
 
 export const STARTER_REWARD_TRACKS=Object.freeze(['mon-petit','quel-luxe-original','quel-luxe-final','the-funeral']);
@@ -53,36 +54,5 @@ export function updateCampaignRewards(store,tracks){
 export function campaignSkinSelectable(store,id,role){
  const reward=rewardsById.get(id);
  if(!reward)return true;
- return reward.role===role&&Array.isArray(store.campaignRewards?.unlocked)&&store.campaignRewards.unlocked.includes(id);
-}
-
-export function renderCampaignRewards(host,store){
- const list=host.querySelector('ul'),doc=host.ownerDocument;
- list.replaceChildren(...campaignRewardProgress(store).map(reward=>{
-  const item=doc.createElement('li'),preview=doc.createElement('img'),info=doc.createElement('div');
-  const top=doc.createElement('div'),heading=doc.createElement('strong'),kind=doc.createElement('small');
-  const badge=doc.createElement('span'),progress=doc.createElement('progress'),status=doc.createElement('p');
-  item.dataset.reward=reward.id;
-  item.dataset.unlocked=String(reward.unlocked);
-  preview.className='reward-preview';
-  preview.src=`assets/skins/${reward.id}/reward-preview.webp`;
-  preview.alt=reward.role==='hud'?'Vinyl Gold combo and Perfect judgment':'Four lanes with sample notes and receptors';
-  preview.width=288;preview.height=140;preview.decoding='async';preview.loading='lazy';
-  info.className='reward-info';
-  top.className='reward-top';
-  heading.textContent=reward.name;
-  kind.className='reward-kind';
-  kind.textContent=reward.kind;
-  badge.className='reward-state';
-  badge.textContent=reward.unlocked?'Unlocked':'Locked';
-  progress.max=reward.target;progress.value=reward.unlocked?reward.target:Math.min(reward.count,reward.target);
-  progress.setAttribute('aria-label',`${reward.name} ${reward.objective==='clears'?'clear':'medal'} progress`);
-  status.className='reward-requirement';
-  status.textContent=reward.unlocked?'Equip in Options → Skins':reward.objective==='clears'?
-   `${progress.value} / ${reward.target} Starter tracks cleared in one save · any difficulty`:
-   `${progress.value} / ${reward.target} distinct medals in ${reward.scope}`;
-  top.append(heading,badge);info.append(top,kind,progress,status);
-  item.append(preview,info);
-  return item;
- }));
+ return reward.role===role&&((Array.isArray(store.campaignRewards?.unlocked)&&store.campaignRewards.unlocked.includes(id))||medalWallet(store).purchased.includes(id));
 }
