@@ -7,7 +7,14 @@
   <meta name="description" content="WuffBeat Rhythm Lab release history, starting with a full recap of the browser rhythm game.">
   <title>Patch Notes | WuffBeat Rhythm Lab</title>
   <link rel="icon" href="assets/wuffbeat/dog-mark-664.png" type="image/png">
-  <link rel="stylesheet" href="assets/patch-notes-668.css">
+  <link rel="stylesheet" href="assets/patch-notes-669.css">
+  <script>
+    if (!new URLSearchParams(location.search).has('plain')) {
+      const game = new URL('./?view=patch-notes', location.href);
+      if (/^#v[0-9]+(?:-[0-9]+)+$/.test(location.hash)) game.hash = location.hash;
+      location.replace(game);
+    }
+  </script>
 </head>
 <body class="patch-page">
   <main class="patch-shell">
@@ -21,18 +28,27 @@
     <div class="patch-intro">
       <span class="patch-kicker">RELEASE HISTORY</span>
       <h1>Patch Notes</h1>
-      <p>The first entry covers what’s already in WuffBeat. Later entries list only what changed in each release.</p>
+      <p>WuffBeat is in beta. The first entry recaps the game so far; later entries list what changed. Version 1.0 will mark the end of beta.</p>
     </div>
 
     <nav class="patch-index" aria-label="Versions">
-      <a href="#v6-68">6.68 · Feature recap</a>
+      <a href="#v6-69">6.69 Beta · Quick navigation</a>
+      <a href="#v6-68">6.68 Beta · Feature recap</a>
     </nav>
 
     <!-- Add a link above and an article here for every release, newest first. Keep each version anchor permanent. -->
+    <article class="patch-entry" id="v6-69" aria-labelledby="patch-v669">
+      <div class="patch-meta"><span class="patch-version">6.69 Beta</span><time datetime="2026-12-04">4 December 2026</time></div>
+      <h2 id="patch-v669">Quick navigation stays visible</h2>
+      <ul>
+        <li>Patch Notes now opens inside WuffBeat’s interface, with the regular quick navigation above the archive.</li>
+        <li>The initial feature recap is labeled 6.68 Beta. The full release will start at 1.0.</li>
+      </ul>
+    </article>
     <article class="patch-entry" id="v6-68" aria-labelledby="patch-v668">
-      <div class="patch-meta"><span class="patch-version">6.68</span><time datetime="2026-12-04">4 December 2026</time></div>
+      <div class="patch-meta"><span class="patch-version">6.68 Beta</span><time datetime="2026-12-04">4 December 2026</time></div>
       <h2 id="patch-v668">WuffBeat so far</h2>
-      <p class="patch-summary">This first entry is a snapshot of the game, not a list of features added in one update. The new addition in 6.68 is this Patch Notes page, linked from the footer.</p>
+      <p class="patch-summary">This first entry is a snapshot of the game, not a list of features added in one update. The new addition in 6.68 Beta is this Patch Notes page, linked from the footer.</p>
       <div class="patch-grid">
         <section>
           <h3>Gameplay &amp; controls</h3>
