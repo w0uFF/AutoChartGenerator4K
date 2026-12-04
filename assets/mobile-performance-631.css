@@ -1,0 +1,13 @@
+#game[data-mobile-lite]:not([data-replay])::before {display:none;}
+#game[data-mobile-lite]:not([data-replay]) .stage {
+ background:linear-gradient(180deg,#121d24,#12151e);
+ box-shadow:none;
+}
+#game[data-mobile-lite]:not([data-replay]) :is(.progress,.combo,.opponent-stage) {
+ box-shadow:none;text-shadow:none;backdrop-filter:none;
+}
+#mobilePerfReadout:not([hidden]) {
+ position:fixed;inset:auto 8px 8px auto;z-index:20;pointer-events:none;
+ padding:3px 6px;border-radius:4px;background:#111;color:#fff;font:12px system-ui;
+}
+.replay-capture-mirror #mobilePerfReadout {display:none;}
