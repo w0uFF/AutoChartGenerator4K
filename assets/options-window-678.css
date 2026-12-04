@@ -1,0 +1,44 @@
+#settingsModal .options-window-hint {display: none}
+#settingsModal[data-options-window-desktop] {
+ box-sizing: border-box;
+ min-width: min(var(--options-window-min-width), calc(100vw - 16px));
+ min-height: min(var(--options-window-min-height), calc(100dvh - 16px));
+}
+#settingsModal[data-options-window-desktop] .options-window-hint {
+ display: block;
+ flex: 0 1 auto;
+ margin-left: auto;
+ max-width: 22ch;
+ color: #e6c6ab;
+ font-size: .73rem;
+ font-weight: 650;
+ line-height: 1.4;
+ text-align: right;
+}
+#settingsModal[data-options-window-desktop] .settings-actions {padding-inline-end: 48px}
+#settingsModal[data-options-window-desktop] .options-window-edge[data-options-window-edge="se"] {
+ right: 4px;
+ bottom: 4px;
+ width: 31px;
+ height: 31px;
+ border: 1px solid #98775f;
+ border-radius: 6px;
+ color: #edd4ba;
+ background: #3b2b23;
+}
+#settingsModal[data-options-window-desktop] .options-window-edge[data-options-window-edge="se"]::after {
+ position: absolute;
+ content: '';
+ inset: 5px;
+ background:
+  linear-gradient(135deg, transparent 47%, currentColor 48% 56%, transparent 57%),
+  linear-gradient(135deg, transparent 68%, currentColor 69% 77%, transparent 78%),
+  linear-gradient(135deg, transparent 88%, currentColor 89% 97%, transparent 98%);
+ pointer-events: none;
+}
+#settingsModal[data-options-window-desktop] .options-window-edge[data-options-window-edge="se"]:hover,
+#settingsModal[data-options-window-gesture="se"] .options-window-edge[data-options-window-edge="se"] {
+ border-color: #e1b58c;
+ background: #604333;
+ color: #fff3e3;
+}
