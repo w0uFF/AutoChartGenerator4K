@@ -12,7 +12,7 @@ WuffBeat is a browser rhythm game that turns your music into playable beatmaps. 
 
 ## Use your own music or maps
 
-In Free Play, choose **All songs**, **Official Songs**, **My songs**, or an official chapter to filter the song library. In Campaign, clear all four tracks in **Starter Playlist** to unlock **L’EMPIRE DU GAMING**. Campaign locks never limit Free Play. Use **Playlists → Manage** to make a local playlist that mixes official and imported songs. Deleting a playlist never deletes songs or scores.
+In Free Play, choose **All songs**, **Official Songs**, **My songs**, or an official chapter to filter the song library. In Campaign, clear all four tracks in **Starter Playlist** to unlock **L’EMPIRE DU GAMING**. Campaign locks never limit Free Play. The shared banner player keeps the preview going between pages. Use its previous, play/pause, and next controls; launching gameplay stops preview audio. Use **Playlists → Manage** to make a local playlist that mixes official and imported songs. Deleting a playlist never deletes songs or scores.
 
 Open **Import or generate** in Free Play. **Generate from audio** is selected by default on the left; **Import a map** is on the right.
 

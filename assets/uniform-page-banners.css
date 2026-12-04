@@ -1,0 +1,97 @@
+#menu .page-banner {
+ --banner-art-ratio:3.47;
+ --banner-rail-height:65px;
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);
+ inline-size:100%;margin:0;min-inline-size:0;
+ overflow:hidden;border:1px solid var(--chrome-line-strong,#765b49);border-radius:14px;
+ background:#251b17;
+}
+#menu .page-banner-art {
+ position:relative;isolation:isolate;
+ aspect-ratio:var(--banner-art-ratio);min-inline-size:0;overflow:hidden;
+ background:#32241e;
+}
+#menu .page-banner-art >[data-page-banner-image],
+#menu .page-banner[data-page-banner="home"] .page-banner-art >#landingTitle {
+ position:absolute;inset:0;inline-size:100%;block-size:100%;
+ padding:0;margin:0;
+}
+#menu .page-banner-art >[data-page-banner-image] {
+ z-index:-1;object-fit:cover;object-position:center;
+}
+#menu .page-banner-art >[data-page-banner-image]:not([data-ready]) {visibility:hidden;}
+#menu .page-banner-art :is(#pageTitle,#campaignProfileTitle,#studioLauncherTitle),
+#menu #sectionIntro #sectionPageBanner #pageTitle[data-scene-heading] {
+ background:none;position:absolute;inset:0;
+ inline-size:auto;max-inline-size:none;min-block-size:0;
+ display:grid;place-items:center;
+ font:900 clamp(1.6rem,6.1vw,4.7rem)/1.07 var(--menu-display,system-ui,sans-serif);
+ text-align:center;
+ padding:8px;margin:0;color:#ffe9cf;-webkit-text-fill-color:currentColor;
+}
+#menu .page-banner-art:has(>[data-page-banner-image][data-ready]) :is(#pageTitle,#campaignProfileTitle,#studioLauncherTitle) {
+ clip-path:inset(50%);white-space:nowrap;overflow:hidden;
+}
+#menu .page-banner-art:has(>h1:focus-visible) {
+ outline:2px solid #edc49d;outline-offset:-3px;
+}
+#menu .shared-preview-rail {
+ min-inline-size:0;block-size:var(--banner-rail-height);
+ display:flex;align-items:center;justify-content:flex-end;
+ padding:2px 12px;border-block-start:1px solid #9a6f514d;
+ background:linear-gradient(90deg,#2c1e19,#241b18 52%,#2d211b);
+}
+#menu [data-shared-preview-host] {
+ inline-size:min(100%,290px);min-inline-size:0;
+ min-block-size:58px;
+}
+#menu #landingView .pf-hero,
+body:has(#game[hidden]) #menu :is(#sectionIntro,.campaign-profiles .campaign-profile-hero),
+#menu #studioView>.studio-launch-head {
+ display:block;position:relative;box-sizing:border-box;
+ width:100%;height:auto;min-block-size:0;min-height:0;aspect-ratio:auto;
+ padding:0;gap:0;overflow:visible;
+ background:none;border:0;border-radius:0;
+}
+#menu #landingView .pf-hero::before,#menu #landingView .pf-hero::after {content:none;}
+#menu #landingView .page-banner-art #landingTitle picture,
+#menu #landingView .page-banner-art #landingTitle img {
+ width:100%;height:100%;max-width:none;display:block;
+ object-fit:cover;object-position:center 31%;mask-image:none;
+}
+#menu #landingView .pf-hero #landingProfile {
+ inset-block-end:calc(65px + var(--landing-profile-edge));
+}
+#menu .page-banner-context {
+ display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;
+ margin-block-start:9px;padding:8px 12px;
+ color:var(--chrome-text,#fff2e4);
+}
+#menu .page-banner-context >div:first-child {min-width:0;}
+#menu .page-banner-context p {
+ margin:3px 0 0;max-inline-size:74ch;
+ color:var(--chrome-muted,#efded0);line-height:1.45;font-size:.88rem;
+}
+#menu .page-banner-context :is(.eyebrow,#sectionKicker,#menuKeys) {color:var(--chrome-primary,#ebbb91);}
+#menu #sectionIntro .page-banner-context .intro-right {padding:0;}
+#menu #sectionIntro .page-banner-context #sectionMode {margin:0 10px 0 0;}
+#menu .page-banner-context #leaveCampaignProfiles {margin:0;}
+@media (max-width:570px) {
+ #menu .page-banner {--banner-art-ratio:1.98;}
+ #menu .shared-preview-rail {padding-inline:7px;}
+ #menu [data-shared-preview-host] {inline-size:100%;}
+ #menu #landingView .page-banner-art #landingTitle img {object-position:center;}
+ #menu #landingView .pf-hero #landingProfile {
+  position:relative;inset:auto;inline-size:min(100%,300px);margin:7px 0 0 auto;
+ }
+ #menu #landingView .pf-hero #landingProfile::before {content:none;}
+ #menu .page-banner-context {margin-block-start:6px;padding:4px 2px;}
+ #menu .page-banner-context p {font-size:.81rem;}
+}
+@media (forced-colors:active) {
+ #menu .page-banner-art >[data-page-banner-image] {visibility:hidden;}
+ #menu .page-banner-art:has(>[data-page-banner-image][data-ready]) :is(#pageTitle,#campaignProfileTitle,#studioLauncherTitle) {
+  clip-path:none;white-space:normal;overflow:visible;color:CanvasText;
+ }
+ #menu .shared-preview-rail {background:Canvas;border-color:CanvasText;}
+}

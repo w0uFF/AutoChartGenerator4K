@@ -1,0 +1,39 @@
+#menu > #libraryView {
+ grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+}
+#libraryView > :is(.library,.selection),
+#libraryView :is(.library-heading,#librarySearch,#personalPlaylists,.selectionbody,.trackname) {
+ min-inline-size:0;
+}
+#libraryView :is(#trackList,#librarySearch) {
+ grid-template-columns:minmax(0,1fr);
+}
+#libraryView :is(#listTitle,#progressText,#trackTitle,.trackmeta,.trackname small,#difficultyHint) {
+ overflow-wrap:anywhere;
+}
+#libraryView #progressText {min-inline-size:0;}
+#libraryView .selection .sectionhead.small {flex-wrap:wrap;row-gap:5px;}
+#libraryView .metrics {grid-template-columns:repeat(3,minmax(0,1fr));}
+#libraryView .metrics > div {min-inline-size:0;overflow-wrap:anywhere;}
+#libraryView #import [data-wordmark] > .word-copy {white-space:normal;}
+#libraryView #personalPlaylists .playlist-filter {grid-template-columns:minmax(0,1fr);}
+#libraryView .library-difficulty :is(select,.pf-select),
+#libraryView .library-heading :is(select,.pf-select) {
+ min-inline-size:0;
+ max-inline-size:100%;
+}
+@media (max-width:860px) {
+ #menu > #libraryView {grid-template-columns:minmax(0,1fr);}
+}
+@media (max-width:480px) {
+ #libraryView .library > .sectionhead {flex-wrap:wrap;row-gap:5px;}
+ #libraryView .trackname b {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ #libraryView .library-filters button {white-space:normal;overflow-wrap:anywhere;max-inline-size:100%;}
+ #libraryView #difficulties.difficulty:not(.map-difficulty-list) {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
