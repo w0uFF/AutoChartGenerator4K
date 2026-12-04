@@ -1,0 +1,54 @@
+name: Android alpha validation
+on:
+  push:
+    branches: [android-alpha-609]
+permissions:
+  contents: read
+jobs:
+  alpha:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build debug APK from bundled game
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o gradle-8.13-bin.zip
+          checksum="$(curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip.sha256)"
+          echo "$checksum  gradle-8.13-bin.zip" | sha256sum -c -
+          unzip -q gradle-8.13-bin.zip
+          cd "$GITHUB_WORKSPACE"
+          sdkmanager --install 'platforms;android-35'
+          python3 android/pack-web.py .
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" -p android --no-daemon :app:assembleDebug
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Start Android emulator and install alpha
+        shell: bash
+        run: |
+          bash android/ci/boot.sh
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -n io.wuffbeat.mobile.alpha/io.wuffbeat.mobile.MainActivity
+          python3 android/ci/fixture.py
+          adb push android/ci/Alpha-Import.pfmap /sdcard/Download/Alpha-Import.pfmap
+          npm i --prefix "$RUNNER_TEMP/wuffbeat-ci" --no-fund --no-audit playwright@1.56.1
+      - name: Native document picker and same-room crossplay
+        shell: bash
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/wuffbeat-ci/node_modules"
+          node android/ci/android-smoke.cjs
+      - name: Save internal debug APK and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WuffBeat-Android-alpha-609
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/wuffbeat-*.png
+            ${{ runner.temp }}/wuffbeat-*.xml
+          retention-days: 7

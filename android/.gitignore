@@ -1,0 +1,5 @@
+.gradle/
+**/build/
+app/src/main/assets/
+app/src/main/res/drawable/wuffbeat_mark.webp
+local.properties
