@@ -46,3 +46,27 @@
  #menu #freeLibraryToolbar .library-filters {gap:4px;}
  #menu #freeLibraryToolbar .library-filters button {min-block-size:32px;padding:4px 7px;font-size:.73rem;}
 }
+
+#menu #freeLibraryToolbar .library-sort {
+ display:flex;flex-wrap:wrap;gap:4px;
+}
+#menu #freeLibraryToolbar .library-sort button {
+ min-height:40px;padding:4px 7px;white-space:nowrap;box-shadow:none;
+ color:var(--chrome-muted,#dbc7b4);background:var(--chrome-well,#251c17);border:1px solid var(--chrome-line-strong,#765b49);
+ border-radius:6px;font-size:.78rem;
+}
+#menu #freeLibraryToolbar .library-sort button[aria-pressed=true] {
+ color:var(--chrome-text,#fff1e6);border-color:var(--chrome-primary,#deaf88);background:var(--reading-selected,#4e3627);
+}
+#menu #freeLibraryToolbar .library-sort button span {color:var(--chrome-primary,#deaf88);padding-inline-start:1px;}
+@media (min-width:1181px) {
+ #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(200px,1.05fr) minmax(265px,1.2fr) minmax(0,2fr);}
+}
+@media (max-width:1180px){
+ #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(265px,auto);}
+}
+@media (max-width:640px){
+ #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr);}
+ #menu #freeLibraryToolbar .library-filters {grid-column:1;}
+ #menu #freeLibraryToolbar .library-sort button {min-height:36px;font-size:.75rem;padding-inline:6px;}
+}
