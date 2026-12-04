@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {APPEARANCE_PRESETS,appearancePreset,matchAppearancePreset} from '../src/appearance-presets.js';
+import {APPEARANCE_PRESETS,appearancePreset,matchAppearancePreset,initialSkinSettings} from '../src/appearance-presets.js';
 import {HIGHWAY_SKINS} from '../src/highway-skin.js';
 test('every starter appearance has a matching existing highway and separate visual slots',()=>{
  assert.ok(APPEARANCE_PRESETS.length>=4);
@@ -12,4 +12,12 @@ test('every starter appearance has a matching existing highway and separate visu
   assert.equal(matchAppearancePreset({...row,highway:'classic-copper'}),'');
  }
  assert.equal(appearancePreset('invalid'),null);
+});
+
+test('new profiles use the entire Prism starter preset but existing choices keep their previous values',()=>{
+ assert.deepEqual(initialSkinSettings(undefined),{skinId:'ethereal-prism',hudId:'ethereal-prism',highwaySkin:'graphite-foundry'});
+ assert.deepEqual(initialSkinSettings({},true),{skinId:'arrow-neon',hudId:'arrow-neon',highwaySkin:'graphite-copper'});
+ assert.deepEqual(initialSkinSettings({skinId:'ember-glyph'},true),{skinId:'ember-glyph',hudId:'ember-glyph',highwaySkin:'graphite-copper'});
+ assert.deepEqual(initialSkinSettings({skinId:'ember-glyph',hudId:'glass-circuit',highwaySkin:'velvet-deco'},true),
+  {skinId:'ember-glyph',hudId:'glass-circuit',highwaySkin:'velvet-deco'});
 });

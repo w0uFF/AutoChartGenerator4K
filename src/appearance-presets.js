@@ -8,3 +8,11 @@ export const APPEARANCE_PRESETS=Object.freeze([
 ]);
 export const appearancePreset=id=>APPEARANCE_PRESETS.find(p=>p.id===id)??null;
 export const matchAppearancePreset=({notes,hud,highway})=>APPEARANCE_PRESETS.find(p=>p.notes===notes&&p.hud===hud&&p.highway===highway)?.id??'';
+
+export const DEFAULT_APPEARANCE_PRESET=appearancePreset('ethereal-prism');
+const LEGACY_APPEARANCE_PRESET=appearancePreset('arrow-neon');
+export function initialSkinSettings(saved,existing=false){
+ const base=existing?LEGACY_APPEARANCE_PRESET:DEFAULT_APPEARANCE_PRESET;
+ return {skinId:saved?.skinId??base.notes,hudId:saved?.hudId??saved?.skinId??base.hud,
+  highwaySkin:saved?.highwaySkin??base.highway};
+}

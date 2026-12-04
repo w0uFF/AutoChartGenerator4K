@@ -1,6 +1,6 @@
 # 4K skins in PulseFour
 
-Open **Settings → Skins**. Arrow Neon is the default. Choose the **Notes & receptors** and **HUD & judgments** independently. Hallway brightness stays in **Display**. Click **Save settings** to equip the choices.
+Open **Settings → Skins**. Ethereal Prism is the default for new profiles. Existing selections and Arrow Neon remain available. Choose the **Notes & receptors** and **HUD & judgments** independently. Hallway brightness stays in **Display**. Click **Save settings** to equip the choices.
 
 ## Appearance presets
 

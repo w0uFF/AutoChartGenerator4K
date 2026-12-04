@@ -1,5 +1,5 @@
-import {APPEARANCE_PRESETS,appearancePreset,matchAppearancePreset} from './appearance-presets.js';
-import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,normalizeHighwaySkin,preloadHighwayArt} from './highway-skin.js';
+import {APPEARANCE_PRESETS,DEFAULT_APPEARANCE_PRESET,appearancePreset,matchAppearancePreset} from './appearance-presets.js';
+import {HIGHWAY_SKINS,normalizeHighwaySkin,preloadHighwayArt} from './highway-skin.js';
 import {paintHighwayPreview} from './highway-preview.js';
 import {refreshSelectMenus} from './select-menu.js';
 import {listSkins,loadSkin,drawPreview,skinSpriteURL} from './skins.js';
@@ -144,8 +144,9 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  }
  function reset(){
   if(!connected())return;
-  if(selectors.notes.options.length===1){choices={notes:'arrow-neon',hud:'arrow-neon'};return;}
-  selectors.notes.value=selectors.hud.value='arrow-neon';refreshSelectMenus(el('skinSelect').closest('dialog'));void previews();
+  const {notes,hud}=DEFAULT_APPEARANCE_PRESET;
+  if(selectors.notes.options.length===1){choices={notes,hud};return;}
+  selectors.notes.value=notes;selectors.hud.value=hud;refreshSelectMenus(el('skinSelect').closest('dialog'));void previews();
  }
  async function run(action){
   if(busy)return;
@@ -186,5 +187,5 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  el('exportOsuManiaSkin').onclick=()=>download(false);
  enable();
  refresh().catch(e=>{if(connected()){notice.textContent=e.message;saveButton.disabled=false;}});
- return {reset,back:manager.back,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_HIGHWAY;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
+ return {reset,back:manager.back,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_APPEARANCE_PRESET.highway;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
 }
