@@ -1,0 +1,37 @@
+#roomRoundActions {
+ display:grid;gap:8px;margin-block:14px;padding:12px;
+ background:#191616;border:1px solid #6d594e;border-radius:12px;
+}
+#roomRoundActions .lobby-action-row {margin:0;gap:8px}
+#roomLocalReadiness {margin:0;color:#ffc98a;font-weight:800}
+#roomLocalReadiness[data-state="ready"] {color:#b6ecc5}
+#roomLocalReadiness[data-state="in-game"] {color:#e9dfd6}
+#multiplayerView #roomMatchStatus {margin:0;color:#ded0c4}
+#multiplayerView :is(#roomToggleMapPicker,#roomReady,#roomStart,#roomSendTrack,#roomProposeTrack,#roomReviewDownload),
+#roomDownloadConsent #roomAcceptTrack {min-height:44px;font-weight:800}
+#multiplayerView :is(#roomToggleMapPicker,#roomSendTrack,#roomProposeTrack,#roomReviewDownload):not(:disabled),
+#roomDownloadConsent #roomAcceptTrack:not(:disabled) {
+ background:#f7bd83;color:#291707;border:1px solid #ffd1a4;text-shadow:none;
+}
+#multiplayerView #roomReady[data-action="ready"]:not(:disabled) {
+ background:#ffcb78;color:#261702;border:1px solid #ffdca7;text-shadow:none;
+}
+#multiplayerView #roomReady[data-action="cancel"]:not(:disabled) {
+ background:#242b28;color:#d9eae1;border:1px solid #86aa94;text-shadow:none;
+}
+#multiplayerView #roomStart:not(:disabled) {
+ background:#a6e4b7;color:#10271b;border:1px solid #d5f8dd;text-shadow:none;
+}
+#multiplayerView #roomStart:disabled {
+ opacity:1;background:#302a28;color:#c1b4ab;border:1px solid #6d615b;text-shadow:none;
+}
+#multiplayerView :is(#roomToggleMapPicker,#roomReady,#roomStart,#roomSendTrack,#roomProposeTrack,#roomReviewDownload):focus-visible,
+#roomDownloadConsent #roomAcceptTrack:focus-visible {outline:2px solid #ffe7b0;outline-offset:3px}
+#multiplayerView #roomTrackOffer:not([hidden]) {
+ background:#2b211b;border:1px solid #b67f57;border-radius:12px;margin-block:14px;padding:12px;
+}
+#roomTrackName {font-weight:750;overflow-wrap:anywhere}
+#roomOfferStatus {margin:8px 0;color:#f0d7c1}
+@media (max-width:520px) {
+ #roomRoundActions .lobby-action-row > button {flex:1 1 124px}
+}
