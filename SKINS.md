@@ -14,4 +14,6 @@ Native **.wbskin** exports can include the image assigned to the exported skin. 
 - **Create:** choose a sprite-based skin, set lane colors or replace selected tap, hold or receptor sprites with PNGs. Preview your changes, then save as a local skin. Saving a remix or exporting a skin does not give you rights to redistribute someone else's art.
 - **Export:** click **Download .osk** and open the file with osu!. The package has a 4-key Mania section, PNG sprites and selected judgment images when available. It does not export the PulseFour hallway or UI layout. The package was structurally validated and re-imported in PulseFour; native osu! import was not part of this verification.
 
+The osu!mania exporter fits notes, receptors, hold parts and supported judgments to a dedicated legacy 4K lane layout. It includes both normal and @2x sprite variants. To replace a test version already imported in osu!, select the newly exported copy.
+
 For authors: use a `[Mania]` block with `Keys: 4`, `NoteImage0`–`NoteImage3` for taps, the `H`, `L` and `T` suffixes for hold heads, bodies and tails, and `KeyImage0`–`KeyImage3` with `D` entries for pressed receptors. See the [official osu! skin.ini reference](https://osu.ppy.sh/wiki/en/Skinning/skin.ini).
