@@ -13,3 +13,5 @@ Changes to settings apply when you choose **Save settings**.
 Open **Options → Controls → Gamepad bindings**, press a controller button to wake it, then choose a lane slot and press a button or move a stick. You can bind two controller controls per lane, in addition to the existing keyboard and touch controls. Choose **Save settings**.
 
 WuffBeat reads controllers directly if your browser exposes them to the page. A controller that does not appear here is not available for direct binding in the current browser or session.
+
+A controller the browser recognizes with the standard layout can play without setup. The default positions are **D-pad left**, **D-pad down**, **lower face button**, **right face button**, from lane 1 to 4. On Xbox those last two are **A** and **B**; on PlayStation they are **Cross** and **Circle**. Existing custom bindings stay in place. Use **Reset gamepad defaults** to restore the preset. If your controller is detected without the standard layout, assign its buttons manually in **Gamepad bindings**.
