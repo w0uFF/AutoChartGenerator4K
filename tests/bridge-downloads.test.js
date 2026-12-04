@@ -13,10 +13,19 @@ test('Windows and Steam Deck select their platform downloads',()=>{
 test('unsupported platforms see the picker, not an adjacent platform’s binary',()=>{
  for(const nav of [
   {platform:'MacIntel',userAgent:'Macintosh'},
-  {platform:'Linux aarch64'},
+  {platform:'Linux armv7l'},
   {userAgentData:{platform:'Linux'},userAgent:'Android 15; Linux'},
   {platform:'Linux x86_64',userAgent:'CrOS x86_64'},
   {userAgentData:{platform:'iOS',mobile:true},userAgent:'iPhone'},
   {},
  ]) assert.equal(recommendedBridge(nav),null,JSON.stringify(nav));
+});
+
+test('selects native ARM64 for Steam Frame and compatible Linux browsers',()=>{
+ assert.equal(recommendedBridge({platform:'Linux aarch64'}),'linux-arm64');
+ assert.equal(recommendedBridge({platform:'Linux armv8l'}),'linux-arm64');
+ assert.equal(recommendedBridge({userAgent:'Mozilla Steam Frame'}),'linux-arm64');
+ assert.equal(recommendedBridge({platform:'Linux x86_64'},{architecture:'arm',bitness:'64'}),'linux-arm64');
+ assert.equal(recommendedBridge({platform:'Linux'},{architecture:'arm',bitness:'32'}),null);
+ assert.match(bridgeDownloads['linux-arm64'].file,/linux-arm64\.tar\.gz$/);
 });

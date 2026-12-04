@@ -1,23 +1,33 @@
 const windows='downloads/WuffBeat-Local-Bridge-582.exe';
 const linux='downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz';
+const arm64='downloads/WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz';
 export const bridgeDownloads=Object.freeze({
  windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-582-source.zip',
   instructions:'Open the EXE once. While running, the bridge appears near the Windows clock.'}),
- linux:Object.freeze({name:'Linux',platform:'Linux · x86-64, including Steam Deck in Desktop Mode',file:linux,source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
-  instructions:'Extract the archive. From the extracted folder, run ./WuffBeat-Local-Bridge. Keep it open while importing; no sudo required.'})
+ linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64, including Steam Deck in Desktop Mode',file:linux,source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
+  instructions:'Extract the archive. From the extracted folder, run ./WuffBeat-Local-Bridge. Keep it open while importing; no sudo required.'}),
+ 'linux-arm64':Object.freeze({name:'Linux ARM64',platform:'Linux · ARM64 / aarch64, including Steam Frame in Desktop Mode',file:arm64,source:'downloads/WuffBeat-Local-Bridge-6081-linux-source.zip',
+  instructions:'In Desktop Mode, extract the archive and run ./WuffBeat-Local-Bridge from the extracted folder. Leave it open while importing; no sudo required.'})
 });
 
-export function recommendedBridge(nav=globalThis.navigator){
+export function recommendedBridge(nav=globalThis.navigator,clientHints){
  const ua=nav?.userAgent??'',platform=nav?.userAgentData?.platform||nav?.platform||'';
+ if(/Steam[ -]?Frame/i.test(ua+' '+platform))return 'linux-arm64';
  if(nav?.userAgentData?.mobile||/Android|iPhone|iPad|iPod|CrOS/i.test(ua+' '+platform))return null;
  if(/\bWindows\b|^Win(?:32|64)$/i.test(platform)||/Windows NT/i.test(ua))return 'windows';
  if(/\bLinux\b/i.test(platform)||/Linux|Steam Deck|SteamOS/i.test(ua)){
-  return /aarch64|armv[78]|arm64|(?:^|\W)i[3-6]86(?:$|\W)/i.test(platform+' '+ua)?null:'linux';
+  const tags=platform+' '+(nav?.platform??'')+' '+ua;
+  if(clientHints?.bitness==='32')return null;
+  if(/aarch64|arm64|armv8l/i.test(tags) || (clientHints?.architecture==='arm'&&clientHints?.bitness==='64'))return 'linux-arm64';
+  if(/armv[67]|(?:^|\W)i[3-6]86(?:$|\W)/i.test(tags))return null;
+  return 'linux';
  }
  return null;
 }
+let architectureHints;
+export const browserBridge=()=>recommendedBridge(globalThis.navigator,architectureHints);
 export function bridgeDownloadMarkup(){
- const selection=bridgeDownloads[recommendedBridge()];
+ const selection=bridgeDownloads[browserBridge()];
  return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>Download for ${selection.name} <span aria-hidden="true">↓</span></a>`:
   '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
@@ -25,13 +35,22 @@ export function bridgeVersionsButton(){
  return '<button class="secondary" type="button" data-bridge-versions aria-haspopup="dialog">All versions</button>';
 }
 export function mountBridgeDownloads(doc=document){
- const home=doc.querySelector('#landingBridge [data-bridge-download]');
- if(home)home.outerHTML=bridgeDownloadMarkup();
+ const applyHome=()=>{
+  const home=doc.querySelector('#landingBridge [data-bridge-download]');
+  if(!home)return;
+  const {hidden}=home,focused=doc.activeElement===home;
+  home.outerHTML=bridgeDownloadMarkup();
+  const updated=doc.querySelector('#landingBridge [data-bridge-download]');
+  updated.hidden=hidden;
+  if(focused)updated.focus({preventScroll:true});
+ };
+ applyHome();
  const dlg=doc.createElement('dialog');
  dlg.id='bridgeVersions';
  dlg.className='bridge-versions';
  dlg.setAttribute('aria-labelledby','bridgeVersionsTitle');
- const choice=recommendedBridge(doc.defaultView.navigator);
+ const render=()=>{
+ const choice=browserBridge();
  dlg.innerHTML=`<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2 id="bridgeVersionsTitle">Local Bridge downloads</h2></div>
  <button class="secondary" type="button" data-bridge-close aria-label="Close versions" autofocus>×</button></header>
  <p>Pick the system you’ll run Local Bridge on. Local audio files and beatmaps don’t need it.</p>
@@ -41,7 +60,21 @@ export function mountBridgeDownloads(doc=document){
   <p>${item.platform}</p><p>${item.instructions}</p>
   <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>Download for ${item.name}</a>
   <a href="${item.source}" download>Source</a><a href="${item.file}.sha256">SHA-256</a></div></article>`).join('')}</div></div>`;
+ dlg.querySelector('[data-bridge-close]').onclick=()=>dlg.close();
+ };
+ render();
  doc.body.appendChild(dlg);
+ const uaData=doc.defaultView.navigator.userAgentData;
+ if(typeof uaData?.getHighEntropyValues==='function'){
+  void Promise.resolve().then(()=>uaData.getHighEntropyValues(['architecture','bitness'])).then(hints=>{
+   const prior=browserBridge();architectureHints=hints;
+   if(prior!==browserBridge()){
+    applyHome();
+    if(!dlg.open)render();
+    else dlg.addEventListener('close',render,{once:true});
+   }
+  }).catch(()=>{});
+ }
  let opener=null;
  doc.addEventListener('click',event=>{
   const button=event.target.closest?.('[data-bridge-versions]');
@@ -49,7 +82,6 @@ export function mountBridgeDownloads(doc=document){
   event.preventDefault();
   opener=button;dlg.showModal();
  });
- dlg.querySelector('[data-bridge-close]').onclick=()=>dlg.close();
  dlg.addEventListener('keydown',event=>{
   if(event.key!=='Escape')return;
   event.preventDefault();event.stopPropagation();dlg.close();

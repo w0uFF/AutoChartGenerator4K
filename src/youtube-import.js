@@ -1,4 +1,4 @@
-import {bridgeDownloadMarkup,bridgeVersionsButton,recommendedBridge,bridgeDownloads} from './bridge-downloads.js';
+import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads} from './bridge-downloads.js';
 import {normalizeLinkedAAC} from './link-aac.js';
 import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
 const localEndpoint='http://127.0.0.1:8937/v1/import';
@@ -108,10 +108,10 @@ const stopEndpoint='http://127.0.0.1:8937/v2/stop';
 const codePattern=/^[A-Za-z0-9_-]{22}$/;
 
 export function helperInformationMarkup(){
- const os=recommendedBridge();
+ const os=browserBridge();
  return `<div class="pf-helper-info">
   <p>Local Bridge is an optional tool for Windows and Linux. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
-  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os==='linux'?'Extract the downloaded archive and run <code>./WuffBeat-Local-Bridge</code> from that folder. On Steam Deck, use Desktop Mode.':'Choose an available build for the computer that will run it.'}</p>
+  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?'Extract the downloaded archive and run <code>./WuffBeat-Local-Bridge</code> from that folder. On Steam Deck or Steam Frame, use Desktop Mode.':'Choose an available build for the computer that will run it.'}</p>
   <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os?bridgeVersionsButton():''}</div>
  </div>`;
@@ -137,7 +137,7 @@ export function rememberPairedHelper(storage){
 
 export function openYouTubeImport({modal,show,close,importFile,onBack,initialState}){
  const abort=new AbortController();
- const os=recommendedBridge(),build=bridgeDownloads[os];
+ const os=browserBridge(),build=bridgeDownloads[os];
  const el=id=>modal.querySelector('#'+id);
  const retry=initialState=>openYouTubeImport({modal,show,close,importFile,onBack,initialState});
  const clearError=()=>{
@@ -227,7 +227,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   endPoll();pollUntil=Date.now()+(installing?240000:8000);
   connection('waiting',installing?'Waiting for setup':'Connecting');
   el('youtubeStatus').textContent=installing?
-   (os==='linux'?'Extract the archive and run the bridge. Setup progress will appear here.':'Open the downloaded companion once. Setup progress will appear here.'):
+   (os?.startsWith('linux')?'Extract the archive and run the bridge. Setup progress will appear here.':'Open the downloaded companion once. Setup progress will appear here.'):
    'Looking for Local Bridge on this device. Allow local network access if your browser asks.';
   void check();
  };

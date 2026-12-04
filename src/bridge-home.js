@@ -19,7 +19,7 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
  const get=name=>root.querySelector('[data-bridge-'+name+']');
  const heading=get('heading'),status=get('status'),description=get('description'),button=get('check');
  if(!heading||!status||!description||!button)return;
- const download=get('download'),connected=get('connected');
+ const connected=get('connected');
  let state='idle',busy=false,disposed=false,explicitSuccess=false,interval=null,controller=null;
  const write=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
  const render=(next,message,details)=>{
@@ -28,6 +28,7 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
   write(heading,state==='connected'?'Local Bridge connected':'Download Local Bridge (Optional)');
   write(status,message);
   write(description,details);
+  const download=get('download');
   if(download)download.hidden=state==='connected';
   if(connected)connected.hidden=state!=='connected';
   write(button,state==='connected'?'Check status':'Check connection');
