@@ -1,0 +1,22 @@
+#menu > #freeLibraryToolbar {
+ display:grid;
+ grid-template-columns:minmax(210px,1fr) minmax(0,2fr);
+ align-items:center;
+ gap:8px 14px;
+ min-inline-size:0;
+ margin-block:0 clamp(12px,1.4vw,20px);
+ padding:clamp(8px,1.2vw,14px);
+ border:1px solid var(--chrome-line,#695141);
+ border-radius:12px;
+ background:var(--chrome-panel,#302623);
+}
+#menu #freeLibraryToolbar :is(.library-search-field,.library-filters){min-inline-size:0;}
+#menu #freeLibraryToolbar .library-filters button{
+ min-block-size:44px;
+ max-inline-size:100%;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+@media (max-width:860px){
+ #menu > #freeLibraryToolbar{grid-template-columns:minmax(0,1fr);}
+}
