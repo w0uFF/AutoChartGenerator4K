@@ -10,3 +10,19 @@
 }
 #campaignProfilesView .campaign-backup-panel #campaignBackupStatus:empty {margin:0;}
 #menu #campaignSavesButton:not([hidden]) {white-space:nowrap;min-block-size:44px;font-weight:650;}
+
+#campaignProfilesView .campaign-hard-reset{
+ border-block-start:1px solid var(--chrome-line,#695141);
+ margin-block-start:14px;
+ padding-block-start:13px;
+}
+#campaignProfilesView .campaign-hard-reset button{min-block-size:44px;overflow-wrap:anywhere;}
+#campaignResetConfirm{
+ margin-block-start:10px;
+ padding:12px;
+ border:1px solid var(--chrome-line,#695141);
+ border-radius:8px;
+}
+#campaignResetConfirm h3{margin:0;font-size:1rem;}
+#campaignResetConfirm p{margin-block:6px;line-height:1.55;overflow-wrap:anywhere;}
+#campaignResetStatus:empty{margin:0;}
