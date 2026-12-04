@@ -1,0 +1,5 @@
+@media (max-width:800px) {
+ #game[data-online]:not([data-replay]) .opponent-stage {
+  backdrop-filter:none;
+ }
+}
