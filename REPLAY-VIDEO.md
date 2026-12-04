@@ -39,3 +39,5 @@ New runs remember the equipped note and HUD skins along with scroll direction, p
 The replay performance panel separates current combo from maximum combo. Exported videos show running totals for Marvelous, Perfect, Great, Good, Bad and Miss; they are based on the actual replayed hits and misses.
 
 New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Keep the recording tab visible and focused.
+
+Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
