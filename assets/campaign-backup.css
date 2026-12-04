@@ -1,0 +1,12 @@
+.campaign-profile-side {min-width:0;display:grid;align-content:start;gap:12px;}
+#campaignProfilesView .campaign-backup-panel >p {
+ color:var(--chrome-muted,#efd9c8);margin:7px 0 11px;line-height:1.55;
+}
+#campaignProfilesView .campaign-backup-panel .campaign-backup-scope {
+ font-size:.84rem;
+}
+#campaignProfilesView .campaign-backup-panel #campaignBackupStatus {
+ color:var(--chrome-text,#fff1e0);margin-block-end:0;overflow-wrap:anywhere;
+}
+#campaignProfilesView .campaign-backup-panel #campaignBackupStatus:empty {margin:0;}
+#menu #campaignSavesButton:not([hidden]) {white-space:nowrap;min-block-size:44px;font-weight:650;}
