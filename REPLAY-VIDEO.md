@@ -43,3 +43,5 @@ New exports remove measured recorder startup delay before the countdown when det
 Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
 
 Turn on **Options → General → Auto-record runs** to reveal quick controls for note hit sounds and the recorded skin. The default preset changes only the automatic video, not the live or saved replay skin.
+
+Replays and newly rendered recordings use the same note-effects level. Adjust it only in **Options → Audio → Replay note effects volume**. This changes neither live gameplay audio nor an already rendered video.
