@@ -3064,6 +3064,10 @@ window.addEventListener('keydown',e=>{
   if(!modal.open&&tab===CAMPAIGN_PROFILES_TAB&&campaignProfilePage.escape())return;
   openSettings();return;
  }
+ if(e.code==='Space'&&game&&!game.replay&&!liveHudEditor&&!modal.open&&!settingsModal.open&&!game.ended&&(!game.paused||game.resumeDeadline!=null)){
+  e.preventDefault();
+  return;
+ }
  if(e.repeat||settingsModal.open)return;
  if(!game&&activeController&&isBindableKey(e.code)&&!e.target.closest?.('input,textarea,[contenteditable]'))setActiveController(null);
  if(game){
@@ -3076,7 +3080,7 @@ window.addEventListener('keydown',e=>{
   }
   if(modal.open&&e.code==='Space'&&document.activeElement?.closest?.('button,input,select'))return;
   if(game.videoFormat)return;
-  if(e.code==='Space'){e.preventDefault();if(!game.ended)game.resumeDeadline!=null?pause():game.paused?resume():pause();return;}
+  if(game.replay&&e.code==='Space'){e.preventDefault();if(!game.ended)game.resumeDeadline!=null?pause():game.paused?resume():pause();return;}
   const lane=findBoundLane(game.prefs,e.code);if(lane>=0){e.preventDefault();hit(lane,e.code);}
  }else if(e.code==='Space'&&!modal.open&&(tab==='free'||tab==='campaign')&&!['BUTTON','INPUT','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();playWithParty();}
 });
