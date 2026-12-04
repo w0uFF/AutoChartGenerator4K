@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JudgeEngine} from '../src/play-session-exp5.js';
-import {firstNote,opponentSnapshot,publicOpponentAppearance,validOpponentSnapshot} from '../src/multiplayer-opponent.js';
+import {firstNote,opponentSnapshot,opponentAccuracy,publicOpponentAppearance,validOpponentSnapshot} from '../src/multiplayer-opponent.js';
 import {makeRelayCrypto} from '../src/multiplayer-relay.js';
 
 test('live snapshots contain only bounded gameplay data and reflect both a hit and a held note',()=>{
@@ -10,7 +10,7 @@ test('live snapshots contain only bounded gameplay data and reflect both a hit a
  assert.equal(firstNote(engine.notes,.6),1);
  engine.hit(1,.5);engine.hit(3,1);
  const snapshot=opponentSnapshot(engine,1,[false,false,false,true],10,index);
- assert.deepEqual(snapshot,{t:1000,score:500000,combo:1,pressed:8,pulses:10,holds:[-1,-1,-1,1],judged:[0]});
+ assert.deepEqual(snapshot,{t:1000,score:500000,combo:1,accuracy:100,pressed:8,pulses:10,holds:[-1,-1,-1,1],judged:[0]});
  assert.equal(validOpponentSnapshot(snapshot),true);
  assert.equal(validOpponentSnapshot({...snapshot,score:Infinity}),false);
  assert.equal(validOpponentSnapshot({...snapshot,pulses:16}),false);
