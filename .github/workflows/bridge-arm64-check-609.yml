@@ -1,0 +1,45 @@
+name: Local Bridge Linux ARM64 smoke
+on:
+  push:
+    branches: [bridge-arm64-check-609]
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - name: Verify native ARM64 bundle and dependency launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/downloads"
+          archive=WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 "$base/$archive" -o "$archive"
+          curl -fsSL --retry 2 "$base/$archive.sha256" -o "$archive.sha256"
+          sha256sum -c "$archive.sha256"
+          tar -xzf "$archive"
+          cd WuffBeat-Local-Bridge-Linux
+          file ./WuffBeat-Local-Bridge
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          ./WuffBeat-Local-Bridge > bridge.log 2>&1 &
+          bridge=$!
+          trap 'kill "$bridge" 2>/dev/null || true' EXIT
+          origin=https://w0uff.github.io
+          for i in {1..100}; do
+            if curl -fsS -H "Origin: $origin" http://127.0.0.1:8937/v2/setup > state.json 2>/dev/null; then
+              phase="$(python3 -c 'import json; print(json.load(open("state.json"))["status"])')"
+              if [[ "$phase" == error ]]; then cat bridge.log; exit 1; fi
+              if [[ "$phase" == ready ]]; then break; fi
+            fi
+            sleep 2
+          done
+          test "${phase:-}" = ready
+          tools="$XDG_CONFIG_HOME/PulseFour/YouTubeImport"
+          "$tools/yt-dlp-2026.11.23" --version
+          "$tools/deno-v2.9.8" --version
+          code="$(python3 -c 'import json; print(json.load(open("state.json"))["code"])')"
+          curl -fsS -X POST -H "Origin: $origin" -H "X-PulseFour-Code: $code" http://127.0.0.1:8937/v2/stop
+          wait "$bridge"
+          cat bridge.log
