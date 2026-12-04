@@ -4,7 +4,7 @@ Use **Multiplayer** to create or join a private party by code. Entering the code
 
 ## Lobby controls
 
-Use **+ Choose map** under **Selected map** to browse the song list or unlocked Campaign stages. The list, incoming song, and selected map show cover art when available. Edit your own nickname with the pencil under **Players**. The host can keep song selection host-only or let either player suggest a song. The host chooses whether to use the suggestion before any song is transferred. In-game notifications let you accept an offered song or go to a suggestion even while you are on a different menu. When a ready match starts, the guest gets a brief countdown notice. Use **Transfer host** between rounds to hand control to the other player without reconnecting.
+Use **+ Choose map** under **Selected map** to browse the song list or unlocked Campaign stages. The list, incoming song, and selected map show cover art when available. Edit your own nickname with the pencil under **Players**. The host can keep song selection host-only or let either player pick a song directly. The host does not need to approve each pick. If the other player needs the package, the game shows the song title and transfer size and asks before downloading. If they are on another menu, a notification takes them to the download prompt. When a ready match starts, the guest gets a brief countdown notice. Use **Transfer host** between rounds to hand control to the other player without reconnecting.
 
 The game tries a direct connection first and can use a fallback relay if your networks do not allow it. Seeing the relay does not mean you have to be on the same Wi-Fi.
 
@@ -14,9 +14,9 @@ Use **Lobby chat** for short messages to your current party. The chat is private
 
 ## Duels
 
-The host offers a song and both players pick their own difficulty. If the guest already has the exact audio and charts, they can use their copy without transferring the song. Otherwise the guest can accept the package. When both are ready, the host starts the same song clock for both players.
+Once a song is picked, both players pick their own difficulty. A player with matching audio and charts uses their copy automatically. Otherwise they can choose **Download song** or **Not now**. Declining keeps the previous song and the party together. When both are ready, the host starts the same song clock for both players.
 
-Use **Add to playlist** from the song picker to queue songs. With **Both players can suggest** enabled, either player can add a song. The host can remove entries or use **Load first song** to set up the first match. In Results, both players select **Next song** to load and start the next queued map without returning to the room. A matching local copy is used first; a queued map absent from the other library is transferred only after both players select Next. The playlist stays in the current room and is cleared on disconnect.
+Use **Add to playlist** from the song picker to queue songs. With **Both players** enabled, either player can add a song. The host can remove entries or use **Load first song** to set up the first match. In Results, both players select **Next song** to load and start the next queued map without returning to the room. A matching copy is used first; if a player needs the next map, the download prompt appears after both choose **Next song**. The playlist stays in the current room and is cleared on disconnect.
 
 Raw scores are normalized out of 1,000,000. Match points use the raw score plus 0% on Easy, 1% on Normal, 2% on Hard, or 3% on Expert. A higher difficulty breaks the tie between equally perfect runs, but cannot make up for a weak performance. The result screen separates raw score, timing adjustments, and match points. Replays and exports keep both players' actual charts and gameplay.
 
@@ -28,6 +28,6 @@ Each player picks independently. Multiplayer difficulty and timing bonuses are a
 
 ## Campaign Co-op
 
-Select **Campaign Co-op** in the lobby. Both players use their own Campaign profiles; choose or change yours there. The host offers a stage directly from the lobby. The guest accepts it, then both select a difficulty and ready up. The stage must already be unlocked on both profiles. Both players must finish with at least 75% accuracy to clear together. On completion, each player earns their own medals based on their performance. If the next stage is unlocked on both profiles, select **Next stage** in Results to continue without reopening the room.
+Select **Campaign Co-op** in the lobby. Both players use their own Campaign profiles; choose or change yours there. The host offers a stage directly from the lobby. The guest uses a matching copy or confirms the download if needed, then both select a difficulty and ready up. The stage must already be unlocked on both profiles. Both players must finish with at least 75% accuracy to clear together. On completion, each player earns their own medals based on their performance. If the next stage is unlocked on both profiles, select **Next stage** in Results to continue without reopening the room.
 
 Solo play is unavailable until you leave the party. The party lasts while both browsers remain connected; it does not persist across reloads or lost connections.

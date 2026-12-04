@@ -1,0 +1,14 @@
+#roomDownloadConsent{
+ box-sizing:border-box;inline-size:min(100% - 24px,390px);max-block-size:calc(100dvh - 24px);
+ border:1px solid #78a99d88;border-radius:14px;padding:0;
+ background:#212923;color:#ecf9ef;box-shadow:0 12px 38px #0007;
+}
+#roomDownloadConsent::backdrop{background:#121711a6;}
+.room-download-content{position:relative;padding:17px 19px;}
+.room-download-content>small{font-size:.68rem;font-weight:800;letter-spacing:.11em;color:#a6c5a9;}
+.room-download-content h2{margin:4px 38px 9px 0;font-size:1.28rem;line-height:1.22;}
+#roomDownloadConsentSong{font-size:.98rem;font-weight:700;overflow-wrap:anywhere;margin:0 0 8px;}
+.room-download-size{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:.81rem;padding:8px 9px;margin:0;background:#151e18;border-radius:7px;}
+#roomDownloadConsentNote{font-size:.81rem;line-height:1.45;color:#c5d6c6;margin:9px 0 14px;}
+.room-download-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;}
+#roomDownloadConsent .room-download-close{position:absolute;inset:10px 10px auto auto;min-inline-size:34px;min-block-size:34px;padding:0;line-height:1;font-size:1.32rem;}
