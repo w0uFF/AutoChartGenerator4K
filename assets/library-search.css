@@ -64,3 +64,13 @@
 #menu .library-filters button[data-official-chapter] {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
 #menu .campaign-chapter-list button[aria-disabled=true] {opacity:.78;cursor:default;}
 #menu #import[hidden] {display:none!important;}
+
+#menu .library-search-field input:focus {
+ outline:none;box-shadow:none;
+}
+#menu .library-search-field:has(input:focus-visible) {
+ outline:2px solid var(--chrome-primary);outline-offset:-1px;
+}
+@media (forced-colors:active) {
+ #menu .library-search-field:has(input:focus-visible) {outline-color:Highlight;}
+}
