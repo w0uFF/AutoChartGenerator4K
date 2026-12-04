@@ -7,7 +7,7 @@ WuffBeat is a browser rhythm game that turns your music into playable beatmaps. 
 ## Play
 
 - **Free Play:** Preview songs and search by title or artist. Filter by source and difficulty, from Easy to Insane. Each chart shows an estimated osu!mania-style star rating calculated locally, not an official osu! rating.
-- **Campaign:** Open the profile page to create a save or load an existing one, then choose a route and complete optional medal objectives. Each profile keeps its own progress on this device.
+- **Campaign:** Open the profile page to create a save or load an existing one, then choose **Branching Signal** or **L’Empire du Gaming**. The second chapter includes 14 tracks by w0uFF in album order, with four PulseFour difficulties each and explicit lyrics. Each profile keeps its own progress on this device.
 - **History:** Review past runs and watch replays with the input overlay. Export new replay videos on browsers that support recording; MP4 availability depends on the browser and its codecs.
 
 ## Use your own music or maps
@@ -16,7 +16,7 @@ Open **Import or generate**. **Generate from audio** is selected by default on t
 
 - **Generate from audio:** Choose a local audio file. **Auto** generates playable charts; choose full charts with holds or tap-only charts. **Manual** starts a blank chart in **Chart Studio**, where you can also edit generated charts, playtest, save a separate copy, and recover local drafts.
 - **Import a map:** Open PulseFour `.pfmap` packs or osu!mania 4K `.osz` packs. You can also import one `.osu` with its original audio, or choose an osu! Songs folder to find 4K maps. Importing an existing map preserves its notes. Share maps as `.pfmap` or export to osu!mania as `.osz`.
-- **Import from YouTube or SoundCloud:** Use the optional Windows **Local Bridge** to import a public track or video you have permission to download. YouTube is the primary source; SoundCloud, Bandcamp, Vimeo, and Dailymotion support is experimental. Local files, gameplay, and saved tracks do not require the Bridge. See the [link import guide](YOUTUBE-IMPORT.md) for setup and limitations.
+- **Import from YouTube or SoundCloud:** Use the optional Windows **Local Bridge** to import a public track or video you have permission to download. Some links may not work. For Bandcamp purchases or free releases, download the audio from Bandcamp and choose the local file. Local files, gameplay, and saved tracks do not require the Bridge. See the [link import guide](YOUTUBE-IMPORT.md) for setup and limitations.
 
 To skip an introduction or outro, enable **Trim intro or outro** before picking a single local song or importing a link. Preview the audio and choose the range to keep. WuffBeat generates or opens a new trimmed copy; your original file stays unchanged.
 

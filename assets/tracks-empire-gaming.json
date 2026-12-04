@@ -1,0 +1,154 @@
+[
+  {
+    "id": "empire-gaming-01",
+    "title": "C'est le Jeu",
+    "subtitle": "w0uFF",
+    "color": "#e6aa80",
+    "audio": "assets/audio/empire-gaming-01.mp3",
+    "chart": "assets/charts/empire-gaming-01.json",
+    "requires": []
+  },
+  {
+    "id": "empire-gaming-02",
+    "title": "Le Cauchemar de la SoloQ",
+    "subtitle": "w0uFF",
+    "color": "#ee8b69",
+    "audio": "assets/audio/empire-gaming-02.mp3",
+    "chart": "assets/charts/empire-gaming-02.json",
+    "requires": [
+      "empire-gaming-01"
+    ]
+  },
+  {
+    "id": "empire-gaming-03",
+    "title": "Seul Contre Tous",
+    "subtitle": "w0uFF",
+    "color": "#bca3d8",
+    "audio": "assets/audio/empire-gaming-03.mp3",
+    "chart": "assets/charts/empire-gaming-03.json",
+    "requires": [
+      "empire-gaming-02"
+    ]
+  },
+  {
+    "id": "empire-gaming-04",
+    "title": "Esclave de Mon Propre Grind",
+    "subtitle": "w0uFF",
+    "color": "#d68baa",
+    "audio": "assets/audio/empire-gaming-04.mp3",
+    "chart": "assets/charts/empire-gaming-04.json",
+    "requires": [
+      "empire-gaming-03"
+    ]
+  },
+  {
+    "id": "empire-gaming-05",
+    "title": "Prison des Algorithmes",
+    "subtitle": "w0uFF",
+    "color": "#92b6d2",
+    "audio": "assets/audio/empire-gaming-05.mp3",
+    "chart": "assets/charts/empire-gaming-05.json",
+    "requires": [
+      "empire-gaming-04"
+    ]
+  },
+  {
+    "id": "empire-gaming-06",
+    "title": "Ciblés par l’Assistance",
+    "subtitle": "w0uFF",
+    "color": "#89c7bc",
+    "audio": "assets/audio/empire-gaming-06.mp3",
+    "chart": "assets/charts/empire-gaming-06.json",
+    "requires": [
+      "empire-gaming-05"
+    ]
+  },
+  {
+    "id": "empire-gaming-07",
+    "title": "L'Art de Te Faire Payer",
+    "subtitle": "w0uFF",
+    "color": "#e8b37c",
+    "audio": "assets/audio/empire-gaming-07.mp3",
+    "chart": "assets/charts/empire-gaming-07.json",
+    "requires": [
+      "empire-gaming-06"
+    ]
+  },
+  {
+    "id": "empire-gaming-08",
+    "title": "e-Ego Trip",
+    "subtitle": "w0uFF",
+    "color": "#cc9ed0",
+    "audio": "assets/audio/empire-gaming-08.mp3",
+    "chart": "assets/charts/empire-gaming-08.json",
+    "requires": [
+      "empire-gaming-07"
+    ]
+  },
+  {
+    "id": "empire-gaming-09",
+    "title": "Patch Notes de la Vie",
+    "subtitle": "w0uFF",
+    "color": "#9cb0db",
+    "audio": "assets/audio/empire-gaming-09.mp3",
+    "chart": "assets/charts/empire-gaming-09.json",
+    "requires": [
+      "empire-gaming-08"
+    ]
+  },
+  {
+    "id": "empire-gaming-10",
+    "title": "Le Rêve Qui Te Consomme",
+    "subtitle": "w0uFF",
+    "color": "#d4a08c",
+    "audio": "assets/audio/empire-gaming-10.mp3",
+    "chart": "assets/charts/empire-gaming-10.json",
+    "requires": [
+      "empire-gaming-09"
+    ]
+  },
+  {
+    "id": "empire-gaming-11",
+    "title": "Mon Duo, Mon Équilibre",
+    "subtitle": "w0uFF",
+    "color": "#b3c58d",
+    "audio": "assets/audio/empire-gaming-11.mp3",
+    "chart": "assets/charts/empire-gaming-11.json",
+    "requires": [
+      "empire-gaming-10"
+    ]
+  },
+  {
+    "id": "empire-gaming-12",
+    "title": "L’Hymne des Copines de Gamers",
+    "subtitle": "w0uFF",
+    "color": "#dea6a6",
+    "audio": "assets/audio/empire-gaming-12.mp3",
+    "chart": "assets/charts/empire-gaming-12.json",
+    "requires": [
+      "empire-gaming-11"
+    ]
+  },
+  {
+    "id": "empire-gaming-13",
+    "title": "On Perd Notre Enfant",
+    "subtitle": "w0uFF",
+    "color": "#a29ccb",
+    "audio": "assets/audio/empire-gaming-13.mp3",
+    "chart": "assets/charts/empire-gaming-13.json",
+    "requires": [
+      "empire-gaming-12"
+    ]
+  },
+  {
+    "id": "empire-gaming-14",
+    "title": "Vous Comprenez Rien (La Réponse de l’Enfant)",
+    "subtitle": "w0uFF",
+    "color": "#efbd84",
+    "audio": "assets/audio/empire-gaming-14.mp3",
+    "chart": "assets/charts/empire-gaming-14.json",
+    "requires": [
+      "empire-gaming-13"
+    ]
+  }
+]
