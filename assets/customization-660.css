@@ -1,0 +1,7 @@
+#settingsModal .settings-customization-label{font-weight:750;min-width:0;overflow-wrap:anywhere}
+#settingsModal .customization-tabs{display:flex;gap:8px;margin:0 0 16px;padding:5px;border:1px solid #aa826158;border-radius:12px;background:#1f1618}
+#settingsModal .customization-tabs button{flex:1;min-width:0;min-height:42px}
+#settingsModal .customization-tabs button[aria-selected="true"]{color:#fff2e4;border-color:#c49c7577;background:#543a30}
+#settingsModal .sound-fx-customization .settings-group{margin-bottom:14px}
+#settingsModal .sound-fx-mix-settings .sound-fx-custom-hint{margin:8px 0 0;}
+@media(max-width:660px){#settingsModal .settings-customization-label{font-size:clamp(8px,2.1vw,10px)}}

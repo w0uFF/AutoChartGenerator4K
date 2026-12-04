@@ -31,3 +31,5 @@ Choose **osu!stable** or **osu!lazer** before exporting an .osk. Notes and hold 
 For authors: use a `[Mania]` block with `Keys: 4`, `NoteImage0`–`NoteImage3` for taps, the `H`, `L` and `T` suffixes for hold heads, bodies and tails, and `KeyImage0`–`KeyImage3` with `D` entries for pressed receptors. See the [official osu! skin.ini reference](https://osu.ppy.sh/wiki/en/Skinning/skin.ini).
 
 On wide screens, **Import a skin** and **Custom skins** sit under the note and HUD previews. On narrow screens, they follow the gameplay background settings. **Share a skin** stays full width below.
+
+Open **Options → Customization → Skins** for the controls on this page. The neighboring **Sounds** tab contains custom hit and miss clips, sound choices, and previews. Music and effects volume controls remain in **Options → Audio**.
