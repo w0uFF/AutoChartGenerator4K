@@ -1,0 +1,2 @@
+#game .replay-player-name{display:none}
+#game[data-replay] .replay-player-name{display:block;color:#ffebdb;font-size:clamp(.85rem,1.35vw,1.13rem);font-weight:760;line-height:1.16;min-width:0;max-width:100%;margin-bottom:3px;overflow-wrap:anywhere;white-space:normal}
