@@ -1,3 +1,4 @@
+import {makeLobbyCover} from './multiplayer-lobby-art.js';
 import {mountPartyIndicator} from './multiplayer-party-ui.js';
 import {partyDuelScore,partyCoopCleared} from './multiplayer-party-scoring.js';
 import {canPickRoomTrack,roomDifficulties,chartRoomKey,roomAudioKey,roomChartSetKey} from './multiplayer-room-library.js';
@@ -609,8 +610,23 @@ function playWithParty(){
  tabTo('multiplayer');
  void multiplayerRoom?.offerCampaignTrack(track.id,level).catch(error=>toast(error.message));
 }
+const lobbyCoverCache=new WeakMap();
+function getLobbyTrackCover(track){
+ if(!track)return Promise.resolve(null);
+ const embedded=track.artworkOverride??track.sourceArtwork??track.embeddedArtwork;
+ const chapter=track.official?CAMPAIGN_CHAPTERS.find(row=>row.id===(track.chapter??CLASSIC_CHAPTER))?.cover:null;
+ const cacheKey=embedded??chapter;
+ const prior=lobbyCoverCache.get(track);
+ if(prior&&prior.key===cacheKey)return prior.task;
+ const task=Promise.resolve().then(async()=>{
+  let source=embedded;
+  if(!source&&chapter){const r=await fetch(chapter);if(r.ok)source=await r.blob();}
+  return source?makeLobbyCover(source):null;
+ }).catch(()=>null);
+ lobbyCoverCache.set(track,{key:cacheKey,task});return task;
+}
 const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView'),{
- getNickname:()=>store.settings.nickname,onPartyChange:updateParty,
+ getNickname:()=>store.settings.nickname,onPartyChange:updateParty,getTrackCover:getLobbyTrackCover,
  listTracks:()=>[...tracks,...custom].filter(canPickRoomTrack),
  async packTrack(id,level){
   const track=[...tracks,...custom].find(t=>t.id===id&&canPickRoomTrack(t));
@@ -619,7 +635,8 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
   const slots=roomDifficulties(track);
   const charts=Object.fromEntries(slots.map(slot=>[slot,track.charts[slot]]));
   const difficulties=Object.fromEntries(slots.map(slot=>[slot,difficultyName(track,slot)]));
-  const pack=await createNativeMapPack({title:track.title,artist:track.subtitle,audio,charts,difficulties});
+  const artwork=await getLobbyTrackCover(track);
+  const pack=await createNativeMapPack({title:track.title,artist:track.subtitle,audio,artwork,charts,difficulties});
   return {file:new File([pack.blob],pack.filename,{type:pack.blob.type}),track,audio,chart:charts[level],setKey:await roomChartSetKey({charts})};
  },
  async findRoomTrack(choice){
@@ -735,7 +752,7 @@ function tabTo(t,{focus=true,restoreFree=false}={}){
  if(profiles){campaignProfilePage.show(focus);return;}
  campaignProfilePage.hide();
  if(t==='studio'){renderStudioLauncher({focus});return;}
- if(t==='multiplayer'){$('partyNickname').value=store.settings.nickname;if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
+ if(t==='multiplayer'){multiplayerRoom?.refreshLibrary?.();$('partyNickname').value=store.settings.nickname;if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
  if(t==='home'){syncLandingProfile();if(focus)$('landingTitle').focus({preventScroll:true});return;}
  $('sectionIntro').dataset.section=t;
  syncLibraryMode();

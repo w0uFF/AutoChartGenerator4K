@@ -108,10 +108,10 @@ export function createRoomMatch({party=false,role,send,clock=()=>performance.now
 function validResult(r){return Boolean(r&&Number.isSafeInteger(r.score)&&r.score>=0&&r.score<=1000000000&&Number.isFinite(r.accuracy)&&r.accuracy>=0&&r.accuracy<=100&&Number.isSafeInteger(r.maxCombo)&&r.maxCombo>=0&&r.maxCombo<=1000000);}
 
 function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,onProgress,onReplay,onAbort,waitWritable}){
- let key=null,difficulty=null,opponentDifficulty=null,allowed=new Set(),local=false,remote=false,round=null,serial=0,lastId=0,probes=null;
+ let key=null,difficulty=null,opponentDifficulty=null,allowed=new Set(),local=false,remote=false,round=null,serial=0,lastId=0,probes=null,roleEpoch=0;
  const change=extra=>onChange({difficulty,opponentDifficulty,local,remote,running:round!=null,busy:probes!=null,
   localDone:round?.localDone??false,remoteDone:round?.remoteDone??false,...extra});
- const emit=(op,rest={})=>send({kind:'match',party:2,key,op,...rest});
+ const emit=(op,rest={})=>send({kind:'match',party:2,key,op,...(roleEpoch?{roleEpoch}:{}),...rest});
  const tell=()=>{if(key&&difficulty)emit('ready',{after:lastId,difficulty,value:local});};
  function stopProbes(){
   if(!probes)return;
@@ -136,6 +136,12 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
   difficulty=allowed.has(nextDifficulty)?nextDifficulty:allowed.values().next().value??null;
   opponentDifficulty=null;
   tell();change();
+ }
+ function setRole(nextRole){
+  if((nextRole!=='host'&&nextRole!=='guest')||round||probes)return false;
+  if(role===nextRole)return true;
+  role=nextRole;roleEpoch++;local=false;remote=false;
+  tell();change();return true;
  }
  function loaded(){if(role==='guest'&&key){emit('loaded',{});tell();}}
  function end(){
@@ -176,7 +182,7 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
  }
  const validPosition=m=>Number.isSafeInteger(m.id)&&m.id>lastId&&m.after===lastId;
  function receive(m){
-  if(!key||!m||m.kind!=='match'||m.party!==2||m.key!==key)return;
+  if(!key||!m||m.kind!=='match'||m.party!==2||m.key!==key||(m.roleEpoch??0)!==roleEpoch)return;
   if(role==='host'&&m.op==='loaded'){onLoaded();tell();return;}
   if(m.op==='ready'&&!round&&m.after===lastId&&allowed.has(m.difficulty)&&typeof m.value==='boolean'){
    if(!m.value||opponentDifficulty!==m.difficulty)stopProbes();
@@ -237,6 +243,6 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
    emit('replay',{difficulty:current.difficulty,id:current.id,packet});
   }
  }
- function close(){settle();key=null;difficulty=null;opponentDifficulty=null;allowed.clear();lastId=0;serial=0;}
- return {select,loaded,configure,ready,schedule,receive,progress,report,sendReplay,end,abort,close};
+ function close(){settle();key=null;difficulty=null;opponentDifficulty=null;allowed.clear();lastId=0;serial=0;roleEpoch=0;}
+ return {select,loaded,configure,ready,schedule,receive,progress,report,sendReplay,end,abort,setRole,close};
 }

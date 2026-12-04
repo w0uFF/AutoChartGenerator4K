@@ -4,20 +4,141 @@ import {decodeRoomAudio,usableRoomCharts} from './multiplayer-room-audio.js';
 import {createEncryptedRoomRelay} from './multiplayer-relay.js';
 import {makeRoomSignal,normalizeInviteCode} from './multiplayer-signal-client.js';
 import {createRoomMatch,roomMapKey} from './multiplayer-match.js';
-import {createRoomPeer} from './multiplayer-peer.js';
+import {createRoomPeer,decodeRoomCode,hasLocalCandidates} from './multiplayer-peer.js';
 import {importNativeMapPack} from './native-map-pack.js';
+import {createLobbyArtworkExchange} from './multiplayer-lobby-art.js';
 import {roomTrackMetadata,MAX_ROOM_TRACK_BYTES,createRoomTrackExchange,waitWritable} from './multiplayer-track.js';
 
-export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,onPeerAbort,onPartyChange,getNickname=()=>''}={}){
+export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,onPeerAbort,onPartyChange,getTrackCover=async()=>null,getNickname=()=>''}={}){
  const q=id=>root.querySelector('#'+id);
  let peer=null,exchange=null,epoch=0,role=null,match=null,map=null,prepared=null,opponent=null;
- const urls=new Set();
+ const urls=new Set(),covers=new Map();
+ let leaderRole='host',lobbyPolicy='host',handoff=null,handoffTimer=null;
+ let localProposal=null,remoteProposal=null,grant=null,receiveBusy=false,selectedKey=null,offerKey=null,receivingKey=null;
+ let artwork=null,selectionUrl=null,selectionSerial=0,repaint=()=>{};
+ function coverFor(id,url){
+  const img=q(id);if(!img)return;
+  img.hidden=!url;
+  if(url){if(img.getAttribute('src')!==url)img.src=url;}else img.removeAttribute('src');
+ }
+ function refreshCovers(){
+  coverFor('roomSelectionCover',selectionUrl);
+  coverFor('roomOfferCover',covers.get(offerKey));
+  coverFor('roomMatchCover',covers.get(selectedKey));
+ }
+ function keepCover(key,blob){
+  if(![localProposal?.id,remoteProposal?.id,offerKey,receivingKey,selectedKey].includes(key))return;
+  if(covers.has(key))URL.revokeObjectURL(covers.get(key));
+  covers.set(key,URL.createObjectURL(blob));
+  if(covers.size>8){const oldest=covers.keys().next().value;URL.revokeObjectURL(covers.get(oldest));covers.delete(oldest);}
+  refreshCovers();renderSuggestions();
+ }
+ function selectionCover(track){
+  const current=++selectionSerial;
+  if(selectionUrl)URL.revokeObjectURL(selectionUrl);
+  selectionUrl=null;refreshCovers();
+  if(track)void Promise.resolve().then(()=>getTrackCover(track)).then(blob=>{
+   if(current===selectionSerial&&blob){selectionUrl=URL.createObjectURL(blob);refreshCovers();}
+  }).catch(()=>{});
+ }
+ const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(id);
+ const sendLobby=(op,data={})=>{if(connected())chosen.send(JSON.stringify({kind:'match',op:'lobby-'+op,...data}));};
+ function sendArtwork(key,track){
+  const current=epoch,art=artwork;
+  if(track)void Promise.resolve().then(()=>getTrackCover(track)).then(blob=>{
+   if(blob&&current===epoch&&art===artwork){keepCover(key,blob);return art?.sendCover(key,blob);}
+  }).catch(()=>{});
+ }
+ function renderSuggestions(){
+  const section=q('roomSuggestions'),list=q('roomSuggestionsList');
+  if(!section||!list)return;
+  section.hidden=!(connected()&&leaderRole==='host'&&lobbyPolicy==='both'&&remoteProposal);
+  list.replaceChildren();
+  if(section.hidden)return;
+  const {id,title,level}=remoteProposal,li=document.createElement('li');
+  const cover=covers.get(id);
+  if(cover){const img=document.createElement('img');img.src=cover;img.alt='';img.width=56;img.height=56;li.append(img);}
+  const titleNode=document.createElement('span');titleNode.textContent=title+' · '+level.toUpperCase();li.append(titleNode);
+  const use=document.createElement('button');use.type='button';use.textContent='Use suggestion';use.disabled=roomBusy();
+  use.onclick=()=>void action(()=>{
+   if(roomBusy()||remoteProposal?.id!==id||leaderRole!=='host'||lobbyPolicy!=='both')return false;
+   grant=id;repaint();armGrant(id);sendLobby('grant',{id});status('Checking the suggested song…');
+  });
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';dismiss.disabled=roomBusy();
+  dismiss.onclick=()=>void action(()=>{if(roomBusy())return;remoteProposal=null;sendLobby('dismiss',{id});repaint();});
+  li.append(use,dismiss);list.append(li);
+ }
+ let grantTimer=null;
+ function clearGrant(){clearTimeout(grantTimer);grantTimer=null;grant=null;}
+ function armGrant(id){
+  clearTimeout(grantTimer);
+  grantTimer=setTimeout(()=>{if(grant===id&&!awaitingGuest&&!receiveBusy){sendLobby('proposal-failed',{id});clearGrant();repaint();status('The suggestion timed out. Choose it again to retry.');}},30000);
+ }
+ function clearHandoff(){clearTimeout(handoffTimer);handoffTimer=null;handoff=null;}
+ function switchLeader(next){
+  const before=leaderRole;
+  leaderRole=next;
+  if(!match.setRole(next)){leaderRole=before;return false;}
+  prepared=null;clearHandoff();localProposal=null;remoteProposal=null;clearGrant();
+  showPlayers(remoteIdentity);repaint();
+  status(next==='host'?'You are now the party host.':'Your friend is now the party host.');
+  return true;
+ }
+ function armHandoff(id,phase){
+  clearTimeout(handoffTimer);handoff={id,phase};repaint();
+  handoffTimer=setTimeout(()=>{
+   if(handoff?.id!==id)return;
+   sendLobby('handoff-cancel',{id});clearHandoff();repaint();status('The host transfer timed out. Try again.');
+  },8000);
+ }
+ function handleLobby(m,channel){
+  if(typeof m?.op!=='string'||!m.op.startsWith('lobby-'))return false;
+  const op=m.op.slice(6);
+  if(op==='policy'){
+   if(leaderRole==='guest'&&!handoff&&['host','both'].includes(m.value)){
+    lobbyPolicy=m.value;if(m.value==='host')localProposal=null;repaint();
+   }
+   return true;
+  }
+  if(!validId(m.id))return true;
+  if(op==='handoff'){
+   if(leaderRole==='guest'&&!roomBusy()){
+    armHandoff(m.id,'accepted');sendLobby('handoff-ack',{id:m.id});
+   }else sendLobby('handoff-cancel',{id:m.id});
+  }else if(op==='handoff-ack'&&handoff?.id===m.id&&handoff.phase==='request'&&leaderRole==='host'){
+   sendLobby('handoff-commit',{id:m.id});switchLeader('guest');
+  }else if(op==='handoff-commit'&&handoff?.id===m.id&&handoff.phase==='accepted'&&leaderRole==='guest'){
+   switchLeader('host');
+  }else if(op==='handoff-cancel'&&handoff?.id===m.id){
+   clearHandoff();repaint();status('Host transfer cancelled. The party is still connected.');
+  }else if(op==='suggest'&&leaderRole==='host'&&lobbyPolicy==='both'&&!roomBusy()){
+   if(typeof m.title==='string'&&m.title.trim()&&m.title.length<=120&&['easy','normal','hard','expert'].includes(m.level)){
+    remoteProposal={id:m.id,title:m.title.trim(),level:m.level};repaint();
+   }
+  }else if(op==='dismiss'&&leaderRole==='guest'&&localProposal?.id===m.id){
+   localProposal=null;repaint();status('The host dismissed your suggestion.');
+  }else if(op==='grant'&&leaderRole==='guest'&&lobbyPolicy==='both'&&localProposal?.id===m.id&&!roomBusy()){
+   grant=m.id;armGrant(m.id);
+   const {trackId,level}=localProposal;
+   void action(async()=>{
+    try{if(!await offerRoomTrack(false,{trackId,level,proposalId:m.id}))throw Error('The suggested song is no longer available.');}
+    catch(error){if(channel===chosen){sendLobby('proposal-failed',{id:m.id});clearGrant();repaint();}throw error;}
+   });
+  }else if(op==='proposal-failed'&&grant===m.id){
+   clearGrant();repaint();status('The suggested song could not be used. The party is still connected.');
+  }else if(op==='proposal-loaded'&&leaderRole==='guest'&&grant===m.id&&awaitingGuest&&m.key===offeredMapKey){
+   awaitingGuest=false;offeredMapKey=null;clearGrant();localProposal=null;
+   q('roomMatch').hidden=false;match.loaded();repaint();status('Ready: '+map.title+'.');
+  }
+  return true;
+ }
+
  let remoteIdentity=null,lastParty='',roomState={},preparing=false,offering=false,awaitingGuest=false,pendingOffer=null,offeredMapKey=null;
  let waitingLobby=false,lobbyTimer=null,sendingReplay=false,gotOpponentReplay=false,roundGeneration=0;
  const connected=()=>chosen?.readyState==='open';
- const roomBusy=()=>Boolean(roomState.running||roomState.busy||preparing||offering||awaitingGuest);
+ const roomBusy=()=>Boolean(roomState.running||roomState.busy||preparing||offering||awaitingGuest||pendingOffer||receiveBusy||grant||handoff||exchange?.busy());
  function publishParty(){
-  const info=connected()&&role?{...(remoteIdentity??roomIdentity('Player','unknown')),role,busy:roomBusy(),connected:true,...(pendingOffer??{})}:null;
+  const info=connected()&&role?{...(remoteIdentity??roomIdentity('Player','unknown')),role:leaderRole,busy:roomBusy(),connected:true,...(pendingOffer??{})}:null;
   const snapshot=JSON.stringify(info);
   if(snapshot===lastParty)return;
   lastParty=snapshot;onPartyChange?.(info);
@@ -43,13 +164,13 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   if(!playerList||!localRow||!remoteRow)return;
   playerList.hidden=!role;
   if(!role)return;
-  renderRoomIdentity(localRow,roomIdentity(getNickname(),roomPlatform()),role==='host'?'Host · You':'Guest · You');
-  renderRoomIdentity(remoteRow,remote??(connected&&chosen?roomIdentity('Player','unknown'):null),role==='host'?'Guest':'Host');
+  renderRoomIdentity(localRow,roomIdentity(getNickname(),roomPlatform()),leaderRole==='host'?'Host · You':'Guest · You');
+  renderRoomIdentity(remoteRow,remote??(connected&&chosen?roomIdentity('Player','unknown'):null),leaderRole==='host'?'Guest':'Host');
  }
  const signal=makeRoomSignal(root.dataset.signalEndpoint);
  const relayEnabled=root.dataset.relayEnabled==='true';
  let availableSongs=[],localCopy=null,offerSerial=0;
- let control=null,access=null,timer=null,joinTimer=null,relayTimer=null,relay=null,chosen=null,relayStarting=false,answerStarted=false,offerStarted=false,approvalFailures=0;
+ let control=null,access=null,timer=null,joinTimer=null,relayTimer=null,relay=null,chosen=null,relayStarting=false,answerStarted=false,offerStarted=false,approvalFailures=0,quickPollUntil=0,answerPublished=false,localOfferCode=null;
  const sessionFields=()=>({code:access.code,token:access.token});
  function stopWaiting(){
   clearTimeout(timer);clearTimeout(joinTimer);clearTimeout(relayTimer);timer=null;joinTimer=null;relayTimer=null;
@@ -77,7 +198,12 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  };
  const status=message=>{q('roomStatus').textContent=message;};
  function close(){
-  epoch++;roundGeneration++;clearRound();remoteIdentity=null;roomState={};preparing=false;offering=false;awaitingGuest=false;pendingOffer=null;offeredMapKey=null;closeInvite();relay?.close();relay=null;chosen=null;relayStarting=false;answerStarted=false;offerStarted=false;approvalFailures=0;match?.close();match=null;map=null;prepared=null;opponent=null;exchange?.close();peer?.close();exchange=null;peer=null;role=null;
+  epoch++;roundGeneration++;clearRound();remoteIdentity=null;roomState={};preparing=false;offering=false;awaitingGuest=false;pendingOffer=null;offeredMapKey=null;closeInvite();relay?.close();relay=null;chosen=null;relayStarting=false;answerStarted=false;offerStarted=false;approvalFailures=0;quickPollUntil=0;answerPublished=false;localOfferCode=null;match?.close();match=null;map=null;prepared=null;opponent=null;exchange?.close();peer?.close();exchange=null;peer=null;role=null;
+  clearGrant();clearHandoff();leaderRole='host';lobbyPolicy='host';localProposal=null;remoteProposal=null;receiveBusy=false;
+  selectedKey=null;offerKey=null;receivingKey=null;artwork?.close();artwork=null;selectionCover(null);
+  for(const url of covers.values())URL.revokeObjectURL(url);
+  covers.clear();refreshCovers();repaint=()=>{};renderSuggestions();
+  for(const id of ['roomLobbyControls','roomLobbyPolicy','roomTransferHost','roomProposeTrack'])if(q(id))q(id).hidden=true;
   showPlayers(null);clearDownload();localCopy=null;offerSerial++;availableSongs=[];root.removeAttribute('data-room-connected');
   for(const id of ['roomHost','roomGuest','roomTrackShare','roomTrackOffer','roomMatch'])q(id).hidden=true;
   for(const id of ['roomCodeDisplay','roomCodeInput','roomTrackFile'])q(id).value='';
@@ -87,8 +213,9 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  }
  function bindChannel(channel,token,viaRelay=false){
     if(token!==epoch){channel.close();return;}
-    if(chosen||(!viaRelay&&relayStarting))return;
+    if(chosen){if(chosen!==channel)channel.close();return;}
     chosen=channel;
+    if(viaRelay)peer?.close();else{relay?.close();relay=null;}
     const disconnected=message=>{
      if(token!==epoch)return;
      close();status(message);onPeerDisconnect?.();
@@ -99,17 +226,31 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      send:data=>{if(connected())try{channel.send(JSON.stringify(data));}catch{}},
      onChange:setRemote
     });
+    artwork=createLobbyArtworkExchange({send:data=>channel.send(JSON.stringify(data)),onCover:keepCover,allowKey:key=>[remoteProposal?.id,offerKey,receivingKey,selectedKey].includes(key)});
     function updateControls(){
      const {difficulty,opponentDifficulty,local,remote,running,busy,error}=roomState;
      if(difficulty&&map?.charts[difficulty])q('roomMatchDifficulty').value=difficulty;
-     q('roomReady').disabled=!map?.charts[difficulty]||running||busy||preparing||awaitingGuest;
+     q('roomReady').disabled=!map?.charts[difficulty]||roomBusy()||q('roomMatch').hidden;
      q('roomReady').textContent=local?'Not ready':'Ready';
      q('roomReady').setAttribute('aria-pressed',String(Boolean(local)));
-     q('roomStart').hidden=role!=='host';
-     q('roomStart').disabled=!(local&&remote)||running||busy||preparing||awaitingGuest;
-     q('roomMatchDifficulty').disabled=running||busy||preparing||awaitingGuest;
+     q('roomStart').hidden=leaderRole!=='host';
+     q('roomStart').disabled=!(local&&remote)||roomBusy();
+     q('roomMatchDifficulty').disabled=roomBusy();
      q('roomSendTrack').disabled=roomBusy()||!roomDifficulties(availableSongs.find(t=>t.id===q('roomLibrary').value)).length;
      q('roomSendPack').disabled=roomBusy();
+     const leader=leaderRole==='host',open=connected();
+     q('roomTrackShare').hidden=!open||(!leader&&lobbyPolicy!=='both');
+     if(q('roomLobbyControls'))q('roomLobbyControls').hidden=!open||!leader;
+     if(q('roomLobbyPolicy')){q('roomLobbyPolicy').hidden=!open||!leader;q('roomLobbyPolicy').value=lobbyPolicy;q('roomLobbyPolicy').disabled=roomBusy();}
+     if(q('roomTransferHost')){q('roomTransferHost').hidden=!open||!leader;q('roomTransferHost').disabled=roomBusy();}
+     for(const id of ['roomSendTrack','roomSendPack','roomTrackFile'])q(id).hidden=!leader;
+     const fileLabel=root.querySelector('label[for="roomTrackFile"]');if(fileLabel)fileLabel.hidden=!leader;
+     if(q('roomProposeTrack')){
+      q('roomProposeTrack').hidden=!open||leader||lobbyPolicy!=='both';
+      q('roomProposeTrack').disabled=roomBusy()||!roomDifficulties(availableSongs.find(t=>t.id===q('roomLibrary').value)).length;
+      q('roomProposeTrack').textContent=localProposal?'Update suggestion':'Suggest song';
+     }
+     renderSuggestions();
      const remoteLabel=opponentDifficulty&&map?.charts[opponentDifficulty]?(map.difficulties[opponentDifficulty]||opponentDifficulty):'';
      if(q('roomOpponentDifficulty'))q('roomOpponentDifficulty').textContent=remoteLabel||'Not selected';
      q('roomMatchStatus').textContent=error||(running?(waitingLobby?'Waiting for the round to finish.':'Match started.'):preparing?'Preparing your chart…':busy?'Synchronizing…':
@@ -117,11 +258,12 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
       remoteLabel?`Opponent selected ${remoteLabel}. Waiting for readiness.`:'Waiting for opponent to ready up.');
      publishParty();
     }
-    match=createRoomMatch({party:true,role,send:data=>channel.send(JSON.stringify(data)),waitWritable:()=>waitWritable(channel),
+    repaint=updateControls;
+    match=createRoomMatch({party:true,role:leaderRole,send:data=>channel.send(JSON.stringify(data)),waitWritable:()=>waitWritable(channel),
     onReplay:replay=>{gotOpponentReplay=true;onPeerReplay?.(replay);settleLobby();},
     onAbort(info){prepared=null;opponent=null;onPeerProgress?.(null);onPeerAbort?.(info);},
     onLoaded(){
-     awaitingGuest=false;offeredMapKey=null;
+     awaitingGuest=false;offeredMapKey=null;clearGrant();
      q('roomMatch').hidden=false;updateControls();
     },onChange(state){
      const stopped=roomState.running&&!state.running;
@@ -148,12 +290,17 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      });
     },onProgress(snapshot){onPeerProgress?.(snapshot);},onResult(result){if(opponent)opponent.result=result;onPeerResult?.(result);settleLobby();}});
     const dismissHostOffer=message=>{
-     awaitingGuest=false;offeredMapKey=null;map=null;prepared=null;q('roomMatch').hidden=true;updateControls();
+     awaitingGuest=false;offeredMapKey=null;selectedKey=null;clearGrant();refreshCovers();map=null;prepared=null;q('roomMatch').hidden=true;updateControls();
      if(message)status(message);
     };
-    exchange=createRoomTrackExchange(channel,{role,onControl:m=>{
-      if(role==='host'&&m?.kind==='match'&&m.op==='offer-failed'&&awaitingGuest&&m.key===offeredMapKey){
-       dismissHostOffer('Guest could not use this song. You can choose another without leaving the party.');return;
+    exchange=createRoomTrackExchange(channel,{role,party:true,
+     canOffer:meta=>!handoff&&(leaderRole==='host'&&!meta.proposalId&&!grant||leaderRole==='guest'&&lobbyPolicy==='both'&&grant&&meta.proposalId===grant),
+     allowPeerOffer:meta=>!handoff&&!roomState.running&&!roomState.busy&&!preparing&&!offering&&!awaitingGuest&&!receiveBusy&&
+      (leaderRole==='guest'&&!meta.proposalId&&!grant||leaderRole==='host'&&lobbyPolicy==='both'&&grant&&meta.proposalId===grant&&meta.choice?.kind==='duel'&&meta.choice.slot===remoteProposal?.level),
+     onControl:m=>{
+      if(artwork?.receive(m)||handleLobby(m,channel))return;
+      if(m?.kind==='match'&&m.op==='offer-failed'&&awaitingGuest&&m.key===offeredMapKey){
+       dismissHostOffer('Your friend could not use this song. You can choose another without leaving the party.');return;
       }
       if(m?.kind==='match'&&m.op==='identity'&&remoteIdentity&&typeof m.name==='string')setRemote(roomIdentity(m.name,m.platform));
       else if(!identity.receive(m))match?.receive(m);
@@ -162,15 +309,24 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      onError:error=>disconnected(error.message),
      onOffer(meta){
       if(meta&&roomState.running){exchange.decline();return;}
-      pendingOffer=meta?{offeredTitle:meta.choice?.title||meta.name,kind:meta.choice?.kind==='coop'?'coop':'duel'}:null;
-      publishParty();
+      pendingOffer=meta&&!meta.proposalId?{offeredTitle:meta.choice?.title||meta.name,kind:meta.choice?.kind==='coop'?'coop':'duel'}:null;
+      offerKey=meta?.choice?.key??null;
+      if(meta&&meta.proposalId&&grant===meta.proposalId){clearTimeout(grantTimer);grantTimer=null;}
+      refreshCovers();updateControls();
       const generation=++offerSerial;localCopy=null;
       const accept=q('roomAcceptTrack');
       accept.disabled=false;accept.textContent='Download & use';
       if(meta){q('roomMatch').hidden=true;map=null;prepared=null;opponent=null;clearDownload();}
-      q('roomTrackOffer').hidden=!meta;
+      q('roomTrackOffer').hidden=!meta||Boolean(meta.proposalId);
       q('roomTrackName').textContent=meta?meta.choice?`${meta.choice.title} · ${meta.choice.slot.toUpperCase()}`:`${meta.name} · ${(meta.size/1048576).toFixed(2)} MiB`:'';
-      if(!meta?.choice||!findRoomTrack)return;
+      if(!meta)return;
+      const acceptGranted=()=>{
+       if(!meta.proposalId||grant!==meta.proposalId)return;
+       receiveBusy=true;receivingKey=meta.choice?.key??null;
+       if(!exchange.useLocal(localCopy))exchange.accept();
+       repaint();
+      };
+      if(!meta.choice||!findRoomTrack){acceptGranted();return;}
       accept.disabled=true;accept.textContent='Checking your library…';
       void (async()=>{
        try{
@@ -185,12 +341,13 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
        }finally{
         if(generation===offerSerial&&token===epoch){
          accept.textContent=localCopy?'Use my copy':'Download & use';
-         accept.disabled=false;
+         accept.disabled=false;acceptGranted();
         }
        }
       })().catch(()=>{});
      },
      onTrack(blob,meta,localMap=null){
+      receiveBusy=true;updateControls();
       status(localMap?'Using the matching copy in your library…':'Checking the received audio and chart…');
       const current=token;
       void (async()=>{
@@ -202,13 +359,21 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
        catch(error){
         if(current!==epoch||!connected())return;
         channel.send(JSON.stringify({kind:'match',op:'offer-failed',key}));
+        receiveBusy=false;receivingKey=null;clearGrant();repaint();
         status(error.message||'This song could not be used. The party is still connected.');
         return;
        }
        if(current!==epoch)return;
+       selectedKey=key;receivingKey=null;refreshCovers();
        map={...received,kind:meta.choice?.kind==='coop'?'coop':'duel',trackId:meta.choice?.trackId||''};
        const level=renderMap(meta.choice?.slot);
-       match.select(key,level,Object.keys(map.charts));q('roomMatch').hidden=false;match.loaded();
+       match.select(key,level,Object.keys(map.charts));
+       receiveBusy=false;
+       if(meta.proposalId&&leaderRole==='host'){
+        remoteProposal=null;clearGrant();awaitingGuest=true;offeredMapKey=key;
+        sendLobby('proposal-loaded',{id:meta.proposalId,key});
+       }else{q('roomMatch').hidden=false;match.loaded();}
+       updateControls();
        clearDownload();
        if(!localMap){q('roomDownloads').hidden=false;linkTo('roomDownload',blob,meta.name);linkTo('roomAudioDownload',map.audio,map.audio.name);}
        status(localMap?`Ready: ${map.title}. Using your copy.`:`Ready: ${map.title}.`);
@@ -219,11 +384,43 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
     showPlayers(null);identity.announce();
     root.setAttribute('data-room-connected','');q('roomCreate').disabled=true;q('roomJoin').disabled=true;publishParty();
     status(viaRelay?'Connected through the fallback relay.':'Connected directly.');
-    q('roomTrackShare').hidden=role!=='host';
-    if(role==='host'){
-     availableSongs=listTracks();renderRoomSongs();
-    }
+    availableSongs=listTracks();renderRoomSongs();updateControls();
     channel.addEventListener('close',()=>disconnected('Disconnected. Create or join a new room to reconnect.'),{once:true});
+ }
+ function watchTransport(channel,token,viaRelay=false){
+  const valid=()=>token===epoch&&!chosen&&channel.readyState==='open';
+  if(role==='host'){
+   const decide=()=>{
+    if(!valid()){if(chosen&&chosen!==channel)channel.close();return;}
+    try{channel.send(JSON.stringify({kind:'match',op:'transport-selected'}));}
+    catch{channel.close();return;}
+    bindChannel(channel,token,viaRelay);
+   };
+   const open=()=>{if(viaRelay)setTimeout(decide,600);else decide();};
+   if(channel.readyState==='open')open();else channel.addEventListener('open',open,{once:true});
+   return;
+  }
+  let selected=false;
+  const connect=()=>{
+   if(!selected||!valid())return;
+   channel.removeEventListener('message',select);
+   bindChannel(channel,token,viaRelay);
+  };
+  const select=event=>{
+   if(typeof event.data!=='string')return;
+   let message;try{message=JSON.parse(event.data);}catch{return;}
+   if(message?.kind==='match'&&message.op==='transport-selected'){selected=true;connect();}
+  };
+  channel.addEventListener('message',select);
+  channel.addEventListener('open',connect,{once:true});
+ }
+ function startRelayIfNoDirectCandidates(offer,answer){
+  if(!relayEnabled||!access||chosen||relayStarting)return;
+  try{
+   if(hasLocalCandidates(decodeRoomCode(offer,'offer'))||hasLocalCandidates(decodeRoomCode(answer,'answer')))return;
+  }catch{return;}
+  clearTimeout(relayTimer);relayTimer=null;
+  void action(()=>startRelay(true));
  }
  function scheduleRelay(){
   if(!relayEnabled||!access||chosen||relayTimer||relayStarting)return;
@@ -236,27 +433,27 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   try{
    if(request)await signal('relay',sessionFields(),control?.signal);
    if(token!==epoch||!access||chosen)return;
-   status('Connecting through the fallback relay…');
-   peer?.close();
-   relay=createEncryptedRoomRelay(root.dataset.signalEndpoint,{...sessionFields(),role});
-   relay.addEventListener('open',()=>bindChannel(relay,token,true),{once:true});
-   relay.addEventListener('close',()=>{
-    if(token===epoch&&!chosen){close();status('The fallback relay could not connect. Create a new room to retry.');}
+   status('Trying a fallback while the direct connection continues…');
+   const candidate=createEncryptedRoomRelay(root.dataset.signalEndpoint,{...sessionFields(),role});
+   relay=candidate;
+   watchTransport(candidate,token,true);
+   candidate.addEventListener('close',()=>{
+    if(token===epoch&&!chosen){relay=null;relayStarting=false;status('Fallback unavailable. Still trying the direct connection.');}
    },{once:true});
   }catch(error){if(token===epoch){relayStarting=false;throw error;}}
  }
  function newPeer(nextRole){
-  close();role=nextRole;showPlayers(null);
+  close();role=nextRole;leaderRole=nextRole;showPlayers(null);
   const token=epoch;
   peer=makePeer({
    internetDiscovery:true,allowRelayFallback:relayEnabled,
-   onChannel(channel){channel.addEventListener('open',()=>bindChannel(channel,token),{once:true});},
+   onChannel(channel){watchTransport(channel,token);},
    onState(value){
-    if(token!==epoch||relayStarting)return;
+    if(token!==epoch||chosen)return;
     if(value==='connecting'&&!chosen)status('Connecting directly…');
     if(value==='failed'){
-     if(relayEnabled&&!chosen&&access&&(offerStarted||answerStarted))void action(()=>startRelay(true));
-     else if(!chosen){close();status('Your networks could not connect directly. Create or join a new room to retry.');}
+     if(relayEnabled&&access&&(answerPublished||answerStarted))void action(()=>startRelay(true));
+     else if(!relayEnabled){close();status('Your networks could not connect directly. Create or join a new room to retry.');}
     }
     if(value==='disconnected')status('Connection interrupted. Trying to reconnect…');
    }
@@ -280,45 +477,47 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   timer=setTimeout(()=>{
    timer=null;
    void action(async()=>{
-   if(token!==epoch||!access||!control||chosen||relayStarting)return;
+   if(token!==epoch||!access||!control||chosen)return;
    const update=await signal('status',sessionFields(),control.signal);
    if(token!==epoch||!access)return;
-   if(relayEnabled&&update.relay){await startRelay(false);return;}
+   if(relayEnabled&&update.relay&&!relayStarting)void action(()=>startRelay(false));
    if(role==='host'){
     if(update.pending&&!answerStarted){
+     quickPollUntil=performance.now()+10000;
      try{await signal('approve',sessionFields(),control.signal);}
      catch(error){
-      if(token!==epoch||!access||!control||chosen||relayStarting)return;
+      if(token!==epoch||!access||!control||chosen)return;
       if(++approvalFailures>=3)throw error;
       status('Connecting your guest. Retrying…');poll();return;
      }
-     if(token!==epoch||!access||!control||chosen||relayStarting)return;
+     if(token!==epoch||!access||!control||chosen)return;
      approvalFailures=0;
      status('Your guest joined. Connecting…');
-     if(relayEnabled&&!relayTimer)relayTimer=setTimeout(()=>{relayTimer=null;void action(()=>startRelay(true));},26000);
      poll();return;
     }
     if(update.answer&&!answerStarted){
-     answerStarted=true;scheduleRelay();
+     answerStarted=true;scheduleRelay();startRelayIfNoDirectCandidates(localOfferCode,update.answer);
      try{await peer.accept(update.answer);}catch(error){if(!relayEnabled)throw error;await startRelay(true);}
 
      if(token===epoch&&access&&!relayStarting&&q('roomStatus').textContent!=='Connecting directly…'&&!q('roomStatus').textContent.startsWith('Your networks could not connect'))status('Connecting directly…');
-     if(relayEnabled&&!chosen&&!relayStarting&&access)poll();
+     if(relayEnabled&&!chosen&&access)poll();
      return;
     }
    }else if(update.offer&&!offerStarted){
-    offerStarted=true;scheduleRelay();
+    offerStarted=true;
     status('Preparing the direct connection…');
     let answer;try{answer=await peer.join(update.offer);}catch(error){if(!relayEnabled)throw error;await startRelay(true);return;}
     if(token!==epoch||!access)return;
-    await signal('answer',{...sessionFields(),answer},control.signal);
+    try{await signal('answer',{...sessionFields(),answer},control.signal);}
+    catch(error){if(token!==epoch||chosen)return;throw error;}
+    answerPublished=true;scheduleRelay();startRelayIfNoDirectCandidates(update.offer,answer);
     if(token===epoch&&access&&!relayStarting&&q('roomStatus').textContent!=='Connecting directly…'&&!q('roomStatus').textContent.startsWith('Your networks could not connect'))status('Connecting directly…');
-    if(relayEnabled&&!chosen&&!relayStarting&&access)poll();
+    if(relayEnabled&&!chosen&&access)poll();
     return;
    }
    poll();
    },{terminal:true});
-  },1800);
+  },performance.now()<quickPollUntil?800:1800);
  }
  q('roomCreate').disabled=!signal;q('roomJoin').disabled=!signal;
  if(!signal)status('Short-code rooms are not available in this build.');
@@ -329,6 +528,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   try{
    const offer=await peer.host();
    if(token!==epoch)return;
+   localOfferCode=offer;
    const {code,host}=await signal('create',{offer},control.signal);
    if(token!==epoch)return;
    access={code,token:host};q('roomCodeDisplay').value=code;q('roomCopyCode').disabled=false;
@@ -349,7 +549,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   if(access||role!=='guest')return;
   clearTimeout(joinTimer);joinTimer=null;
   const code=normalizeInviteCode(q('roomCodeInput').value),token=epoch;
-  q('roomUseCode').disabled=true;control=new AbortController();
+  q('roomUseCode').disabled=true;control=new AbortController();quickPollUntil=performance.now()+10000;
   try{
    const join=await signal('join',{code},control.signal);
    if(token!==epoch)return;
@@ -378,6 +578,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   picker.replaceChildren(...levels.map(id=>new Option(id[0].toUpperCase()+id.slice(1),id)));
   picker.value=levels.includes('hard')?'hard':levels[0]??'';picker.disabled=!levels.length;
   q('roomSendTrack').disabled=roomBusy()||!levels.length;
+  selectionCover(track);repaint();
  }
  function renderRoomSongs(){
   const picker=q('roomLibrary'),previous=picker.value;
@@ -394,9 +595,10 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  }
  q('roomLibrarySearch').oninput=renderRoomSongs;
  q('roomLibrary').onchange=renderRoomDifficulty;
- async function offerRoomTrack(fromFile,{kind='duel',trackId=q('roomLibrary').value,level=q('roomPickDifficulty').value}={}){
-  if(!connected()||role!=='host'||!exchange||!match)throw Error('Only the connected host can pick a song.');
-  if(roomBusy())throw Error('Finish the current round or song offer first.');
+ async function offerRoomTrack(fromFile,{kind='duel',trackId=q('roomLibrary').value,level=q('roomPickDifficulty').value,proposalId}={}){
+  const fromGrant=Boolean(proposalId&&leaderRole==='guest'&&grant===proposalId&&!fromFile&&kind==='duel');
+  if(!connected()||(!fromGrant&&leaderRole!=='host')||!exchange||!match)throw Error('Only the connected host can pick a song.');
+  if(fromGrant?(roomState.running||roomState.busy||preparing||offering||awaitingGuest||receiveBusy||handoff||exchange.busy()):roomBusy())throw Error('Finish the current round or song offer first.');
   const token=epoch,next=q(fromFile?'roomSendPack':'roomSendTrack');
   offering=true;next.disabled=true;publishParty();
   try{
@@ -407,9 +609,10 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    const [verified,key]=await Promise.all([verify(file),roomMapKey(file)]);
    const identity=source?await makeRoomChoice(source.track,level,source.audio,source.chart):null;
    if(kind==='coop'&&(!identity?.trackId||!verified.charts[level]))throw Error('Choose a playable Campaign chart.');
-   if(token!==epoch||!connected())return false;
+   if(token!==epoch||!connected()||(fromGrant&&grant!==proposalId))return false;
    const choice=identity?{...identity,key,kind,...(source.setKey?{setKey:source.setKey}:{})}:null;
-   exchange.offer(file,choice);
+   exchange.offer(file,choice,{proposalId});
+   selectedKey=key;refreshCovers();sendArtwork(key,source?.track);
    awaitingGuest=true;offeredMapKey=key;clearRound();
    q('roomMatch').hidden=true;map={...verified,kind,trackId:identity?.trackId||''};prepared=null;opponent=null;
    const requested=renderMap(level);
@@ -417,6 +620,24 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    return true;
   }finally{if(token===epoch){offering=false;renderRoomDifficulty();q('roomSendPack').disabled=roomBusy();publishParty();}}
  }
+ if(q('roomLobbyPolicy'))q('roomLobbyPolicy').onchange=()=>void action(()=>{
+  const next=q('roomLobbyPolicy').value;
+  if(leaderRole!=='host'||roomBusy()||!['host','both'].includes(next)){repaint();return;}
+  lobbyPolicy=next;if(next==='host')remoteProposal=null;
+  sendLobby('policy',{value:next});repaint();
+ });
+ if(q('roomTransferHost'))q('roomTransferHost').onclick=()=>void action(()=>{
+  if(!connected()||leaderRole!=='host'||roomBusy())return;
+  const id=crypto.randomUUID();armHandoff(id,'request');sendLobby('handoff',{id});status('Transferring party host…');
+ });
+ if(q('roomProposeTrack'))q('roomProposeTrack').onclick=()=>void action(()=>{
+  if(!connected()||leaderRole!=='guest'||lobbyPolicy!=='both'||roomBusy())return;
+  const track=availableSongs.find(t=>t.id===q('roomLibrary').value),level=q('roomPickDifficulty').value;
+  if(!roomDifficulties(track).includes(level))return;
+  const id=crypto.randomUUID(),title=String(track.title).trim().slice(0,120)||'Untitled song';
+  localProposal={id,trackId:track.id,level};sendLobby('suggest',{id,title,level});sendArtwork(id,track);repaint();
+  status('Suggestion sent. The host chooses whether to use it.');
+ });
  q('roomSendTrack').onclick=()=>void action(()=>offerRoomTrack(false));
  q('roomSendPack').onclick=()=>void action(()=>offerRoomTrack(true));
  q('roomMatchDifficulty').onchange=()=>{
@@ -439,12 +660,13 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    }
   }
  });
- q('roomStart').onclick=()=>match?.schedule();
- q('roomAcceptTrack').onclick=()=>void action(()=>{if(!exchange.useLocal(localCopy))exchange.accept();});
+ q('roomStart').onclick=()=>{if(leaderRole==='host'&&!roomBusy())match?.schedule();};
+ q('roomAcceptTrack').onclick=()=>void action(()=>{if(!pendingOffer)return;receiveBusy=true;receivingKey=offerKey;if(!exchange.useLocal(localCopy))exchange.accept();repaint();});
  q('roomDeclineTrack').onclick=()=>void action(()=>exchange.decline());
  q('roomLeave').onclick=close;
  globalThis.addEventListener?.('pagehide',close);
  return {close,returnToLobby,isConnected:connected,
+  refreshLibrary(){if(connected()){availableSongs=listTracks();renderRoomSongs();}},
   offerCampaignTrack:(id,level)=>action(()=>offerRoomTrack(false,{kind:'coop',trackId:id,level})),
   updateIdentity(){
    if(!connected())return;

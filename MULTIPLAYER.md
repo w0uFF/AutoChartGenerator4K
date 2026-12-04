@@ -2,6 +2,12 @@
 
 Use **Multiplayer** to create or join a private party by code. Entering the code joins directly; share it only with the friend you want in your party. The party stays connected when you visit the main menu, Campaign, History, or Chart Studio. Use **Room** to return without reinviting anyone or **Leave party** to disconnect. Leaving a round does not leave the party. Both players need the latest game version.
 
+## Lobby controls
+
+The song picker, incoming song and next match show the cover when one is available. The host can keep song selection host-only or let either player suggest a song. The host chooses whether to use the suggestion before any song is transferred. Use **Transfer host** between rounds to hand control to the other player without reconnecting.
+
+The game tries a direct connection first and can use a fallback relay if your networks do not allow it. Seeing the relay does not mean you have to be on the same Wi-Fi.
+
 ## Duels
 
 The host offers a song and both players pick their own difficulty. If the guest already has the exact audio and charts, they can use their copy without transferring the song. Otherwise the guest can accept the package. When both are ready, the host starts the same song clock for both players.
