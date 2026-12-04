@@ -1,0 +1,53 @@
+/* Right-edge notifications overlay the view instead of shifting the lobby or gameplay. */
+#partyNotices[hidden],#partyNotices:empty{display:none}
+#partyNotices{
+ position:fixed;z-index:42;
+ inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto;
+ display:grid;gap:7px;inline-size:min(332px,calc(100vw - 24px));
+ max-block-size:min(46dvh,350px);min-inline-size:0;overflow:auto;overscroll-behavior:contain;
+ padding:3px;scroll-padding:4px;
+ color:var(--chrome-text,#ffecdb);
+}
+body:has(#game[data-aligned-dock]:not([hidden])) #partyNotices{
+ inset-block-end:calc(var(--dock-height,86px) + max(9px,env(safe-area-inset-bottom)));
+}
+#partyNotices .party-notice{
+ --notice-accent:#a8e8d0;
+ display:grid;align-content:start;min-width:0;gap:8px;
+ padding:10px 11px;border:1px solid #977358;border-inline-start:3px solid var(--notice-accent);border-radius:11px;
+ background:#251d1a;box-shadow:0 6px 17px #140b07a1;color:#ffecdb;
+}
+#partyNotices .party-notice[data-notice-kind=offer]{--notice-accent:#ffcc97}
+#partyNotices .party-notice[data-notice-kind=suggestion]{--notice-accent:#bbd7ff}
+#partyNotices .party-notice[data-notice-kind=start]{--notice-accent:#a8e8d0}
+#partyNotices .party-notice[hidden]{display:none}
+#partyNotices .party-notice-copy{display:grid;min-inline-size:0;gap:3px;overflow-wrap:anywhere}
+#partyNotices .party-notice-copy :is(p,strong,h2,h3){margin:0}
+#partyNotices .party-notice-copy :is(strong,h2,h3){
+ color:var(--notice-accent);font-size:.84rem;font-weight:780;line-height:1.28;
+}
+#partyNotices .party-notice-copy p{color:#ebcdb9;font-size:.76rem;line-height:1.35}
+#partyNotices .party-notice-actions{display:flex;flex-flow:row wrap;align-items:center;gap:6px;min-width:0}
+#partyNotices .party-notice-actions button{
+ min-block-size:32px;max-inline-size:100%;padding:5px 9px;border:1px solid #a87a5f8c;border-radius:7px;
+ background:#382822;color:#ffecd6;font:700 .72rem/1.26 system-ui,sans-serif;overflow-wrap:anywhere;
+}
+#partyNotices .party-notice-actions button.primary{background:#234235;border-color:#95d3b480;color:#ddffec}
+#partyNotices :is([data-notice-dismiss],.party-notice-dismiss){margin-inline-start:auto}
+#partyNotices button:not(:disabled):hover{border-color:#ffe8b3}
+#partyNotices button:focus-visible{outline:2px solid #ffe6ad;outline-offset:1px}
+body:has(#partyNotices:not([hidden]):not(:empty)) #toast.show{inset-inline:20px auto}
+@media (max-width:575px){
+ #partyNotices{inset-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right));inline-size:auto;max-inline-size:335px;margin-inline-start:auto}
+ body:has(#partyNotices:not([hidden]):not(:empty)) #toast.show{
+  inset-inline:6px;max-width:none;
+  inset-block-start:calc(var(--quick-header-clearance,125px) + 10px);inset-block-end:auto;
+ }
+}
+@media (pointer:coarse){
+ #partyNotices .party-notice-actions button{min-block-size:40px}
+}
+@media (forced-colors:active){
+ #partyNotices .party-notice,#partyNotices .party-notice-actions button{border-color:CanvasText}
+ #partyNotices button:focus-visible{outline-color:Highlight}
+}

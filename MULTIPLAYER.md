@@ -4,7 +4,7 @@ Use **Multiplayer** to create or join a private party by code. Entering the code
 
 ## Lobby controls
 
-The song picker, incoming song and next match show the cover when one is available. The host can keep song selection host-only or let either player suggest a song. The host chooses whether to use the suggestion before any song is transferred. Use **Transfer host** between rounds to hand control to the other player without reconnecting.
+The song picker, incoming song and next match show the cover when one is available. The host can keep song selection host-only or let either player suggest a song. The host chooses whether to use the suggestion before any song is transferred. In-game notifications let you accept an offered song or go to a suggestion even while you are on a different menu. When a ready match starts, the guest gets a brief countdown notice. Use **Transfer host** between rounds to hand control to the other player without reconnecting.
 
 The game tries a direct connection first and can use a fallback relay if your networks do not allow it. Seeing the relay does not mean you have to be on the same Wi-Fi.
 

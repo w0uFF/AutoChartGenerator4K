@@ -1,3 +1,4 @@
+import {mountPartyNotices} from './multiplayer-party-notices.js';
 import {GAMEPLAY_MODIFIERS,gameplayModifier,modifierAdjustedScore} from './gameplay-modifiers.js';
 import {makeLobbyCover} from './multiplayer-lobby-art.js';
 import {mountPartyIndicator} from './multiplayer-party-ui.js';
@@ -592,6 +593,36 @@ function versusPoints(raw,difficulty,modifier){
 }
 function modifierLabel(value){const mode=GAMEPLAY_MODIFIERS[gameplayModifier(value)];return mode.scorePercent?mode.label+' ('+(mode.scorePercent>0?'+':'')+mode.scorePercent+'%)':mode.label;}
 let partyInfo=null,pendingPartyRun=null,partyLobbyMode='duel',lastPartyOffer=null,partyNoteSkin=null,roomSkinRevision=0;
+const partyNoticeRoot=$('partyNotices');
+const partyNotices=partyNoticeRoot?mountPartyNotices(partyNoticeRoot):null;
+let partyStartNoticeTimer;
+function notifyParty(event){
+ if(!partyNotices)return;
+ if(event.kind==='clear'){clearTimeout(partyStartNoticeTimer);partyNotices.clear();return;}
+ if(event.kind==='remove'){partyNotices.remove(event.slot);return;}
+ const from=playerName(event.from),title=event.title||'Selected song';
+ if(event.kind==='offer'){
+  partyNotices.push({id:'offer',kind:'offer',title:from+(event.mode==='coop'?' picked a co-op stage':' offered a song'),body:title,
+   actionLabel:'Accept song',action:()=>{
+    if(game||busy||modal.open||settingsModal.open)return false;
+    setPartyLobbyMode(event.mode);tabTo('multiplayer');
+    if(multiplayerRoom?.acceptPartyNotice())return true;
+    const accept=$('roomAcceptTrack');if(accept?.disabled)toast('Checking your library. The song is waiting in the room.');
+    return false;
+   }});
+ }else if(event.kind==='suggestion'){
+  partyNotices.push({id:'suggestion',kind:'suggestion',title:from+' suggested a song',body:title,
+   actionLabel:'View suggestion',action:()=>{
+    if(!multiplayerRoom?.hasSuggestion()||game||busy||modal.open||settingsModal.open)return false;
+    setPartyLobbyMode('duel');tabTo('multiplayer');
+    const card=$('roomSuggestions');card?.scrollIntoView({block:'nearest'});
+    card?.querySelector('button')?.focus({preventScroll:true});return true;
+   }});
+ }else if(event.kind==='start'){
+  partyNotices.push({id:'start',kind:'start',title:'Match starting',body:title});
+  clearTimeout(partyStartNoticeTimer);partyStartNoticeTimer=setTimeout(()=>partyNotices.remove('start'),6500);
+ }
+}
 const partyIndicator=mountPartyIndicator($('partyIndicatorHost'),{
  onOpen:()=>tabTo('multiplayer'),onCampaign:()=>{setPartyLobbyMode('coop');tabTo('multiplayer');},onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
 });
@@ -713,7 +744,7 @@ function getLobbyTrackCover(track){
  lobbyCoverCache.set(track,{key:cacheKey,task});return task;
 }
 const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView'),{
- getNickname:()=>store.settings.nickname,onPartyChange:updateParty,getTrackCover:getLobbyTrackCover,
+ getNickname:()=>store.settings.nickname,onPartyChange:updateParty,onPartyNotice:notifyParty,getTrackCover:getLobbyTrackCover,
  listTracks:()=>[...tracks,...custom].filter(canPickRoomTrack),
  async packTrack(id,level){
   const track=[...tracks,...custom].find(t=>t.id===id&&canPickRoomTrack(t));

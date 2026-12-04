@@ -11,7 +11,7 @@ import {importNativeMapPack} from './native-map-pack.js';
 import {createLobbyArtworkExchange} from './multiplayer-lobby-art.js';
 import {roomTrackMetadata,MAX_ROOM_TRACK_BYTES,createRoomTrackExchange,waitWritable} from './multiplayer-track.js';
 
-export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,onPeerAbort,onPartyChange,getTrackCover=async()=>null,getNickname=()=>''}={}){
+export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,onPeerAbort,onPartyChange,onPartyNotice,getTrackCover=async()=>null,getNickname=()=>''}={}){
  const q=id=>root.querySelector('#'+id);
  const modifierSelect=q('roomGameplayModifier'),modifierDetail=q('roomGameplayModifierDetail');
  if(modifierSelect)modifierSelect.replaceChildren(...Object.values(GAMEPLAY_MODIFIERS).map(option=>new Option(option.label+(option.scorePercent?' · '+(option.scorePercent>0?'+':'')+option.scorePercent+'%':''),option.id)));
@@ -67,10 +67,10 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   const use=document.createElement('button');use.type='button';use.textContent='Use suggestion';use.disabled=roomBusy();
   use.onclick=()=>void action(()=>{
    if(roomBusy()||remoteProposal?.id!==id||leaderRole!=='host'||lobbyPolicy!=='both')return false;
-   grant=id;repaint();armGrant(id);sendLobby('grant',{id});status('Checking the suggested song…');
+   grant=id;onPartyNotice?.({kind:'remove',slot:'suggestion'});repaint();armGrant(id);sendLobby('grant',{id});status('Checking the suggested song…');
   });
   const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';dismiss.disabled=roomBusy();
-  dismiss.onclick=()=>void action(()=>{if(roomBusy())return;remoteProposal=null;sendLobby('dismiss',{id});repaint();});
+  dismiss.onclick=()=>void action(()=>{if(roomBusy())return;remoteProposal=null;onPartyNotice?.({kind:'remove',slot:'suggestion'});sendLobby('dismiss',{id});repaint();});
   li.append(use,dismiss);list.append(li);
  }
  let grantTimer=null;
@@ -84,7 +84,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   const before=leaderRole;
   leaderRole=next;
   if(!match.setRole(next)){leaderRole=before;return false;}
-  prepared=null;clearHandoff();localProposal=null;remoteProposal=null;clearGrant();
+  prepared=null;clearHandoff();localProposal=null;remoteProposal=null;clearGrant();onPartyNotice?.({kind:'remove',slot:'suggestion'});
   showPlayers(remoteIdentity);repaint();
   status(next==='host'?'You are now the party host.':'Your friend is now the party host.');
   return true;
@@ -118,7 +118,8 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    clearHandoff();repaint();status('Host transfer cancelled. The party is still connected.');
   }else if(op==='suggest'&&leaderRole==='host'&&lobbyPolicy==='both'&&!roomBusy()){
    if(typeof m.title==='string'&&m.title.trim()&&m.title.length<=120&&['easy','normal','hard','expert'].includes(m.level)){
-    remoteProposal={id:m.id,title:m.title.trim(),level:m.level};repaint();
+    remoteProposal={id:m.id,title:m.title.trim(),level:m.level};
+    onPartyNotice?.({kind:'suggestion',title:remoteProposal.title,from:remoteIdentity?.name});repaint();
    }
   }else if(op==='dismiss'&&leaderRole==='guest'&&localProposal?.id===m.id){
    localProposal=null;repaint();status('The host dismissed your suggestion.');
@@ -224,6 +225,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  function close(){
   if(chatRoot)chatRoot.hidden=true;chat?.setConnected(false);chat?.reset();peerHasMap=false;
   epoch++;roundGeneration++;clearRound();remoteIdentity=null;roomState={};preparing=false;offering=false;awaitingGuest=false;pendingOffer=null;offeredMapKey=null;closeInvite();relay?.close();relay=null;chosen=null;relayStarting=false;answerStarted=false;offerStarted=false;approvalFailures=0;quickPollUntil=0;answerPublished=false;localOfferCode=null;match?.close();match=null;map=null;prepared=null;opponent=null;exchange?.close();peer?.close();exchange=null;peer=null;role=null;
+  onPartyNotice?.({kind:'clear'});
   clearGrant();clearHandoff();leaderRole='host';lobbyPolicy='host';localProposal=null;remoteProposal=null;receiveBusy=false;
   selectedKey=null;offerKey=null;receivingKey=null;artwork?.close();artwork=null;selectionCover(null);
   for(const url of covers.values())URL.revokeObjectURL(url);
@@ -302,6 +304,9 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      if(stopped){roundGeneration++;clearRound();prepared=null;}
      updateControls();settleLobby();
     },onStart({difficulty,opponentDifficulty,modifier,opponentModifier,deadline}){
+     onPartyNotice?.({kind:'remove',slot:'offer'});
+     onPartyNotice?.({kind:'remove',slot:'suggestion'});
+     if(leaderRole==='guest'&&map)onPartyNotice?.({kind:'start',title:map.title,from:remoteIdentity?.name});
      if(!prepared||!map?.charts[difficulty]||!map?.charts[opponentDifficulty]){match.abort();return;}
      clearRound();const roundScore=opponent={result:null};onPeerProgress?.(null);
      const current=epoch,round=++roundGeneration,selectedMap=map,preparedTrack=prepared;
@@ -343,6 +348,8 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
       if(meta&&roomState.running){exchange.decline();return;}
       if(meta)peerHasMap=true;
       pendingOffer=meta&&!meta.proposalId?{offeredTitle:meta.choice?.title||meta.name,kind:meta.choice?.kind==='coop'?'coop':'duel'}:null;
+      if(pendingOffer)onPartyNotice?.({kind:'offer',from:remoteIdentity?.name,title:pendingOffer.offeredTitle,mode:pendingOffer.kind});
+      else onPartyNotice?.({kind:'remove',slot:'offer'});
       offerKey=meta?.choice?.key??null;
       if(meta&&meta.proposalId&&grant===meta.proposalId){clearTimeout(grantTimer);grantTimer=null;}
       refreshCovers();
@@ -664,7 +671,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  if(q('roomLobbyPolicy'))q('roomLobbyPolicy').onchange=()=>void action(()=>{
   const next=q('roomLobbyPolicy').value;
   if(leaderRole!=='host'||roomBusy()||!['host','both'].includes(next)){repaint();return;}
-  lobbyPolicy=next;if(next==='host')remoteProposal=null;
+  lobbyPolicy=next;if(next==='host'){remoteProposal=null;onPartyNotice?.({kind:'remove',slot:'suggestion'});}
   sendLobby('policy',{value:next});repaint();
  });
  if(q('roomTransferHost'))q('roomTransferHost').onclick=()=>void action(()=>{
@@ -708,6 +715,12 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  q('roomLeave').onclick=close;
  globalThis.addEventListener?.('pagehide',close);
  return {close,returnToLobby,isConnected:connected,
+  acceptPartyNotice(){
+   const accept=q('roomAcceptTrack');
+   if(!connected()||!pendingOffer||!accept||q('roomTrackOffer').hidden||accept.disabled)return false;
+   accept.click();return true;
+  },
+  hasSuggestion(){return Boolean(remoteProposal&&leaderRole==='host'&&lobbyPolicy==='both');},
   refreshLibrary(){if(connected()){availableSongs=listTracks();renderRoomSongs();}},
   offerCampaignTrack:(id,level)=>action(()=>offerRoomTrack(false,{kind:'coop',trackId:id,level})),
   updateIdentity(){
