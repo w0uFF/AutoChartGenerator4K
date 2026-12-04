@@ -4,7 +4,7 @@ export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
 test -e /dev/kvm
 sudo chmod 0666 /dev/kvm
 image='system-images;android-35;google_apis;x86_64'
-sdkmanager --install "$image" 'platforms;android-35'
+sdkmanager --install "$image" 'platform-tools' 'emulator'
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd --force --name wuffbeat_ci --package "$image"
 nohup emulator -avd wuffbeat_ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
