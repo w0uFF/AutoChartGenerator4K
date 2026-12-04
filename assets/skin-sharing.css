@@ -17,3 +17,23 @@
  line-height:1.35;
 }
 #settingsModal .skin-sharing p{margin:0;color:var(--chrome-muted,#dbc7b4);font-size:.82rem;}
+.custom-skin-tools > button {justify-self:start}
+.custom-skin-manager {
+ box-sizing:border-box;width:min(34rem,calc(100vw - 24px));max-height:calc(100dvh - 28px);overflow:auto;
+ margin:auto;padding:clamp(12px,3vw,20px);border:1px solid #73554b;border-radius:12px;
+ background:#251d20;color:#fff0df;overscroll-behavior:contain;
+}
+.custom-skin-manager::backdrop {background:#100c10b8}
+.custom-skin-manager .custom-skin-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.custom-skin-manager h3,.custom-skin-manager h4 {margin:0;color:#fff0df}
+.custom-skin-manager p {margin:.55em 0;color:#e3c9ba}
+.custom-skin-manager fieldset {margin:.8em 0;padding:8px 10px 10px;min-width:0;border:1px solid #644a44;border-radius:8px}
+.custom-skin-manager legend {padding:0 6px}
+.custom-skin-manager :is(#customSkinRows,#customSkinConfirmNames) {max-height:32dvh;overflow:auto;overscroll-behavior:contain}
+.custom-skin-manager label {display:flex;align-items:center;gap:8px;min-height:36px;font-size:.86rem;cursor:pointer}
+.custom-skin-manager input {flex:none;accent-color:#e4ab87}
+.custom-skin-manager label span,.custom-skin-manager li {overflow-wrap:anywhere}
+#customSkinSelectAllRow {border-bottom:1px solid #624944;font-weight:700}
+.custom-skin-manager .custom-skin-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.custom-skin-manager .custom-skin-destructive {background:#742c36;border-color:#bc5963;color:#fff1ee}
+.custom-skin-manager button:focus-visible {outline:2px solid #f6c797;outline-offset:2px}

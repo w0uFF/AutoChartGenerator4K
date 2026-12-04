@@ -2,10 +2,11 @@ import {DEFAULT_HIGHWAY,HIGHWAY_SKINS,normalizeHighwaySkin,preloadHighwayArt} fr
 import {paintHighwayPreview} from './highway-preview.js';
 import {refreshSelectMenus} from './select-menu.js';
 import {listSkins,loadSkin,drawPreview,skinSpriteURL} from './skins.js';
-import {listManiaSkins,importManiaSkin} from './mania-skin.js';
+import {listManiaSkins,importManiaSkin,removeManiaSkins} from './mania-skin.js';
 import {exportManiaSkin,MANIA_EXPORT_TARGETS} from './mania-skin-export.js';
 import {exportWuffBeatSkin} from './wuffbeat-skin.js';
 import {CAMPAIGN_REWARDS} from './campaign-rewards.js';
+import {customSkinManagerMarkup,mountCustomSkinManager} from './custom-skin-manager.js';
 import {gameplayBackgroundMarkup,mountGameplayBackgroundPanel} from './gameplay-background-panel.js';
 
 const rewardIds=new Set(CAMPAIGN_REWARDS.map(reward=>reward.id));
@@ -25,6 +26,7 @@ export const skinPanelMarkup=`
    <label>Skin package <input type="file" id="skinArchive" accept=".wbskin,.osk,.zip" aria-label="Skin package"></label>
    <label>Extracted osu! skin folder <input type="file" id="skinFolder" webkitdirectory multiple aria-label="Extracted osu! skin folder"></label>
  </details>
+ ${customSkinManagerMarkup}
  <section class="skin-tools skin-sharing" aria-labelledby="shareSkinHeading">
    <h4 id="shareSkinHeading">Share a skin</h4>
    <label for="existingSkin">Existing skin</label><select id="existingSkin"><option>Loading…</option></select>
@@ -38,7 +40,7 @@ export const skinPanelMarkup=`
  </section>
  <p id="skinActionStatus" role="status"></p>`;
 
-export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBackground,skinAllowed=()=>true}){
+export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBackground,skinAllowed=()=>true,onRemoved=()=>{}}){
  const selectors={notes:el('skinSelect'),hud:el('hudSelect')};
  const sharing=el('existingSkin'),maniaTarget=el('maniaExportTarget');
  const status=el('skinActionStatus'), notice=el('skinNotice'), sprites=el('skinPreview'), feedback=el('hudPreview');
@@ -58,10 +60,23 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  let shareable=[],backgroundBusy=false;
  const background=mountGameplayBackgroundPanel({el,initial:gameplayBackground,loadSkin,onBusy(value){backgroundBusy=value;enable();}});
  const connected=()=>selectors.hud.isConnected;
+ const manager=mountCustomSkinManager({el,onRemove:async ids=>{
+  if(busy||backgroundBusy)throw Error('Wait for the current skin operation to finish.');
+  busy=true;enable();
+  try{
+   const removed=await removeManiaSkins(ids);
+   if(removed.length)onRemoved(removed);
+   if(!connected())return;
+   const deleted=new Set(removed);
+   await refresh({notes:deleted.has(choices.notes)?'arrow-neon':choices.notes,hud:deleted.has(choices.hud)?'arrow-neon':choices.hud});
+   status.textContent=removed.length===1?'Removed 1 custom skin.':removed.length?`Removed ${removed.length} custom skins.`:'No matching custom skins remain in this browser.';
+  }finally{busy=false;if(connected())enable();}
+ }});
  function enable(){
   const ring=Object.values(models).length<2||busy||backgroundBusy;
   saveButton.disabled=ring;
   for(const id of ['arrowPreset','skinArchive','skinFolder'])el(id).disabled=busy;
+  el('manageCustomSkins').disabled=busy||backgroundBusy;
   sharing.disabled=maniaTarget.disabled=busy||!shareable.length;
   for(const id of ['exportWuffBeatSkin','exportOsuManiaSkin'])el(id).disabled=busy||!shareable.some(skin=>skin.id===sharing.value);
  }
@@ -94,6 +109,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  async function refresh(next=choices,shareId=sharing.value){
   const [base,local]=await Promise.all([listSkins(),listManiaSkins().catch(()=>[])]);
   if(!connected())return;
+  manager.populate(local);
   for(const role of ['notes','hud']){
    const items=[...base,...local.filter(item=>role==='notes'||item.hasHud)].filter(item=>skinAllowed(item.id,role));
    const select=selectors[role];
@@ -145,5 +161,5 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  el('exportOsuManiaSkin').onclick=()=>download(false);
  enable();
  refresh().catch(e=>{if(connected()){notice.textContent=e.message;saveButton.disabled=false;}});
- return {reset,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_HIGHWAY;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
+ return {reset,back:manager.back,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_HIGHWAY;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
 }

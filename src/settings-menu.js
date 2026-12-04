@@ -1,3 +1,4 @@
+import {fallbackRemovedSkinSettings} from './custom-skin-manager.js';
 import {mountSoundSettings,soundSettingsMarkup} from './sound-settings.js';
 import {normalizeSoundFx} from './sound-effects.js';
 import {CENTER_PLAYFIELD,SCROLL_DIRECTIONS} from './playfield-preferences.js';
@@ -123,7 +124,9 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
   soundOptions=mountSoundSettings({root:settingsDialog,onPreview:onSoundPreview});
   const previousLabel=modal.getAttribute('aria-labelledby'),shell=modal.querySelector('.settings-shell');
   modal.setAttribute('aria-labelledby','settingsTitle');
-  const panel=mountSkinPanel({el,saveButton:el('saveOpts'),notes:returnToHud?.skin.notes??s.skinId,hud:returnToHud?.skin.hud??s.hudId,highwaySkin:returnToHud?.highwaySkin??s.highwaySkin,gameplayBackground:returnToHud?.gameplayBackground??{skin:s.gameplayBackgroundSkin,overrides:s.gameplayBackgroundOverrides},skinAllowed});
+  const panel=mountSkinPanel({el,saveButton:el('saveOpts'),notes:returnToHud?.skin.notes??s.skinId,hud:returnToHud?.skin.hud??s.hudId,highwaySkin:returnToHud?.highwaySkin??s.highwaySkin,gameplayBackground:returnToHud?.gameplayBackground??{skin:s.gameplayBackgroundSkin,overrides:s.gameplayBackgroundOverrides},skinAllowed,onRemoved:ids=>{
+   if(fallbackRemovedSkinSettings(s,ids)&&!save())toast('The skin was removed. Could not save fallback preferences; the game will choose a default.');
+  }});
   el('openHudLiveEditor')?.addEventListener('click',()=>onHudEdit({fromPause,settingsReturn:{
    scrollTop:el('settingsScroll').scrollTop,sectionPath:[...sectionPath],keys:[...keys],altKeys:[...altKeys],gamepadBindings:padEditor.read(),
    hudLayout,hudVisibility,playfieldPosition,inputOverlayChanged,skin:{...panel.selected()},highwaySkin:panel.highwaySkin(),gameplayBackground:panel.gameplayBackground(),soundFx:soundOptions.read(),
@@ -238,6 +241,7 @@ export function makeSettings({store,save,show,close,modal,keyName,toast,onSave,o
   }else activate(section,true);
   for(const id of ['optVolume','optPreviewVolume'])el(id).oninput=e=>e.target.nextElementSibling.value=Math.round(Number(e.target.value)*100)+'%';
   return {back(){
+   if(panel.back())return true;
    if(sectionPath.length===1)return false;
    sectionPath.pop();activate(sectionPath.at(-1),true,{record:false});return true;
   }};

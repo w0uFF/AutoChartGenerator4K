@@ -6,6 +6,10 @@ Open **Settings → Skins**. Arrow Neon is the default. Choose the **Notes & rec
 
 In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Graphite Copper** is the default, with **Midnight Slate** and the original **Classic Copper** also available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.
 
+## Manage custom skins
+
+In **Options → Skins → Manage custom skins**, select one or more skins added to this browser and confirm removal. Built-in skins and Campaign rewards are not listed. If an active skin is removed, Arrow Neon is used in its place. Runs and scores are not deleted.
+
 ## Gameplay background
 
 In **Options → Skins → Gameplay background**, choose the art separately from your notes and judgments. Pick a skin or **Default playfield**, choose a PNG, JPEG or WebP under 8 MiB, then select **Save settings**. The next run uses your image. **Restore original art** removes the override for that skin; it does not change note or judgment art. Menu backgrounds do not change. Hallway visibility remains in **Display**.

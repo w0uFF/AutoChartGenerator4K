@@ -33,5 +33,10 @@
     "id": "ember-glyph",
     "name": "Ember Glyph",
     "manifest": "ember-glyph/manifest.json"
+  },
+  {
+    "id": "quartz-pulse",
+    "name": "Quartz Pulse",
+    "manifest": "quartz-pulse/manifest.json"
   }
 ]

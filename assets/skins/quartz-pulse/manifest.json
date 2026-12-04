@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "id": "quartz-pulse",
+  "name": "Quartz Pulse",
+  "atlas": "atlas.png",
+  "background": "playfield.webp",
+  "colors": [
+    "#97f2cc",
+    "#83d8fe",
+    "#ddc0ff",
+    "#ffa7a5"
+  ],
+  "sprites": {
+    "tap-0": [
+      6,
+      6,
+      116,
+      116
+    ],
+    "tap-1": [
+      157,
+      6,
+      116,
+      116
+    ],
+    "tap-2": [
+      308,
+      6,
+      116,
+      116
+    ],
+    "tap-3": [
+      459,
+      6,
+      116,
+      116
+    ],
+    "idle-0": [
+      6,
+      131,
+      116,
+      116
+    ],
+    "idle-1": [
+      157,
+      131,
+      116,
+      116
+    ],
+    "idle-2": [
+      308,
+      131,
+      116,
+      116
+    ],
+    "idle-3": [
+      459,
+      131,
+      116,
+      116
+    ],
+    "pressed-0": [
+      6,
+      256,
+      116,
+      116
+    ],
+    "pressed-1": [
+      157,
+      256,
+      116,
+      116
+    ],
+    "pressed-2": [
+      308,
+      256,
+      116,
+      116
+    ],
+    "pressed-3": [
+      459,
+      256,
+      116,
+      116
+    ],
+    "splash-0": [
+      6,
+      381,
+      116,
+      116
+    ],
+    "splash-1": [
+      157,
+      381,
+      116,
+      116
+    ],
+    "splash-2": [
+      308,
+      381,
+      116,
+      116
+    ],
+    "splash-3": [
+      459,
+      381,
+      116,
+      116
+    ],
+    "judge-marvelous": [
+      6,
+      502,
+      298,
+      76
+    ],
+    "judge-perfect": [
+      310,
+      502,
+      298,
+      76
+    ],
+    "judge-great": [
+      6,
+      583,
+      298,
+      76
+    ],
+    "judge-good": [
+      310,
+      583,
+      298,
+      76
+    ],
+    "judge-bad": [
+      6,
+      664,
+      298,
+      76
+    ],
+    "judge-miss": [
+      310,
+      664,
+      298,
+      76
+    ],
+    "hud-combo": [
+      88,
+      745,
+      208,
+      58
+    ],
+    "hud-score": [
+      312,
+      745,
+      208,
+      58
+    ]
+  },
+  "tap": [
+    "tap-0",
+    "tap-1",
+    "tap-2",
+    "tap-3"
+  ],
+  "idle": [
+    "idle-0",
+    "idle-1",
+    "idle-2",
+    "idle-3"
+  ],
+  "pressed": [
+    "pressed-0",
+    "pressed-1",
+    "pressed-2",
+    "pressed-3"
+  ],
+  "splash": [
+    "splash-0",
+    "splash-1",
+    "splash-2",
+    "splash-3"
+  ],
+  "judgments": {
+    "Marvelous": "judge-marvelous",
+    "Perfect": "judge-perfect",
+    "Great": "judge-great",
+    "Good": "judge-good",
+    "Bad": "judge-bad",
+    "Miss": "judge-miss"
+  },
+  "hud": {
+    "combo": "hud-combo",
+    "score": "hud-score"
+  },
+  "noteScale": 0.96,
+  "noteAspect": 1,
+  "holdAtlas": "hold-atlas.png",
+  "holdSprites": {
+    "head-0": [
+      6,
+      6,
+      116,
+      116
+    ],
+    "body-0": [
+      32,
+      130,
+      64,
+      48
+    ],
+    "tail-0": [
+      6,
+      187,
+      116,
+      116
+    ],
+    "head-1": [
+      157,
+      6,
+      116,
+      116
+    ],
+    "body-1": [
+      183,
+      130,
+      64,
+      48
+    ],
+    "tail-1": [
+      157,
+      187,
+      116,
+      116
+    ],
+    "head-2": [
+      308,
+      6,
+      116,
+      116
+    ],
+    "body-2": [
+      334,
+      130,
+      64,
+      48
+    ],
+    "tail-2": [
+      308,
+      187,
+      116,
+      116
+    ],
+    "head-3": [
+      459,
+      6,
+      116,
+      116
+    ],
+    "body-3": [
+      485,
+      130,
+      64,
+      48
+    ],
+    "tail-3": [
+      459,
+      187,
+      116,
+      116
+    ]
+  },
+  "hold": {
+    "head": [
+      "head-0",
+      "head-1",
+      "head-2",
+      "head-3"
+    ],
+    "body": [
+      "body-0",
+      "body-1",
+      "body-2",
+      "body-3"
+    ],
+    "tail": [
+      "tail-0",
+      "tail-1",
+      "tail-2",
+      "tail-3"
+    ]
+  }
+}
