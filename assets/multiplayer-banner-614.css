@@ -1,0 +1,7 @@
+#menu > #multiplayerView {
+ width:100%;
+}
+#menu > #multiplayerView > :not(.page-banner) {
+ inline-size:min(100%,1080px);
+ justify-self:center;
+}
