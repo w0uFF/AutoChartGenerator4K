@@ -1,0 +1,26 @@
+@media (min-width:720px) and (min-height:460px) and (any-pointer:fine){
+ #settingsModal[data-options-window-positioned]{
+  --options-render-width:min(var(--options-window-width),calc(100vw - 16px));
+  --options-render-height:min(var(--options-window-height),calc(100dvh - 16px));
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;
+  width:var(--options-render-width);height:var(--options-render-height);
+  left:min(var(--options-window-left),calc(100vw - var(--options-render-width) - 8px));
+  top:min(var(--options-window-top),calc(100dvh - var(--options-render-height) - 8px));
+ }
+}
+.options-window-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#settingsModal .options-window-edge{display:none;position:absolute;touch-action:none;z-index:5}
+#settingsModal[data-options-window-desktop] .options-window-edge{display:block}
+#settingsModal[data-options-window-desktop] .settings-header{cursor:grab;user-select:none;touch-action:none}
+#settingsModal[data-options-window-desktop] .settings-header:focus-visible{outline:2px solid var(--settings-highlight);outline-offset:-3px}
+#settingsModal .options-window-edge:is([data-options-window-edge="n"],[data-options-window-edge="s"]){left:14px;right:14px;height:7px;cursor:ns-resize}
+#settingsModal .options-window-edge:is([data-options-window-edge="e"],[data-options-window-edge="w"]){top:14px;bottom:14px;width:7px;cursor:ew-resize}
+#settingsModal .options-window-edge:is([data-options-window-edge="ne"],[data-options-window-edge="nw"],[data-options-window-edge="se"],[data-options-window-edge="sw"]){width:14px;height:14px}
+#settingsModal .options-window-edge:is([data-options-window-edge="n"],[data-options-window-edge="ne"],[data-options-window-edge="nw"]){top:0}
+#settingsModal .options-window-edge:is([data-options-window-edge="s"],[data-options-window-edge="se"],[data-options-window-edge="sw"]){bottom:0}
+#settingsModal .options-window-edge:is([data-options-window-edge="e"],[data-options-window-edge="ne"],[data-options-window-edge="se"]){right:0}
+#settingsModal .options-window-edge:is([data-options-window-edge="w"],[data-options-window-edge="nw"],[data-options-window-edge="sw"]){left:0}
+#settingsModal .options-window-edge:is([data-options-window-edge="nw"],[data-options-window-edge="se"]){cursor:nwse-resize}
+#settingsModal .options-window-edge:is([data-options-window-edge="ne"],[data-options-window-edge="sw"]){cursor:nesw-resize}
+#settingsModal[data-options-window-gesture="move"]{cursor:grabbing}
+#settingsModal[data-options-window-gesture="move"] .settings-header{cursor:grabbing}

@@ -1,0 +1,33 @@
+.song-rank-badge {
+ display:inline-grid;place-items:center;vertical-align:middle;flex:none;
+ width:3.2rem;aspect-ratio:120/92;position:relative;
+ color:#f0e2d0;pointer-events:none;user-select:none;
+}
+.song-rank-badge img {width:100%;height:100%;object-fit:contain;display:block;}
+.song-rank-badge [hidden] {display:none!important;}
+.song-rank-fallback {
+ display:grid;place-items:center;padding:0 .25em;min-width:1.55em;height:1.45em;
+ color:inherit;background:#211e21;border:1px solid currentColor;border-radius:.28em;
+ line-height:1;font-size:.96em;font-weight:800;
+}
+.song-rank-badge[data-rank="F"] {color:#b4a4b1;}
+.song-rank-badge[data-rank="E"] {color:#e0aaa6;}
+.song-rank-badge[data-rank="D"] {color:#e6b89a;}
+.song-rank-badge[data-rank="C"] {color:#f2ca89;}
+.song-rank-badge[data-rank="B"] {color:#b3dec2;}
+.song-rank-badge[data-rank="A"] {color:#99d9e3;}
+.song-rank-badge[data-rank="S"] {color:#bab6ff;}
+.song-rank-badge[data-rank="SS"] {color:#f1ce99;}
+.song-rank-badge[data-rank="SSS"] {color:#ffe7b0;}
+.trackstate.has-song-rank {display:grid;justify-items:center;gap:0;align-content:center;line-height:1.1;}
+.trackstate.has-song-rank .song-rank-badge {width:3.2rem;}
+.trackstate.has-song-rank .song-rank-difficulty {font-size:.64rem;max-width:5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.run-history-meta .song-rank-badge {width:2.9rem;margin-inline-end:.15rem;}
+.rank-result-row {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;margin-block:.1rem .5rem;}
+.rank-result-row h2 {margin:0;}
+.rank-result-row .song-rank-badge {width:clamp(4.5rem,15vw,9rem);}
+.room-results .song-rank-badge {width:3.2rem;}
+@media (max-width:460px){
+ .trackstate.has-song-rank .song-rank-badge {width:2.65rem;}
+ .trackstate.has-song-rank .song-rank-difficulty {max-width:3.7rem;}
+}
