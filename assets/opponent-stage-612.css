@@ -1,0 +1,37 @@
+#game[data-online] .opponent-stage {
+ gap:6px;border-color:#96745a99;border-radius:12px;
+ background:linear-gradient(155deg,#352721b5,#1714199e);
+ backdrop-filter:blur(7px);
+}
+#game[data-online] .opponent-stage canvas {
+ aspect-ratio:11 / 18;max-height:46dvh;
+ background:linear-gradient(180deg,#100d1329,#17101e66);
+ border:1px solid #c4976e42;
+}
+.opponent-stat {display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;min-width:0;}
+.opponent-stat:has([data-opponent-score]) {align-items:center;}
+#game .opponent-stage .opponent-stat-label {font-size:clamp(.65rem,1.2vw,.78rem);}
+#game .opponent-stage[data-hud-skin="vinyl-gold"] .opponent-stat-label {
+ display:inline-block;flex:0 0 42px;aspect-ratio:220 / 56;
+ background:var(--opponent-label-art) center / contain no-repeat;
+ color:transparent;
+}
+.opponent-score-label {--opponent-label-art:var(--opponent-score-art);}
+.opponent-combo-label {--opponent-label-art:var(--opponent-combo-art);}
+.opponent-stage[data-hud-skin="vinyl-gold"] :is([data-opponent-score],[data-opponent-combo]) {color:#ffd69e;}
+@media (min-width:1200px) {
+ #game[data-online]:not([hidden]) > .game-layout {
+  grid-template-columns:minmax(100px,160px) minmax(0,500px) minmax(165px,clamp(186px,15vw,240px));
+ }
+ #game[data-online] .opponent-stage {padding:10px;}
+}
+@media (max-width:760px) {
+ #game[data-online] .opponent-stage {gap:3px;}
+ .opponent-stat {gap:0 5px;}
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+ #game[data-online] .opponent-stage {background:#241d20;backdrop-filter:none;}
+ #game .opponent-stage[data-hud-skin="vinyl-gold"] .opponent-stat-label {
+  background:none;color:inherit;flex-basis:auto;aspect-ratio:auto;
+ }
+}

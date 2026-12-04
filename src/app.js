@@ -1983,7 +1983,7 @@ if(g.online){
  g.online.stage?.draw(stamp,now);
  if(!g.online.progressBlocked&&stamp-g.online.lastReport>=125){
   g.online.lastReport=stamp;
-  try{g.online.progress(opponentSnapshot(g.engine,t,g.pressed,g.online.pulses,g.online.index));}
+  try{g.online.progress(opponentSnapshot(g.engine,t,g.pressed,g.online.pulses,g.online.index,{notes:g.skin.id,hud:g.hudSkin.id}));}
   catch{g.online.progressBlocked=true;}
   g.online.pulses=0;
  }
