@@ -1,4 +1,4 @@
-import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads,mobilePlatform,linuxBridgeInstall} from './bridge-downloads.js';
+import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads,mobilePlatform,linuxBridgeInstall,browserSteamBridgeDevice,steamFrameBridgeHelpMarkup,steamDeckBridgeInstall} from './bridge-downloads.js';
 import {normalizeLinkedAAC} from './link-aac.js';
 import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
 const localEndpoint='http://127.0.0.1:8937/v1/import';
@@ -108,10 +108,11 @@ const stopEndpoint='http://127.0.0.1:8937/v2/stop';
 const codePattern=/^[A-Za-z0-9_-]{22}$/;
 
 export function helperInformationMarkup(){
- const os=browserBridge();
+ const os=browserBridge(),device=browserSteamBridgeDevice();
+ const setup=device==='frame'?steamFrameBridgeHelpMarkup():`<p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?(device==='deck'?steamDeckBridgeInstall:linuxBridgeInstall):os==='macos'?'Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized.':'Choose an available build for the computer that will run it.'}</p>`;
  return `<div class="pf-helper-info">
   <p>Local Bridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
-  <p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?linuxBridgeInstall:os==='macos'?'Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized.':'Choose an available build for the computer that will run it.'}</p>
+  ${setup}
   <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os?bridgeVersionsButton():''}</div>
  </div>`;
@@ -144,7 +145,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   return;
  }
  const abort=new AbortController();
- const os=browserBridge(),build=bridgeDownloads[os];
+ const os=browserBridge(),build=bridgeDownloads[os],device=browserSteamBridgeDevice();
  const el=id=>modal.querySelector('#'+id);
  const retry=initialState=>openYouTubeImport({modal,show,close,importFile,onBack,initialState});
  const clearError=()=>{
@@ -234,7 +235,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   endPoll();pollUntil=Date.now()+(installing?240000:8000);
   connection('waiting',installing?'Waiting for setup':'Connecting');
   el('youtubeStatus').textContent=installing?
-   (os?.startsWith('linux')?'Open the downloaded Flatpak in Discover in Desktop Mode, install it, then launch WuffBeat Local Bridge. Setup progress will appear here.':'Open the downloaded companion once. Setup progress will appear here.'):
+   (device==='frame'?'In Steam Frame Desktop Mode, install the ARM64 Flatpak from Dolphin → Downloads with Discover. Launch Local Bridge, then check the connection here.':os?.startsWith('linux')?`${device==='deck'?'In Desktop Mode, open':'Open'} the Flatpak with your software center, install it, then launch WuffBeat Local Bridge. Setup progress will appear here.`:'Open the downloaded companion once. Setup progress will appear here.'):
    'Looking for Local Bridge on this device. Allow local network access if your browser asks.';
   void check();
  };
@@ -250,6 +251,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download this track or video.</label>
   <p id="youtubeStatus" role="status">Checking which sources are available…</p>
   <div class="youtube-setup" id="youtubeSetup" hidden>
+   ${device==='frame'?'<p>Steam Frame · ARM64. Install the Flatpak in Desktop Mode. See About Local Bridge below for the Dolphin and Discover steps.</p>':''}
    <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${build?bridgeVersionsButton():''}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
   </div>
   <details class="youtube-help youtube-about" id="youtubeAbout" hidden>

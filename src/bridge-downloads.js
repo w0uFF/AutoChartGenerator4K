@@ -2,7 +2,13 @@ const windows='downloads/WuffBeat-Local-Bridge-582.exe';
 const linux='downloads/WuffBeat-Local-Bridge-x86_64.flatpak';
 const arm64='downloads/WuffBeat-Local-Bridge-aarch64.flatpak';
 const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
-export const linuxBridgeInstall='In SteamOS Desktop Mode, double-click the .flatpak file in Downloads. Open with Discover if asked, then choose Install. Launch WuffBeat Local Bridge from the Applications menu. Discover may download a runtime. This installer is not verified on Steam hardware.';
+export const linuxBridgeInstall='Open the .flatpak file with a Flatpak-enabled software center, choose Install, then launch WuffBeat Local Bridge from your Applications menu. The installer may download a runtime.';
+export const steamDeckBridgeInstall='On Steam Deck, switch to Desktop Mode first. Open the x86-64 .flatpak from Downloads using Discover, choose Install, then launch WuffBeat Local Bridge. Installation has not been tested on Steam Deck hardware.';
+export const steamFrameBridgeInstall='On Steam Frame (ARM64), switch to Desktop Mode. Open Dolphin → Downloads, open the .flatpak in Discover and choose Install. Launch WuffBeat Local Bridge from Applications, then return to WuffBeat and choose Check connection.';
+const steamFrameFallback='If double-click opens another app or does nothing, right-click the file in Dolphin and choose Open With → Discover. If Discover is not offered for this file, open Konsole and run:';
+export function steamFrameBridgeHelpMarkup(){
+ return `<p>${steamFrameBridgeInstall}</p><details class="bridge-frame-fallback"><summary>If Discover does not open</summary><p>${steamFrameFallback}</p><code>flatpak install --user ~/Downloads/WuffBeat-Local-Bridge-aarch64.flatpak</code><p>No administrator access is needed. Verify the checksum before installing. The installer can download a runtime; installation has not been tested on Steam Frame hardware.</p></details>`;
+}
 export const bridgeDownloads=Object.freeze({
  windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-582-source.zip',
   instructions:'Open the EXE once. While running, the bridge appears near the Windows clock.'}),
@@ -14,16 +20,23 @@ export const bridgeDownloads=Object.freeze({
   instructions:'Extract the archive and run ./WuffBeat-Local-Bridge from Terminal. This build is not notarized.'})
 });
 
+export function steamBridgeDevice(nav=globalThis.navigator){
+ const identity=[nav?.userAgent,nav?.userAgentData?.platform,nav?.platform].filter(x=>typeof x==='string').join(' ');
+ if(/\bSteam[ -]?Frame\b/i.test(identity))return 'frame';
+ if(/\bSteam[ -]?Deck\b/i.test(identity))return 'deck';
+ return null;
+}
+export const browserSteamBridgeDevice=()=>steamBridgeDevice();
 export function mobilePlatform(nav=globalThis.navigator){
  const ua=nav?.userAgent??'',platform=nav?.userAgentData?.platform||nav?.platform||'';
- if(/Steam[ -]?Frame/i.test(ua+' '+platform))return null;
+ if(steamBridgeDevice(nav)==='frame')return null;
  if(/Android/i.test(ua+' '+platform))return 'android';
  if(/iPad|iPhone|iPod|iOS/i.test(ua+' '+platform)||(/Macintosh|MacIntel/i.test(ua+' '+platform)&&nav?.maxTouchPoints>1))return 'apple-mobile';
  return null;
 }
 export function recommendedBridge(nav=globalThis.navigator,clientHints){
  const ua=nav?.userAgent??'',platform=nav?.userAgentData?.platform||nav?.platform||'';
- if(/Steam[ -]?Frame/i.test(ua+' '+platform))return 'linux-arm64';
+ if(steamBridgeDevice(nav)==='frame')return 'linux-arm64';
  if(mobilePlatform(nav)||nav?.userAgentData?.mobile||/CrOS/i.test(ua+' '+platform))return null;
  if(/Macintosh|MacIntel|MacPPC|macOS/i.test(ua+' '+platform))return 'macos';
  if(/\bWindows\b|^Win(?:32|64)$/i.test(platform)||/Windows NT/i.test(ua))return 'windows';
@@ -38,10 +51,10 @@ export function recommendedBridge(nav=globalThis.navigator,clientHints){
 }
 let architectureHints;
 export const browserBridge=()=>recommendedBridge(globalThis.navigator,architectureHints);
-const downloadLabel=item=>`Download for ${item.name}${item.format?' ('+item.format+')':''}`;
-export function bridgeDownloadMarkup(os=browserBridge()){
+const downloadLabel=(item,device)=>`Download for ${item===bridgeDownloads['linux-arm64']&&device==='frame'?'Steam Frame (ARM64)':item.name}${item.format?' ('+item.format+')':''}`;
+export function bridgeDownloadMarkup(os=browserBridge(),device=browserSteamBridgeDevice()){
  const selection=Object.hasOwn(bridgeDownloads,os)?bridgeDownloads[os]:null;
- return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>${downloadLabel(selection)} <span aria-hidden="true">↓</span></a>`:
+ return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>${downloadLabel(selection,device)} <span aria-hidden="true">↓</span></a>`:
   '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
 export function bridgeVersionsButton(){
@@ -63,7 +76,7 @@ export function mountBridgeDownloads(doc=document){
  dlg.className='bridge-versions';
  dlg.setAttribute('aria-labelledby','bridgeVersionsTitle');
  const render=()=>{
- const choice=browserBridge();
+ const choice=browserBridge(),device=browserSteamBridgeDevice();
  dlg.innerHTML=`<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2 id="bridgeVersionsTitle">Local Bridge downloads</h2></div>
  <button class="wuff-close" type="button" data-bridge-close aria-label="Close versions" title="Close versions" autofocus><span aria-hidden="true">×</span></button></header>
  <div class="bridge-versions-scroll">
@@ -71,8 +84,8 @@ export function mountBridgeDownloads(doc=document){
  ${!choice?'<p class="bridge-versions-note">No build was detected for this device. You can still download a version for another computer.</p>':''}
  <div class="bridge-versions-list">${Object.entries(bridgeDownloads).map(([id,item])=>`
   <article><h3>${item.name} ${id===choice?'<small>For this device</small>':''}</h3>
-  <p>${item.platform}</p><p>${item.instructions}</p>
-  <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>${downloadLabel(item)}</a>
+  <p>${item.platform}</p>${id==='linux-arm64'&&device==='frame'?steamFrameBridgeHelpMarkup():`<p>${id==='linux'&&device==='deck'?steamDeckBridgeInstall:item.instructions}</p>`}
+  <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>${downloadLabel(item,device)}</a>
   <a href="${item.source}" download>${item.archive?'Bridge source':'Source'}</a><a href="${item.file}.sha256">SHA-256</a>
   ${item.archive?`<a href="${item.archive}" download>Manual archive (.tar.gz)</a> <a href="${item.archive}.sha256">Archive SHA-256</a>`: ''}</div></article>`).join('')}</div></div></div>`;
  dlg.querySelector('[data-bridge-close]').onclick=()=>dlg.close();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommendedBridge,bridgeDownloads,mobilePlatform,bridgeDownloadMarkup,linuxBridgeInstall} from '../src/bridge-downloads.js';
+import {recommendedBridge,bridgeDownloads,mobilePlatform,bridgeDownloadMarkup,linuxBridgeInstall,steamBridgeDevice,steamFrameBridgeHelpMarkup} from '../src/bridge-downloads.js';
 
 test('Windows and Steam Deck select their platform downloads',()=>{
  assert.equal(recommendedBridge({platform:'Win32',userAgent:'Mozilla Windows NT 10.0; Win64; x64'}),'windows');
@@ -42,12 +42,29 @@ test('Linux primary download is an architecture-specific Flatpak; tarballs are s
  for(const [os,arch] of [['linux','x86_64'],['linux-arm64','aarch64']]){
   assert.match(bridgeDownloads[os].file,new RegExp(arch+'[.]flatpak$'));
   assert.match(bridgeDownloads[os].archive,/[.]tar[.]gz$/);
-  assert.match(bridgeDownloads[os].instructions,/Desktop Mode.*Discover.*Install/);
+  assert.match(bridgeDownloads[os].instructions,/software center.*Install/);
+  assert.doesNotMatch(bridgeDownloads[os].instructions,/Steam Frame|Desktop Mode/);
   const html=bridgeDownloadMarkup(os);
   assert.match(html,new RegExp(arch+'[.]flatpak" download'));
   assert.doesNotMatch(html,/[.]tar[.]gz/);
  }
- assert.match(linuxBridgeInstall,/not verified on Steam hardware/);
+ assert.match(linuxBridgeInstall,/Flatpak-enabled software center/);
  assert.match(bridgeDownloadMarkup('windows'),/582[.]exe" download/);
  assert.match(bridgeDownloadMarkup('macos'),/universal[.]tar[.]gz" download/);
+});
+
+test('only an explicit Steam Frame identity gets Frame setup copy, not general ARM Linux',()=>{
+ const frame={userAgent:'Mozilla/5.0 (X11; Linux aarch64; Steam Frame)', userAgentData:{platform:'Linux',mobile:false}};
+ const generic={userAgent:'Mozilla/5.0 (X11; Linux aarch64; SteamOS)'};
+ assert.equal(steamBridgeDevice(frame),'frame');
+ assert.equal(recommendedBridge(frame,{architecture:'x86',bitness:'64'}),'linux-arm64');
+ assert.equal(steamBridgeDevice({userAgent:'Mozilla Linux Steam Framework'}),null);
+ assert.equal(steamBridgeDevice(generic),null);
+ assert.equal(recommendedBridge(generic,{architecture:'arm',bitness:'64'}),'linux-arm64');
+ assert.match(bridgeDownloadMarkup('linux-arm64','frame'),/Download for Steam Frame \(ARM64\)/);
+ assert.match(bridgeDownloadMarkup('linux-arm64',null),/Download for Linux ARM64/);
+ const setup=steamFrameBridgeHelpMarkup();
+ assert.match(setup,/Desktop Mode.*Dolphin → Downloads.*Discover.*Install.*Check connection/);
+ assert.match(setup,/flatpak install --user .*aarch64[.]flatpak/);
+ assert.match(setup,/not been tested on Steam Frame hardware/);
 });
