@@ -1,0 +1,23 @@
+#roomPlayerLocal .party-own-identity {gap:4px 6px;}
+#roomPlayerLocal .party-own-identity strong {flex:0 1 auto;}
+#roomPlayerLocal #partyNicknameEdit {
+ display:inline-grid;place-items:center;flex:none;inline-size:30px;block-size:30px;
+ min-inline-size:0;min-block-size:0;padding:0;border-radius:7px;
+ color:#bfddd5;background:#29433e;border:1px solid #78a99d66;
+}
+#roomPlayerLocal #partyNicknameEdit:hover,
+#roomPlayerLocal #partyNicknameEdit[aria-expanded="true"] {background:#315c53;color:#ecfff8;}
+#roomPlayerLocal #partyNicknameEdit:focus-visible {outline:2px solid #a7e4d4;outline-offset:2px;}
+#roomPlayerLocal #partyNicknameEdit svg {inline-size:15px;block-size:15px;}
+#roomPlayerLocal [data-platform-icon][aria-label="Windows"]:not([hidden]) {
+ color:#bfeef3;background:#25434c;border:1px solid #7abac336;
+}
+#roomPlayerLocal .party-nickname-inline:not([hidden]) {
+ display:grid;gap:6px;min-inline-size:0;margin-block:8px;
+}
+#roomPlayerLocal .party-nickname-inline[hidden],
+#roomPlayerLocal #partyNicknameStatus:empty {display:none;}
+#roomPlayerLocal .party-nickname-inline label {color:#c1dfd4;font-size:.74rem;font-weight:650;}
+#roomPlayerLocal .party-nickname-inline input {box-sizing:border-box;inline-size:100%;min-inline-size:0;}
+#roomPlayerLocal .party-nickname-inline button {min-block-size:36px;padding:5px 10px;font-size:.77rem;}
+#roomPlayerLocal #partyNicknameStatus {margin-top:5px;line-height:1.35;}
