@@ -1,0 +1,62 @@
+/* Actions at the end of the lobby, not mixed into player or match cards. */
+#multiplayerView .lobby-footer{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:end;gap:12px 18px;
+ border-top:1px solid var(--lobby-line,#936a527b);padding:clamp(12px,2vw,20px) 0 0;
+}
+#multiplayerView .lobby-footer #roomLeave{
+ grid-column:1;align-self:end;justify-self:start;margin:0;
+ color:#f9c9b9;min-height:44px;
+}
+#multiplayerView:not([data-room-connected]):not(:has(#roomHost:not([hidden]),#roomGuest:not([hidden]))) .lobby-footer #roomLeave{display:none}
+#multiplayerView .lobby-footer #partyNicknameForm{
+ grid-column:2;align-self:end;justify-self:end;width:100%;margin:0;
+}
+#multiplayerView:not([data-room-connected]) .lobby-mode-card,
+#multiplayerView:not([data-lobby-mode=coop]) #roomCoopPanel,
+#multiplayerView[data-lobby-mode=coop] :is(#roomTrackShare,#roomSuggestions),
+#multiplayerView[data-lobby-mode=coop] .lobby-song-workspace:has(#roomTrackOffer[hidden]):has(#roomMatch[hidden]){
+ display:none;
+}
+#multiplayerView[data-lobby-mode=coop] .lobby-song-workspace:not(:has(#roomTrackOffer:not([hidden]) ~ #roomMatch:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+#multiplayerView .lobby-mode-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#multiplayerView .lobby-mode-choices button{
+ display:grid;align-content:center;justify-items:start;gap:5px;text-align:left;min-width:0;
+ min-height:69px;padding:10px 13px;border:1px solid var(--lobby-line,#936a527b);border-radius:11px;background:#312520;
+}
+#multiplayerView .lobby-mode-choices button strong{color:var(--lobby-ink,#ffecdb);font-size:.92rem;line-height:1.24}
+#multiplayerView .lobby-mode-choices button small{color:var(--lobby-muted,#d8bca7);font-size:.74rem;line-height:1.35}
+#multiplayerView .lobby-mode-choices button[aria-pressed=true]{border-color:#9adbba;background:#223831;box-shadow:inset 0 0 0 1px #8cd5b64a}
+#multiplayerView .lobby-mode-choices button:enabled:hover{border-color:#ffdfbc}
+#multiplayerView .lobby-mode-choices button:focus-visible{outline:2px solid #ffe6ad;outline-offset:3px}
+#multiplayerView .lobby-flow-steps{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:0;
+}
+#multiplayerView .lobby-flow-steps li{
+ display:flex;align-items:center;gap:6px;min-width:0;padding:6px 8px;border:1px solid #9a775737;border-radius:8px;
+ font-size:.72rem;color:var(--lobby-muted,#d8bca7);line-height:1.3;
+}
+#multiplayerView .lobby-flow-steps li span{
+ display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;
+ background:#3a3327;color:#edc499;font-weight:760;
+}
+#multiplayerView #roomCoopHelp{color:var(--lobby-muted,#d8bca7);line-height:1.45;margin:0}
+#multiplayerView .lobby-coop-profile{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:9px 16px;
+ min-width:0;padding:clamp(10px,1.8vw,16px);border:1px solid var(--lobby-line,#936a527b);border-radius:11px;background:#2c231f;
+}
+#multiplayerView .lobby-coop-profile>div{min-width:0}
+#multiplayerView .lobby-coop-profile p{color:var(--lobby-muted,#d8bca7);font-size:.8rem;margin:3px 0 0;overflow-wrap:anywhere}
+#multiplayerView .lobby-coop-stage:not([hidden]){display:grid;gap:6px}
+#multiplayerView .lobby-coop-stage-fields{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:start}
+#multiplayerView .lobby-coop-stage-fields :is(.pf-select,select){width:100%;max-width:none;min-width:0}
+#multiplayerView :is(#roomCoopProfile,#roomCoopChoose){min-height:42px}
+@media (max-width:525px){
+ #multiplayerView .lobby-footer{grid-template-columns:minmax(0,1fr)}
+ #multiplayerView .lobby-footer #roomLeave,#multiplayerView .lobby-footer #partyNicknameForm{grid-column:1}
+}
+@media (max-width:375px){
+ #multiplayerView .lobby-flow-steps{grid-template-columns:minmax(0,1fr);gap:4px}
+ #multiplayerView .lobby-mode-choices button{padding:9px}
+ #multiplayerView .lobby-coop-stage-fields{grid-template-columns:minmax(0,1fr)}
+ #multiplayerView #roomCoopChoose{width:100%}
+}

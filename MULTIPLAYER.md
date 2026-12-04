@@ -16,6 +16,6 @@ Raw scores are normalized out of 1,000,000. Match points use the raw score plus 
 
 ## Campaign Co-op
 
-Both players use their own Campaign profiles. The host chooses a Campaign stage, the guest accepts it, and both select a difficulty and ready up. The stage must already be unlocked on both profiles. Both players must finish with at least 75% accuracy to clear together. On completion, each player earns their own medals based on their performance.
+Select **Campaign Co-op** in the lobby. Both players use their own Campaign profiles; choose or change yours there. The host offers a stage directly from the lobby. The guest accepts it, then both select a difficulty and ready up. The stage must already be unlocked on both profiles. Both players must finish with at least 75% accuracy to clear together. On completion, each player earns their own medals based on their performance.
 
 Solo play is unavailable until you leave the party. The party lasts while both browsers remain connected; it does not persist across reloads or lost connections.

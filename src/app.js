@@ -496,7 +496,9 @@ function enterCampaign(slot){
  closeModal();
  activeChapter=chapterUnlocked(slot.lastChapter,publishedChapters(tracks),slot.cleared)?slot.lastChapter:CLASSIC_CHAPTER;
  selected=nextCampaignTrack(chapterTracks(tracks,activeChapter),slot.cleared);
- diff='normal';tabTo('campaign');
+ diff='normal';
+ if(tab===CAMPAIGN_PROFILES_TAB&&profileOrigin==='multiplayer'&&partyInfo){setPartyLobbyMode('coop');tabTo('multiplayer');}
+ else tabTo('campaign');
  if(!persisted)toast('Browser storage is unavailable. This save lasts for this session only.');
 }
 const CAMPAIGN_PROFILES_TAB='campaign-profiles';
@@ -504,7 +506,7 @@ let profileOrigin='home';
 const campaignProfileReturn=()=>profileOrigin==='campaign'&&activeCampaignSave(store)?.id!==campaignPageChoice.id?'home':profileOrigin;
 const campaignProfilePage=mountCampaignProfilePage($('sectionIntro'),{
  read:()=>({...campaignSlots(),total:tracks.length,count:slot=>chapterClears(tracks,slot.cleared),limit:MAX_CAMPAIGN_SAVES,nickname:store.settings.nickname,canExportBackup:hasCampaignBackupData(store),canResetCampaign:hasCampaignProgress(store),
-  backLabel:({home:'Back to main menu',free:'Back to Free Play',scores:'Back to History',campaign:'Back to campaign'})[campaignProfileReturn()]??'Back to main menu'}),
+  backLabel:({home:'Back to main menu',free:'Back to Free Play',scores:'Back to History',multiplayer:'Back to party room',campaign:'Back to campaign'})[campaignProfileReturn()]??'Back to main menu'}),
  back:()=>tabTo(campaignProfileReturn()),
  exportBackup:()=>{
   const {text,filename}=exportCampaignBackup(store);
@@ -579,12 +581,17 @@ const trackOptions=createTrackOptions($('trackOptionsSlot'),$('trackOptionsToggl
  }
 });
 const multiplayerDraft=showMultiplayerDraft(window.location);
-let partyInfo=null,pendingPartyRun=null;
+let partyInfo=null,pendingPartyRun=null,partyLobbyMode='duel',lastPartyOffer=null;
 const partyIndicator=mountPartyIndicator($('partyIndicatorHost'),{
- onOpen:()=>tabTo('multiplayer'),onCampaign:requestCampaign,onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
+ onOpen:()=>tabTo('multiplayer'),onCampaign:()=>{setPartyLobbyMode('coop');tabTo('multiplayer');},onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
 });
 function updateParty(info){
  partyInfo=info;
+ if(!info){partyLobbyMode='duel';lastPartyOffer=null;}
+ const offer=info?.offeredTitle&&info?.kind?info.kind+'|'+info.offeredTitle:null;
+ if(offer&&offer!==lastPartyOffer){partyLobbyMode=info.kind==='coop'?'coop':'duel';}
+ lastPartyOffer=offer;
+ renderPartyMode();
  partyIndicator.update(info);
  for(const button of [$('landingFree'),document.querySelector('#nav [data-tab="free"]')]){
   button.disabled=Boolean(info);
@@ -601,13 +608,48 @@ function campaignPartyAccess(track,slot){
  return Boolean(slot&&track?.official&&chapterUnlocked(track.chapter??CLASSIC_CHAPTER,publishedChapters(tracks),cleared)
   &&(cleared.includes(track.id)||campaignUnlocked(track,cleared)));
 }
+function setPartyLobbyMode(mode){
+ partyLobbyMode=mode==='coop'?'coop':'duel';
+ renderPartyMode();
+}
+function renderPartyMode(){
+ const picker=$('roomCoopStage'),panel=$('roomCoopPanel');
+ if(!picker||!panel)return;
+ const root=$('multiplayerView'),coop=partyLobbyMode==='coop';
+ root.dataset.lobbyMode=coop?'coop':'duel';
+ $('roomModeDuel').setAttribute('aria-pressed',String(!coop));
+ $('roomModeCoop').setAttribute('aria-pressed',String(coop));
+ panel.hidden=!coop||!partyInfo;
+ if(!coop||!partyInfo)return;
+ const profile=activeCampaignSave(store),lead=partyInfo.role==='host';
+ const unlocked=lead&&profile?tracks.filter(track=>campaignPartyAccess(track,profile)&&canPickRoomTrack(track)):[];
+ const selection=picker.value;
+ const options=unlocked.map(track=>new Option(track.title,track.id));
+ if(!options.length)options.push(new Option('No unlocked stages',''));
+ const key=unlocked.map(track=>track.id).join('|');
+ if(picker.dataset.stageKey!==key){
+  picker.replaceChildren(...options);picker.dataset.stageKey=key;
+  if(unlocked.some(track=>track.id===selection))picker.value=selection;
+  else if(unlocked.length)picker.value=(unlocked.find(track=>!profile.cleared.includes(track.id))??unlocked[0]).id;
+ }
+ $('roomCoopStagePicker').hidden=!lead;
+ picker.disabled=!unlocked.length||partyInfo.busy;
+ $('roomCoopChoose').disabled=picker.disabled;
+ $('roomCoopProfile').disabled=Boolean(partyInfo.busy);
+ $('roomCoopProfile').textContent=profile?'Change profile':'Choose profile';
+ set('roomCoopProfileStatus',profile?'Your profile: '+playerName(profile.nickname):'No Campaign profile selected.');
+ set('roomCoopHelp',!profile?'Choose a Campaign profile first. The stage must be unlocked on both profiles.':
+  !lead?'Your host picks the stage. Accept it, choose your difficulty, then select Ready.':
+  unlocked.length?'Offer a stage to your teammate. Then each of you picks a difficulty and selects Ready.':
+  'There are no playable stages unlocked on this profile.');
+}
 function playWithParty(){
  if(!partyInfo){void start();return;}
  if(tab!=='campaign'){toast('Leave the party to play solo.');return;}
  if(partyInfo.role!=='host'){toast('The party host chooses the Campaign stage.');return;}
  if(!selected||!isUnlocked(selected)||busy||game)return;
  const track=selected,level=diff;
- tabTo('multiplayer');
+ setPartyLobbyMode('coop');tabTo('multiplayer');
  void multiplayerRoom?.offerCampaignTrack(track.id,level).catch(error=>toast(error.message));
 }
 const lobbyCoverCache=new WeakMap();
@@ -752,7 +794,7 @@ function tabTo(t,{focus=true,restoreFree=false}={}){
  if(profiles){campaignProfilePage.show(focus);return;}
  campaignProfilePage.hide();
  if(t==='studio'){renderStudioLauncher({focus});return;}
- if(t==='multiplayer'){multiplayerRoom?.refreshLibrary?.();$('partyNickname').value=store.settings.nickname;if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
+ if(t==='multiplayer'){multiplayerRoom?.refreshLibrary?.();renderPartyMode();$('partyNickname').value=store.settings.nickname;if(focus)$('multiplayerTitle').focus({preventScroll:true});return;}
  if(t==='home'){syncLandingProfile();if(focus)$('landingTitle').focus({preventScroll:true});return;}
  $('sectionIntro').dataset.section=t;
  syncLibraryMode();
@@ -2648,6 +2690,17 @@ $('landingCalibration').onclick=()=>{
 };
 $('landingHelper').onclick=()=>{
  if(!busy&&!game)modalOpen('<span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2>Local Bridge</h2>'+helperInformationMarkup(),{});
+};
+$('roomModeDuel').onclick=()=>setPartyLobbyMode('duel');
+$('roomModeCoop').onclick=()=>setPartyLobbyMode('coop');
+$('roomCoopProfile').onclick=()=>{if(partyInfo&&!partyInfo.busy)openCampaignSaves();};
+$('roomCoopChoose').onclick=()=>{
+ if(!partyInfo||partyInfo.role!=='host'||partyInfo.busy)return;
+ const track=tracks.find(t=>t.id===$('roomCoopStage').value);
+ const profile=activeCampaignSave(store);
+ if(!campaignPartyAccess(track,profile))return;
+ const level=track.charts.hard?.notes.length?'hard':roomDifficulties(track)[0];
+ if(level)void multiplayerRoom?.offerCampaignTrack(track.id,level);
 };
 $('partyNicknameForm').onsubmit=event=>{
  event.preventDefault();savePartyNickname($('partyNickname').value,'partyNicknameStatus');

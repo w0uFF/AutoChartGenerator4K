@@ -567,6 +567,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  q('roomCodeInput').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();q('roomUseCode').click();}};
  function renderMap(preferred){
   q('roomMatchName').textContent=map.title;
+  if(q('roomMatchMode'))q('roomMatchMode').textContent=map.kind==='coop'?'CAMPAIGN CO-OP':'DUEL · 1V1';
   q('roomMatchDifficulty').replaceChildren(...Object.entries(map.charts).map(([id])=>new Option(map.difficulties[id]||id,id)));
   const current=map.charts[preferred]?preferred:map.charts.hard?'hard':Object.keys(map.charts)[0];
   q('roomMatchDifficulty').value=current;
