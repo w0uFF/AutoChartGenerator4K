@@ -24,3 +24,59 @@
 @media (max-width:400px) {
  #campaignRewards ul{grid-template-columns:minmax(0,1fr);}
 }
+
+#menu #campaignGoalList > li {
+ display:grid;
+ grid-template-columns:26px minmax(0,1fr) auto;
+ gap:8px;
+ align-items:start;
+ min-inline-size:0;
+ color:var(--chrome-text,#fff1de);
+}
+#menu #campaignGoalList > li[data-earned=true] {
+ border-color:var(--chrome-primary,#deaf88);
+ background:color-mix(in srgb,var(--chrome-panel,#302623) 82%,var(--chrome-primary,#deaf88));
+}
+#campaignGoalList .campaign-medal-copy {min-inline-size:0;overflow-wrap:anywhere;}
+#campaignGoalList .campaign-medal-icon {
+ display:grid;
+ place-items:center;
+ inline-size:26px;
+ block-size:26px;
+ color:var(--chrome-muted,#dbc7b4);
+}
+#campaignGoalList .campaign-medal-icon svg {
+ width:22px;height:22px;
+ fill:none;
+ stroke:currentColor;
+ stroke-width:1.55;
+ stroke-linejoin:round;
+ stroke-linecap:round;
+}
+#campaignGoalList .campaign-medal-check {display:none;}
+#campaignGoalList li[data-earned=true] .campaign-medal-icon {color:var(--chrome-primary,#deaf88);}
+#campaignGoalList li[data-earned=true] .campaign-medal-icon :is(circle,path:first-child) {fill:currentColor;}
+#campaignGoalList li[data-earned=true] .campaign-medal-check {display:block;stroke:var(--chrome-well,#251c17);}
+#campaignGoalList .campaign-medal-status {
+ border:1px solid var(--chrome-line-strong,#816b59);
+ border-radius:999px;
+ color:var(--chrome-muted,#dbc7b4);
+ padding:2px 6px;
+ font-size:.72rem;
+ font-weight:650;
+ white-space:nowrap;
+}
+#campaignGoalList li[data-earned=true] .campaign-medal-status {
+ background:var(--chrome-primary,#deaf88);
+ border-color:var(--chrome-primary,#deaf88);
+ color:var(--chrome-well,#251c17);
+}
+@media (max-width:380px) {
+ #menu #campaignGoalList > li {grid-template-columns:22px minmax(0,1fr);}
+ #campaignGoalList .campaign-medal-status {grid-column:2;justify-self:start;}
+}
+@media (forced-colors:active) {
+ #campaignGoalList li[data-earned=true] .campaign-medal-status {background:Highlight;color:HighlightText;}
+ #campaignGoalList li[data-earned=true] .campaign-medal-check {stroke:Canvas;}
+}
+#menu #campaignGoalList li[data-earned=true] b::after {content:none;}

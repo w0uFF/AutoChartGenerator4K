@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "id": "classic-bars",
+  "name": "Classic Bars",
+  "atlas": "atlas.png",
+  "background": "playfield.webp",
+  "colors": [
+    "#e6effc",
+    "#69cafa",
+    "#69cafa",
+    "#e6effc"
+  ],
+  "sprites": {
+    "tap-0": [
+      4,
+      4,
+      112,
+      22
+    ],
+    "tap-1": [
+      124,
+      4,
+      112,
+      22
+    ],
+    "tap-2": [
+      244,
+      4,
+      112,
+      22
+    ],
+    "tap-3": [
+      364,
+      4,
+      112,
+      22
+    ],
+    "idle-0": [
+      4,
+      76,
+      112,
+      22
+    ],
+    "idle-1": [
+      124,
+      76,
+      112,
+      22
+    ],
+    "idle-2": [
+      244,
+      76,
+      112,
+      22
+    ],
+    "idle-3": [
+      364,
+      76,
+      112,
+      22
+    ],
+    "pressed-0": [
+      4,
+      148,
+      112,
+      22
+    ],
+    "pressed-1": [
+      124,
+      148,
+      112,
+      22
+    ],
+    "pressed-2": [
+      244,
+      148,
+      112,
+      22
+    ],
+    "pressed-3": [
+      364,
+      148,
+      112,
+      22
+    ],
+    "splash-0": [
+      4,
+      220,
+      112,
+      26
+    ],
+    "splash-1": [
+      124,
+      220,
+      112,
+      26
+    ],
+    "splash-2": [
+      244,
+      220,
+      112,
+      26
+    ],
+    "splash-3": [
+      364,
+      220,
+      112,
+      26
+    ],
+    "judge-marvelous": [
+      4,
+      292,
+      112,
+      32
+    ],
+    "judge-perfect": [
+      124,
+      292,
+      112,
+      32
+    ],
+    "judge-great": [
+      244,
+      292,
+      112,
+      32
+    ],
+    "judge-good": [
+      364,
+      292,
+      112,
+      32
+    ],
+    "judge-bad": [
+      4,
+      364,
+      112,
+      32
+    ],
+    "judge-miss": [
+      124,
+      364,
+      112,
+      32
+    ],
+    "hud-combo": [
+      244,
+      364,
+      112,
+      32
+    ],
+    "hud-score": [
+      364,
+      364,
+      112,
+      32
+    ]
+  },
+  "tap": [
+    "tap-0",
+    "tap-1",
+    "tap-2",
+    "tap-3"
+  ],
+  "idle": [
+    "idle-0",
+    "idle-1",
+    "idle-2",
+    "idle-3"
+  ],
+  "pressed": [
+    "pressed-0",
+    "pressed-1",
+    "pressed-2",
+    "pressed-3"
+  ],
+  "splash": [
+    "splash-0",
+    "splash-1",
+    "splash-2",
+    "splash-3"
+  ],
+  "judgments": {
+    "Marvelous": "judge-marvelous",
+    "Perfect": "judge-perfect",
+    "Great": "judge-great",
+    "Good": "judge-good",
+    "Bad": "judge-bad",
+    "Miss": "judge-miss"
+  },
+  "hud": {
+    "combo": "hud-combo",
+    "score": "hud-score"
+  },
+  "noteScale": 0.91,
+  "noteAspect": 5.090909090909091,
+  "holdAtlas": "hold-atlas.png",
+  "holdSprites": {
+    "head-0": [
+      4,
+      4,
+      112,
+      22
+    ],
+    "head-1": [
+      124,
+      4,
+      112,
+      22
+    ],
+    "head-2": [
+      244,
+      4,
+      112,
+      22
+    ],
+    "head-3": [
+      364,
+      4,
+      112,
+      22
+    ],
+    "body-0": [
+      4,
+      76,
+      44,
+      40
+    ],
+    "body-1": [
+      124,
+      76,
+      44,
+      40
+    ],
+    "body-2": [
+      244,
+      76,
+      44,
+      40
+    ],
+    "body-3": [
+      364,
+      76,
+      44,
+      40
+    ],
+    "tail-0": [
+      4,
+      148,
+      112,
+      22
+    ],
+    "tail-1": [
+      124,
+      148,
+      112,
+      22
+    ],
+    "tail-2": [
+      244,
+      148,
+      112,
+      22
+    ],
+    "tail-3": [
+      364,
+      148,
+      112,
+      22
+    ]
+  },
+  "hold": {
+    "head": [
+      "head-0",
+      "head-1",
+      "head-2",
+      "head-3"
+    ],
+    "body": [
+      "body-0",
+      "body-1",
+      "body-2",
+      "body-3"
+    ],
+    "tail": [
+      "tail-0",
+      "tail-1",
+      "tail-2",
+      "tail-3"
+    ]
+  }
+}

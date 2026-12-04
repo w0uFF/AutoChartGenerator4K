@@ -18,5 +18,10 @@
     "id": "vinyl-gold",
     "name": "Vinyl Gold",
     "manifest": "vinyl-gold/manifest.json"
+  },
+  {
+    "id": "classic-bars",
+    "name": "Classic Bars",
+    "manifest": "classic-bars/manifest.json"
   }
 ]
