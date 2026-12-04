@@ -1,0 +1,13 @@
+:where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], [role="tab"], [role="menuitem"], summary, .nav-tile, .page-banner, .page-banner-art),
+:where(button, [role="button"], [role="tab"], [role="menuitem"], summary, .nav-tile, .page-banner, .page-banner-art) * {
+ -webkit-user-select: none;
+ user-select: none;
+}
+
+:where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], [role="tab"], [role="menuitem"], summary, .nav-tile, .page-banner-art) {
+ -webkit-tap-highlight-color: transparent;
+}
+
+:where(.page-banner-art, .nav-tile, .menu-dog) img {
+ -webkit-user-drag: none;
+}
