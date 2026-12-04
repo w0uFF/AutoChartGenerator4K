@@ -55,9 +55,9 @@ export function makeRoomReplayReceiver(){
  };
 }
 
-export function verifyOpponentReplay(chart,replay,result){
+export function verifyOpponentReplay(chart,replay,result,modifier){
  if(!replay||!result)return false;
- const engine=new JudgeEngine(chart);
+ const engine=new JudgeEngine(chart,{modifier});
  createReplayQueue(replay.events,{useRecordedAdvance:true}).advance(engine,Infinity);
  const replayed=engine.result();
  return replayed.score===result.score&&replayed.maxCombo===result.maxCombo&&Math.abs(replayed.accuracy-result.accuracy)<1e-6;

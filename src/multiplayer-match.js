@@ -1,3 +1,4 @@
+import {gameplayModifier} from './gameplay-modifiers.js';
 import {makeRoomReplayReceiver,roomReplayPackets} from './multiplayer-replay.js';
 import {validOpponentSnapshot} from './multiplayer-opponent.js';
 const levels=new Set(['easy','normal','hard','expert']);
@@ -107,12 +108,15 @@ export function createRoomMatch({party=false,role,send,clock=()=>performance.now
 }
 function validResult(r){return Boolean(r&&Number.isSafeInteger(r.score)&&r.score>=0&&r.score<=1000000000&&Number.isFinite(r.accuracy)&&r.accuracy>=0&&r.accuracy<=100&&Number.isSafeInteger(r.maxCombo)&&r.maxCombo>=0&&r.maxCombo<=1000000);}
 
+const STANDARD_MODIFIER='standard';
+const recognizedWireModifier=value=>value===undefined?STANDARD_MODIFIER:typeof value==='string'&&gameplayModifier(value)===value?value:null;
+
 function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,onProgress,onReplay,onAbort,waitWritable}){
- let key=null,difficulty=null,opponentDifficulty=null,allowed=new Set(),local=false,remote=false,round=null,serial=0,lastId=0,probes=null,roleEpoch=0;
- const change=extra=>onChange({difficulty,opponentDifficulty,local,remote,running:round!=null,busy:probes!=null,
+ let key=null,difficulty=null,opponentDifficulty=null,modifier=STANDARD_MODIFIER,opponentModifier=STANDARD_MODIFIER,peerModifiers=false,allowed=new Set(),local=false,remote=false,round=null,serial=0,lastId=0,probes=null,roleEpoch=0;
+ const change=extra=>onChange({difficulty,opponentDifficulty,modifier,opponentModifier,local,remote,running:round!=null,busy:probes!=null,
   localDone:round?.localDone??false,remoteDone:round?.remoteDone??false,...extra});
  const emit=(op,rest={})=>send({kind:'match',party:2,key,op,...(roleEpoch?{roleEpoch}:{}),...rest});
- const tell=()=>{if(key&&difficulty)emit('ready',{after:lastId,difficulty,value:local});};
+ const tell=()=>{if(key&&difficulty)emit('ready',{after:lastId,difficulty,modifier,value:local});};
  function stopProbes(){
   if(!probes)return;
   clearTimeout(probes.timer);probes=null;
@@ -122,19 +126,20 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
  }
  function start(id,deadline,announcement){
   stopProbes();lastId=id;
-  const current={id,difficulty,opponentDifficulty,receiver:makeRoomReplayReceiver(),localDone:false,remoteDone:false,lastProgress:-Infinity};
+  const current={id,difficulty,opponentDifficulty,modifier,opponentModifier,receiver:makeRoomReplayReceiver(),localDone:false,remoteDone:false,lastProgress:-Infinity};
   round=current;
   if(announcement)emit('start',announcement);
-  if(round===current){change();onStart({difficulty,opponentDifficulty,deadline});}
+  if(round===current){change();onStart({difficulty,opponentDifficulty,modifier,opponentModifier,deadline});}
  }
- function select(nextKey,nextDifficulty,allowedLevels=levels){
+ function select(nextKey,nextDifficulty,allowedLevels=levels,nextModifier){
   if(!validKey(nextKey))throw Error('Invalid map version.');
   if(round)abort();
   settle();
   allowed=new Set((Array.isArray(allowedLevels)||allowedLevels instanceof Set?[...allowedLevels]:[]).filter(level=>levels.has(level)));
   key=nextKey;
   difficulty=allowed.has(nextDifficulty)?nextDifficulty:allowed.values().next().value??null;
-  opponentDifficulty=null;
+  if(nextModifier!==undefined)modifier=gameplayModifier(nextModifier);
+  opponentDifficulty=null;opponentModifier=STANDARD_MODIFIER;peerModifiers=false;
   tell();change();
  }
  function setRole(nextRole){
@@ -153,6 +158,12 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
   if(round&&!end())return;
   stopProbes();difficulty=level;local=false;tell();change();
  }
+ function configureModifier(value){
+  const next=recognizedWireModifier(value);
+  if(value===undefined||!next||next===modifier)return;
+  if(round&&!end())return;
+  stopProbes();modifier=next;local=false;tell();change();
+ }
  function ready(value){
   if(!key||!difficulty)return;
   if(round&&!end())return;
@@ -169,6 +180,9 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
  }
  function schedule(){
   if(role!=='host'||!key||!difficulty||!opponentDifficulty||!local||!remote||round||probes)return;
+  if(modifier!==STANDARD_MODIFIER&&!peerModifiers){
+   change({error:'Your friend’s client does not support timing modifiers. Use Standard or have them update.'});return;
+  }
   const id=serial=Math.max(lastId,serial)+1;
   const after=lastId,sent=new Map(),samples=[];
   probes={id,after,sent,samples,timer:setTimeout(()=>{
@@ -185,8 +199,11 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
   if(!key||!m||m.kind!=='match'||m.party!==2||m.key!==key||(m.roleEpoch??0)!==roleEpoch)return;
   if(role==='host'&&m.op==='loaded'){onLoaded();tell();return;}
   if(m.op==='ready'&&!round&&m.after===lastId&&allowed.has(m.difficulty)&&typeof m.value==='boolean'){
-   if(!m.value||opponentDifficulty!==m.difficulty)stopProbes();
-   opponentDifficulty=m.difficulty;remote=m.value;change();return;
+   const receivedModifier=recognizedWireModifier(m.modifier);
+   if(!receivedModifier)return;
+   if(!m.value||opponentDifficulty!==m.difficulty||opponentModifier!==receivedModifier)stopProbes();
+   opponentDifficulty=m.difficulty;opponentModifier=receivedModifier;peerModifiers=m.modifier!==undefined;
+   remote=m.value;change();return;
   }
   if(role==='guest'&&m.op==='ping'&&validPosition(m)&&Number.isInteger(m.i)&&m.i>=0&&m.i<5){
    if(local&&remote&&!round)emit('pong',{id:m.id,after:lastId,i:m.i,stamp:clock()});
@@ -200,21 +217,22 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
    try{
     const offset=estimateRoomClock(current.samples),deadline=clock()+WAIT_MS;
     const player=difficulty,opponent=opponentDifficulty;
-    start(current.id,deadline,{id:current.id,after:current.after,difficulty:player,opponentDifficulty:opponent,deadline:deadline+offset});
+    start(current.id,deadline,{id:current.id,after:current.after,difficulty:player,opponentDifficulty:opponent,modifier,opponentModifier,deadline:deadline+offset});
    }catch(error){change({error:error.message});}
    return;
   }
   if(role==='guest'&&m.op==='start'&&!round&&validPosition(m)&&Number.isFinite(m.deadline)){
    const left=m.deadline-clock();
-   if(local&&remote&&m.difficulty===opponentDifficulty&&m.opponentDifficulty===difficulty&&left>=1500&&left<=9000){start(m.id,m.deadline);return;}
-   lastId=m.id;settle();emit('abort',{id:lastId});change({error:'Missed the synced countdown or a player changed difficulty. Ready up again.'});return;
+   if(local&&remote&&m.difficulty===opponentDifficulty&&m.opponentDifficulty===difficulty
+    &&recognizedWireModifier(m.modifier)===opponentModifier&&recognizedWireModifier(m.opponentModifier)===modifier&&left>=1500&&left<=9000){start(m.id,m.deadline);return;}
+   lastId=m.id;settle();emit('abort',{id:lastId});change({error:'Missed the synced countdown or a player changed difficulty or timing. Ready up again.'});return;
   }
   if(!round||m.id!==round.id)return;
   if(m.op==='abort'){
    const abortedId=round.id;settle();change();onAbort({id:abortedId});return;
   }
   if(m.op==='end'&&round.localDone&&round.remoteDone){settle();change();return;}
-  if(m.difficulty!==round.opponentDifficulty)return;
+  if(m.difficulty!==round.opponentDifficulty||recognizedWireModifier(m.modifier)!==round.opponentModifier)return;
   if(m.op==='progress'&&!round.remoteDone&&validOpponentSnapshot(m.snapshot)&&clock()-round.lastProgress>=30){
    round.lastProgress=clock();onProgress(m.snapshot);return;
   }
@@ -227,12 +245,12 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
   }
  }
  function progress(snapshot){
-  if(round&&!round.localDone&&validOpponentSnapshot(snapshot))emit('progress',{difficulty:round.difficulty,id:round.id,snapshot});
+  if(round&&!round.localDone&&validOpponentSnapshot(snapshot))emit('progress',{difficulty:round.difficulty,modifier:round.modifier,id:round.id,snapshot});
  }
  function report(result){
   if(!round||round.localDone||!validResult(result))return;
   round.localDone=true;
-  emit('result',{difficulty:round.difficulty,id:round.id,result});change();
+  emit('result',{difficulty:round.difficulty,modifier:round.modifier,id:round.id,result});change();
  }
  async function sendReplay(replay){
   const current=round;
@@ -240,9 +258,9 @@ function createPartyMatch({role,send,clock,onChange,onStart,onResult,onLoaded,on
   for(const packet of roomReplayPackets(replay)){
    await waitWritable();
    if(round!==current)return;
-   emit('replay',{difficulty:current.difficulty,id:current.id,packet});
+   emit('replay',{difficulty:current.difficulty,modifier:current.modifier,id:current.id,packet});
   }
  }
- function close(){settle();key=null;difficulty=null;opponentDifficulty=null;allowed.clear();lastId=0;serial=0;roleEpoch=0;}
- return {select,loaded,configure,ready,schedule,receive,progress,report,sendReplay,end,abort,setRole,close};
+ function close(){settle();key=null;difficulty=null;opponentDifficulty=null;modifier=STANDARD_MODIFIER;opponentModifier=STANDARD_MODIFIER;peerModifiers=false;allowed.clear();lastId=0;serial=0;roleEpoch=0;}
+ return {select,loaded,configure,configureModifier,ready,schedule,receive,progress,report,sendReplay,end,abort,setRole,close};
 }

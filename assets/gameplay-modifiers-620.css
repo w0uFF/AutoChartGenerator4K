@@ -1,0 +1,31 @@
+/* Timing changes are optional and separate from map difficulty. */
+#soloGameplayModifiers[hidden]{display:none}
+#soloGameplayModifiers{
+ margin:10px 0 0;padding:0;min-width:0;
+ border:1px solid var(--chrome-border,#92705970);border-radius:11px;background:var(--chrome-panel,#241c18);
+}
+#soloGameplayModifiers summary{
+ display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 11px;min-height:42px;cursor:pointer;
+ color:var(--chrome-text,#ffecdb);font-size:.82rem;font-weight:700;list-style:none;
+}
+#soloGameplayModifiers summary::-webkit-details-marker{display:none}
+#soloGameplayModifiers summary::before{
+ content:"";width:6px;height:6px;margin-inline-end:3px;flex:none;
+ border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg);
+}
+#soloGameplayModifiers[open] summary::before{transform:translateY(-2px) rotate(45deg)}
+#soloGameplayModifiers summary span{flex:1}
+#soloGameplayModifiers summary small{color:var(--chrome-muted,#d8bca7);font-size:.69rem;font-weight:520}
+#soloGameplayModifiers summary:focus-visible{outline:2px solid #ffe6ad;outline-offset:1px;border-radius:10px}
+#soloGameplayModifiers .gameplay-modifier-field{display:grid;gap:5px;padding:1px 11px 10px}
+#soloGameplayModifiers .gameplay-modifier-field label{font-size:.73rem;font-weight:680}
+#multiplayerView .lobby-personal-options .gameplay-modifier-room{grid-column:1/-1}
+#soloGameplayModifiers .gameplay-modifier-field :is(.pf-select,select),
+#multiplayerView .gameplay-modifier-field :is(.pf-select,select){min-width:0;width:100%;max-width:none}
+#soloGameplayModifiers .gameplay-modifier-detail,
+#multiplayerView .gameplay-modifier-detail{
+ margin:0;color:var(--chrome-muted,#d8bca7);font-size:.74rem;line-height:1.42;white-space:normal;overflow-wrap:anywhere;
+}
+#roomChatLog .room-chat-message{display:flex;align-items:baseline;gap:7px;min-width:0;}
+#roomChatLog .room-chat-name{color:var(--lobby-accent,#a7ead0);max-inline-size:min(36%,14ch);overflow-wrap:anywhere;flex:none;}
+#roomChatLog .room-chat-text{min-inline-size:0;overflow-wrap:anywhere;}

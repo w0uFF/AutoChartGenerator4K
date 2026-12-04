@@ -16,7 +16,13 @@ Use **Lobby chat** for short messages to your current party. The chat is private
 
 The host offers a song and both players pick their own difficulty. If the guest already has the exact audio and charts, they can use their copy without transferring the song. Otherwise the guest can accept the package. When both are ready, the host starts the same song clock for both players.
 
-Raw scores are normalized out of 1,000,000. Match points use the raw score plus 0% on Easy, 1% on Normal, 2% on Hard, or 3% on Expert. A higher difficulty breaks the tie between equally perfect runs, but cannot make up for a weak performance. The result screen shows both raw score and match points. Replays and exports keep both players' actual charts and gameplay.
+Raw scores are normalized out of 1,000,000. Match points use the raw score plus 0% on Easy, 1% on Normal, 2% on Hard, or 3% on Expert. A higher difficulty breaks the tie between equally perfect runs, but cannot make up for a weak performance. The result screen separates raw score, timing adjustments, and match points. Replays and exports keep both players' actual charts and gameplay.
+
+## Timing modifiers
+
+Open **Gameplay modifiers** in solo Free Play, or choose your timing modifier in the selected map panel during a duel or Campaign Co-op. **Standard** is unchanged. **Strict timing** narrows tap and hold-head judgment windows by 25% with a 3% score bonus. **Lenient timing** widens them by 25% with a 3% penalty. Hold releases, chart data and the shared song clock are unchanged.
+
+Each player picks independently. Multiplayer difficulty and timing bonuses are added separately to the normalized raw score. Accuracy is still the actual result of your selected judgment windows.
 
 ## Campaign Co-op
 

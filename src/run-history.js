@@ -1,3 +1,4 @@
+import {gameplayModifier} from './gameplay-modifiers.js';
 import {normalizeReplayAppearance} from './replay-appearance.js';
 import {normalizeNickname,playerName} from './player-profile.js';
 import {normalizeKeyBindings} from './bindings.js';
@@ -16,13 +17,14 @@ const keysAreValid=keys=>Array.isArray(keys)&&keys.length===4&&new Set(keys).siz
 function normalize(raw,{isNew=false,legacy=false}={}){
  if(!raw||typeof raw!=='object')return null;
  const trackId=trim(raw.trackId,512),difficulty=trim(raw.difficulty??raw.diff,32),title=trim(raw.title,200)||trim(trackId,200)||'Unknown song';
- const score=clamp(raw.score,0,1000000,NaN),accuracy=clamp(raw.accuracy,0,100,NaN);
+ const modifier=gameplayModifier(raw.settings?.modifier);
+ const score=clamp(raw.score,0,modifier==='strict-timing'?1030000:1000000,NaN),accuracy=clamp(raw.accuracy,0,100,NaN);
  const timestamp=raw.date==null?(isNew?Date.now():NaN):new Date(raw.date).getTime();
  if(!trackId||!difficulty||!Number.isFinite(timestamp)||!Number.isFinite(score)||!Number.isFinite(accuracy))return null;
  const date=new Date(timestamp).toISOString();
  const mode=['campaign','free','multiplayer'].includes(raw.mode)?raw.mode:'';
  const fingerprint=trim(raw.fingerprint,96),chartVersion=trim(raw.chartVersion,128);
- const settings={speed:clamp(raw.settings?.speed,.5,3,DEFAULT_SETTINGS.speed),offset:clamp(raw.settings?.offset,-250,250,DEFAULT_SETTINGS.offset)};
+ const settings={...(modifier==='standard'?{}:{modifier}),speed:clamp(raw.settings?.speed,.5,3,DEFAULT_SETTINGS.speed),offset:clamp(raw.settings?.offset,-250,250,DEFAULT_SETTINGS.offset)};
  if(keysAreValid(raw.settings?.keys)){
   const bindings=normalizeKeyBindings(raw.settings.keys,raw.settings.altKeys);
   settings.keys=bindings.keys;
@@ -32,7 +34,7 @@ function normalize(raw,{isNew=false,legacy=false}={}){
  const appearance=legacy?null:normalizeReplayAppearance(raw.appearance);
  const id=trim(raw.historyId??raw.runId??raw.id,128)||(legacy?`old|${trackId}|${difficulty}|${date}|${score}|${accuracy}`:makeId());
  return {id,trackId,title,difficulty,...(trim(raw.difficultyLabel,100)?{difficultyLabel:trim(raw.difficultyLabel,100)}:{}),mode,date,nickname:normalizeNickname(raw.nickname),score:Math.round(score),accuracy,
-  titleStyle:raw.titleStyle===1?1:0,maxCombo:Math.round(clamp(raw.maxCombo,0,1000000,0)),chartVersion,fingerprint,settings,events,
+  titleStyle:raw.titleStyle===1?1:0,maxCombo:Math.round(clamp(raw.maxCombo,0,1000000,0)),chartVersion,fingerprint,settings,events,...(Number.isFinite(raw.rawScore)?{rawScore:Math.round(clamp(raw.rawScore,0,1000000,0))}:{}),
   useRecordedAdvance:raw.useRecordedAdvance===true,...(appearance?{appearance}:{})};
 }
 

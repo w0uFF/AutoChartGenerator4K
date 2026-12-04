@@ -1,3 +1,4 @@
+import {GAMEPLAY_MODIFIERS,gameplayModifier} from './gameplay-modifiers.js';
 import {mountLobbyChat} from './multiplayer-lobby-chat.js';
 import {makeRoomIdentityExchange,renderRoomIdentity,roomIdentity,roomPlatform} from './multiplayer-identity.js';
 import {makeRoomChoice,roomDifficulties} from './multiplayer-room-library.js';
@@ -12,6 +13,9 @@ import {roomTrackMetadata,MAX_ROOM_TRACK_BYTES,createRoomTrackExchange,waitWrita
 
 export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()=>[],packTrack,findRoomTrack,prepareMatch,startMatch,onPeerResult,onPeerProgress,onPeerReplay,onPeerDisconnect,onPeerAbort,onPartyChange,getTrackCover=async()=>null,getNickname=()=>''}={}){
  const q=id=>root.querySelector('#'+id);
+ const modifierSelect=q('roomGameplayModifier'),modifierDetail=q('roomGameplayModifierDetail');
+ if(modifierSelect)modifierSelect.replaceChildren(...Object.values(GAMEPLAY_MODIFIERS).map(option=>new Option(option.label+(option.scorePercent?' · '+(option.scorePercent>0?'+':'')+option.scorePercent+'%':''),option.id)));
+
  let peer=null,exchange=null,epoch=0,role=null,match=null,map=null,prepared=null,opponent=null;
  const urls=new Set(),covers=new Map();
  let leaderRole='host',lobbyPolicy='host',handoff=null,handoffTimer=null;
@@ -250,7 +254,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
     artwork=createLobbyArtworkExchange({send:data=>channel.send(JSON.stringify(data)),onCover:keepCover,allowKey:key=>[remoteProposal?.id,offerKey,receivingKey,selectedKey].includes(key)});
     function updateControls(){
      showReadiness();
-     const {difficulty,opponentDifficulty,local,remote,running,busy,error}=roomState;
+     const {difficulty,opponentDifficulty,modifier,local,remote,running,busy,error}=roomState;
      if(difficulty&&map?.charts[difficulty])q('roomMatchDifficulty').value=difficulty;
      q('roomReady').disabled=!map?.charts[difficulty]||roomBusy()||q('roomMatch').hidden;
      q('roomReady').textContent=local?'Not ready':'Ready';
@@ -258,6 +262,11 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      q('roomStart').hidden=leaderRole!=='host';
      q('roomStart').disabled=!(local&&remote)||roomBusy();
      q('roomMatchDifficulty').disabled=roomBusy();
+     if(modifierSelect){
+      const mode=GAMEPLAY_MODIFIERS[gameplayModifier(modifier??modifierSelect.value)];
+      modifierSelect.value=mode.id;modifierSelect.disabled=roomBusy();
+      if(modifierDetail)modifierDetail.textContent=mode.description;
+     }
      q('roomSendTrack').disabled=roomBusy()||!roomDifficulties(availableSongs.find(t=>t.id===q('roomLibrary').value)).length;
      q('roomSendPack').disabled=roomBusy();
      const leader=leaderRole==='host',open=connected();
@@ -292,7 +301,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
      roomState=state;
      if(stopped){roundGeneration++;clearRound();prepared=null;}
      updateControls();settleLobby();
-    },onStart({difficulty,opponentDifficulty,deadline}){
+    },onStart({difficulty,opponentDifficulty,modifier,opponentModifier,deadline}){
      if(!prepared||!map?.charts[difficulty]||!map?.charts[opponentDifficulty]){match.abort();return;}
      clearRound();const roundScore=opponent={result:null};onPeerProgress?.(null);
      const current=epoch,round=++roundGeneration,selectedMap=map,preparedTrack=prepared;
@@ -306,7 +315,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
       if(!replay){settleLobby();return;}
       return match.sendReplay(replay).finally(()=>{if(stillCurrent()){sendingReplay=false;settleLobby();}});
       },()=>roundScore.result,snapshot=>{if(stillCurrent())match.progress(snapshot);},
-      {opponentDifficulty,kind:selectedMap.kind,trackId:selectedMap.trackId});
+      {opponentDifficulty,modifier,opponentModifier,kind:selectedMap.kind,trackId:selectedMap.trackId});
      }).catch(error=>{
       if(stillCurrent()){match.abort();status(error.message||'Could not start the round.');}
      });
@@ -676,6 +685,9 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
   if(!match||!map||roomBusy())return;
   prepared=null;match.configure(q('roomMatchDifficulty').value);
  };
+ if(modifierSelect)modifierSelect.onchange=()=>{
+  if(match&&map&&!roomBusy())match.configureModifier?.(gameplayModifier(modifierSelect.value));
+ };
  q('roomReady').onclick=()=>void action(async()=>{
   if(!match||!map||roomBusy())return;
   const button=q('roomReady'),token=epoch,current=map,level=q('roomMatchDifficulty').value;
@@ -686,9 +698,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
    if(token===epoch&&map===current&&q('roomMatchDifficulty').value===level){prepared=next;match.ready(true);}
   }finally{
    if(token===epoch){
-    preparing=false;button.disabled=roomBusy();q('roomMatchDifficulty').disabled=roomBusy();
-    q('roomStart').disabled=!(roomState.local&&roomState.remote)||roomBusy();
-    publishParty();
+    preparing=false;repaint();
    }
   }
  });

@@ -1,3 +1,4 @@
+import {GAMEPLAY_MODIFIERS,gameplayModifier,modifierAdjustedScore} from './gameplay-modifiers.js';
 import {makeLobbyCover} from './multiplayer-lobby-art.js';
 import {mountPartyIndicator} from './multiplayer-party-ui.js';
 import {partyDuelScore,partyCoopCleared} from './multiplayer-party-scoring.js';
@@ -326,7 +327,7 @@ function setHudEditorTransport(playing){
  if(!liveHudEditor||!g?.editorPreview||g.paused===!playing)return;
  if(playing){
   if(g.clock.position>=g.clock.buffer.duration){
-   g.clock.position=0;g.engine=new JudgeEngine(g.chart);g.recorder=createRunRecorder();g.lastEvent=-10;
+   g.clock.position=0;g.engine=new JudgeEngine(g.chart,{modifier:g.modifier});g.recorder=createRunRecorder();g.lastEvent=-10;
    g.pressed.fill(false);for(const lane of g.inputs)lane.clear();
    set('judgment','');set('combo','');set('holdStatus','');$('judgment').style.removeProperty('--badge');
   }
@@ -581,6 +582,15 @@ const trackOptions=createTrackOptions($('trackOptionsSlot'),$('trackOptionsToggl
  }
 });
 const multiplayerDraft=showMultiplayerDraft(window.location);
+let soloGameplayModifier='standard';
+const soloModifierSelect=$('soloGameplayModifier');
+soloModifierSelect?.replaceChildren(...Object.values(GAMEPLAY_MODIFIERS).map(option=>new Option(modifierLabel(option.id),option.id)));
+if(soloModifierSelect)soloModifierSelect.onchange=()=>{soloGameplayModifier=gameplayModifier(soloModifierSelect.value);set('soloGameplayModifierDetail',GAMEPLAY_MODIFIERS[soloGameplayModifier].description);};
+function versusPoints(raw,difficulty,modifier){
+ const base=Math.min(1000000,Math.max(0,Math.round(raw)||0));
+ return partyDuelScore(base,difficulty)+modifierAdjustedScore(base,modifier)-base;
+}
+function modifierLabel(value){const mode=GAMEPLAY_MODIFIERS[gameplayModifier(value)];return mode.scorePercent?mode.label+' ('+(mode.scorePercent>0?'+':'')+mode.scorePercent+'%)':mode.label;}
 let partyInfo=null,pendingPartyRun=null,partyLobbyMode='duel',lastPartyOffer=null,partyNoteSkin=null,roomSkinRevision=0;
 const partyIndicator=mountPartyIndicator($('partyIndicatorHost'),{
  onOpen:()=>tabTo('multiplayer'),onCampaign:()=>{setPartyLobbyMode('coop');tabTo('multiplayer');},onLeave:()=>{pendingPartyRun=null;multiplayerRoom?.close();}
@@ -754,7 +764,7 @@ const multiplayerRoom=multiplayerDraft?mountMultiplayerRoom($('multiplayerView')
   if(tab!=='multiplayer')tabTo('multiplayer');
   const opponentDifficulty=options.opponentDifficulty??difficulty;
   await start({track,difficulty,online:{deadline,report,getOpponent,progress,opponentDifficulty,
-   opponentChart:track.charts[opponentDifficulty]??track.charts[difficulty],noteSkin:partyNoteSkin,kind:track.partyCampaign?'coop':'duel'}});
+   opponentChart:track.charts[opponentDifficulty]??track.charts[difficulty],modifier:gameplayModifier(options.modifier),opponentModifier:gameplayModifier(options.opponentModifier),noteSkin:partyNoteSkin,kind:track.partyCampaign?'coop':'duel'}});
  },
  onPeerProgress(snapshot){game?.online?.stage?.update(snapshot);},
  onPeerResult(result){
@@ -784,10 +794,12 @@ function showOnlineOpponent(result){
  if(!result||!$('onlineOpponentScore')||!game?.online?.result)return;
  const mine=game.online.result;
  const g=game,coop=g.online.kind==='coop';
- const a=partyDuelScore(mine.score,g.diff),b=partyDuelScore(result.score,g.online.opponentDifficulty);
+ const a=versusPoints(mine.score,g.diff,g.modifier),b=versusPoints(result.score,g.online.opponentDifficulty,g.online.opponentModifier);
  set('onlineOpponentScore',coop?(partyCoopCleared(mine,result)?'Stage cleared together':'Stage not cleared'):a===b?'Draw':b>a?'Opponent wins':'You win');
  set('onlineOpponentDifficulty',difficultyName(g.track,g.online.opponentDifficulty));
  set('onlineScoreOther',result.score.toLocaleString());
+ set('onlineOpponentModifier',modifierLabel(g.online.opponentModifier));
+ set('onlineAdjustedOther',modifierAdjustedScore(result.score,g.online.opponentModifier).toLocaleString());
  set('onlineMatchPointsOther',b.toLocaleString());
  set('onlineAccuracyOther',result.accuracy.toFixed(2)+'%');
  set('onlineComboOther',result.maxCombo.toLocaleString());
@@ -1109,7 +1121,7 @@ function renderDifficultyRatings(){
   rating.setAttribute('aria-label',estimate?starFormat.format(estimate.stars)+' estimated stars':'Star estimate unavailable');
  }
 }
-function renderSelection(){trackOptions.update(tab==='free',selected,busy);importManager.update({enabled:tab==='free',tracks:available(),busy});if(busy)songPreview.pause();songPreview.showTrack(selected);if(!selected)return;const t=selected;diff=studioDifficulty(t,diff);const c=t.charts[diff];renderSessionImport(t);$('removeSong').hidden=!t.imported&&!t.persisted;$('removeSong').disabled=busy;$('exportOsu').hidden=$('removeSong').hidden;$('exportOsu').disabled=busy;$('exportNative').hidden=tab!=='free'||t.official||(!t.audio&&!t.imported&&!t.persisted);$('exportNative').disabled=busy;$('coverActions').hidden=$('removeSong').hidden;$('changeCover').disabled=busy;$('resetCover').disabled=busy||!t.artworkOverride;renderLabButtons(t.official);renderCampaignGoals(t,c);$('cover').style.setProperty('--c',t.color);drawArtwork($('cover'),$('coverImage'),t);set('coverLabel',t.official?`STAGE ${String(chapterTracks(tracks,t.chapter??CLASSIC_CHAPTER).indexOf(t)+1).padStart(2,'0')}`:'CUSTOM TRACK');set('trackSource',t.official?'OFFICIAL / FIXED CHART':t.source==='studio'?'LOCAL / STUDIO CHART':t.source==='osu'?'LOCAL / OSU!MANIA 4K':t.source==='native'?'LOCAL / SHARED MAP':'LOCAL / GENERATED');set('trackTitle',t.title);set('trackMeta',`${t.subtitle?t.subtitle+' · ':''}${fmt(c.duration)} · ${c.bpm} BPM estimate`);renderDifficulties(t);set('difficultyHint',importedMaps(t)?'Original map names':({easy:'Core rhythm',normal:'Balanced',hard:'Fast patterns',expert:'Dense patterns'})[diff]);set('noteCount',c.notes.length);set('holdCount',c.notes.reduce((n,x)=>n+Number(x.end>x.t),0)+' HOLDS');set('density',(c.notes.length/c.duration).toFixed(2));set('best',(tab==='campaign'&&t.official?getCampaignScores(activeCampaignSave(store),t.id,diff):getScores(t.id,diff))[0]?.score.toLocaleString()||'—');$('play').disabled=busy||!isUnlocked(t)||!c.notes.length||Boolean(partyInfo&&(tab!=='campaign'||partyInfo.role!=='host'));$('play').innerHTML=!isUnlocked(t)?'STAGE LOCKED <span>×</span>':busy?'LOADING AUDIO…':'<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">→</span>';if(partyInfo&&tab==='campaign'&&isUnlocked(t)&&!busy)set('play','Play in co-op');set('playHint',partyInfo?(tab==='campaign'?(partyInfo.role==='host'?'Both players must ready up in Multiplayer.':'The party host chooses the stage.'):'Leave the party to play solo.'):!isUnlocked(t)?'See the campaign route to unlock this stage.':'SPACE to start · ESC for settings');}
+function renderSelection(){if($('soloGameplayModifiers'))$('soloGameplayModifiers').hidden=tab!=='free'||Boolean(partyInfo);trackOptions.update(tab==='free',selected,busy);importManager.update({enabled:tab==='free',tracks:available(),busy});if(busy)songPreview.pause();songPreview.showTrack(selected);if(!selected)return;const t=selected;diff=studioDifficulty(t,diff);const c=t.charts[diff];renderSessionImport(t);$('removeSong').hidden=!t.imported&&!t.persisted;$('removeSong').disabled=busy;$('exportOsu').hidden=$('removeSong').hidden;$('exportOsu').disabled=busy;$('exportNative').hidden=tab!=='free'||t.official||(!t.audio&&!t.imported&&!t.persisted);$('exportNative').disabled=busy;$('coverActions').hidden=$('removeSong').hidden;$('changeCover').disabled=busy;$('resetCover').disabled=busy||!t.artworkOverride;renderLabButtons(t.official);renderCampaignGoals(t,c);$('cover').style.setProperty('--c',t.color);drawArtwork($('cover'),$('coverImage'),t);set('coverLabel',t.official?`STAGE ${String(chapterTracks(tracks,t.chapter??CLASSIC_CHAPTER).indexOf(t)+1).padStart(2,'0')}`:'CUSTOM TRACK');set('trackSource',t.official?'OFFICIAL / FIXED CHART':t.source==='studio'?'LOCAL / STUDIO CHART':t.source==='osu'?'LOCAL / OSU!MANIA 4K':t.source==='native'?'LOCAL / SHARED MAP':'LOCAL / GENERATED');set('trackTitle',t.title);set('trackMeta',`${t.subtitle?t.subtitle+' · ':''}${fmt(c.duration)} · ${c.bpm} BPM estimate`);renderDifficulties(t);set('difficultyHint',importedMaps(t)?'Original map names':({easy:'Core rhythm',normal:'Balanced',hard:'Fast patterns',expert:'Dense patterns'})[diff]);set('noteCount',c.notes.length);set('holdCount',c.notes.reduce((n,x)=>n+Number(x.end>x.t),0)+' HOLDS');set('density',(c.notes.length/c.duration).toFixed(2));set('best',(tab==='campaign'&&t.official?getCampaignScores(activeCampaignSave(store),t.id,diff):getScores(t.id,diff))[0]?.score.toLocaleString()||'—');$('play').disabled=busy||!isUnlocked(t)||!c.notes.length||Boolean(partyInfo&&(tab!=='campaign'||partyInfo.role!=='host'));$('play').innerHTML=!isUnlocked(t)?'STAGE LOCKED <span>×</span>':busy?'LOADING AUDIO…':'<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">→</span>';if(partyInfo&&tab==='campaign'&&isUnlocked(t)&&!busy)set('play','Play in co-op');set('playHint',partyInfo?(tab==='campaign'?(partyInfo.role==='host'?'Both players must ready up in Multiplayer.':'The party host chooses the stage.'):'Leave the party to play solo.'):!isUnlocked(t)?'See the campaign route to unlock this stage.':'SPACE to start · ESC for settings');}
 function replayTrack(run){
  const t=[...tracks,...custom].find(t=>t.id===run.trackId);
  return t&&t.charts[run.difficulty]&&chartFingerprint(t.charts[run.difficulty])===run.fingerprint?t:null;
@@ -1136,7 +1148,7 @@ async function startStoredReplay(run,videoFormat){
   await audioContext();
   const entry=sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id);
   if(!entry||chartFingerprint(entry.chart)!==run.fingerprint)throw Error('This duel replay is no longer available on this device.');
-  const track={id:run.trackId,title:run.title,charts:{[run.difficulty]:entry.chart},chartNames:{[run.difficulty]:run.difficultyLabel},duelAudio:entry.audio};
+  const track={id:run.trackId,title:run.title,charts:{[run.difficulty]:entry.chart},chartNames:{[run.difficulty]:run.difficultyLabel},duelAudio:entry.audio,duelOpponentChart:entry.opponent?.chart};
   return start({track,difficulty:run.difficulty,replay:{...run,events:entry.events,opponent:entry.opponent},videoFormat});
  }catch(error){toast(error.message);}
  finally{loadingDuel=false;}
@@ -1319,7 +1331,7 @@ let decodedTrack=null,decodedPromise=null;
 async function decode(t){
  const ac=await audioContext();
  if(t.buffer)return t.buffer;
- if(t.duelAudio)return decodeRoomAudio(t.duelAudio).then(buffer=>matchBuffer(ac,buffer,Object.values(t.charts)[0]));
+ if(t.duelAudio)return decodeRoomAudio(t.duelAudio).then(buffer=>[...Object.values(t.charts),t.duelOpponentChart].filter(Boolean).reduce((audio,chart)=>matchBuffer(ac,audio,chart),buffer));
  let task=decodedTrack===t?decodedPromise:null;
  if(!task){
   task=(async()=>{if(t.persisted){const file=await readSong(t.id);if(!file)throw Error('Local audio is missing. Import it again.');return ac.decodeAudioData(await file.arrayBuffer());}const r=await fetch(t.audio);if(!r.ok)throw Error(`Audio HTTP ${r.status}`);return ac.decodeAudioData(await r.arrayBuffer());})();
@@ -1978,7 +1990,8 @@ async function start(options={}){
  const campaignSave=mode==='campaign'&&t.official?activeCampaignSave(store):null;
  if(mode==='campaign'&&!campaignSave)return;
  const nickname=normalizeNickname(replay?replay.nickname:campaignSave?.nickname??store.settings.nickname);
- const chart=t.charts[d],prefs={
+ const modifier=gameplayModifier(replay?.settings?.modifier??online?.modifier??(mode==='free'?soloGameplayModifier:'standard'));
+ const chart=t.charts[d],prefs={modifier,
   speed:replay?.settings?.speed??store.settings.speed,offset:replay?.settings?.offset??store.settings.offset,
   ...normalizeKeyBindings(replay?.settings?.keys??store.settings.keys,replay?.settings?.keys?replay.settings.altKeys:store.settings.altKeys)
  };
@@ -2014,7 +2027,7 @@ async function start(options={}){
   playfieldPosition.set(appearance.playfieldPosition);
   applyGameDirection(appearance.direction);
   const stage=createStage($('renderHost'),skin,store.settings.renderer,normalizeScrollDirection(appearance.direction));set('rendererStatus',stage.kind);
-  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,engine:new JudgeEngine(chart),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
+  game={track:t,diff:d,mode,chart,prefs,nickname,online,studioReturn,editorPreview,modifier,engine:new JudgeEngine(chart,{modifier}),clock,stage,skin,hudSkin,appearance,campaignSave,replayPreset,replayHitAudio,
    replay,queue,video:null,videoFormat,autoVideo,videoLead:0,videoNotice:'',lastVideoFrame:undefined,started:false,recorder:replay?null:createRunRecorder(),pressed:queue?.pressed??[false,false,false,false],
    inputs:Array.from({length:4},()=>new Set()),paused:false,ended:false,lastEvent:-10,raf:0,resumeRaf:0,resumeDeadline:null};
   $('game').toggleAttribute('data-online',Boolean(online||replay?.opponent));
@@ -2026,7 +2039,7 @@ async function start(options={}){
   }
   set('opponentStageName',replay?.opponent?playerName(replay.opponent.nickname):online&&partyInfo?.name?partyInfo.name:'Opponent');
   if(replay?.opponent){
-   const other=replay.opponent,otherChart=other.chart??chart,engine=new JudgeEngine(otherChart);
+   const other=replay.opponent,otherChart=other.chart??chart,engine=new JudgeEngine(otherChart,{modifier:other.modifier});
    const index=new WeakMap(engine.notes.map((note,i)=>[note,i]));
    game.opponentReplayStage=mountOpponentStage($('opponentStage'),otherChart,{replay:{
     ...other,engine,index,queue:createReplayQueue(other.events,{useRecordedAdvance:true})
@@ -2036,7 +2049,7 @@ async function start(options={}){
    if(game!==building)return;
    building.opponentReplayStage.draw(performance.now(),-1);
   }
-  set('gameTitle',t.title);set('gameDifficulty',difficultyName(t,d)+' · '+chart.bpm+' BPM est. · '+playerName(nickname));
+  set('gameTitle',t.title);set('gameDifficulty',difficultyName(t,d)+' · '+chart.bpm+' BPM est. · '+playerName(nickname)+(modifier!=='standard'?' · '+modifierLabel(modifier):''));
   $('videoExportBanner').hidden=!videoFormat&&!autoVideo;$('pause').hidden=Boolean(replay||online);$('pause').disabled=Boolean(videoFormat);$('backToSongs').hidden=Boolean(videoFormat||editorPreview||studioReturn);$('backToSongs').disabled=true;
   const monitor=$('videoMonitorMute');monitor.hidden=!videoFormat;monitor.disabled=false;
   monitor.setAttribute('aria-pressed','false');
@@ -2327,7 +2340,7 @@ async function saveCompletedDuel(g){
  if(!g.ended||!online.result||!online.peerReplay||!online.getOpponent()||online.saving||online.run)return;
  clearTimeout(online.replayTimeout);
  const events=online.events,opponent=online.peerReplay;
- if(!events||!verifyOpponentReplay(online.opponentChart,opponent,online.getOpponent())){
+ if(!events||!verifyOpponentReplay(online.opponentChart,opponent,online.getOpponent(),online.opponentModifier)){
   if(game===g)set('duelReplayStatus','A complete two-player recording was not available.');
   return;
  }
@@ -2335,7 +2348,7 @@ async function saveCompletedDuel(g){
  if(pendingPartyRun===g)pendingPartyRun=null;
  const fingerprint=chartFingerprint(g.chart),date=new Date().toISOString();
  const entry={audio:g.track.duelAudio,chart:g.chart,events,opponent:{...opponent,
-  ...(online.opponentChart!==g.chart?{chart:online.opponentChart}:{}),difficulty:online.opponentDifficulty}};
+  ...(online.opponentChart!==g.chart?{chart:online.opponentChart}:{}),difficulty:online.opponentDifficulty,modifier:online.opponentModifier}};
  if(online.kind==='coop'&&partyCoopCleared(online.result,online.getOpponent())){
   const match=g.track.partyCampaign,slot=activeCampaignSave(store);
   if(match&&slot?.id===match.saveId){
@@ -2346,7 +2359,7 @@ async function saveCompletedDuel(g){
   }
  }
  const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),mode:'multiplayer',date,
-  nickname:g.nickname,...online.result,chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:g.appearance,useRecordedAdvance:true});
+  nickname:g.nickname,...online.result,rawScore:online.result.score,score:modifierAdjustedScore(online.result.score,g.modifier),chartVersion:g.chart.version??'',fingerprint,settings:g.prefs,appearance:g.appearance,useRecordedAdvance:true});
  online.run=saved.run;
  sessionDuel={id:saved.run.id,entry};
  let durable=false;
@@ -2364,7 +2377,7 @@ if(g.online){
  const coop=g.online.kind==='coop';
  g.online.events=g.recorder.snapshot();
  const proposeName=playerName(g.nickname).toLowerCase()===DEFAULT_PLAYER_NAME.toLowerCase();
- modalOpen(`<span class="eyebrow">${coop?'CAMPAIGN CO-OP':'MULTIPLAYER · 1V1'}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">—</td></tr><tr ${coop?'hidden':''}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">—</td></tr><tr><th scope="row">Score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><p id="partyCampaignReport" ${coop?'':'hidden'}></p><p id="duelReplayStatus" role="status">Saving both players’ runs…</p>${proposeName?`<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>`:''}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div>`,{
+ modalOpen(`<span class="eyebrow">${coop?'CAMPAIGN CO-OP':'MULTIPLAYER · 1V1'}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish…</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">—</td></tr><tr><th scope="row">Modifier</th><td id="onlineMineModifier"></td><td id="onlineOpponentModifier">—</td></tr><tr ${coop?'hidden':''}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">—</td></tr><tr><th scope="row">Raw score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">—</td></tr><tr><th scope="row">After modifier</th><td id="onlineAdjustedMine"></td><td id="onlineAdjustedOther">—</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">—</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">—</td></tr></tbody></table><p id="partyCampaignReport" ${coop?'':'hidden'}></p><p id="duelReplayStatus" role="status">Saving both players’ runs…</p>${proposeName?`<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>`:''}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div>`,{
   back:leavePlaySession,watchDuelReplay:()=>{exitGame();watchReplay(g.online.run);},
   exportDuelReplay:()=>{exitGame();offerVideoExport(g.online.run);}
  });
@@ -2374,7 +2387,8 @@ if(g.online){
    $('resultNickname').disabled=true;event.currentTarget.querySelector('button').disabled=true;
   }
  };
- set('onlineMineDifficulty',difficultyName(g.track,g.diff));set('onlineMatchPointsMine',partyDuelScore(r.score,g.diff).toLocaleString());
+ set('onlineMineDifficulty',difficultyName(g.track,g.diff));set('onlineMatchPointsMine',versusPoints(r.score,g.diff,g.modifier).toLocaleString());
+ set('onlineMineModifier',modifierLabel(g.modifier));set('onlineAdjustedMine',modifierAdjustedScore(r.score,g.modifier).toLocaleString());
  set('onlineScoreMine',r.score.toLocaleString());set('onlineAccuracyMine',r.accuracy.toFixed(2)+'%');set('onlineComboMine',r.maxCombo.toLocaleString());
  showOnlineOpponent(g.online.getOpponent());
  if(g.online.disconnected){
@@ -2395,11 +2409,11 @@ if(g.online){
 if(!g.replay&&!g.studioReturn){
  const date=new Date().toISOString();
  const entry={trackId:g.track.id,title:g.track.title,titleStyle:1,difficulty:g.diff,...(importedMaps(g.track)?{difficultyLabel:difficultyName(g.track,g.diff)}:{}),mode:g.mode,date,nickname:g.nickname,
-  score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,chartVersion:g.chart.version??'',fingerprint:chartFingerprint(g.chart),
+  score:modifierAdjustedScore(r.score,g.modifier),rawScore:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,chartVersion:g.chart.version??'',fingerprint:chartFingerprint(g.chart),
   settings:g.prefs,appearance:g.appearance,events:g.recorder.snapshot(),useRecordedAdvance:true};
  const saved=saveRun(entry);completedRun=saved.run;
  if(Array.isArray(entry.events))completedReplay={...entry,id:saved.run?.id};
- const score={...r,date,historyId:saved.run?.id,mode:g.mode};
+ const score={...r,score:modifierAdjustedScore(r.score,g.modifier),rawScore:r.score,date,historyId:saved.run?.id,mode:g.mode};
  if(g.campaignSave)recordCampaignScore(g.campaignSave,g.track.id,g.diff,score);else record(g.track.id,g.diff,score);
 }
 let campaignMessage='';
@@ -2414,7 +2428,7 @@ if(g.campaignSave){
  const routes=stages.filter(track=>!availableBefore.has(track.id)&&campaignUnlocked(track,g.campaignSave.cleared));
  const labels=campaignGoals(g.chart).filter(goal=>outcome.newMedals.includes(goal.id)).map(g=>g.title);
  campaignMessage=[newChapters.length?`New chapters unlocked: ${newChapters.map(chapter=>chapter.title).join(', ')}`:'',routes.length?`New stages unlocked: ${routes.length}`:'',labels.length?`New medals: ${labels.join(', ')}`:'',rewards.length?`Skin rewards unlocked: ${rewards.map(reward=>reward.name).join(', ')}. Equip them in Options → Skins.`:''].filter(Boolean).join(' · ');
-}const grade=r.accuracy>=98?'S':r.accuracy>=92?'A':r.accuracy>=85?'B':cleared?'C':'D';modalOpen(`<span class="eyebrow">${g.studioReturn?'STUDIO TEST FINISHED':g.replay?'REPLAY FINISHED':g.mode==='campaign'&&cleared?'TRACK CLEARED':'RUN COMPLETE'}</span><h2>${grade} RANK</h2><div class="resultbig">${r.score.toLocaleString()}</div><div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map(j=>`${j}: ${r.counts[j]}`).join(' · ')}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn?'BACK TO STUDIO':'BACK TO MENU'} <span>→</span></button><button id="again" class="secondary">${g.replay?'Replay again':'Play again'}</button>${completedReplay?'<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>':''}</div><p id="campaignResult"></p>${g.online?'<p id="onlineOpponentScore" role="status">Waiting for the other player to finish…</p>':''}${g.autoVideo?'<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>':''}`,
+}const grade=r.accuracy>=98?'S':r.accuracy>=92?'A':r.accuracy>=85?'B':cleared?'C':'D';modalOpen(`<span class="eyebrow">${g.studioReturn?'STUDIO TEST FINISHED':g.replay?'REPLAY FINISHED':g.mode==='campaign'&&cleared?'TRACK CLEARED':'RUN COMPLETE'}</span><h2>${grade} RANK</h2><div class="resultbig">${modifierAdjustedScore(r.score,g.modifier).toLocaleString()}</div>${g.modifier!=='standard'?`<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>`:''}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map(j=>`${j}: ${r.counts[j]}`).join(' · ')}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn?'BACK TO STUDIO':'BACK TO MENU'} <span>→</span></button><button id="again" class="secondary">${g.replay?'Replay again':'Play again'}</button>${completedReplay?'<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>':''}</div><p id="campaignResult"></p>${g.online?'<p id="onlineOpponentScore" role="status">Waiting for the other player to finish…</p>':''}${g.autoVideo?'<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>':''}`,
 {back:leavePlaySession,again:restart,...(completedReplay?{watchRun:()=>{exitGame();watchReplay(completedReplay);},exportRunVideo:()=>{exitGame();offerVideoExport(completedReplay);}}:{})});set('campaignResult',campaignMessage);
  if(g.autoVideo){
   const status=$('resultVideoStatus');
