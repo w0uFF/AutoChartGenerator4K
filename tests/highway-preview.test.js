@@ -17,7 +17,7 @@ test('highway preview draws the selected skin’s four taps and receptors in the
  assert.deepEqual(images.filter((_,i)=>i%2===1).map(([,x,,w])=>x+w/2),[40,120,200,280]);
  assert.equal(canvas.width,640);
  assert.equal(canvas.dataset.previewNoteSkin,'osu-sample');
- assert.match(attributes['aria-label'],/Midnight Slate highway preview with Custom Sample/);
+ assert.match(attributes['aria-label'],/Quartz Pulse · Slate highway preview with Custom Sample/);
 });
 test('native note skin uses its geometric notes instead of stale sprite art',()=>{
  const {images,canvas}=makePreview();

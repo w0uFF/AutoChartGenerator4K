@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 mkdirSync(new URL('../runtime', import.meta.url), { recursive: true });
 const folder = new URL('../', import.meta.url);
-for (const [source, name] of [['app.js','game-exp6-52.js'],['chart-worker-public.js','chart-exp5-16.js'],['chart-worker-layered.js','chart-layered-568.js'],['video-index-worker.js','video-index-cadence.js']]) {
+for (const [source, name] of [['app.js','game-exp6-53.js'],['chart-worker-public.js','chart-exp5-16.js'],['chart-worker-layered.js','chart-layered-568.js'],['video-index-worker.js','video-index-cadence.js']]) {
   const result = await build({
     absWorkingDir: fileURLToPath(folder),
     entryPoints: ['src/' + source],

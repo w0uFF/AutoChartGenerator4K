@@ -8,7 +8,7 @@ const DEFAULT_COLORS=['#77ddf7','#a59bff','#a59bff','#77ddf7'];
 
 export function paintHighwayPreview(canvas,id,skin){
  const doc=canvas.ownerDocument;
- const d=Math.min(2,Math.max(1,doc.defaultView.devicePixelRatio||1));
+ const d=Math.min(2,Math.max(1.5,doc.defaultView.devicePixelRatio||1));
  canvas.width=Math.round(WIDTH*d);canvas.height=Math.round(HEIGHT*d);
  const ctx=canvas.getContext('2d');if(!ctx)return;
  ctx.setTransform(canvas.width/WIDTH,0,0,canvas.height/HEIGHT,0,0);

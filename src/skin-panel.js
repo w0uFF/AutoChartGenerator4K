@@ -12,24 +12,34 @@ import {gameplayBackgroundMarkup,mountGameplayBackgroundPanel} from './gameplay-
 
 const rewardIds=new Set(CAMPAIGN_REWARDS.map(reward=>reward.id));
 export const skinPanelMarkup=`
- <label class="settingrow" for="appearancePreset"><span class="settings-label">Appearance preset<small>Applies matching notes, receptors, HUD, judgments and highway. You can mix any part below.</small></span><select id="appearancePreset"><option value="">Custom mix</option>${APPEARANCE_PRESETS.map(p=>`<option value="${p.id}">${p.label}</option>`).join('')}</select></label>
- <div class="skin-config-layout">
-  <div class="skin-config-grid">
-   <div class="skin-config-column" role="group" aria-label="Note and HUD configuration">
- <label class="settingrow">Notes &amp; receptors <select id="skinSelect"><option>Loading…</option></select></label>
- <div id="skinPreview" class="skin-preview" aria-label="Note skin preview"></div>
- <label class="settingrow">HUD &amp; judgments <select id="hudSelect"><option>Loading…</option></select></label>
- <div id="hudPreview" class="hud-preview" aria-label="HUD preview"></div>
- <p id="skinNotice" role="status"></p>
+ <div class="skin-studio">
+  <div class="skin-studio-preset">
+   <div><label for="appearancePreset">Appearance preset</label><p>Start with a matched set, then mix any part below.</p></div>
+   <select id="appearancePreset"><option value="">Custom mix</option>${APPEARANCE_PRESETS.map(p=>`<option value="${p.id}">${p.label}</option>`).join('')}</select>
+  </div>
+  <div class="skin-config-grid" role="group" aria-label="Skin configuration">
+   <div class="skin-config-column">
+    <section class="skin-config-card" aria-labelledby="notesSkinLabel">
+     <header><label id="notesSkinLabel" for="skinSelect">Notes &amp; receptors</label><select id="skinSelect"><option>Loading…</option></select></header>
+     <div id="skinPreview" class="skin-preview" aria-label="Note skin preview"></div>
+    </section>
+    <section class="skin-config-card" aria-labelledby="hudSkinLabel">
+     <header><label id="hudSkinLabel" for="hudSelect">HUD &amp; judgments</label><select id="hudSelect"><option>Loading…</option></select></header>
+     <div id="hudPreview" class="hud-preview" aria-label="HUD preview"></div>
+    </section>
+    <p id="skinNotice" role="status"></p>
    </div>
-   <div class="skin-config-column" role="group" aria-label="Highway and background configuration">
- <label class="settingrow" for="highwaySkin"><span class="settings-label">Highway skin<small>The four lanes, borders and hit line. Does not change the backdrop or notes.</small></span><select id="highwaySkin">${Object.entries(HIGHWAY_SKINS).map(([id,item])=>`<option value="${id}">${item.label}</option>`).join('')}</select></label>
- <div class="skin-preview"><canvas id="highwayPreview" width="320" height="144" role="img" aria-label="Highway preview" style="display:block;width:min(100%,320px);height:auto;margin:auto;border-radius:6px"></canvas></div>
- <p id="highwayHint" class="muted"></p>
- ${gameplayBackgroundMarkup}
+   <div class="skin-config-column">
+    <section class="skin-config-card" aria-labelledby="highwaySkinLabel">
+     <header><label id="highwaySkinLabel" for="highwaySkin">Highway skin</label><select id="highwaySkin">${Object.entries(HIGHWAY_SKINS).map(([id,item])=>`<option value="${id}">${item.label}</option>`).join('')}</select></header>
+     <div class="skin-preview skin-highway-sample"><canvas id="highwayPreview" width="320" height="144" role="img" aria-label="Highway preview"></canvas></div>
+     <p id="highwayHint"></p>
+    </section>
+    ${gameplayBackgroundMarkup}
    </div>
   </div>
  </div>
+ <p class="skin-files-heading">Skin files</p>
  <details class="skin-tools" open><summary>Import a skin</summary>
    <p>Import a WuffBeat .wbskin, an osu!mania 4K .osk/.zip, or an extracted osu! skin folder. Files stay in this browser.</p>
    <label>Skin package <input type="file" id="skinArchive" accept=".wbskin,.osk,.zip" aria-label="Skin package"></label>
@@ -57,7 +67,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  const highway=el('highwaySkin'),highwayPreview=el('highwayPreview'),presetChoice=el('appearancePreset');
  let choicesReady=false;
  function syncPreset(){
-  presetChoice.value=matchAppearancePreset({notes:selectors.notes.value,hud:selectors.hud.value,highway:highway.value});
+  presetChoice.value=matchAppearancePreset({notes:selectors.notes.value,hud:selectors.hud.value,highway:highway.value,background:el('gameplayBackgroundSkin').value});
   refreshSelectMenus(presetChoice);
  }
  function updateHighway(){
@@ -72,7 +82,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  highway.value=normalizeHighwaySkin(highwaySkin);
  highway.onchange=updateHighway;updateHighway();
  let shareable=[],backgroundBusy=false;
- const background=mountGameplayBackgroundPanel({el,initial:gameplayBackground,loadSkin,onBusy(value){backgroundBusy=value;enable();}});
+ const background=mountGameplayBackgroundPanel({el,initial:gameplayBackground,loadSkin,onChange:syncPreset,onBusy(value){backgroundBusy=value;enable();}});
  const connected=()=>selectors.hud.isConnected;
  const manager=mountCustomSkinManager({el,onRemove:async ids=>{
   if(busy||backgroundBusy)throw Error('Wait for the current skin operation to finish.');
@@ -163,7 +173,7 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  presetChoice.onchange=()=>{
   const set=appearancePreset(presetChoice.value);
   if(!set||!choicesReady){syncPreset();return;}
-  selectors.notes.value=set.notes;selectors.hud.value=set.hud;highway.value=set.highway;
+  selectors.notes.value=set.notes;selectors.hud.value=set.hud;highway.value=set.highway;background.choose(set.background);
   refreshSelectMenus(presetChoice.closest('dialog'));void previews();
  };
  selectors.notes.onchange=selectors.hud.onchange=()=>void previews();
@@ -187,5 +197,5 @@ export function mountSkinPanel({el,saveButton,notes,hud,highwaySkin,gameplayBack
  el('exportOsuManiaSkin').onclick=()=>download(false);
  enable();
  refresh().catch(e=>{if(connected()){notice.textContent=e.message;saveButton.disabled=false;}});
- return {reset,back:manager.back,selected:()=>choices,gameplayBackground:background.read,resetBackground:background.reset,highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_APPEARANCE_PRESET.highway;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
+ return {reset,back:manager.back,selected:()=>choices,gameplayBackground:background.read,resetBackground:()=>background.reset(DEFAULT_APPEARANCE_PRESET.background),highwaySkin:()=>normalizeHighwaySkin(highway.value),resetHighway(){highway.value=DEFAULT_APPEARANCE_PRESET.highway;updateHighway();refreshSelectMenus(el('skinSelect').closest('dialog'));}};
 }

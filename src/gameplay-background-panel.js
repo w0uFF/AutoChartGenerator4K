@@ -13,7 +13,7 @@ export const gameplayBackgroundMarkup=`
   <p id="gameplayBackgroundStatus" role="status">Display’s hallway setting still controls whether the art appears.</p>
  </section>`;
 
-export function mountGameplayBackgroundPanel({el,initial,loadSkin,onBusy}){
+export function mountGameplayBackgroundPanel({el,initial,loadSkin,onBusy,onChange=()=>{}}){
  const select=el('gameplayBackgroundSkin'),preview=el('gameplayBackgroundPreview'),file=el('gameplayBackgroundFile'),
   restore=el('gameplayBackgroundRestore'),status=el('gameplayBackgroundStatus'),dialog=select.closest('dialog');
  let skin=normalizeBackgroundSkin(initial?.skin),overrides=normalizeBackgroundOverrides(initial?.overrides),request=0,art=null;
@@ -34,7 +34,12 @@ export function mountGameplayBackgroundPanel({el,initial,loadSkin,onBusy}){
   preview.hidden=!art.url;
   if(art.url)preview.src=art.url;
  }
- select.onchange=()=>{skin=normalizeBackgroundSkin(select.value);void paint();};
+ function choose(value){
+  const next=normalizeBackgroundSkin(value);
+  skin=[...select.options].some(option=>option.value===next)?next:DEFAULT_BACKGROUND;
+  select.value=skin;refreshSelectMenus(select);void paint();onChange();
+ }
+ select.onchange=()=>choose(select.value);
  file.onchange=async()=>{
   const picked=file.files[0];file.value='';
   if(!picked||busy)return;
@@ -52,12 +57,10 @@ export function mountGameplayBackgroundPanel({el,initial,loadSkin,onBusy}){
   populate(items){
    select.replaceChildren(new Option('Default playfield',DEFAULT_BACKGROUND),
     ...items.filter(item=>!item.native).map(item=>new Option(item.name,item.id)));
-   if(![...select.options].some(option=>option.value===skin))skin=DEFAULT_BACKGROUND;
-   select.value=skin;refreshSelectMenus(select);void paint();
+   choose(skin);
   },
-  reset(){
-   skin=DEFAULT_BACKGROUND;overrides={};select.value=skin;refreshSelectMenus(select);void paint();
-  },
+  choose,
+  reset(value=DEFAULT_BACKGROUND){overrides={};choose(value);},
   read:()=>({skin,overrides:{...overrides}}),
   backgroundFor:id=>readGameplayBackground(overrides[id]).catch(()=>null)
  };

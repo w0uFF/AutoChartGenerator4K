@@ -4,11 +4,11 @@ Open **Settings → Skins**. Ethereal Prism is the default for new profiles. Exi
 
 ## Appearance presets
 
-Choose a complete starter set in **Options → Skins → Appearance preset**. It sets notes and receptors, HUD and judgments, and the matching highway. The separate selectors remain available; when you mix components, the preset shows **Custom mix**. Campaign rewards and local imports are still separate.
+Choose a complete starter set in **Options → Skins → Appearance preset**. It sets notes and receptors, HUD and judgments, the matching highway and the gameplay background. The separate selectors remain available; when you mix components, the preset shows **Custom mix**. Campaign rewards and local imports are still separate.
 
 ## Highway skin
 
-In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Graphite Copper** is the default, with **Midnight Slate** and the original **Classic Copper** also available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.
+In **Options → Skins → Highway skin**, change the lane surface, rails and hit line independently of notes, judgments and background art. **Ethereal Prism · Foundry** is the default for new profiles. Other highways show their matching preset family first, and the original **Classic Copper** stays available. The preview uses the notes and receptors you currently have selected. Replays remember the selected style; older recordings keep Classic Copper.
 
 ## Manage custom skins
 

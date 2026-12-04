@@ -14,14 +14,14 @@ const classicSkin=palette(['#0b1020','#101427','#242039'],null,null,'#afb9d0',{o
 const classicProjection=palette(['#101724','#151d2b','#303b59'],null,'#344052','#cbd7f3',{opacity:[.69,.69,.86],railAlpha:.53,edgeAlpha:.78,hitAlpha:.63,bridge:classicBase,beam:classicBeam,accent:'#74cdc5'});
 
 export const HIGHWAY_SKINS=Object.freeze({
- [DEFAULT_HIGHWAY]:Object.freeze({label:'Graphite Copper',hint:'Matte lanes and warm copper edges.',palette:graphite}),
- [FOUNDRY_HIGHWAY]:Object.freeze({label:'Graphite Foundry',hint:'Inlaid copper rails, brushed graphite channels and a recessed hit deck.',palette:foundry}),
+ [DEFAULT_HIGHWAY]:Object.freeze({label:'Arrow Neon · Copper',hint:'Matte lanes and warm copper edges.',palette:graphite}),
+ [FOUNDRY_HIGHWAY]:Object.freeze({label:'Ethereal Prism · Foundry',hint:'Inlaid copper rails, brushed graphite channels and a recessed hit deck.',palette:foundry}),
  [CLASSIC_HIGHWAY]:Object.freeze({label:'Classic Copper',hint:'The original WuffBeat lane surface.',palette:classicNative}),
- 'midnight-slate':Object.freeze({label:'Midnight Slate',hint:'Cool slate lanes and steel edges.',palette:slate}),
- 'signal-grid':Object.freeze({label:'Signal Grid',hint:'Dark brushed lanes and slim teal dividers.',
+ 'midnight-slate':Object.freeze({label:'Quartz Pulse · Slate',hint:'Cool slate lanes and steel edges.',palette:slate}),
+ 'signal-grid':Object.freeze({label:'Glass Circuit · Grid',hint:'Dark brushed lanes and slim teal dividers.',
   palette:palette(['#191c1e','#1c2224','#405052'],'#487476','#759c9d','#c3f5ed',{opacity:[.88,.88,.25]}),
   art:Object.freeze({flat:'assets/playfield/signal-grid-648.webp'})}),
- 'velvet-deco':Object.freeze({label:'Velvet Deco',hint:'Aubergine lanes with delicate brass detailing.',
+ 'velvet-deco':Object.freeze({label:'Ember Glyph · Deco',hint:'Aubergine lanes with delicate brass detailing.',
   palette:palette(['#1a111c','#201322','#563643'],'#72544e','#a67b60','#ecd6b6',{opacity:[.88,.88,.25]}),
   art:Object.freeze({flat:'assets/playfield/velvet-deco-648.webp'})})
 });

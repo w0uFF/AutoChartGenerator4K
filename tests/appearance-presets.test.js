@@ -9,15 +9,16 @@ test('every starter appearance has a matching existing highway and separate visu
   assert.equal(matchAppearancePreset(row),row.id);
   assert.equal(matchAppearancePreset({...row,hud:'original'}),'');
   assert.equal(matchAppearancePreset({...row,notes:'osu-custom'}),'');
+  assert.equal(matchAppearancePreset({...row,background:'manual-other'}),'');
   assert.equal(matchAppearancePreset({...row,highway:'classic-copper'}),'');
  }
  assert.equal(appearancePreset('invalid'),null);
 });
 
 test('new profiles use the entire Prism starter preset but existing choices keep their previous values',()=>{
- assert.deepEqual(initialSkinSettings(undefined),{skinId:'ethereal-prism',hudId:'ethereal-prism',highwaySkin:'graphite-foundry'});
- assert.deepEqual(initialSkinSettings({},true),{skinId:'arrow-neon',hudId:'arrow-neon',highwaySkin:'graphite-copper'});
- assert.deepEqual(initialSkinSettings({skinId:'ember-glyph'},true),{skinId:'ember-glyph',hudId:'ember-glyph',highwaySkin:'graphite-copper'});
+ assert.deepEqual(initialSkinSettings(undefined),{skinId:'ethereal-prism',hudId:'ethereal-prism',highwaySkin:'graphite-foundry',gameplayBackgroundSkin:'ethereal-prism'});
+ assert.deepEqual(initialSkinSettings({},true),{skinId:'arrow-neon',hudId:'arrow-neon',highwaySkin:'graphite-copper',gameplayBackgroundSkin:'default'});
+ assert.deepEqual(initialSkinSettings({skinId:'ember-glyph'},true),{skinId:'ember-glyph',hudId:'ember-glyph',highwaySkin:'graphite-copper',gameplayBackgroundSkin:'default'});
  assert.deepEqual(initialSkinSettings({skinId:'ember-glyph',hudId:'glass-circuit',highwaySkin:'velvet-deco'},true),
-  {skinId:'ember-glyph',hudId:'glass-circuit',highwaySkin:'velvet-deco'});
+  {skinId:'ember-glyph',hudId:'glass-circuit',highwaySkin:'velvet-deco',gameplayBackgroundSkin:'default'});
 });
