@@ -1,0 +1,24 @@
+/* One independent mascot on the newest note, no footer mascot on this page. */
+body:has(#patchNotesView:not([hidden])) #menuFooter .menu-dog--background {
+  display: none;
+}
+#patchNotesView .patch-entry:first-of-type {
+  position: relative;
+  margin-block-start: clamp(4.5rem, 8vw, 6.6rem);
+}
+#patchNotesView .patch-entry:first-of-type::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: clamp(1.05rem, 6vw, 4.5rem);
+  inset-block-end: calc(100% - var(--patch-dog-overlap, 12px));
+  inline-size: clamp(6.5rem, 15vw, 10.25rem);
+  aspect-ratio: var(--patch-dog-ratio, 1.74);
+  background: url("wuffbeat/dogs/patch-notes-beagle.webp") center bottom / contain no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 77% 100%, 77% calc(100% - var(--patch-dog-overlap, 12px)), 23% calc(100% - var(--patch-dog-overlap, 12px)), 23% 100%, 0 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+@media (max-width: 24rem) {
+  #patchNotesView .patch-entry:first-of-type { margin-block-start: 4.5rem; }
+  #patchNotesView .patch-entry:first-of-type::before { --patch-dog-overlap: 8px; }
+}
