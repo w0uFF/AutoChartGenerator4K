@@ -1,0 +1,15 @@
+/* Keep the diagnostic outside the bottom dock, including on mobile browser chrome. */
+#game:not([hidden]):not([data-replay])>#mobilePerfReadout:not([hidden]){
+ display:block;position:fixed;inset:auto max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) auto;
+ z-index:30;pointer-events:none;max-inline-size:min(224px,48vw);padding:4px 8px;
+ border:1px solid #fff3;border-radius:6px;background:#0d1414f4;color:#fff;
+ font:700 12px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+#game[data-mobile-render]:not([hidden]):not([data-replay])>#mobilePerfReadout:not([hidden]){
+ inset-block-start:max(8px,env(safe-area-inset-top));inset-block-end:auto;
+}
+@media (max-width:760px),(max-height:520px) and (orientation:landscape){
+ #game:not([hidden]):not([data-replay])>#mobilePerfReadout:not([hidden]){
+  inset-block-start:max(8px,env(safe-area-inset-top));inset-block-end:auto;
+ }
+}

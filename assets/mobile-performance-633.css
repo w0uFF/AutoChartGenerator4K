@@ -1,0 +1,7 @@
+#game[data-mobile-render]:not([data-replay])::before {display:none;}
+#game[data-mobile-render]:not([data-replay]) .stage {
+ background:#111923;box-shadow:none;
+}
+#game[data-mobile-render]:not([data-replay]) :is(.progress,.combo,.opponent-stage) {
+ box-shadow:none;text-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
