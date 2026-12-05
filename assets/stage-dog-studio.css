@@ -51,3 +51,4 @@
  .dog-demo-view{min-height:156px}
  .dog-demo-controls{padding:9px}
 }
+.dog-sprite[data-dog=staffie]{background-image:url("side-stage/staffie.webp")}

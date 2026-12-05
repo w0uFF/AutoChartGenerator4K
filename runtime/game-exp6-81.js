@@ -33621,7 +33621,7 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
-var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Mochi", "Corgi"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"]];
+var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Mochi", "Corgi"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
 var stageDogStudioMarkup = `
  <div class="dog-studio">
   <header class="dog-studio-head">
@@ -33747,7 +33747,7 @@ function mountStageDogStudio(root, dialog) {
 }
 function stageDogId(value) {
   if (value === "basset") return "beagle";
-  return ["corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois"].includes(value) ? value : "beauceron";
+  return ["corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"].includes(value) ? value : "beauceron";
 }
 function stageDogMode(value) {
   return value === "off" || value === "still" ? value : "animated";
@@ -33827,10 +33827,13 @@ function drawStageDog(g, time) {
 }
 var STAGE_DOG_MISS_DURATION = .54;
 var STAGE_DOG_MISS_GAP = 2.4;
-var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois"];
+var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
 var stageDogReactionImages = new Map();
+function stageDogReactionGroup(index) {
+  return index < 4 ? "a" : index < 8 ? "b" : "c";
+}
 function primeStageDogReaction(dog) {
-  const group = STAGE_DOG_REACTION_ORDER.indexOf(dog) < 4 ? "a" : "b";
+  const group = stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog));
   if (stageDogReactionImages.has(group)) return;
   const image = new Image();
   image.src = new URL("../assets/side-stage/reaction-" + group + ".webp?v=2", import.meta.url).href;
@@ -33846,7 +33849,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime) {
     const index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
     if (index >= 0) {
       primeStageDogReaction(sprite.dataset.dog);
-      const group = index < 4 ? "a" : "b";
+      const group = stageDogReactionGroup(index);
       const image = stageDogReactionImages.get(group);
       const frame = missTime < .10 ? 0 : missTime < .23 ? 1 : missTime < .41 ? 2 : 3;
       const key = "miss:" + index + ":" + frame;
@@ -33903,7 +33906,7 @@ function stageDogCue(g, time) {
   return { col, bar };
 }
 function paintDogPose(sprite, col, bar, accent, variation = 0) {
-  const full = ["beauceron", "malinois", "beagle", "collie"].includes(sprite.dataset.dog), phrase = bar + variation;
+  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(sprite.dataset.dog), phrase = bar + variation;
   let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
   if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
   const key = row + ":" + col;
@@ -34847,7 +34850,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=684", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=685", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {

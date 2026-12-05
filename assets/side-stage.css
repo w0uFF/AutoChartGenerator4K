@@ -41,3 +41,4 @@
 #game > .game-layout > .side-stage[data-dog=swiss]{background-image:url("side-stage/swiss.webp");--pose-rows:200%}
 #game > .game-layout > .side-stage[data-dog=aussie]{background-image:url("side-stage/aussie.webp");--pose-rows:200%}
 #game > .game-layout > .side-stage[data-dog=malinois]{background-image:url("side-stage/malinois.webp")}
+#game > .game-layout > .side-stage[data-dog=staffie]{background-image:url("side-stage/staffie.webp")}

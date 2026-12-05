@@ -5,3 +5,7 @@
 #settingsModal .dog-sprite[data-reaction=a] {background-image:url("side-stage/reaction-a.webp?v=2")}
 #game > .game-layout > .side-stage[data-reaction=b],
 #settingsModal .dog-sprite[data-reaction=b] {background-image:url("side-stage/reaction-b.webp?v=2")}
+#game > .game-layout > .side-stage[data-reaction=c],
+#settingsModal .dog-sprite[data-reaction=c] {
+ background-image:url("side-stage/reaction-c.webp?v=2"); background-size:400% 100%;
+}
