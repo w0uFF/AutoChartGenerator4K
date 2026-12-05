@@ -1,0 +1,4 @@
+.player-guide .guide-topic-card { min-width:0; }
+.player-guide .guide-topic-jump { display:inline-flex; align-items:center; gap:.55rem; width:auto; min-height:44px; margin:0 1rem 1rem; padding:.45rem .8rem; border:1px solid #735643; border-radius:8px; background:#392b22; color:#f8dfc9; font-size:.86rem; font-weight:650; }
+.player-guide .guide-topic-jump:hover { background:#4d3728; color:#fff1df; }
+.player-guide .guide-topic-jump svg { pointer-events:none; flex:none; }
