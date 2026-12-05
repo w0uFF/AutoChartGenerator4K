@@ -3608,7 +3608,7 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, view } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
@@ -3799,7 +3799,8 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
     const [nw, nh] = spriteSize(skin, lw);
     if (replay) {
       if (localTime >= 0) replay.queue.advance(replay.engine, localTime + replay.offset / 1e3);
-      replay.engine.events.length = 0;
+      const replayEvents = replay.engine.events.splice(0), holdHeads = replay.queue.takeHoldHeads();
+      if (replayEvents.length || holdHeads.length) onReplayJudgments?.(replayEvents, localTime, holdHeads);
       score.textContent = replay.engine.score.toLocaleString();
       combo.textContent = String(replay.engine.combo);
       if (accuracy) accuracy.textContent = opponentAccuracy(replay.engine.accuracy);
@@ -3919,7 +3920,8 @@ function metadata(raw) {
     offset: raw.offset,
     speed: raw.speed,
     direction: ["up", "down", "right", "left"].includes(raw.direction) ? raw.direction : "down",
-    appearance: publicOpponentAppearance(raw.appearance)
+    appearance: publicOpponentAppearance(raw.appearance),
+    ...validCampaignCompanion(raw.stageDog) ? { stageDog: stageDogId(raw.stageDog) } : {}
   };
 }
 function* roomReplayPackets(run) {
@@ -8128,7 +8130,114 @@ function paintText(ctx2, node, style, owner) {
   }
   if (previous) ctx2.fillText(node.substringData(start2, node.length - start2).trim(), previous.x, previous.y + previous.height / 2);
 }
-async function makeReplayScene(root, { sprites = [], stageSource, opponentSource, update } = {}) {
+function recordedStageDogFrame(dog, pose) {
+  if (!STAGE_DOG_REACTION_ORDER.includes(dog)) return null;
+  const [kind, index, col] = (pose || "").split(":");
+  if (kind === "idle") return { stem: "idle/" + dog, version: 4, columns: 3, rows: 1, row: 0, col: index === dog ? +col : 0 };
+  if (kind === "miss" || kind === "fall") {
+    const order = kind === "miss" ? STAGE_DOG_REACTION_ORDER : STAGE_DOG_TUMBLE_ORDER;
+    const i = order.indexOf(dog), group = stageDogReactionGroup(i);
+    return { stem: (kind === "miss" ? "reaction-" : "tumble-") + group, version: group === "a" ? 4 : 3, columns: 4, rows: group === "c" ? 1 : 4, row: i % 4, col: +col };
+  }
+  if (/^[0-4]:[0-3]$/.test(pose || "")) {
+    const rows = ["corgi", "husky", "swiss", "aussie"].includes(dog) ? 3 : 5;
+    return { stem: dog, version: 4, columns: 4, rows, row: +kind, col: +index };
+  }
+  return recordedStageDogFrame(dog, "idle:" + dog + ":0");
+}
+function makeRecordedStageDogs(root, actors) {
+  const view3 = root.ownerDocument.defaultView, cache = new Map(), aspect = 192 / 242;
+  function asset(frame, hd = false) {
+    const url2 = new URL("../assets/side-stage/" + (hd ? "hd/" : "") + frame.stem + ".webp?v=" + frame.version, import.meta.url).href;
+    if (!cache.has(url2)) {
+      const image2 = new view3.Image();
+      cache.set(url2, image2);
+      image2.src = url2;
+    }
+    return cache.get(url2);
+  }
+  function loadActor(sprite) {
+    if (!sprite || sprite.hidden) return;
+    const dog = sprite.dataset.dog;
+    const idle = recordedStageDogFrame(dog);
+    if (!idle) return;
+    asset(idle);
+    if (!sprite.dataset.pose || !sprite.dataset.pose.startsWith("idle:") || actors.motion?.() === "animated") {
+      for (const pose of ["0:0", "miss:0:0", "fall:0:0"]) asset(recordedStageDogFrame(dog, pose));
+    }
+  }
+  for (const sprite of actors()) loadActor(sprite);
+  function paintDogs(ctx2, width, height, scale, x, y) {
+    const sprites = actors();
+    if (!sprites.some((sprite) => sprite && !sprite.hidden)) return;
+    const ownField = root.querySelector("#stage"), peerField = root.querySelector("#opponentStage canvas");
+    const normalize = (box) => box?.width && box.height ? {
+      x: x + box.left * scale, y: y + box.top * scale, w: box.width * scale, h: box.height * scale
+    } : null;
+    const ownBox = normalize(ownField?.getBoundingClientRect()), peerBox = normalize(peerField?.getBoundingClientRect());
+    if (!ownBox) return;
+    const selectors = ".game-layout > .game-side > *, .game-top, #inputOverlay, .custom-hud-layer > *, .solo-life-hud";
+    const blocks = [ownBox, peerBox, ...[...root.querySelectorAll(selectors)].map((el) => normalize(el.getBoundingClientRect()))].filter(Boolean);
+    const gap = Math.max(5, 10 * scale);
+    const available = (b) => b && b.w >= 24 && b.x >= 0 && b.y >= 0 && b.x + b.w <= width + .5 && b.y + b.h <= height + .5 &&
+      !blocks.some((ob) => b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h > ob.y);
+    for (const [i, sprite] of sprites.entries()) {
+      if (!sprite || sprite.hidden) continue;
+      const field = i === 0 ? ownBox : peerBox;
+      if (!field) continue;
+      const appearance = actors.appearance?.();
+      const direction = appearance?.direction;
+      const horizontal = direction === "left" || direction === "right";
+      const size = normalizeStageDogSize(actors.size?.()) * .01;
+      const point = normalizeStageDogPosition(actors.position?.());
+      const left = peerBox ? i === 0 : point.x < .5;
+      const fromViewport = normalize(sprite.getBoundingClientRect());
+      const sameSide = !peerBox || (left ? fromViewport?.x + fromViewport?.w <= field.x : fromViewport?.x >= field.x + field.w);
+      let box = sameSide && available(fromViewport) ? fromViewport : null;
+      const columnW = left ? field.x - 2 * gap : width - field.x - field.w - 2 * gap;
+      const target = Math.min(field.h * size * aspect, columnW, (height - 2 * gap) * aspect);
+      if (!box) {
+        for (let w = target; w >= 24 && !box; w -= Math.max(4, target * .06)) {
+          const h = w / aspect;
+          const px = left ? field.x - gap - w : field.x + field.w + gap;
+          const preferred = Math.max(gap, Math.min(height - h - gap, field.y + (field.h - h) * (peerBox ? .5 : point.y)));
+          const ys = [preferred, ...blocks.flatMap((ob) => [ob.y - h - gap, ob.y + ob.h + gap])];
+          for (const py of ys) {
+            const next = { x: px, y: py, w, h };
+            if (available(next)) { box = next; break; }
+          }
+        }
+      }
+      // With horizontal lanes there may be room above or below even when the side columns are full.
+      if (!box && horizontal) {
+        const half = peerBox ? i ? width / 2 : 0 : 0;
+        const max = peerBox ? half + width / 2 : width;
+        for (let w = Math.min(width * .18, field.h * size * aspect); w >= 24 && !box; w -= 6) {
+          const h = w / aspect;
+          const px = Math.max(half + gap, Math.min(max - w - gap, field.x + (field.w - w) * .5));
+          for (const py of [field.y - h - gap, field.y + field.h + gap]) {
+            const next = { x: px, y: py, w, h };
+            if (available(next)) { box = next; break; }
+          }
+        }
+      }
+      if (!box) continue;
+      const dog = sprite.dataset.dog;
+      const frame = recordedStageDogFrame(dog, sprite.dataset.pose);
+      if (!frame) continue;
+      const lower = asset(frame);
+      const higher = box.w > 192 ? asset(frame, true) : null;
+      const image2 = higher?.naturalWidth ? higher : lower;
+      if (!image2.complete || !image2.naturalWidth || !(frame.row >= 0 && frame.row < frame.rows && frame.col >= 0 && frame.col < frame.columns)) continue;
+      const iw = image2.naturalWidth / frame.columns, ih = image2.naturalHeight / frame.rows;
+      const ratio = Math.min(box.w / iw, box.h / ih), w = iw * ratio, h = ih * ratio;
+      ctx2.drawImage(image2, frame.col * iw, frame.row * ih, iw, ih, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+      blocks.push(box);
+    }
+  }
+  return paintDogs;
+}
+async function makeReplayScene(root, { sprites = [], stageSource, opponentSource, stageDogs, update } = {}) {
   const doc = root.ownerDocument, view3 = doc.defaultView, images = new Map(sprites);
   async function load(url2) {
     if (!url2 || images.has(url2)) return;
@@ -8138,6 +8247,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     await Promise.race([image2.decode().catch(() => {
     }), new Promise((resolve) => view3.setTimeout(resolve, 2500))]);
   }
+  const paintDogs = stageDogs ? makeRecordedStageDogs(root, stageDogs) : null;
   const rules = view3.getComputedStyle(root, "::before");
   await load(urlFrom(rules.backgroundImage));
   await Promise.all([...root.querySelectorAll(".opponent-stat-label")].map((element) => load(urlFrom(view3.getComputedStyle(element).backgroundImage))));
@@ -8194,7 +8304,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     }
     for (const node of element.childNodes) {
       if (node.nodeType === 3) paintText(ctx2, node, style, doc);
-      else if (node.nodeType === 1 && !node.matches("button,[data-replay-action],.game-bottom")) paint(ctx2, node);
+      else if (node.nodeType === 1 && !node.matches("button,[data-replay-action],.game-bottom,.side-stage")) paint(ctx2, node);
     }
     ctx2.restore();
   }
@@ -8216,6 +8326,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       if (element) paint(ctx2, element);
     }
     ctx2.restore();
+    paintDogs?.(ctx2, width, height, scale, x, y);
   };
 }
 
@@ -29758,6 +29869,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   }
   const events = legacy || !fingerprint3 ? null : sanitizeReplayEvents(raw.events);
   const appearance = legacy ? null : normalizeReplayAppearance(raw.appearance);
+  const stageCompanion = legacy ? null : normalizeReplayCompanion(raw.stageCompanion);
   const stats = normalizeHistoryStats(raw.stats ?? raw);
   const id = trim(raw.historyId ?? raw.runId ?? raw.id, 128) || (legacy ? `old|${trackId}|${difficulty}|${date}|${score}|${accuracy}` : makeId());
   return {
@@ -29780,6 +29892,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     ...Number.isFinite(raw.rawScore) ? { rawScore: Math.round(clamp7(raw.rawScore, 0, 1e6, 0)) } : {},
     useRecordedAdvance: raw.useRecordedAdvance === true,
     ...appearance ? { appearance } : {},
+    ...stageCompanion ? { stageCompanion } : {},
     ...stats ? { stats } : {}
   };
 }
@@ -33937,8 +34050,20 @@ function campaignSaveForGame(g) {
   const saveId = g.online && g.track.partyCampaign?.saveId;
   return saveId ? store.campaignSaves?.slots?.find((slot) => slot.id === saveId) ?? null : null;
 }
+function normalizeReplayCompanion(value) {
+  if (!value || !validCampaignCompanion(value.id)) return null;
+  return { id: stageDogId(value.id), motion: stageDogMode(value.motion), point: normalizeStageDogPosition(value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
+}
 function stageDogForGame(g) {
-  return stageDogId(g?.dogPlacement?.stageDog ?? campaignDogId(campaignSaveForGame(g)));
+  return stageDogId(g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? campaignDogId(campaignSaveForGame(g)));
+}
+function starterCompanionSnapshot(g) {
+  return normalizeReplayCompanion({ id: stageDogForGame(g), motion: store.settings.stageDogMotion,
+    point: store.settings.stageDogPosition, size: store.settings.stageDogSize, hp: Boolean(g.life) });
+}
+function replayPeerCompanion(g) {
+  const id = g?.replay?.opponent?.stageDog;
+  return validCampaignCompanion(id) ? stageDogId(id) : null;
 }
 function paintCampaignDogChip(button, slot) {
   const id = campaignDogId(slot), [,name] = STAGE_DOGS.find(([dog]) => dog === id);
@@ -34198,11 +34323,12 @@ function placeSoloStageDog(g, sprite) {
   const place = () => {
     const frame = layout.getBoundingClientRect(), track = stageDogHighway(stage.getBoundingClientRect(), g.appearance);
     const gameScreen = layout.parentElement;
-    const size = normalizeStageDogSize(g.dogPlacement?.stageDogSize ?? store.settings.stageDogSize);
+    const size = normalizeStageDogSize(g.dogPlacement?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize);
     const hud = [...gameScreen.querySelectorAll(".game-side > *, .game-top, .game-bottom, #inputOverlay, .dog-hud-placement, [data-hud-item], .hud-live-panel")];
     const obstacles = hud.filter((el) => !el.closest("[hidden]")).map((el) => el.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0 && r.bottom > track.top && r.top < track.bottom);
-    const peerCanvas = g.online ? opponent.querySelector("canvas") : null;
+    const dual = Boolean(g.online || g.replay?.opponent);
+    const peerCanvas = dual ? opponent.querySelector("canvas") : null;
     const peerTrack = peerCanvas ? stageDogHighway(peerCanvas.getBoundingClientRect(), g.appearance) : null;
     const move = (item, highway, side, point) => {
       if (!item || item.hidden) return;
@@ -34214,11 +34340,11 @@ function placeSoloStageDog(g, sprite) {
       item.style.setProperty("--side-stage-y", fit.y - frame.top + "px");
       item.style.setProperty("--side-stage-size", fit.w + "px");
     };
-    if (g.online) {
+    if (dual) {
       move(sprite, track, true, { x: .38, y: .5 });
       move(g.peerStageDogSprite, peerTrack, false, { x: .62, y: .5 });
     } else {
-      const point = normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? store.settings.stageDogPosition);
+      const point = normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? g.replayDogLook?.point ?? store.settings.stageDogPosition);
       move(sprite, track, point.x < .5, point);
     }
   };
@@ -34232,9 +34358,13 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ?? store.settings.stageDogMotion);
-  sprite.hidden = !g || Boolean(g.replay || g.editorPreview && !g.dogPlacement || g.videoFormat) || mode === "off" && !g.dogPlacement;
-  peer.hidden = sprite.hidden || !g?.online?.stageDog;
+  const global = stageDogMode(store.settings.stageDogMotion);
+  const saved = g?.replayDogLook?.motion;
+  const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ??
+    (global === "off" || saved === "off" ? "off" : global === "still" || saved === "still" ? "still" : global));
+  const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
+  sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
+  peer.hidden = sprite.hidden || !otherDog;
   if (sprite.hidden) {
     syncStageDogDensity(sprite, 0, false);
     syncStageDogDensity(peer, 0, false);
@@ -34249,9 +34379,9 @@ function syncStageDog(g) {
   sprite.dataset.dog = id;
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
-  if (!peer.hidden && peer.dataset.dog !== g.online.stageDog) {
+  if (!peer.hidden && peer.dataset.dog !== otherDog) {
     delete peer.dataset.pose;
-    peer.dataset.dog = g.online.stageDog;
+    peer.dataset.dog = otherDog;
     primeStageDogReaction(peer.dataset.dog);
     primeStageDogTumble(peer.dataset.dog);
   }
@@ -34272,7 +34402,8 @@ function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
   const animate = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
-  const hp = g.life ? g.life.left / g.life.max : 1;
+  const life = g.life ?? g.replayDogHealth;
+  const hp = life ? life.left / life.max : 1;
   const draw = (target, state, strength, variation) => {
     if (!target || target.hidden) return;
     if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
@@ -34318,16 +34449,17 @@ function stageDogState(g, who) {
   return g[key] ??= { at: -Infinity, tier: 0, fallen: false, missed: false, danceUntil: -Infinity };
 }
 function queueStageHit(g, who, time, judge) {
-  if (!g || g.replay || g.editorPreview || !hitGrades.has(judge) || !Number.isFinite(time) || time < 0) return;
+  if (!g || g.editorPreview || !hitGrades.has(judge) || !Number.isFinite(time) || time < 0) return;
   const state = stageDogState(g, who);
   state.missed = state.fallen = false;
   state.at = -Infinity;
   state.tier = 0;
   state.danceUntil = Math.max(state.danceUntil, time + stageDogCelebrationSeconds(g, judge));
 }
-function updateStageMissStreak(g, events, time, head) {
-  if (g.replay || g.editorPreview || !Number.isFinite(time) || time < 0) return;
-  let streak = g.stageDogMissStreak ?? 0, lastMissStreak = 0, good = hitGrades.has(head) ? head : null;
+function updateStageMissStreak(g, events, time, head, who = "own") {
+  if (g.editorPreview || !Number.isFinite(time) || time < 0) return;
+  const key = who === "peer" ? "stageDogReplayPeerStreak" : "stageDogMissStreak";
+  let streak = g[key] ?? 0, lastMissStreak = 0, good = hitGrades.has(head) ? head : null;
   if (good) streak = 0;
   for (const event of events) {
     if (event.judge === "Miss") { streak = Math.min(256, streak + 1); lastMissStreak = Math.max(lastMissStreak, streak); }
@@ -34336,13 +34468,13 @@ function updateStageMissStreak(g, events, time, head) {
       if (hitGrades.has(event.judge)) good = event.judge;
     }
   }
-  g.stageDogMissStreak = streak;
+  g[key] = streak;
   // A missed note wins a mixed batch visually. A subsequent confirmed hit releases the pose.
-  if (lastMissStreak) queueStageMiss(g, "own", time, lastMissStreak);
-  else if (good) queueStageHit(g, "own", time, good);
+  if (lastMissStreak) queueStageMiss(g, who, time, lastMissStreak);
+  else if (good) queueStageHit(g, who, time, good);
 }
 function queueStageMiss(g, who, time, streak) {
-  if (!g || g.replay || g.editorPreview || !Number.isFinite(time) || time < 0 || !streak) return;
+  if (!g || g.editorPreview || !Number.isFinite(time) || time < 0 || !streak) return;
   const state = stageDogState(g, who);
   state.missed = true;
   state.danceUntil = -Infinity;
@@ -35547,7 +35679,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=692", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=693", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37484,6 +37616,7 @@ async function start(options2 = {}) {
     document.querySelector("header").hidden = true;
     const fallback = (id) => loadSkin(id).catch(() => loadSkin("arrow-neon").catch(() => ORIGINAL));
     const savedAppearance = normalizeReplayAppearance(replay?.appearance);
+    const replayDogLook = normalizeReplayCompanion(replay?.stageCompanion);
     const dogDraft = editorPreview ? options2.dogDraft : null;
     const requestedNotes = dogDraft?.skin.notes ?? online?.noteSkin ?? store.settings.skinId;
     const noteDirection = notesRequirePerspective(online?.noteSkin) ? "perspective" : dogDraft?.controls.optDirection ?? store.settings.direction;
@@ -37568,6 +37701,8 @@ async function start(options2 = {}) {
       appearance,
       campaignSave,
       replayPreset,
+      replayDogLook,
+      replayDogHealth: replayDogLook?.hp ? { max: 400, left: 400 } : null,
       replayHitAudio,
       replay,
       queue,
@@ -37588,6 +37723,7 @@ async function start(options2 = {}) {
       resumeRaf: 0,
       resumeDeadline: null
     };
+    if (!replay && !studioReturn && !editorPreview) game.runStageCompanion = starterCompanionSnapshot(game);
     syncPerformanceReadout(game);
     paintSoloLife(game.life);
     game.controllerBindings = store.settings.gamepadBindings;
@@ -37622,6 +37758,8 @@ async function start(options2 = {}) {
         engine,
         index,
         queue: createReplayQueue(other2.events, { useRecordedAdvance: true })
+      }, onReplayJudgments: (events, now, heads) => {
+        if (game?.replay === replay && replayPeerCompanion(game)) updateStageMissStreak(game, events, now, heads.find((grade) => hitGrades.has(grade)), "peer");
       } });
       const building = game;
       await building.opponentReplayStage.ready;
@@ -37710,7 +37848,13 @@ async function start(options2 = {}) {
         const sprites = captureHud.native ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud), ...Object.values(captureHud.judgments)])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
         const stageSource = (current.recordingStage ? current.recordingShell.querySelector("#renderHost") : $("renderHost")).querySelector("canvas");
         const opponentSource = online ? $("opponentStage").querySelector("canvas") : null;
-        const scene = await makeReplayScene(current.recordingShell ?? $("game"), { sprites, stageSource, opponentSource, update: () => syncReplayFrame(current) });
+        const stageDogs = Object.assign(() => [current.stageDogSprite, current.peerStageDogSprite], {
+          motion: () => current.stageDogMode,
+          appearance: () => current.appearance,
+          position: () => current.replayDogLook?.point ?? store.settings.stageDogPosition,
+          size: () => current.replayDogLook?.size ?? store.settings.stageDogSize
+        });
+        const scene = await makeReplayScene(current.recordingShell ?? $("game"), { sprites, stageSource, opponentSource, stageDogs, update: () => syncReplayFrame(current) });
         if (game !== current) return;
         const video = await prepareReplayVideo({
           scene,
@@ -37908,7 +38052,8 @@ function processEvents(g, t) {
   if ((holdHead || events.length) && !g.replay && !g.editorPreview) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
-  if (events.length || holdHead) updateStageMissStreak(g, events, g.clock.now(), holdHead);
+  if (events.length || heads.length) updateStageMissStreak(g, events, g.clock.now(), heads.find((grade) => hitGrades.has(grade)));
+  if (g.replayDogHealth && events.length && g.clock.now() >= 0) applySoloHealth(g.replayDogHealth, events, false);
   if (events.length) {
     if (g.life && g.clock.now() >= 0) {
       applySoloHealth(g.life, events);
@@ -38280,6 +38425,7 @@ async function saveCompletedDuel(g) {
   const fingerprint3 = chartFingerprint(g.chart), date = (/* @__PURE__ */ new Date()).toISOString();
   const entry = { audio: g.track.duelAudio, chart: g.chart, events, opponent: {
     ...opponent,
+    ...!opponent.stageDog && validCampaignCompanion(online.stageDog) ? { stageDog: stageDogId(online.stageDog) } : {},
     ...online.opponentChart !== g.chart ? { chart: online.opponentChart } : {},
     difficulty: online.opponentDifficulty,
     modifier: online.opponentModifier
@@ -38312,6 +38458,7 @@ async function saveCompletedDuel(g) {
     fingerprint: fingerprint3,
     settings: g.prefs,
     appearance: replaySkinSnapshot(g.appearance, g.replaySkinIds),
+    stageCompanion: g.runStageCompanion,
     useRecordedAdvance: true
   });
   online.run = saved.run;
@@ -38336,13 +38483,13 @@ async function saveCompletedDuel(g) {
 }
 // Quarter-percent units preserve exact recovery and an unambiguous fail at zero.
 const SOLO_HP_DELTA = Object.freeze({ Marvelous: 10, Perfect: 8, Great: 4, Good: 2, Bad: 1, Miss: -40 });
-function applySoloHealth(life, events) {
+function applySoloHealth(life, events, paint = true) {
   const before = life.left;
   for (const { judge } of events) {
     if (life.left === 0) break;
     life.left = Math.max(0, Math.min(life.max, life.left + (SOLO_HP_DELTA[judge] ?? 0)));
   }
-  if (life.left !== before) paintSoloLife(life);
+  if (paint && life.left !== before) paintSoloLife(life);
 }
 function showSoloHpDamage(g) {
   if (stageDogReducedMotion.matches) return;
@@ -38480,6 +38627,7 @@ function finish() {
           offset: g.prefs.offset,
           speed: g.prefs.speed,
           direction: g.replaySkinIds?.direction ?? g.appearance.direction,
+          stageDog: g.runStageCompanion?.id ?? stageDogForGame(g),
           appearance: g.replaySkinIds ?? { notes: g.skin.id, hud: g.hudSkin.id }
         })).catch(() => {
         });
@@ -38509,6 +38657,7 @@ function finish() {
       fingerprint: chartFingerprint(g.chart),
       settings: g.prefs,
       appearance: replaySkinSnapshot(g.appearance, g.replaySkinIds),
+    stageCompanion: g.runStageCompanion,
       events: g.recorder.snapshot(),
       useRecordedAdvance: true
     };
