@@ -30014,6 +30014,51 @@ var MAX_CHARS = 9e5;
 var DIFFICULTIES = ["easy", "normal", "hard", "expert"];
 var DEFAULT_SETTINGS2 = { speed: 1.55, offset: 0 };
 var sessionFallback = [];
+var runSummaryArchive = new Map(), runSummaryConnection, runSummaryLoad;
+function runSummaryDatabase() {
+  if (!runSummaryConnection) {
+    runSummaryConnection = new Promise((resolve, reject) => {
+      if (!globalThis.indexedDB) { reject(Error("History archive storage unavailable.")); return; }
+      const req = indexedDB.open(RUN_HISTORY_KEY + "summaries", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("runs", { keyPath: "id" });
+      req.onsuccess = () => {
+        req.result.onversionchange = () => { req.result.close(); runSummaryConnection = null; };
+        resolve(req.result);
+      };
+      req.onerror = req.onblocked = () => reject(req.error ?? Error("History archive is blocked."));
+    }).catch(error => { runSummaryConnection = null; throw error; });
+  }
+  return runSummaryConnection;
+}
+async function runSummaryRequest(mode, operation) {
+  const db = await runSummaryDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("runs", mode);
+    const req = operation(tx.objectStore("runs"));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onabort = () => reject(tx.error ?? Error("History archive transaction aborted."));
+  });
+}
+function storeRunSummaries(rows) {
+  if (!rows.length) return Promise.resolve();
+  const summaries = rows.map(row => ({ ...row, events: null }));
+  for (const row of summaries) runSummaryArchive.set(row.id, row);
+  return runSummaryRequest("readwrite", store => { for (const row of summaries) store.put(row); });
+}
+function loadRunSummaryArchive() {
+  return runSummaryLoad ??= (async () => {
+    const old = await runSummaryRequest("readonly", store => store.getAll());
+    for (const raw of old ?? []) {
+      const row = normalize2(raw);
+      if (row && !runSummaryArchive.has(row.id)) runSummaryArchive.set(row.id, row);
+    }
+    const migration = fromStore().filter(row => !runSummaryArchive.has(row.id));
+    if (migration.length) await storeRunSummaries(migration);
+    freeRankRuns = null;
+    if (tab === "scores") renderScores();
+  })().catch(() => { runSummaryLoad = null; });
+}
+
 var historyDetailsId = 0;
 var historyDetailsState = /* @__PURE__ */ new WeakMap();
 var trim = (v, n) => typeof v === "string" ? v.slice(0, n).trim() : "";
@@ -30049,6 +30094,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     difficulty,
     ...trim(raw.difficultyLabel, 100) ? { difficultyLabel: trim(raw.difficultyLabel, 100) } : {},
     mode,
+    ...raw.failed === true ? { failed: true } : {},
     date,
     nickname: normalizeNickname(raw.nickname),
     score: Math.round(score),
@@ -30079,7 +30125,8 @@ function sorted(entries2) {
 }
 var signature = (r) => JSON.stringify([r.trackId, r.difficulty, r.date, r.score, r.accuracy]);
 function readRunHistory(legacy = [], { storage } = {}) {
-  const saved = sorted([...sessionFallback, ...fromStore(storage)]);
+  const localRows = [...sessionFallback, ...fromStore(storage)];
+  const saved = sorted(storage ? localRows : [...localRows, ...runSummaryArchive.values()]);
   const seenIds = /* @__PURE__ */ new Map(), seenScores = /* @__PURE__ */ new Map(), entries2 = [];
   for (const r of saved) {
     if (seenIds.has(r.id)) continue;
@@ -30099,7 +30146,7 @@ function readRunHistory(legacy = [], { storage } = {}) {
     seenScores.set(signature(r), r);
     entries2.push(r);
   }
-  return sorted(entries2).slice(0, MAX_RUNS);
+  return sorted(entries2);
 }
 function dropOldestReplay(rows) {
   for (let i = rows.length - 1; i >= 0; i--) if (Array.isArray(rows[i].events)) {
@@ -30111,7 +30158,10 @@ function dropOldestReplay(rows) {
 function saveRun(raw, { storage } = {}) {
   const run = normalize2(raw, { isNew: true });
   if (!run) throw Error("Run summary is incomplete.");
-  const rows = sorted([run, ...readRunHistory([], { storage }).filter((r) => r.id !== run.id)]).slice(0, MAX_RUNS);
+  const unique = new Map();
+  for (const row of [run, ...sessionFallback, ...fromStore(storage)]) if (!unique.has(row.id)) unique.set(row.id, row);
+  const rows = sorted([...unique.values()]).slice(0, MAX_RUNS);
+  if (!storage) void storeRunSummaries([run]).catch(() => {});
   let payload = JSON.stringify(rows);
   while (payload.length > MAX_CHARS && dropOldestReplay(rows)) payload = JSON.stringify(rows);
   try {
@@ -30134,8 +30184,6 @@ function saveRun(raw, { storage } = {}) {
   }
 }
 function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch, onExport, onDownload, hasVideo = () => false, hasReplay: hasStoredReplay = (run) => Array.isArray(run.events), canWatch = () => true, renderCover, loadStats } = {}) {
-  const previousSearch = host.querySelector?.("[data-history-search]")?.value ?? "";
-  const previousDiff = host.querySelector?.("[data-history-diff]")?.value ?? "";
   const doc = host.ownerDocument ?? document;
   const el = (tag2, cls, text3) => {
     const e = doc.createElement(tag2);
@@ -30143,35 +30191,126 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
     if (text3 !== void 0) e.textContent = text3;
     return e;
   };
-  const state2 = historyDetailsState.get(host) ?? { opened: /* @__PURE__ */ new Set(), cached: /* @__PURE__ */ new Map() };
+  const state2 = historyDetailsState.get(host) ?? {
+    opened: new Set(), cached: new Map(), page: 1, advanced: false,
+    filters: { query: "", difficulty: "", mode: "", grade: "", replay: "", result: "", range: "", order: "newest" }
+  };
   historyDetailsState.set(host, state2);
+  const filters = state2.filters;
   const controls = el("div", "run-history-controls");
   const search = el("input");
   search.type = "search";
-  search.placeholder = "Search songs";
-  search.setAttribute("aria-label", "Filter run history by song");
-  search.value = previousSearch;
+  search.placeholder = "Search songs or players";
+  search.setAttribute("aria-label", "Search run history by song or player");
+  search.value = filters.query;
   search.dataset.historySearch = "";
-  const diff2 = el("select");
-  diff2.setAttribute("aria-label", "Filter run history by difficulty");
-  diff2.dataset.historyDiff = "";
-  for (const value of ["", ...DIFFICULTIES]) {
-    const opt = el("option", "", value ? label(value) : "All difficulties");
-    opt.value = value;
-    diff2.append(opt);
-  }
-  diff2.value = previousDiff;
-  controls.append(search, diff2);
+  const filtered = sorted(entries2);
+  const allDifficulties = [...new Set([...DIFFICULTIES, ...filtered.map(row => row.difficulty)])];
+  const makeFilter = (key, title, values) => {
+    const wrap = el("label", "history-filter-field");
+    wrap.append(el("span", "", title));
+    const select = el("select");
+    select.setAttribute("aria-label", title);
+    select.dataset.nativeSelect = "";
+    select.dataset.historyFilter = key;
+    for (const [value, name] of values) {
+      const option = el("option", "", name);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = filters[key];
+    filters[key] = select.value;
+    select.addEventListener("change", () => { filters[key] = select.value; state2.page = 1; redraw(); });
+    wrap.append(select);
+    return wrap;
+  };
+  const advanced = el("details", "history-advanced");
+  advanced.open = state2.advanced;
+  advanced.addEventListener("toggle", () => { state2.advanced = advanced.open; });
+  const panel = el("div", "history-filter-grid");
+  const difficultyField = makeFilter("difficulty","Difficulty",[["","All difficulties"],...allDifficulties.map(x=>[x,label(x)])]);
+  difficultyField.lastChild.dataset.historyDiff = "";
+  panel.append(
+    makeFilter("mode","Mode",[["","All modes"],["free","Free Play"],["campaign","Campaign"],["multiplayer","Multiplayer"]]),
+    makeFilter("grade","Rank",[["","All ranks"],...RANK_THRESHOLDS.map(([,x])=>[x,x])]),
+    makeFilter("replay","Recording",[["","Any recording status"],["replay","Replay available"],["video","Video saved"],["none","No replay or video"]]),
+    makeFilter("result","Result",[["","All attempts"],["completed","Completed"],["failed","Out of HP"]]),
+    makeFilter("range","Played",[["","Any time"],["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"]])
+  );
+  const reset = el("button","secondary history-reset","Clear filters");
+  reset.type = "button";
+  reset.onclick = () => {
+    for (const k of Object.keys(filters)) filters[k] = k === "order" ? "newest" : "";
+    search.value = "";
+    for(const select of host.querySelectorAll("[data-history-filter]")) select.value = filters[select.dataset.historyFilter];
+    state2.page = 1;
+    redraw();
+  };
+  panel.append(reset);
+  advanced.append(el("summary","","More filters"),panel);
+  controls.append(search,difficultyField);
+  controls.append(makeFilter("order","Sort by",[["newest","Newest first"],["oldest","Oldest first"],["score","Highest score"],["accuracy","Highest accuracy"]]));
   const summary = el("p", "muted run-history-summary");
   summary.setAttribute("aria-live", "polite");
   const list2 = el("ol", "run-history-list");
-  const filtered = sorted(entries2);
-  host.replaceChildren(controls, summary, list2);
+  let pageCount = 1;
+  const navigation = [];
+  function makePager(place) {
+    const nav = el("nav","run-history-pagination");
+    nav.setAttribute("aria-label", "Run history pages (" + place + ")");
+    const goTo = (n) => {
+      if (!Number.isFinite(n)) return;
+      state2.page = Math.max(1,Math.min(pageCount,Math.trunc(n)));
+      redraw();
+      if (place === "bottom") summary.scrollIntoView({block:"start"});
+    };
+    const make = (name, action) => {
+      const b = el("button","secondary",name);
+      b.type = "button"; b.onclick = action; return b;
+    };
+    const first = make("First",()=>goTo(1)), prev = make("Previous",()=>goTo(state2.page-1));
+    const next = make("Next",()=>goTo(state2.page+1)), last = make("Last",()=>goTo(pageCount));
+    const form = el("form","history-page-jump");
+    const page = el("input");
+    page.type = "number"; page.min = "1"; page.step = "1"; page.inputMode = "numeric";
+    page.setAttribute("aria-label","Page number"); page.required = true;
+    const total = el("span","history-page-total");
+    const submit = el("button","secondary","Go"); submit.type = "submit";
+    form.append(el("span","","Page"),page,total,submit);
+    form.onsubmit = (e) => { e.preventDefault(); goTo(page.valueAsNumber); };
+    nav.append(first,prev,form,next,last);
+    navigation.push({nav,first,prev,next,last,page,total});
+    return nav;
+  }
+  host.replaceChildren(controls, advanced, summary, makePager("top"), list2, makePager("bottom"));
   const fmtNumber = new Intl.NumberFormat(void 0), fmtDate = new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "short" });
   const redraw = () => {
-    const q = search.value.trim().toLocaleLowerCase();
-    const shown = filtered.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q)) && (!diff2.value || r.difficulty === diff2.value));
-    summary.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? "run" : "runs"} \xB7 newest first` : filtered.length ? "No runs match these filters." : "No completed runs yet.";
+    const q = filters.query.trim().toLocaleLowerCase();
+    const since = filters.range ? Date.now() - Number(filters.range)*86400000 : null;
+    let matches = filtered.filter((r) =>
+      (!q || r.title.toLocaleLowerCase().includes(q) || playerName(r.nickname).toLocaleLowerCase().includes(q)) &&
+      (!filters.difficulty || r.difficulty === filters.difficulty) &&
+      (!filters.mode || r.mode === filters.mode) &&
+      (!filters.grade || (r.failed ? "F" : historyRunRank(r)) === filters.grade) &&
+      (!filters.result || (r.failed ? "failed" : "completed") === filters.result) &&
+      (since === null || Date.parse(r.date) >= since) &&
+      (!filters.replay || (filters.replay === "replay" ? hasStoredReplay(r) && canWatch(r) : filters.replay === "video" ? hasVideo(r) : !(hasStoredReplay(r) && canWatch(r)) && !hasVideo(r)))
+    );
+    if (filters.order === "oldest") matches.reverse();
+    else if (filters.order === "score") matches.sort((a,b)=>b.score-a.score);
+    else if (filters.order === "accuracy") matches.sort((a,b)=>b.accuracy-a.accuracy);
+    const pageSize = 15;
+    pageCount = Math.max(1, Math.ceil(matches.length/pageSize));
+    state2.page = Math.min(state2.page,pageCount);
+    const start = (state2.page-1)*pageSize, shown = matches.slice(start,start+pageSize);
+    const total = fmtNumber.format(filtered.length);
+    summary.textContent = shown.length ? `Showing ${fmtNumber.format(start+1)}–${fmtNumber.format(start+shown.length)} of ${fmtNumber.format(matches.length)} · ${total} saved` : filtered.length ? `No runs match these filters. ${total} saved.` : "No runs saved on this browser yet.";
+    for (const {nav,first,prev,next,last,page,total} of navigation) {
+      nav.hidden = pageCount<=1;
+      first.disabled = prev.disabled = state2.page===1;
+      next.disabled = last.disabled = state2.page===pageCount;
+      page.value = String(state2.page); page.max = String(pageCount); total.textContent = "of " + fmtNumber.format(pageCount);
+    }
     list2.replaceChildren();
     for (const run of shown) {
       const item = el("li", "run-history-card");
@@ -30187,9 +30326,10 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       const meta = el("div", "run-history-meta");
       const badge = el("span", "run-history-difficulty", run.difficultyLabel || label(run.difficulty));
       badge.dataset.difficulty = run.difficulty;
-      const rank = rankBadge(doc, historyRunRank(run));
+      const rank = rankBadge(doc, run.failed ? "F" : historyRunRank(run));
       if (rank) meta.append(rank);
       meta.append(badge);
+      if (run.failed) meta.append(el("span", "run-history-failed", "Out of HP"));
       if (run.mode) meta.append(el("span", "run-history-mode", run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? "Multiplayer \xB7 1v1" : "Campaign"));
       const credits = el("div", "run-history-credits");
       const player = el("span", "run-history-player", playerName(run.nickname));
@@ -30305,8 +30445,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       list2.append(item);
     }
   };
-  search.addEventListener("input", redraw);
-  diff2.addEventListener("change", redraw);
+  search.addEventListener("input", () => { filters.query = search.value; state2.page = 1; redraw(); });
   redraw();
 }
 
@@ -36259,7 +36398,7 @@ function personalFreeRankRuns() {
   if (freeRankRuns) return freeRankRuns;
   freeRankRuns = /* @__PURE__ */ new Map();
   for (const row of readRunHistory()) {
-    if (row.mode !== "free" && row.mode !== "campaign") continue;
+    if (row.failed || row.mode !== "free" && row.mode !== "campaign") continue;
     const key = row.trackId + "/" + row.difficulty, rows = freeRankRuns.get(key) ?? [];
     rows.push(row);
     freeRankRuns.set(key, rows);
@@ -36772,7 +36911,11 @@ async function loadHistoryStats(run) {
 function renderScores() {
   renderVideoExports();
   const byId = new Map([...tracks, ...custom].map((track) => [track.id, track]));
-  const legacy = Object.entries(store.leaderboardExp58).flatMap(([key, rows]) => {
+  const legacyScores = [
+    ...Object.entries(store.leaderboardExp58),
+    ...(store.campaignSaves?.slots ?? []).flatMap(slot => Object.entries(slot.scores ?? {}).map(([key, rows]) => [key, Array.isArray(rows) ? rows.map(row => ({ ...row, mode: "campaign", nickname: row.nickname || slot.nickname })) : []]))
+  ];
+  const legacy = legacyScores.flatMap(([key, rows]) => {
     const split = key.lastIndexOf("/"), trackId = key.slice(0, split), difficulty = key.slice(split + 1);
     const t = byId.get(trackId);
     return Array.isArray(rows) ? rows.map((r) => ({ ...r, trackId, difficulty, title: t?.title ?? "Removed local song", mode: r.mode ?? (t?.official ? "campaign" : "free") })) : [];
@@ -38699,7 +38842,7 @@ async function saveCompletedDuel(g) {
   }
   online.saving = true;
   if (pendingPartyRun === g) pendingPartyRun = null;
-  const fingerprint3 = chartFingerprint(g.chart), date = (/* @__PURE__ */ new Date()).toISOString();
+  const date = online.historySummary?.run?.date ?? (/* @__PURE__ */ new Date()).toISOString();
   const entry = { audio: g.track.duelAudio, chart: g.chart, events, opponent: {
     ...opponent,
     ...!opponent.stageDog && validCampaignCompanion(online.stageDog) ? { stageDog: stageDogId(online.stageDog) } : {},
@@ -38719,25 +38862,7 @@ async function saveCompletedDuel(g) {
       if (game === g) set("partyCampaignReport", "Campaign progress saved for your profile.");
     }
   }
-  const saved = saveRun({
-    trackId: g.track.id,
-    title: g.track.title,
-    difficulty: g.diff,
-    difficultyLabel: difficultyName(g.track, g.diff),
-    mode: "multiplayer",
-    date,
-    nickname: g.nickname,
-    ...online.result,
-    stats: online.campaignResult,
-    rawScore: online.result.score,
-    score: modifierAdjustedScore(online.result.score, g.modifier),
-    chartVersion: g.chart.version ?? "",
-    fingerprint: fingerprint3,
-    settings: g.prefs,
-    appearance: replaySkinSnapshot(g.appearance, g.replaySkinIds),
-    stageCompanion: g.runStageCompanion,
-    useRecordedAdvance: true
-  });
+  const saved = online.historySummary ?? saveRun(partyHistoryEntry(g, date));
   online.run = saved.run;
   sessionDuel = { id: saved.run.id, entry };
   let durable = false;
@@ -38794,12 +38919,22 @@ function failSoloLife(g) {
   g.ended = true;
   g.clock.pause();
   cancelAnimationFrame(g.raf);
+  const offsets = g.engine.offsets;
+  const failed = saveRun({
+    trackId: g.track.id, title: g.track.title, titleStyle: 1, difficulty: g.diff, mode: g.mode,
+    nickname: g.nickname, failed: true,
+    score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score,
+    accuracy: g.engine.accuracy, maxCombo: g.engine.maxCombo, settings: g.prefs,
+    stats: { counts: g.engine.counts, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
+      meanOffset: offsets.length ? offsets.reduce((a,b)=>a+b,0)/offsets.length*1000 : undefined }
+  });
+  const historyNote = failed.stored ? "This attempt is saved in History only." : "This attempt is available in History for this session.";
   const where = g.mode === "campaign" ? "Campaign progress and scores are unchanged." : "Your best scores are unchanged.";
   const sprite = g.stageDogSprite;
   const showFall = sprite && !sprite.hidden && getComputedStyle(sprite).display !== "none" &&
     g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
   modalOpen(
-    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. This unfinished run is not saved. ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
+    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
     <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button></div>`,
     { soloLifeRetry: restart, soloLifeLeave: leavePlaySession }
@@ -38825,6 +38960,28 @@ function playSoloHpFall(g, dog) {
   }
   draw(started);
 }
+function partyHistoryEntry(g, date = new Date().toISOString()) {
+  const online = g.online;
+  return {
+    trackId: g.track.id,
+    title: g.track.title,
+    difficulty: g.diff,
+    difficultyLabel: difficultyName(g.track, g.diff),
+    mode: "multiplayer",
+    date,
+    nickname: g.nickname,
+    ...online.result,
+    stats: online.campaignResult,
+    rawScore: online.result.score,
+    score: modifierAdjustedScore(online.result.score, g.modifier),
+    chartVersion: g.chart.version ?? "",
+    fingerprint: chartFingerprint(g.chart),
+    settings: g.prefs,
+    appearance: replaySkinSnapshot(g.appearance, g.replaySkinIds),
+    stageCompanion: g.runStageCompanion,
+    useRecordedAdvance: true
+  };
+}
 function finish() {
   const g = game;
   if (!g || g.ended) return;
@@ -38847,6 +39004,7 @@ function finish() {
     if (settingsModal.open && pauseSettingsGame === g) closeSettings();
     g.online.result = { score: r.score, accuracy: r.accuracy, maxCombo: r.maxCombo };
     g.online.campaignResult = r;
+    g.online.historySummary = saveRun(partyHistoryEntry(g));
     pendingPartyRun = g;
     const coop = g.online.kind === "coop";
     g.online.events = g.recorder.snapshot();
@@ -39931,6 +40089,7 @@ async function addAlbumChapters() {
   if (partyInfo) renderPartyMode();
 }
 void loadThree();
+void loadRunSummaryArchive();
 (async () => {
   try {
     tracks = await loadStarterChapter();

@@ -1,0 +1,18 @@
+#scoreTable .run-history-controls{align-items:end;gap:8px 12px}
+#scoreTable .history-filter-field{display:grid;gap:4px;min-width:0;font-size:.81rem;color:#e3cbb9;flex:0 1 11rem}
+#scoreTable .history-filter-field select,#scoreTable .history-page-jump input{min-width:0;border:1px solid #816451;background:#29201c;color:#f8e6d6;padding:.42rem .55rem;min-height:42px;border-radius:7px;box-sizing:border-box}
+#scoreTable .history-advanced{margin:.7rem 0;border:1px solid #755846;border-radius:10px;background:#281f1b;padding:.6rem .75rem}
+#scoreTable .history-advanced summary{cursor:pointer;font-weight:700;color:#edccad}
+#scoreTable .history-filter-grid{display:flex;flex-wrap:wrap;gap:.55rem .7rem;align-items:end;margin-top:.7rem}
+#scoreTable .history-reset{min-height:42px}
+#scoreTable .run-history-pagination{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.4rem;padding:.45rem 0 .75rem}
+#scoreTable .run-history-pagination[hidden]{display:none}
+#scoreTable .run-history-pagination:last-child{padding-top:.95rem}
+#scoreTable .run-history-pagination button{min-height:40px;padding:.4rem .59rem;font-size:.79rem}
+#scoreTable .history-page-jump{display:flex;align-items:center;gap:.4rem;color:#ead0b8;margin:0 .4rem;font-size:.8rem}
+#scoreTable .history-page-jump input{width:3.6rem}
+#scoreTable .run-history-failed{color:#ffd2af;background:#4f3026;border:1px solid #8c5940;border-radius:5px;padding:1px 5px;font-size:.71rem}
+@media(max-width:480px){
+ #scoreTable .history-filter-field{flex:1 1 120px}
+ #scoreTable .history-page-jump{order:1;justify-content:center;flex-basis:100%}
+}
