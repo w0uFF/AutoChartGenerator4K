@@ -1,0 +1,49 @@
+.player-guide { --guide-halo: #ffd1a0; }
+.guide-first-actions { min-width: min(100%, 290px); }
+.guide-first-actions .guide-bind-status { min-height: 2.8em; font-size: .89rem; }
+.guide-binds { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .45rem; }
+.guide-binds button { display: grid; justify-items: center; gap: .32rem; min-width: 0; min-height: 60px; padding: .38rem .45rem; }
+.guide-binds kbd { font-size: 1.12rem; }
+.guide-binds small { color: #e2d4c7; white-space: nowrap; }
+.guide-binds button[aria-pressed=true], .guide-step-buttons button[aria-pressed=true] { border-color: var(--guide-halo); background: #503525; color: #fff2df; }
+.guide-lesson, .guide-score, .guide-start { border: 1px solid var(--guide-border); border-radius: 16px; background: #261e1af5; padding: clamp(16px, 3vw, 30px); }
+.guide-lesson { display: grid; grid-template-columns: 1fr minmax(190px, 275px); gap: clamp(16px, 3vw, 38px); align-items: start; }
+.guide-lesson h2,.guide-score h2,.guide-start h2 { margin: 0 0 .65rem; line-height: 1.18; }
+.guide-lesson :is(p), .guide-score p, .guide-start p { line-height: 1.55; color: var(--guide-muted); margin: 0 0 .8rem; }
+.player-guide :is(.guide-lesson,.guide-score,.guide-start) .guide-kicker { color: #efc79f; font-size: .73rem; font-weight: 750; letter-spacing: .14em; margin-bottom: .45rem; }
+.guide-step-buttons { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: 1rem; }
+.guide-step-buttons button { min-height: 42px; }
+.guide-lesson .guide-instruction { border-inline-start: 3px solid var(--guide-halo); background: #392a20; padding: .75rem; min-height: 5em; border-radius: 0 8px 8px 0; }
+.guide-lesson .guide-tip { font-size: .91rem; }
+.guide-highway, .guide-library { display: grid; position: relative; margin: 0; isolation: isolate; }
+.guide-highway { grid-template: auto auto / 1fr; }
+.guide-library { grid-template: auto auto / 1fr; max-width: 800px; margin-block: .9rem; }
+.guide-highway img, .guide-library img { width: 100%; height: auto; display: block; border-radius: 10px; grid-area: 1 / 1; }
+.guide-highway figcaption, .guide-library figcaption { grid-area: 2 / 1; font-size: .78rem; color: var(--guide-muted); margin-top: .5rem; }
+.guide-spot { pointer-events: none; grid-area: 1 / 1; width: var(--w); height: var(--h); justify-self: start; align-self: start; position: relative; left: var(--x); top: var(--y); border: 2px solid var(--guide-halo); border-radius: 6px; box-shadow: 0 0 12px #f4a96276, inset 0 0 5px #f4a9625e; }
+.guide-highway .guide-spot { visibility: hidden; }
+.guide-highway[data-step=line] .guide-spot-line,.guide-highway[data-step=hold] .guide-spot-hold,.guide-highway[data-step=judge] .guide-spot-judge { visibility: visible; }
+.guide-spot-line { --x:5%; --y:77%; --w:90%; --h:12%; }
+.guide-spot-hold { --x:81%; --y:34%; --w:16%; --h:34%; }
+.guide-spot-judge { --x:26%; --y:25%; --w:49%; --h:13%; }
+.guide-library-import { --x:1.9%; --y:28%; --w:54%; --h:10.7%; }
+.guide-library-play { --x:60.5%; --y:89.5%; --w:38%; --h:7%; }
+.guide-score-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; margin-block: 1rem; }
+.guide-score-cards div { background:#34261d; border: 1px solid var(--guide-border); border-radius: 9px; padding: .72rem; }
+.guide-score-cards strong,.guide-score-cards span { display:block; }
+.guide-score-cards strong { color: #ffd1a0; }
+.guide-score-cards span { font-size: .86rem; margin-top: .3rem; }
+.guide-score details { border: 1px solid var(--guide-border); border-radius: 10px; }
+.guide-score summary { cursor:pointer; padding: .8rem; font-weight: 700; }
+.guide-score-detail { padding: .25rem .8rem .35rem; }
+.guide-score-detail h3 { margin-bottom:.35rem; font-size: 1rem; }
+.guide-score-detail table { width:100%; border-collapse:collapse; text-align:left; font-size:.88rem; margin-block:1rem; }
+.guide-score-detail :is(th,td) { padding:.4rem; border-bottom:1px solid var(--guide-border); }
+.guide-score-detail caption { text-align:left; color: #ffd1a0; margin-bottom:.5rem; }
+@media (max-width: 630px) {
+  .guide-first-actions { justify-items: stretch; min-width: 0; }
+  .guide-lesson { grid-template-columns: 1fr; }
+  .guide-highway { width: min(100%, 270px); justify-self:center; }
+  .guide-score-cards { grid-template-columns: 1fr; }
+}
+@media (forced-colors: active) {.guide-spot { border-color: Highlight; }}

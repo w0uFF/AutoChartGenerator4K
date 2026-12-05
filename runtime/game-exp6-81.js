@@ -35679,7 +35679,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=694", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=695", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35723,6 +35723,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     if (url2.href !== location.href) history.replaceState(history.state, "", url2);
   }
   if (pageChanged && tab === "guide") {
+    guideCaptureLane = -1;
     const guideUrl = new URL(location.href);
     if (guideUrl.searchParams.get("view") === "guide") {
       guideUrl.searchParams.delete("view");
@@ -35769,6 +35770,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   }
   campaignProfilePage.hide();
   if (t === "guide") {
+    syncGuideBindings("Choose a key to rebind it.");
     if (focus) $("playerGuideTitle").focus({ preventScroll: true });
     return;
   }
@@ -39554,6 +39556,68 @@ window.addEventListener("popstate", () => {
   if (wantsGuide() && tab !== "guide") tabTo("guide");
   else if (!wantsGuide() && tab === "guide") tabTo("home");
 });
+var guideCaptureLane = -1;
+var guideLaneButtons = [...$("playerGuideView").querySelectorAll("[data-guide-lane]")];
+function syncGuideBindings(message) {
+  for (const [lane, button] of guideLaneButtons.entries()) {
+    const armed = lane === guideCaptureLane;
+    const label2 = keyName(store.settings.keys[lane]);
+    button.querySelector("kbd").textContent = armed ? "…" : label2;
+    button.setAttribute("aria-pressed", String(armed));
+    button.setAttribute("aria-label", `Lane ${lane + 1}: ${armed ? "waiting for a key" : label2}`);
+  }
+  if (message) set("guideBindStatus", message);
+}
+for (const [lane, button] of guideLaneButtons.entries()) {
+  button.onclick = () => {
+    guideCaptureLane = lane;
+    syncGuideBindings(`Press a key for lane ${lane + 1}, or Escape to cancel.`);
+  };
+  button.addEventListener("blur", () => {
+    if (guideCaptureLane !== lane) return;
+    guideCaptureLane = -1;
+    syncGuideBindings("Key change canceled.");
+  });
+}
+document.addEventListener("keydown", (event) => {
+  const lane = guideCaptureLane;
+  if (tab !== "guide" || lane < 0 || !guideLaneButtons[lane]?.contains(document.activeElement) ||
+      event.code === "Tab" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return;
+  const code = event.code, before = store.settings.keys;
+  if (code === "Escape") {
+    guideCaptureLane = -1;
+    syncGuideBindings("Key change canceled.");
+    return;
+  }
+  if (!isBindableKey(code) || bindingIsTaken(store.settings, code, lane, 0)) {
+    syncGuideBindings("Choose an unused letter, number, or arrow key.");
+    return;
+  }
+  guideCaptureLane = -1;
+  store.settings.keys = before.map((key, index) => index === lane ? code : key);
+  if (!save()) {
+    store.settings.keys = before;
+    syncGuideBindings("Could not save your key. Browser storage may be unavailable.");
+    return;
+  }
+  syncControlBadges();
+  syncGuideBindings(`Lane ${lane + 1} saved: ${keyName(code)}.`);
+}, true);
+var guideStepCopy = {
+  line: "Let the arrows come to you. Tap the matching key as the moving arrow reaches the row of four stationary arrows.",
+  hold: "Start the hold when its arrowhead reaches the hit line. Keep that key down until the tail reaches the line to earn full credit.",
+  judge: "The judgment shows how close your press was to the beat. Marvelous is the tightest window. The number above it is your current combo."
+};
+var guideStepButtons = [...$("playerGuideView").querySelectorAll("[data-guide-step]")];
+for (const stepButton of guideStepButtons) stepButton.onclick = () => {
+  const step = stepButton.dataset.guideStep;
+  $("guideHighway").dataset.step = step;
+  set("guideStepText", guideStepCopy[step]);
+  for (const button of guideStepButtons) button.setAttribute("aria-pressed", String(button === stepButton));
+};
 if (wantsGuide()) tabTo("guide", { focus: false });
 async function addAlbumChapters() {
   const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter()]);

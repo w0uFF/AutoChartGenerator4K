@@ -13,7 +13,7 @@
 .dog-size-reset {align-self:flex-start}
 .dog-size-control {display:grid;grid-template-columns:auto minmax(70px,1fr) 3ch;gap:.45rem;align-items:center;font-size:.8rem}
 #game[data-dog-placement] .dog-hud-placement label:has([data-dog-size]) {grid-template-columns:6rem minmax(0,1fr) 3ch}
-</style><link rel="stylesheet" href="assets/life-mode.css?v=3"><link rel="stylesheet" href="assets/side-stage-tumble.css?v=91"><link rel="stylesheet" href="assets/side-stage-hd.css?v=91"><link rel="stylesheet" href="assets/ingame-hud.css?v=1"><link rel="stylesheet" href="assets/library-ui-690.css"><link rel="stylesheet" href="assets/stage-dog-idle-691.css"><link rel="stylesheet" href="assets/campaign-companion-692.css"><link rel="stylesheet" href="assets/player-guide-694.css"></head><body>
+</style><link rel="stylesheet" href="assets/life-mode.css?v=3"><link rel="stylesheet" href="assets/side-stage-tumble.css?v=91"><link rel="stylesheet" href="assets/side-stage-hd.css?v=91"><link rel="stylesheet" href="assets/ingame-hud.css?v=1"><link rel="stylesheet" href="assets/library-ui-690.css"><link rel="stylesheet" href="assets/stage-dog-idle-691.css"><link rel="stylesheet" href="assets/campaign-companion-692.css"><link rel="stylesheet" href="assets/player-guide-694.css"><link rel="stylesheet" href="assets/player-guide-695.css"></head><body>
 <header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><div id="partyIndicatorHost" hidden></div><span id="rendererStatus" hidden></span></header>
 <main id="menu"><section id="landingView" class="pf-landing" aria-labelledby="landingTitle">
  <div class="pf-hero">
@@ -324,10 +324,73 @@
     <button class="secondary" type="button" id="guideBack">Main menu</button>
   </div>
   <section class="guide-first" aria-labelledby="guide-first-title">
-    <div><p class="guide-kicker">YOUR FIRST TRACK</p><h2 id="guide-first-title">Start with four keys</h2>
-    <p>In Free Play, choose a built-in song on Easy. Tap when a note reaches the hit line. For a long note, hold the key until the end. On a touchscreen, use the four on-screen inputs.</p></div>
-    <div class="guide-first-actions"><div class="guide-keys" aria-label="Default keyboard controls, left to right: D, F, J, K"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></div>
-    <button class="primary" type="button" id="guidePlay">Go to Free Play</button></div>
+    <div><p class="guide-kicker">01 · SET UP</p><h2 id="guide-first-title">Make the four lanes yours</h2>
+    <p>Select a lane and press a letter, number, or arrow key. Changes save immediately. On a touchscreen, use the four on-screen inputs. Use Options → Controls for second keys or gamepad bindings.</p></div>
+    <div class="guide-first-actions">
+      <div class="guide-binds" role="group" aria-label="Primary keys, left to right">
+        <button type="button" class="secondary" data-guide-lane="0"><small>Lane 1</small><kbd>D</kbd></button>
+        <button type="button" class="secondary" data-guide-lane="1"><small>Lane 2</small><kbd>F</kbd></button>
+        <button type="button" class="secondary" data-guide-lane="2"><small>Lane 3</small><kbd>J</kbd></button>
+        <button type="button" class="secondary" data-guide-lane="3"><small>Lane 4</small><kbd>K</kbd></button>
+      </div>
+      <p id="guideBindStatus" class="guide-bind-status" role="status">Choose a key to rebind it.</p>
+    </div>
+  </section>
+  <section class="guide-lesson" aria-labelledby="guide-read-title">
+    <div class="guide-lesson-copy">
+      <p class="guide-kicker">02 · READ THE HIGHWAY</p><h2 id="guide-read-title">Tap, hold, and read the feedback</h2>
+      <p>These are real notes from a WuffBeat run. Pick a step to highlight that part of the screenshot.</p>
+      <div class="guide-step-buttons" role="group" aria-label="Highway illustration">
+        <button type="button" class="secondary" data-guide-step="line" aria-pressed="true" aria-controls="guideHighway">1. Hit line</button>
+        <button type="button" class="secondary" data-guide-step="hold" aria-pressed="false" aria-controls="guideHighway">2. Long note</button>
+        <button type="button" class="secondary" data-guide-step="judge" aria-pressed="false" aria-controls="guideHighway">3. Judgment</button>
+      </div>
+      <p id="guideStepText" class="guide-instruction" aria-live="polite">Let the arrows come to you. Tap the matching key as the moving arrow reaches the row of four stationary arrows.</p>
+      <p class="guide-tip">Try keeping your eyes just above the hit line so you can read the next few notes without following each arrow.</p>
+    </div>
+    <figure class="guide-highway" id="guideHighway" data-step="line">
+      <img src="assets/guide/read-the-lanes.webp" width="400" height="560" alt="Four-key WuffBeat playfield, with the hit line below the notes, an orange hold in the right lane, and a Marvelous judgment in the center" decoding="async">
+      <div class="guide-spot guide-spot-line" aria-hidden="true"></div><div class="guide-spot guide-spot-hold" aria-hidden="true"></div><div class="guide-spot guide-spot-judge" aria-hidden="true"></div>
+      <figcaption>Doggo Eye Joe · Normal · Default downward scroll</figcaption>
+    </figure>
+  </section>
+  <section class="guide-score" aria-labelledby="guide-score-title">
+    <p class="guide-kicker">03 · SCORING</p><h2 id="guide-score-title">How to score 1,000,000</h2>
+    <p><strong>Every chart has a base cap of 1,000,000.</strong> For a million in Standard, hit every note head with Marvelous timing, finish every hold, and avoid extra presses. For a standard solo million, leave HP on.</p>
+    <div class="guide-score-cards">
+      <div><strong>±25 ms</strong><span>Marvelous window in Standard</span></div>
+      <div><strong>75% / 25%</strong><span>Hold head / completion share</span></div>
+      <div><strong>No extra presses</strong><span>Empty-lane presses count as Misses in current play</span></div>
+    </div>
+    <details><summary>Full scoring and timing breakdown</summary>
+      <div class="guide-score-detail">
+        <p>On each fresh lane press, the engine looks for the closest unhit note in that lane inside the timing window. Early and late hits are judged by the same windows. Nothing happens just because time passes between notes; an <em>extra press</em> during gameplay is what can add an empty-press Miss.</p>
+        <table><caption>Standard timing and points before normalization</caption><thead><tr><th scope="col">Judgment</th><th scope="col">Timing error</th><th scope="col">Points</th></tr></thead><tbody>
+          <tr><th scope="row">Marvelous</th><td>up to ±25 ms</td><td>1,000</td></tr>
+          <tr><th scope="row">Perfect</th><td>up to ±50 ms</td><td>950</td></tr>
+          <tr><th scope="row">Great</th><td>up to ±85 ms</td><td>750</td></tr>
+          <tr><th scope="row">Good</th><td>up to ±120 ms</td><td>450</td></tr>
+          <tr><th scope="row">Bad</th><td>up to ±160 ms</td><td>150</td></tr>
+          <tr><th scope="row">Miss</th><td>outside the window or no matching note</td><td>0</td></tr>
+        </tbody></table>
+        <h3>Long notes</h3><p>Press when the head reaches the line. The head determines the judgment; you do not need a second tap at the tail. Release within the last 75 ms or hold through the end to get full credit. Releasing sooner keeps the head judgment and accuracy but earns only 75% of that judgment’s score. Early release does not add a Miss or break an existing combo by itself. A missed head is still a Miss.</p>
+        <h3>Extra presses and combo</h3><p>Do not tap through the gaps to keep time: if there is no hittable note on that lane, the press is a Miss, even between notes. If one note is due and you press all four lanes, the correct lane can earn its judgment while the other three add Misses. Marvelous through Good build combo; Bad and Miss normally break it. Combo is tracked separately and is not a score multiplier.</p>
+        <h3>Score versus accuracy</h3><p>Base score is earned points divided by the maximum points for the chart’s notes plus any extra presses, scaled to 1,000,000. Accuracy uses judgment weights for notes judged so far, counting Misses as zero but ignoring the hold completion penalty. On a 100-note chart, 99 Marvelous notes and one Marvelous hold dropped early give 997,500 and 100% accuracy if nothing else is missed.</p>
+        <h3>Ranks and survival</h3><p>Rank is based on accuracy, not the score number: SSS is 100%, SS starts at 99.5%, and S starts at 98%. A dropped hold can therefore leave you with an SSS rank but cost you the million. With HP On, misses drain the gauge; hits recover some HP, and zero HP ends a solo run.</p>
+        <h3>When the displayed score differs</h3><p>In solo play, HP Off lets you finish without failing from HP, but halves the final score. Strict Timing narrows windows by 25% and adds 3% to score; Lenient Timing widens them by 25% and subtracts 3%. Private duels can apply a difficulty bonus. Those adjustments are separate from the million-point base score.</p>
+        <h3>Practice for a million</h3><p>Start on Easy, aim for Marvelous rather than just a full combo, and hold through every tail. Check your average timing in History: a negative offset means early, a positive one means late. If you consistently lean one way, try Calibrate Timing and run the same chart again.</p>
+      </div>
+    </details>
+  </section>
+  <section class="guide-start" aria-labelledby="guide-start-title">
+    <p class="guide-kicker">04 · PLAY A TRACK</p><h2 id="guide-start-title">Find your first song</h2>
+    <p>In Free Play, choose a built-in song, select <strong>Easy</strong>, and press <strong>Play Track</strong>. To use your own audio, choose <strong>Import or generate</strong> instead.</p>
+    <figure class="guide-library">
+      <img src="assets/guide/pick-a-track.webp" width="800" height="507" loading="lazy" decoding="async" alt="Free Play song library. Import or generate is on the left. The difficulty choices and Play Track are on the right.">
+      <div class="guide-spot guide-library-import" aria-hidden="true"></div><div class="guide-spot guide-library-play" aria-hidden="true"></div>
+      <figcaption>Free Play · Import or generate on the left; Play Track on the right.</figcaption>
+    </figure>
+    <button class="primary" type="button" id="guidePlay">Go to Free Play</button>
   </section>
   <section aria-labelledby="guide-topics-title">
     <h2 id="guide-topics-title">Explore the game</h2>
@@ -343,7 +406,7 @@
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v6.94 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v6.95 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -360,4 +423,4 @@
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script type="module" src="runtime/game-exp6-81.js?content=cfaf4885a0d09ab3"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script type="module" src="runtime/game-exp6-81.js?content=c714e2b60708b035"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>
