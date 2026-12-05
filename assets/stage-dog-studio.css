@@ -1,0 +1,53 @@
+#settingsModal #settingsPane6 .customization-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#settingsModal #settingsPane6 .customization-tabs [role=tab]{min-width:0;white-space:normal;line-height:1.12;padding-inline:5px}
+.dog-studio{display:grid;gap:14px;min-width:0;color:#f4e3d3;container:dog-studio/inline-size}
+.dog-studio .dog-studio-head{height:auto;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;padding:0;border:0;background:none}
+.dog-studio h4{margin:0;font-size:1.24rem;letter-spacing:-.02em;color:#ffe2c0}
+.dog-studio p{margin:0;color:#d9bfa9;line-height:1.38;font-size:.81rem}
+.dog-studio .dog-toggle{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:5px 9px;border-radius:8px;background:#231a17;border:1px solid #87654b9c;color:#f8dfc7;font-weight:700;font-size:.81rem}
+.dog-roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-width:0}
+.dog-roster button.dog-card{display:grid;place-items:center;min-width:0;min-height:112px;text-align:center;padding:7px 3px;color:#ffdfbf;background:linear-gradient(160deg,#493121,#221917);border:1px solid #896447;line-height:1.2}
+.dog-roster button.dog-card[aria-pressed=true]{border:2px solid #ffc38c;padding:6px 2px;background:linear-gradient(145deg,#67422a,#35241c);box-shadow:inset 0 0 0 2px #ffc38c26}
+.dog-roster button.dog-card:hover{background:#65452e}
+.dog-card strong{font-size:.77rem;overflow-wrap:anywhere}
+.dog-card small{font-size:.66rem;color:#d4b8a0}
+.dog-sprite{width:var(--dog-width,52px);aspect-ratio:192/242;background-repeat:no-repeat;background-size:400% var(--pose-rows,400%);display:block}
+.dog-sprite[data-dog=beauceron]{background-image:url("side-stage/beauceron.webp")}
+.dog-sprite[data-dog=corgi]{background-image:url("side-stage/corgi.webp");--pose-rows:200%}
+.dog-sprite[data-dog=collie]{background-image:url("side-stage/collie.webp");--pose-rows:200%}
+.dog-demo{border:1px solid #865f498a;border-radius:11px;overflow:hidden;background:#2c201b;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-width:0}
+.dog-demo-view{position:relative;min-width:0;min-height:176px;display:grid;place-items:center;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 70% 91%,#64402c 0,transparent 58%),linear-gradient(150deg,#1d1b20,#29212a);overflow:hidden}
+.dog-demo-view:active{cursor:grabbing}
+.dog-demo-track{position:absolute;inset:10% 34%;border:1px solid #c3936b77;border-radius:6px;background:linear-gradient(180deg,transparent 76%,#eac39c97 77%,transparent 78%),repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),#bea48344 calc(25% - 1px) 25%),#1c1c20}
+#dogStudioDancer{position:absolute;--dog-width:clamp(34px,24cqw,76px);inset-inline-start:var(--dog-x,74%);inset-block-start:var(--dog-y,72%);transform:translate(-50%,-35%);pointer-events:none}
+.dog-demo-controls{display:grid;gap:9px;padding:12px;min-width:0}
+.dog-demo-controls strong{color:#ffe2c0}
+#dogStudioSong{overflow-wrap:anywhere}
+.dog-demo-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.dog-demo-buttons button{padding:7px 9px;min-height:42px;border-color:#a47b5c;background:#3e2a20;color:#ffe0bf;font-size:.75rem}
+.dog-demo-buttons button:hover{background:#5b3e2f}
+.dog-position{display:grid;grid-template-columns:auto minmax(55px,1fr);align-items:center;gap:5px 8px;padding:3px 0 6px;border:0;margin:0;min-width:0}
+.dog-position legend{font-weight:750;color:#ffe2c0;padding:0;margin-bottom:3px}
+.dog-position label{font-size:.73rem;color:#dec2aa}
+.dog-position input{padding:0;margin:0;width:100%;max-width:none;accent-color:#e4a36f}
+.dog-studio p.dog-studio-help{font-size:.73rem}
+@container dog-studio (max-width:380px){.dog-demo{grid-template-columns:1fr}.dog-demo-view{min-height:166px}.dog-demo-controls{padding:9px}}
+@media(max-width:480px){#settingsModal #settingsPane6 .customization-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dog-sprite[data-dog=husky]{background-image:url("side-stage/husky.webp");--pose-rows:200%}
+.dog-sprite[data-dog=basset]{background-image:url("side-stage/basset.webp");--pose-rows:200%}
+.dog-sprite[data-dog=swiss]{background-image:url("side-stage/swiss.webp");--pose-rows:200%}
+.dog-sprite[data-dog=aussie]{background-image:url("side-stage/aussie.webp");--pose-rows:200%}
+.dog-sprite[data-dog=malinois]{background-image:url("side-stage/malinois.webp")}
+@container dog-studio (min-width:540px){.dog-roster{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dog-studio-body{display:grid;gap:12px;min-width:0}
+@container dog-studio (min-width:580px){
+ .dog-studio-body{grid-template-columns:minmax(210px,.9fr) minmax(0,1.1fr);align-items:start}
+ .dog-roster{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dog-roster button.dog-card{grid-template-columns:40px minmax(0,1fr);grid-template-rows:1fr 1fr;min-height:68px;column-gap:5px;text-align:start;padding-inline:5px}
+ .dog-card .dog-sprite{--dog-width:38px;grid-row:1/-1}
+ .dog-card strong{align-self:end;justify-self:start}
+ .dog-card small{align-self:start;justify-self:start}
+ .dog-demo{grid-template-columns:1fr}
+ .dog-demo-view{min-height:156px}
+ .dog-demo-controls{padding:9px}
+}

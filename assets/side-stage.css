@@ -33,3 +33,11 @@
  inset-inline-start:var(--side-stage-x,calc(50% + 260px)); inset-inline-end:auto;
 }
 #game:not([data-online]) > .game-layout > #stageDog[data-no-room] {display:none}
+#game:not([data-online]) > .game-layout > #stageDog {
+ inset-block-start:var(--side-stage-y,auto); inset-block-end:auto;
+}
+#game > .game-layout > .side-stage[data-dog=husky]{background-image:url("side-stage/husky.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog=basset]{background-image:url("side-stage/basset.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog=swiss]{background-image:url("side-stage/swiss.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog=aussie]{background-image:url("side-stage/aussie.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog=malinois]{background-image:url("side-stage/malinois.webp")}

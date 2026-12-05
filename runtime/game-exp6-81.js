@@ -28726,7 +28726,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .34 }), autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -28744,6 +28744,7 @@ s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
 s.stageDog = stageDogId(s.stageDog);
 s.stageDogMotion = stageDogMode(s.stageDogMotion);
+s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 if (typeof s.previewAutoplay !== "boolean") s.previewAutoplay = DEFAULT_SETTINGS.previewAutoplay;
 if (typeof s.inputOverlay !== "boolean") s.inputOverlay = false;
 s.autoRecordRuns = s.autoRecordRuns === true;
@@ -29032,6 +29033,7 @@ function setupSongPreview({ element, decode: decode2, getContext, preferences, a
       else show();
     },
     state: state2,
+    visualClock: () => clock,
     playTrack(track) {
       if (!track) return;
       if (track !== selected2) {
@@ -32425,8 +32427,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Beat guides<small>Show subtle beat lines and stronger group markers. Timing is estimated when a beatmap has no tempo grid.</small></span><input id="optBeatGuides" type="checkbox" class="settings-switch"></label>
-       <label class="settingrow"><span class="settings-label">Stage dog<small>Choose the dancer beside your track.</small></span><select id="optStageDog"><option value="beauceron">Beauceron</option><option value="corgi">Corgi</option><option value="collie">Border Collie</option></select></label>
-       <label class="settingrow"><span class="settings-label">Stage dog motion<small>Animated, still or hidden. The dog stays off the lanes.</small></span><select id="optStageDogMotion"><option value="animated">Animated</option><option value="still">Still</option><option value="off">Off</option></select></label>
        <label class="settingrow"><span class="settings-label">Show FPS<small>Display live frames per second during gameplay. Hidden in replay videos.</small></span><input id="optShowFPS" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Renderer</span><select id="optRenderer"><option value="auto">Auto (WebGL preferred)</option><option value="canvas">Canvas compatibility</option></select></label>
       </div>
@@ -32445,6 +32445,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
        <button id="customizationSounds" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationSoundPane" tabindex="-1">Sounds</button>
        <button id="customizationLibrary" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationLibraryPane" tabindex="-1">Skin Library</button>
+       <button id="customizationDogs" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationDogsPane" tabindex="-1">Stage Dogs</button>
       </div>
       <section id="customizationSkinPane" role="tabpanel" aria-labelledby="customizationSkins">
        <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden>${PERSPECTIVE_WARNING}</p>
@@ -32456,6 +32457,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       </section>
       <section id="customizationLibraryPane" role="tabpanel" aria-labelledby="customizationLibrary" hidden>
        ${skinLibraryMarkup}
+      </section>
+      <section id="customizationDogsPane" role="tabpanel" aria-labelledby="customizationDogs" hidden>
+       ${stageDogStudioMarkup}
       </section>
      `)}
     </div>
@@ -32493,7 +32497,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("autoRecordQuickSettings").hidden = !enabled;
       el("optRecordHits").disabled = el("optRecordSkin").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optStageDog: "stageDog", optStageDogMotion: "stageDogMotion" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
     };
@@ -32512,7 +32516,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
     };
     const setDisplay = (p) => {
-      setFields(p, ["optHallway", "optDirection", "optRenderer", "optStageDog", "optStageDogMotion"]);
+      setFields(p, ["optHallway", "optDirection", "optRenderer"]);
       el("optShowFPS").checked = p.showFPS;
       el("optBeatGuides").checked = p.beatGuides === true;
       el("optInputOverlay").checked = p.hudVisibility?.inputOverlay ?? p.inputOverlay;
@@ -32521,6 +32525,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       setGeneral(p);
       setAudio(p);
       setDisplay(p);
+      dogStudio.set(p);
       setFields(p, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
       soundOptions.set(normalizeSoundFx(p.soundFx));
       refreshSelectMenus(modal2);
@@ -32540,8 +32545,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           autoRecordSkin: el("optRecordSkin").value,
           showFPS: el("optShowFPS").checked,
           beatGuides: el("optBeatGuides").checked,
-          stageDog: stageDogId(el("optStageDog").value),
-          stageDogMotion: stageDogMode(el("optStageDogMotion").value),
+          ...dogStudio.read(),
           previewAutoplay: el("optAutoplay").checked,
           inputOverlay: el("optInputOverlay").checked,
           countdown: Number(el("optCountdown").value),
@@ -32661,6 +32665,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       setDirection("perspective");
       reportPerspectiveOnly();
     });
+    const dogStudio = mountStageDogStudio(el("customizationDogsPane"), modal2);
     const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, el, saveButton: el("saveOpts"), notes: returnToHud?.skin.notes ?? s2.skinId, hud: returnToHud?.skin.hud ?? s2.hudId, highwaySkin: returnToHud?.highwaySkin ?? s2.highwaySkin, gameplayBackground: returnToHud?.gameplayBackground ?? { skin: s2.gameplayBackgroundSkin, overrides: s2.gameplayBackgroundOverrides }, skinAllowed, onRemoved: (ids3) => {
       if (fallbackRemovedSkinSettings(s2, ids3) && !save2()) toast2("The skin was removed. Could not save fallback preferences; the game will choose a default.");
     } });
@@ -32679,6 +32684,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       highwaySkin: panel2.highwaySkin(),
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
+      stageDogs: dogStudio.read(),
       controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optInputOverlay", "optShowFPS", "optBeatGuides"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
@@ -32794,7 +32800,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("resetOpts").setAttribute("aria-label", `Restore ${resetName()} defaults`);
     }
     function resetName() {
-      return active === 6 ? activeCustomization === 1 ? "Sounds" : "Appearance" : resetNames[active];
+      return active === 6 ? ["Appearance", "Sounds", "Skin Library", "Stage Dogs"][activeCustomization] : resetNames[active];
     }
     function restoreControls() {
       keys3 = [...DEFAULT_KEYS];
@@ -32844,7 +32850,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         if (activeCustomization === 1) {
           const { uiVolume, gameVolume } = soundOptions.read();
           soundOptions.set({ ...normalizeSoundFx(DEFAULT_SETTINGS.soundFx), uiVolume, gameVolume });
-        } else restoreSkins();
+        } else if (activeCustomization === 3) dogStudio.set(DEFAULT_SETTINGS);
+        else restoreSkins();
       }
       refreshSelectMenus(modal2);
       reportReset(resetName());
@@ -32880,6 +32887,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       el("settingsScroll").scrollTop = 0;
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
+      dogStudio.active(i === 6 && activeCustomization === 3);
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
       if (compact.matches) {
@@ -32888,7 +32896,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       } else if (selected2.bottom > rail.bottom) tablist.scrollTop += selected2.bottom - rail.bottom;
       else if (selected2.top < rail.top) tablist.scrollTop -= rail.top - selected2.top;
     }
-    const customizationTabs = [el("customizationSkins"), el("customizationSounds"), el("customizationLibrary")];
+    const customizationTabs = [el("customizationSkins"), el("customizationSounds"), el("customizationLibrary"), el("customizationDogs")];
     function customize(i, focus = false) {
       activeCustomization = i;
       closeReset();
@@ -32901,6 +32909,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       const scroll = el("settingsScroll");
       scroll.scrollTop = 0;
+      dogStudio.active(active === 6 && i === 3);
       if (focus) customizationTabs[i].focus({ preventScroll: true });
     }
     for (const [i, tab2] of customizationTabs.entries()) {
@@ -32938,6 +32947,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       inputOverlayChanged = returnToHud.inputOverlayChanged;
       previewVolumeChanged = returnToHud.previewVolumeChanged === true;
       soundOptions.set(returnToHud.soundFx);
+      if (returnToHud.stageDogs) dogStudio.set(returnToHud.stageDogs);
       for (const [id, value] of Object.entries(returnToHud.controls)) {
         const control = el(id);
         if (control.type === "checkbox") control.checked = value;
@@ -33607,8 +33617,128 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
+var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Mochi", "Corgi"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["basset", "Biscotte", "Basset Hound"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"]];
+var stageDogStudioMarkup = `
+ <div class="dog-studio">
+  <header class="dog-studio-head">
+   <div><h4>Stage Dogs</h4><p>Choose who dances beside your track.</p></div>
+   <label class="dog-toggle"><span>Show dogs</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch"></label>
+  </header>
+  <div class="dog-studio-body">
+  <div class="dog-roster" role="group" aria-label="Choose your dog">
+   ${STAGE_DOGS.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false"><span class="dog-sprite" data-dog="${id}" aria-hidden="true"></span><strong>${name}</strong><small>${style}</small></button>`).join("")}
+  </div>
+  <div class="dog-demo">
+   <div class="dog-demo-view" id="dogStudioPlace" aria-hidden="true">
+    <i class="dog-demo-track"></i><span id="dogStudioDancer" class="dog-sprite"></span>
+   </div>
+   <div class="dog-demo-controls">
+    <div><strong>Dance preview</strong><p id="dogStudioSong" role="status">No track playing</p></div>
+    <div class="dog-demo-buttons"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button><button id="dogStudioShuffle" type="button" class="secondary">Random song</button></div>
+    <label class="dog-toggle"><span>Keep dogs still</span><input id="dogStudioStill" type="checkbox" class="settings-switch"></label>
+    <fieldset class="dog-position"><legend>Solo placement</legend>
+     <label for="dogStudioX">Left / right</label><input id="dogStudioX" type="range" min="0" max="100" step="1">
+     <label for="dogStudioY">Top / bottom</label><input id="dogStudioY" type="range" min="0" max="100" step="1">
+    </fieldset>
+    <p class="dog-studio-help">Drag the dog or use the sliders. In multiplayer, each dog stays outside its own track. Your visibility choice only affects your screen.</p>
+   </div>
+  </div>
+  </div>
+ </div>`;
+function normalizeStageDogPosition(value) {
+  const clean = (n, fallback) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+  return { x: clean(value?.x, .62), y: clean(value?.y, .34) };
+}
+function mountStageDogStudio(root, dialog) {
+  const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
+  const sprite = by("dogStudioDancer"), demo = by("dogStudioPlace"), enabled = by("dogStudioEnabled");
+  const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
+  const x = by("dogStudioX"), y = by("dogStudioY");
+  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, gesture = null;
+  const position = () => normalizeStageDogPosition({ x: Number(x.value) / 100, y: Number(y.value) / 100 });
+  function paintChoice() {
+    for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
+    if (sprite.dataset.dog !== dog) delete sprite.dataset.pose;
+    sprite.dataset.dog = dog;
+    sprite.hidden = !enabled.checked;
+    still.disabled = !enabled.checked;
+    const point = position(), px = point.x < .5 ? 13 + point.x / .5 * 18 : 69 + (point.x - .5) / .5 * 18;
+    sprite.style.setProperty("--dog-x", px + "%");
+    sprite.style.setProperty("--dog-y", (24 + point.y * 45) + "%");
+  }
+  function randomTrack() {
+    const state = songPreview.state();
+    const tracks = previewCatalog().filter((t) => t && !t.previewUnavailable);
+    const chosen = pickStartupPreview(tracks, state.track?.id);
+    if (chosen) songPreview.playTrack(chosen);
+  }
+  function tick() {
+    raf = 0;
+    if (!active || !dialog.open || !root.isConnected) return;
+    const g = game && !game.ended ? game : null;
+    const state = g ? null : songPreview.state();
+    const track = g?.track ?? state?.track;
+    const clock = g?.clock ?? songPreview.visualClock();
+    const playing = Boolean(clock?.playing);
+    const title = track?.title || "No track playing";
+    const line = g ? title + (playing ? " · Match audio" : " · Match paused") : state?.pending ? "Loading " + title + "…" : state?.problem || (playing ? "Now playing: " + title : "No track playing");
+    if (song.textContent !== line) song.textContent = line;
+    const label = playing ? "Pause preview" : "Play preview";
+    if (play.textContent !== label) play.textContent = label;
+    play.disabled = shuffle.disabled = Boolean(g || state?.pending);
+    let col = 0, bar = -1;
+    if (playing && track && enabled.checked && !still.checked && !stageDogReducedMotion.matches && !document.hidden) {
+      if (source !== clock || dance?.track !== track) {
+        source = clock;
+        const chart = g?.chart ?? track.charts?.normal ?? track.charts?.hard ?? Object.values(track.charts ?? {})[0];
+        dance = { clock, chart, track };
+      }
+      ({ col, bar } = stageDogCue(dance, clock.now()));
+    }
+    paintDogPose(sprite, col, bar, dance?.stageDogAccent);
+    raf = requestAnimationFrame(tick);
+  }
+  function setActive(value) {
+    if (active === value) return;
+    active = value;
+    cancelAnimationFrame(raf);
+    if (!active) return;
+    if (!game && !songPreview.state().playing && !songPreview.state().pending) randomTrack();
+    tick();
+  }
+  play.onclick = () => songPreview.state().playing ? songPreview.pause() : randomTrack();
+  shuffle.onclick = randomTrack;
+  for (const card of cards) card.onclick = () => { dog = stageDogId(card.dataset.choice); paintChoice(); };
+  for (const input of [x, y, enabled]) input.oninput = paintChoice;
+  function drag(e) {
+    const r = demo.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width));
+    x.value = String(Math.round((f < .5 ? Math.max(0, Math.min(.49, (f-.13)/.36)) : Math.max(.5, Math.min(1, .5+(f-.69)/.36))) * 100));
+    y.value = String(Math.round(Math.max(0, Math.min(1, ((e.clientY-r.top)/r.height-.24)/.45)) * 100));
+    paintChoice();
+  }
+  demo.onpointerdown = (e) => {
+    if (!enabled.checked || !e.isPrimary || e.button !== 0) return;
+    gesture = e.pointerId; demo.setPointerCapture(gesture); drag(e);
+  };
+  demo.onpointermove = (e) => { if (gesture === e.pointerId) drag(e); };
+  demo.onlostpointercapture = () => { gesture = null; };
+  dialog.addEventListener("close", () => setActive(false), {once:true});
+  return {
+    active: setActive,
+    set(p) {
+      dog = stageDogId(p.stageDog);
+      const mode = stageDogMode(p.stageDogMotion);
+      enabled.checked = mode !== "off"; still.checked = mode === "still";
+      const point = normalizeStageDogPosition(p.stageDogPosition);
+      x.value = String(Math.round(point.x * 100)); y.value = String(Math.round(point.y * 100));
+      paintChoice();
+    },
+    read() { return { stageDog: dog, stageDogMotion: !enabled.checked ? "off" : still.checked ? "still" : "animated", stageDogPosition: position() }; }
+  };
+}
 function stageDogId(value) {
-  return value === "corgi" || value === "collie" ? value : "beauceron";
+  return ["corgi", "collie", "husky", "basset", "swiss", "aussie", "malinois"].includes(value) ? value : "beauceron";
 }
 function stageDogMode(value) {
   return value === "off" || value === "still" ? value : "animated";
@@ -33627,10 +33757,22 @@ function placeSoloStageDog(g, sprite) {
   const stage = $("stage"), layout = sprite.parentElement;
   const place = () => {
     const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
-    const x = track.right - frame.left + Math.max(14, Math.min(24, frame.width * .015));
-    const size = Math.max(78, Math.min(168, innerWidth * .11));
+    const point = normalizeStageDogPosition(store.settings.stageDogPosition), left = point.x < .5;
+    const size = Math.max(78, Math.min(168, innerWidth * .11)), gap = Math.max(14, Math.min(24, frame.width * .015));
+    const trackEdge = left ? track.left - frame.left : track.right - frame.left;
+    const near = left ? trackEdge - gap - size : trackEdge + gap;
+    const far = left ? 8 : frame.width - size - 8;
+    const outward = left ? (.5 - point.x) / .5 : (point.x - .5) / .5;
+    // The default stays close to the track; the outer ends of the control reach the viewport edges.
+    const blend = Math.max(0, (outward - .24) / .76);
+    const x = near + (far - near) * blend, h = size * 242 / 192;
+    const bottom = Math.max(8, frame.height - h - Math.max(9, frame.height * .03));
+    let y = 8 + (bottom - 8) * point.y;
+    const stats = layout.querySelector(".game-side:not(.rightside)")?.getBoundingClientRect();
+    if (left && stats?.height && stats?.width && x < stats.right-frame.left && x+size > stats.left-frame.left && y < stats.bottom-frame.top && y+h > stats.top-frame.top) y = stats.bottom-frame.top + 10;
     sprite.style.setProperty("--side-stage-x", x + "px");
-    sprite.toggleAttribute("data-no-room", x + size + 8 > frame.width);
+    sprite.style.setProperty("--side-stage-y", y + "px");
+    sprite.toggleAttribute("data-no-room", near < 8 || near + size + 8 > frame.width || y + h > frame.height);
   };
   if (!g.stageDogObserver && typeof ResizeObserver === "function") {
     g.stageDogObserver = new ResizeObserver(place);
@@ -33650,6 +33792,7 @@ function syncStageDog(g) {
   if (g.online) {
     sprite.removeAttribute("data-no-room");
     sprite.style.removeProperty("--side-stage-x");
+    sprite.style.removeProperty("--side-stage-y");
   }
   g.stageDogSprite = sprite;
   g.peerStageDogSprite = peer;
@@ -33666,9 +33809,18 @@ function syncStageDog(g) {
 function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
+  const { col, bar } = g.stageDogMode === "animated" && !stageDogReducedMotion.matches ? stageDogCue(g, time) : { col: 0, bar: -1 };
+  paintDogPose(sprite, col, bar, g.stageDogAccent);
+  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDogPose(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2);
+}
+function stageDogCue(g, time) {
   let col = 0, bar = -1;
-  if (g.stageDogMode === "animated" && !stageDogReducedMotion.matches && time >= 0) {
-    const grid = g.beatGuides ?? (g.stageDogGrid === undefined ? g.stageDogGrid = beatGuideGrid(g.chart, g.clock.buffer) : g.stageDogGrid);
+  if (time >= 0) {
+    if (!g.beatGuides && g.stageDogGrid === undefined) {
+      const period = 60 / g.chart?.bpm;
+      g.stageDogGrid = beatGuideGrid(g.chart, g.clock.buffer) ?? (validPeriod(period) ? { segments: [segment(wrap(g.chart.notes?.[0]?.t ?? 0, period), period, 4)] } : null);
+    }
+    const grid = g.beatGuides ?? g.stageDogGrid;
     const segments = grid?.segments;
     if (segments?.length) {
       let i = g.stageDogSegment ?? 0;
@@ -33698,11 +33850,10 @@ function drawStageDog(g, time) {
       }
     }
   }
-  paintDogPose(sprite, col, bar, g.stageDogAccent);
-  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDogPose(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2);
+  return { col, bar };
 }
 function paintDogPose(sprite, col, bar, accent, variation = 0) {
-  const full = sprite.dataset.dog === "beauceron", phrase = bar + variation;
+  const full = sprite.dataset.dog === "beauceron" || sprite.dataset.dog === "malinois", phrase = bar + variation;
   let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
   if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
   const key = row + ":" + col;
@@ -34646,7 +34797,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=676", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=682", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
