@@ -27789,6 +27789,12 @@ var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
 var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 100, depth: 100 });
+const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525;
+function perspectiveFrame(width,height) {
+  const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
+  const w = PERSPECTIVE_DEMO_WIDTH * scale, h = PERSPECTIVE_DEMO_HEIGHT * scale;
+  return { w, h, x:(width-w)*.5, y:(height-h)*.8 };
+}
 function normalizePerspectiveCamera(value) {
   const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? clamp6(Math.round(v), -100, 200) : base;
   return { tilt: num(value?.tilt, 100), depth: num(value?.depth, 100) };
@@ -27802,14 +27808,15 @@ function perspectiveCameraSpec(value) {
 function projectedPlayfield(width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
   const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
-  const travel = horizontal ? width : height, span = horizontal ? height : width;
+  const frame = perspective ? perspectiveFrame(width,height) : {x:0,y:0,w:width,h:height};
+  const travel = horizontal ? width : frame.h, span = horizontal ? height : frame.w;
   const spec = perspectiveCameraSpec(camera);
   const depthScale = (p) => 1 / Math.max(.45, 1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
   const project = (u, p, elevation = 0) => {
     if (perspective) {
       const ratio = depthScale(p);
       const into = (ratio - spec.farScale) / (1 - spec.farScale);
-      return [width * 0.5 + (u - 0.5) * width * 0.9 * ratio, height * (spec.horizon + spec.spanY * into - elevation * ratio)];
+      return [frame.x + frame.w * 0.5 + (u - 0.5) * frame.w * 0.9 * ratio, frame.y + frame.h * (spec.horizon + spec.spanY * into - elevation * ratio)];
     }
     if (mode === "up") return [u * width, height * (1 - HIT * p)];
     if (mode === "left") return [width * (1 - HIT * p), u * height];
@@ -27817,16 +27824,16 @@ function projectedPlayfield(width, height, direction, camera) {
     return [u * width, height * HIT * p];
   };
   const bounds = perspective ? [-0.03, 1.105] : [0, 1 / HIT];
-  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec };
+  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec, frame };
 }
 function playfieldLaneAt(x, y, width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
   let across = x / width;
   if (mode === "left" || mode === "right") across = y / height;
   if (mode === "perspective") {
-    const spec = perspectiveCameraSpec(camera), far = spec.farScale;
-    const ratio = far + (1 - far) * clamp6((y / height - spec.horizon) / spec.spanY, 0, 2.1);
-    across = 0.5 + (x / width - 0.5) / (0.9 * ratio);
+    const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height);
+    const ratio = far + (1 - far) * clamp6(((y-frame.y) / frame.h - spec.horizon) / spec.spanY, 0, 2.1);
+    across = 0.5 + ((x-frame.x) / frame.w - 0.5) / (0.9 * ratio);
   }
   return clamp6(Math.floor(across * 4), 0, 3);
 }
@@ -27863,7 +27870,7 @@ function perspectiveDeck(source2, doc, camera) {
   if (!cache) { cache = new Map(); perspectiveDeckCache.set(source2, cache); }
   if (cache.has(key)) return cache.get(key);
   if (!doc?.createElement) return null;
-  const w = 384, h = 640, dest = doc.createElement("canvas");
+  const w = PERSPECTIVE_DEMO_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, dest = doc.createElement("canvas");
   dest.width = w;
   dest.height = h;
   const ctx2 = dest.getContext("2d");
@@ -27929,7 +27936,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     if (deck) {
       if (f.perspective) {
         const image2 = perspectiveDeck(deck, doc, camera);
-        if (image2) painter.sprite(image2, width / 2, height / 2, width, height, 0.96);
+        if (image2) painter.sprite(image2, f.frame.x + f.frame.w / 2, f.frame.y + f.frame.h / 2, f.frame.w, f.frame.h, 0.96);
       } else {
         const [a, b, c, d] = quad(f, 0, far, 1, near);
         painter.textureQuad(deck, [d, c, b, a], 0.96);
@@ -29083,6 +29090,11 @@ var ThreeStage = class {
   }
 };
 function createStage(host, skin, renderer = "auto", direction = "down", { mobile = false, camera } = {}) {
+  if (normalizeScrollDirection2(direction) === "perspective") {
+    const stage = skin && !skin.native ? createSkinnedStage(host,null,skin,visible2,mobile) : new CanvasStage(host,mobile);
+    stage.kind = "Perspective · Canvas";
+    return installScrollProjection(stage,{host,skin,direction,visible:visible2,camera});
+  }
   if (mobile && renderer !== "canvas") return createMobileBatchedPlayfield(host, skin, direction, visible2, (mode, fallbackCamera) => {
     const stage2 = skin && !skin.native ? createSkinnedStage(host, null, skin, visible2, true) : new CanvasStage(host, true);
     return installScrollProjection(stage2, { host, skin, direction: mode, visible: visible2, camera: fallbackCamera });
@@ -32666,7 +32678,7 @@ const CAMERA_DEMO_NOTES = Array.from({ length: 22 }, (_, i) => ({
 }));
 const CAMERA_DEMO_GRID = { segments: [{ t: 0, period: .5, meter: 4 }], duration: 6, estimated: false };
 function paintCameraDemo(canvas2, id, skin, { camera, time = .16, lead = 1.55, guides = true, keys = [] } = {}) {
-  const w = 360, h = 525, ctx2 = canvas2.getContext("2d");
+  const w = PERSPECTIVE_DEMO_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, ctx2 = canvas2.getContext("2d");
   if (!ctx2) return;
   if (canvas2.width !== w || canvas2.height !== h) { canvas2.width = w; canvas2.height = h; }
   ctx2.setTransform(1, 0, 0, 1, 0, 0);
