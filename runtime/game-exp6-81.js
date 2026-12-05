@@ -39572,6 +39572,15 @@ function startNextCampaignTrack(g) {
   dismissButton.disabled = true;
   void start({track:next.track,difficulty,campaignHandoff:true});
 }
+function leaveFailedRunForSongs() {
+  const g = game;
+  if (tab === "free" || tab === "campaign") return leavePlaySession();
+  exitGame();
+  if (g?.track && [...tracks,...custom].includes(g.track)) {
+    lastFreeSelection = { track:g.track,difficulty:g.diff };
+  }
+  tabTo("free",{ restoreFree:true });
+}
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
   drawStageDog(g,g.clock.now());
@@ -39602,8 +39611,8 @@ function failSoloLife(g) {
   modalOpen(
     `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
-    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
-    { soloLifeRetry: restart, soloLifeLeave: leavePlaySession, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
+    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
+    { soloLifeRetry: restart, soloLifeLeave: leaveFailedRunForSongs, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
   if (showFall) playSoloHpFall(g, dog);
 }
@@ -39791,8 +39800,8 @@ function finish() {
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
   const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
-    { back: leavePlaySession, again: restart, resultOptions: () => openSettings(),
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
+    { back: g.replay?.failed ? leaveFailedRunForSongs : leavePlaySession, again: restart, resultOptions: () => openSettings(),
       ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
       watchReplay(completedReplay);
