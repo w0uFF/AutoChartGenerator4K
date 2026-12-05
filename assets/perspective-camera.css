@@ -1,0 +1,14 @@
+#settingsModal .perspective-camera-options {
+ display:grid;grid-template-columns:minmax(0,1.05fr) minmax(110px,.95fr);align-items:center;gap:12px;
+ margin:7px 0 12px;padding:12px;border:1px solid #ac79576d;border-radius:10px;background:#291e1be6;
+}
+#settingsModal .perspective-camera-controls {display:grid;gap:6px;min-width:0}
+#settingsModal .perspective-camera-controls h4{margin:0;color:#ffe1bf;font-size:1rem}
+#settingsModal .perspective-camera-controls p{margin:0;color:#ddc1ad;font-size:.78rem}
+#settingsModal .perspective-camera-controls label{display:flex;justify-content:space-between;font-size:.8rem;color:#ffe1bf}
+#settingsModal .perspective-camera-controls input{width:100%;padding:0;margin:0;accent-color:#e4a36f}
+#settingsModal .perspective-camera-controls button{justify-self:start;min-height:42px;padding:6px 12px;background:#443025;border-color:#946a48;color:#f8dfc7;font-size:.8rem}
+#settingsModal #perspectiveCameraPreview{display:block;width:100%;height:auto;max-width:290px;justify-self:center;border:1px solid #735747;border-radius:8px}
+@media (max-width:560px){#settingsModal .perspective-camera-options{grid-template-columns:1fr}}
+#settingsModal .perspective-view-group {margin-top:14px}
+#settingsModal .perspective-view-group > h4 {margin:0;padding:7px 0;color:#ffe1bf;font-size:1rem}

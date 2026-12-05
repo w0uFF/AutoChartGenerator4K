@@ -3543,6 +3543,17 @@ function publicOpponentAppearance(appearance) {
   const known = (id, role) => official.get(id) === role ? id : ARROW;
   return { notes: known(appearance?.notes, "notes"), hud: known(appearance?.hud, "hud") };
 }
+// Only package-owned cosmetic IDs cross the wire. Imported files are never sent or selected by the receiver.
+var PUBLIC_DUEL_SKINS = new Set(["original", ARROW, "glass-circuit", "ember-glyph", "quartz-pulse", "ethereal-prism"]);
+var PUBLIC_DUEL_CAMPAIGN_SKINS = new Set(CAMPAIGN_REWARDS.filter(({role}) => role === "notes" || role === "hud").map(({id, assetId, role}) => (assetId ?? id) + ":" + role));
+function publicDuelAppearance(appearance) {
+  const valid = (id, role) => typeof id === "string" && (PUBLIC_DUEL_SKINS.has(id) || PUBLIC_DUEL_CAMPAIGN_SKINS.has(id + ":" + role)) ? id : ARROW;
+  return { notes: valid(appearance?.notes, "notes"), hud: valid(appearance?.hud, "hud"), highway: normalizeHighwaySkin(appearance?.highway) };
+}
+function publicDuelJudgment(kind, time, snapshotTime) {
+  if (!JUDGES.includes(kind) || !Number.isSafeInteger(time) || time < -1e4 || time > snapshotTime || snapshotTime - time > 650) return null;
+  return { kind, t: time };
+}
 function firstNote(notes, time) {
   let first = 0, last2 = notes.length;
   while (first < last2) {
@@ -3552,7 +3563,8 @@ function firstNote(notes, time) {
   }
   return first;
 }
-function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance, dog) {
+function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance, dog, judge, judgeTime) {
+  const at = Math.round(t * 1e3), judgment = publicDuelJudgment(judge, Math.round(judgeTime * 1e3), at);
   const notes = engine.notes;
   const judged = [];
   for (let i = firstNote(notes, t - 0.72); i < notes.length && notes[i].t <= t + 0.22 && judged.length < 48; i++) {
@@ -3568,19 +3580,36 @@ function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance, 
     holds: engine.holds.map((note) => note ? indexByNote.get(note) ?? -1 : -1),
     judged,
     ...dog !== undefined ? { stageDog: stageDogId(dog), stageMisses: engine.counts.Miss } : {},
-    ...appearance ? { appearance: publicOpponentAppearance(appearance) } : {}
+    ...appearance ? { appearance: publicDuelAppearance(appearance) } : {},
+    ...judgment ? { stageJudgment: judgment } : {}
   };
 }
 function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
   const playout = replay ? null : createOpponentPlayout(), noHolds = [-1, -1, -1, -1];
+  const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
+  const badge = !replay ? root.querySelector(".duel-peer-judgment") : null;
+  let liveHud = null, badgeKey = "", highway = DEFAULT_HIGHWAY;
+  let drawHolds = noHolds;
+  const liveVisible = (items, time, lead) => {
+    const out = [];
+    for (const i of drawHolds) {
+      const n = items[i];
+      if (n && n.end > time && n.lane >= 0 && n.lane < 4) out.push({ ...n, state: 2 });
+    }
+    for (let i = firstNote(items, time - 0.1); i < items.length && items[i].t <= time + lead + 0.05; i++) {
+      const n = items[i];
+      if (n.lane >= 0 && n.lane < 4 && !gone.has(i) && !drawHolds.includes(i)) out.push(n);
+    }
+    return out;
+  };
   let guides = null, lastFrame = -Infinity, closed = false, noteSkin = null, shown = null, gone = /* @__PURE__ */ new Set(), size2 = null, stageMisses = 0;
   const observer = !replay && typeof ResizeObserver === "function" ? new ResizeObserver(([entry]) => {
     size2 = [entry.contentRect.width, entry.contentRect.height];
@@ -3597,6 +3626,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       delete root.dataset.noteSkin;
     } else {
       delete root.dataset.hudSkin;
+      liveHud = null;
       root.style.removeProperty("--opponent-score-art");
       root.style.removeProperty("--opponent-combo-art");
     }
@@ -3614,14 +3644,18 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         noteSkin = skin;
         root.dataset.noteSkin = skin.id;
       } else {
+        liveHud = skin;
         root.dataset.hudSkin = skin.id;
-        for (const kind of ["score", "combo"]) root.style.setProperty("--opponent-" + kind + "-art", `url("${skinSpriteURL(skin, skin.hud[kind])}")`);
+        for (const kind of ["score", "combo"]) {
+          if (skin.native) root.style.removeProperty("--opponent-" + kind + "-art");
+          else root.style.setProperty("--opponent-" + kind + "-art", `url("${skinSpriteURL(skin, skin.hud[kind])}")`);
+        }
       }
       lastFrame = -Infinity;
     };
     const current = () => !closed && generation[role] === version;
     return Promise.resolve().then(() => getSkin(id)).then((skin) => {
-      if (!skin || skin.native) throw Error("Missing opponent skin");
+      if (!skin || (replay && skin.native)) throw Error("Missing opponent skin");
       apply(skin);
     }).catch(async () => {
       if (!current()) return;
@@ -3641,9 +3675,14 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   }
   function update(snapshot, stamp = performance.now()) {
     if (closed || !playout || !validOpponentSnapshot(snapshot) || !playout.push(snapshot, stamp)) return false;
-    const appearance2 = publicOpponentAppearance(snapshot.appearance);
+    const appearance2 = publicDuelAppearance(snapshot.appearance);
     useSkin("notes", appearance2.notes);
     useSkin("hud", appearance2.hud);
+    if (highway !== appearance2.highway) {
+      highway = appearance2.highway;
+      root.dataset.peerHighway = highway;
+      void preloadHighwayArt(highway, root.ownerDocument);
+    }
     return true;
   }
   function draw(stamp, localTime) {
@@ -3662,6 +3701,55 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       board.height = pxh;
     }
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (painter) {
+      const live = playout.frame(stamp, localTime);
+      if (live.shown && live.shown !== shown) {
+        shown = live.shown;
+        if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
+          if (shown.stageMisses > stageMisses) onStageMiss?.(localTime);
+          stageMisses = shown.stageMisses;
+        }
+        gone = new Set(shown.judged);
+        write(score, shown.score.toLocaleString());
+        write(combo, String(shown.combo));
+        write(accuracy, opponentAccuracy(shown.accuracy));
+      }
+      write(state2, shown ? live.stale ? "Waiting for update" : "Live" : "Waiting for opponent");
+      if (badge) {
+        const age = Math.round(live.time * 1e3);
+        const j = !live.stale ? publicDuelJudgment(shown?.stageJudgment?.kind, shown?.stageJudgment?.t, age) : null;
+        const key = j ? liveHud?.id + ":" + j.kind : "";
+        if (key !== badgeKey) {
+          badgeKey = key;
+          badge.hidden = !j;
+          badge.replaceChildren();
+          badge.dataset.grade = j?.kind ?? "";
+          if (j) {
+            const art = liveHud?.judgments?.[j.kind];
+            if (art && liveHud.sprites?.[art]) {
+              const img = root.ownerDocument.createElement("img");
+              img.alt = j.kind;
+              img.src = skinSpriteURL(liveHud, art);
+              badge.append(img);
+            } else badge.textContent = j.kind.toUpperCase();
+          }
+        }
+      }
+      const specific = view?.() ?? {};
+      const direction = normalizeScrollDirection2(specific.direction);
+      const lead = Number.isFinite(specific.speed) ? clamp6(specific.speed, 0.5, 3) : LOOKAHEAD;
+      if (root.dataset.peerView !== direction) root.dataset.peerView = direction;
+      if (root.dataset.peerLead !== String(lead)) root.dataset.peerLead = String(lead);
+      drawHolds = live.holds ?? noHolds;
+      drawProjectedField(painter, {
+        width, height, direction, camera: specific.camera,
+        notes, time: live.time + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
+        pressed: [Boolean(live.lit & 1), Boolean(live.lit & 2), Boolean(live.lit & 4), Boolean(live.lit & 8)],
+        keys: [], active: [], visible: liveVisible, skin: noteSkin?.sprites ? noteSkin : null,
+        highwaySkin: highway, doc: root.ownerDocument, guides
+      });
+      return;
+    }
     ctx2.clearRect(0, 0, width, height);
     if (turn === "up") {
       ctx2.translate(0, height);
@@ -3681,24 +3769,9 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       combo.textContent = String(replay.engine.combo);
       if (accuracy) accuracy.textContent = opponentAccuracy(replay.engine.accuracy);
     }
-    const live = playout?.frame(stamp, localTime);
-    if (live) {
-      if (live.shown !== shown) {
-        shown = live.shown;
-        if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
-          if (shown.stageMisses > stageMisses) onStageMiss?.(localTime);
-          stageMisses = shown.stageMisses;
-        }
-        gone = new Set(shown.judged);
-        write(score, shown.score.toLocaleString());
-        write(combo, String(shown.combo));
-        write(accuracy, opponentAccuracy(shown.accuracy));
-      }
-      write(state2, shown ? live.stale ? "Waiting for update" : "Live" : "Waiting for opponent");
-    }
-    const time = replay ? Math.max(0, localTime) + (localTime >= 0 ? replay.offset / 1e3 : 0) : live.time;
-    const lookahead = replay?.speed ?? LOOKAHEAD;
-    const litLane = (l) => replay ? replay.queue.pressed[l] : Boolean(live.lit & 1 << l);
+    const time = Math.max(0, localTime) + (localTime >= 0 ? replay.offset / 1e3 : 0);
+    const lookahead = replay.speed ?? LOOKAHEAD;
+    const litLane = (l) => replay.queue.pressed[l];
     const yFor = (t) => line2 - (t - time) * line2 / lookahead;
     const drawSprite2 = (id, x, y, dim = false) => {
       if (skin.sprites) {
@@ -3740,10 +3813,10 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       const lit = litLane(l);
       drawSprite2(lit ? skin.pressed[l] : skin.idle[l], (l + 0.5) * lw, line2, !lit);
     }
-    const holds = replay ? replay.engine.holds.map((n) => n ? replay.index.get(n) ?? -1 : -1) : live.holds ?? noHolds, visible4 = [];
+    const holds = replay.engine.holds.map((n) => n ? replay.index.get(n) ?? -1 : -1), visible4 = [];
     function note(index, holding = false) {
       const n = notes[index];
-      if (!n || (replay ? n.state === 1 : gone.has(index)) || n.lane < 0 || n.lane > 3) return;
+      if (!n || n.state === 1 || n.lane < 0 || n.lane > 3) return;
       const lane = n.lane, x = (lane + 0.5) * lw, y = holding ? line2 : yFor(n.t);
       if (y < -nh / 2 || y > line2 + nh / 2 || holding && n.end < time) return;
       const span = holdSpan(holding ? { ...n, state: 2 } : n, time, lookahead, line2);
@@ -3765,7 +3838,8 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   combo.textContent = "\u2014";
   if (accuracy) accuracy.textContent = "\u2014";
   root.hidden = false;
-  const appearance = publicOpponentAppearance(replay?.appearance);
+  if (!replay) root.dataset.peerHighway = highway;
+  const appearance = replay ? publicOpponentAppearance(replay.appearance) : publicDuelAppearance(null);
   const ready = Promise.all([useSkin("notes", appearance.notes), useSkin("hud", appearance.hud)]);
   return { ready, update, draw, setBeatGuides(grid) {
     guides = grid;
@@ -3776,6 +3850,14 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
     root.hidden = true;
     clearSkin("notes");
     clearSkin("hud");
+    delete root.dataset.peerView;
+    delete root.dataset.peerLead;
+    delete root.dataset.peerHighway;
+    if (badge) {
+      badge.hidden = true;
+      badge.replaceChildren();
+      delete badge.dataset.grade;
+    }
   } };
 }
 
@@ -24346,6 +24428,7 @@ function normalizeReplayAppearance(value) {
     ...backgroundSkin !== DEFAULT_BACKGROUND ? { backgroundSkin } : {},
     ...validBackgroundId(value.backgroundId) ? { backgroundId: value.backgroundId } : {},
     ...Object.hasOwn(value, "direction") ? { direction: normalizeScrollDirection(value.direction) } : {},
+    ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera(value.perspectiveCamera) } : {},
     ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {}
   };
 }
@@ -27244,16 +27327,27 @@ function normalizeScrollDirection2(value) {
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
-function projectedPlayfield(width, height, direction) {
+var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 0, depth: 50 });
+function normalizePerspectiveCamera(value) {
+  const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : base;
+  return { tilt: num(value?.tilt, 0), depth: num(value?.depth, 50) };
+}
+function perspectiveCameraSpec(value) {
+  const { tilt, depth } = normalizePerspectiveCamera(value), convergence = 1.5 + 2.1 * depth / 100;
+  const horizon = .14 + .31 * tilt / 100;
+  return { convergence, horizon, spanY: .8 - horizon, farScale: 1 / (1 + convergence), key: tilt + ":" + depth };
+}
+function projectedPlayfield(width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
   const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
   const travel = horizontal ? width : height, span = horizontal ? height : width;
-  const depthScale = (p) => 1 / (1 + 2.55 * (1 - clamp6(p, -0.2, 1.205)));
+  const spec = perspectiveCameraSpec(camera);
+  const depthScale = (p) => 1 / (1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
   const project = (u, p, elevation = 0) => {
     if (perspective) {
       const ratio = depthScale(p);
-      const into = (ratio - 1 / 3.55) / (1 - 1 / 3.55);
-      return [width * 0.5 + (u - 0.5) * width * 0.9 * ratio, height * (0.14 + 0.66 * into - elevation * ratio)];
+      const into = (ratio - spec.farScale) / (1 - spec.farScale);
+      return [width * 0.5 + (u - 0.5) * width * 0.9 * ratio, height * (spec.horizon + spec.spanY * into - elevation * ratio)];
     }
     if (mode === "up") return [u * width, height * (1 - HIT * p)];
     if (mode === "left") return [width * (1 - HIT * p), u * height];
@@ -27261,14 +27355,15 @@ function projectedPlayfield(width, height, direction) {
     return [u * width, height * HIT * p];
   };
   const bounds = perspective ? [-0.03, 1.105] : [0, 1 / HIT];
-  return { project, depthScale, span, travel, horizontal, perspective, bounds };
+  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec };
 }
-function playfieldLaneAt(x, y, width, height, direction) {
+function playfieldLaneAt(x, y, width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
   let across = x / width;
   if (mode === "left" || mode === "right") across = y / height;
   if (mode === "perspective") {
-    const far = 1 / 3.55, ratio = far + (1 - far) * clamp6((y / height - 0.14) / 0.66, 0, 1.36);
+    const spec = perspectiveCameraSpec(camera), far = spec.farScale;
+    const ratio = far + (1 - far) * clamp6((y / height - spec.horizon) / spec.spanY, 0, 2.1);
     across = 0.5 + (x / width - 0.5) / (0.9 * ratio);
   }
   return clamp6(Math.floor(across * 4), 0, 3);
@@ -27300,33 +27395,37 @@ function perspectivePad(painter, f, u, p, image2, color2, width, depth, lift, al
   else painter.poly(face, color2, alpha * 0.68);
 }
 var perspectiveDeckCache = /* @__PURE__ */ new WeakMap();
-function perspectiveDeck(source2, doc) {
-  if (perspectiveDeckCache.has(source2)) return perspectiveDeckCache.get(source2);
+function perspectiveDeck(source2, doc, camera) {
+  const key = perspectiveCameraSpec(camera).key;
+  let cache = perspectiveDeckCache.get(source2);
+  if (!cache) { cache = new Map(); perspectiveDeckCache.set(source2, cache); }
+  if (cache.has(key)) return cache.get(key);
   if (!doc?.createElement) return null;
   const w = 384, h = 640, dest = doc.createElement("canvas");
   dest.width = w;
   dest.height = h;
   const ctx2 = dest.getContext("2d");
   if (!ctx2) return null;
-  const f = projectedPlayfield(w, h, "perspective"), [far, near] = f.bounds;
+  const f = projectedPlayfield(w, h, "perspective", camera), [far, near] = f.bounds, spec = f.spec;
   const top = Math.max(0, Math.floor(f.project(0, far)[1])), bottom = Math.min(h, Math.ceil(f.project(0, near)[1]));
   const sourceW = source2.naturalWidth ?? source2.width, sourceH = source2.naturalHeight ?? source2.height;
   if (!sourceW || !sourceH) return null;
   for (let y = top; y < bottom; y++) {
-    const scale = 1 / 3.55 + ((y + 0.5) / h - 0.14) / 0.66 * (1 - 1 / 3.55);
-    const depth = clamp6(1 - (1 / scale - 1) / 2.55, far, near);
+    const scale = spec.farScale + ((y + 0.5) / h - spec.horizon) / spec.spanY * (1 - spec.farScale);
+    const depth = clamp6(1 - (1 / scale - 1) / spec.convergence, far, near);
     const sy = clamp6((depth - far) / (near - far) * sourceH - 0.5, 0, sourceH - 1);
     const left = f.project(0, depth)[0], right = f.project(1, depth)[0];
     ctx2.drawImage(source2, 0, sy, sourceW, 1, left, y, right - left, 1);
   }
-  perspectiveDeckCache.set(source2, dest);
+  if (cache.size >= 4) cache.delete(cache.keys().next().value);
+  cache.set(key, dest);
   return dest;
 }
 function flatSprite(painter, image2, x, y, w, h, alpha = 1, angle = 0) {
   if (image2 && w > 0 && h > 0) painter.sprite(image2, x, y, w, h, alpha, angle);
 }
-function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides }) {
-  const f = projectedPlayfield(width, height, direction), [far, near] = f.bounds;
+function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera }) {
+  const f = projectedPlayfield(width, height, direction, camera), [far, near] = f.bounds;
   const colors = skin?.colors ?? COLORS3;
   const starterSignal = f.perspective && skin?.id === "starter-signal";
   const starterDeck = f.perspective && highwaySkin === "starter-signal";
@@ -27368,7 +27467,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     }
     if (deck) {
       if (f.perspective) {
-        const image2 = perspectiveDeck(deck, doc);
+        const image2 = perspectiveDeck(deck, doc, camera);
         if (image2) painter.sprite(image2, width / 2, height / 2, width, height, 0.96);
       } else {
         const [a, b, c, d] = quad(f, 0, far, 1, near);
@@ -27651,10 +27750,11 @@ var ProjectedThreePainter = class {
     for (const tx of this.textures.values()) tx.dispose();
   }
 };
-function installScrollProjection(stage, { host, direction, skin, visible: visible4 }) {
+function installScrollProjection(stage, { host, direction, skin, visible: visible4, camera }) {
   const original = stage.draw.bind(stage), dispose = stage.dispose.bind(stage);
   let mode = normalizeScrollDirection2(direction), painter;
-  stage.laneAt = (x, y, width, height) => playfieldLaneAt(x, y, width, height, mode);
+  stage.laneAt = (x, y, width, height) => playfieldLaneAt(x, y, width, height, mode, camera);
+  stage.setPerspective = (value) => { camera = normalizePerspectiveCamera(value); };
   stage.setDirection = (value) => {
     const next = normalizeScrollDirection2(value);
     if (next !== mode) {
@@ -27676,7 +27776,7 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
       stage.ctx.setTransform(d, 0, 0, d, 0, 0);
       painter ??= new ProjectedCanvasPainter(stage.ctx, stage.mobile);
     } else painter ??= new ProjectedThreePainter(stage.T, stage.r);
-    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
+    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, camera, splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
   };
   stage.dispose = () => {
     painter?.dispose?.();
@@ -28005,9 +28105,9 @@ var MobileBatchedStage = class {
     this.canvas.remove();
   }
 };
-function createMobileBatchedPlayfield(host, skin, direction, visible4, createFallback) {
+function createMobileBatchedPlayfield(host, skin, direction, visible4, createFallback, camera) {
   let mode = normalizeScrollDirection2(direction), activity, failed = false, reduced = false, disposed = false;
-  const fallback = () => createFallback(mode);
+  const fallback = () => createFallback(mode, camera);
   function lose() {
     if (disposed || failed || !(activity instanceof MobileBatchedStage)) return;
     failed = true;
@@ -28040,7 +28140,8 @@ function createMobileBatchedPlayfield(host, skin, direction, visible4, createFal
       reduced = value;
       activity.mobileReduced = value;
     },
-    laneAt: (x, y, w, h) => playfieldLaneAt(x, y, w, h, mode),
+    laneAt: (x, y, w, h) => playfieldLaneAt(x, y, w, h, mode, camera),
+    setPerspective(value) { camera = normalizePerspectiveCamera(value); activity.setPerspective?.(camera); },
     setDirection(value) {
       const next = normalizeScrollDirection2(value);
       if (mode !== next) {
@@ -28513,11 +28614,11 @@ var ThreeStage = class {
     this.r.domElement.remove();
   }
 };
-function createStage(host, skin, renderer = "auto", direction = "down", { mobile = false } = {}) {
-  if (mobile && renderer !== "canvas") return createMobileBatchedPlayfield(host, skin, direction, visible2, (mode) => {
+function createStage(host, skin, renderer = "auto", direction = "down", { mobile = false, camera } = {}) {
+  if (mobile && renderer !== "canvas") return createMobileBatchedPlayfield(host, skin, direction, visible2, (mode, fallbackCamera) => {
     const stage2 = skin && !skin.native ? createSkinnedStage(host, null, skin, visible2, true) : new CanvasStage(host, true);
-    return installScrollProjection(stage2, { host, skin, direction: mode, visible: visible2 });
-  });
+    return installScrollProjection(stage2, { host, skin, direction: mode, visible: visible2, camera: fallbackCamera });
+  }, camera);
   const available2 = mobile || renderer === "canvas" ? null : three;
   let stage;
   if (skin && !skin.native) stage = createSkinnedStage(host, available2, skin, visible2, mobile);
@@ -28528,7 +28629,7 @@ function createStage(host, skin, renderer = "auto", direction = "down", { mobile
       console.warn("WebGL unavailable:", e);
     }
   }
-  return installScrollProjection(stage ?? new CanvasStage(host, mobile), { host, skin, direction, visible: visible2 });
+  return installScrollProjection(stage ?? new CanvasStage(host, mobile), { host, skin, direction, visible: visible2, camera });
 }
 
 // src/gamepad-controls.js
@@ -28730,7 +28831,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .34 }), autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .34 }), autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -28760,6 +28861,7 @@ s.gameplayBackgroundOverrides = normalizeBackgroundOverrides(s.gameplayBackgroun
 s.menuTheme = "calm";
 s.soundFx = normalizeSoundFx(s.soundFx);
 s.direction = normalizeScrollDirection(s.direction);
+s.perspectiveCamera = normalizePerspectiveCamera(s.perspectiveCamera);
 s.playfieldPosition = normalizePlayfieldPosition(s.playfieldPosition);
 for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]], ["countdown", [1, 3, 5]]]) {
   if (!allowed.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
@@ -32372,7 +32474,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
  <div class="settings-pane-heading"><h3>${sections[i][0]}</h3><p>${sections[i][1]}</p></div>
  ${content}
 </section>`;
-function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onSoundPreview, onAudioMusicPreview = () => {
+function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
   return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, returnToHud = null } = {}) => {
     const s2 = store2.settings;
@@ -32422,13 +32524,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      `)}
      ${settingsPane(4, `
       <div class="settings-group">
-       <div class="settingrow settings-note-direction">
-        <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
-        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}">${label2}</option>`).join("")}</select></div>
-        <button id="lockedNoteDirection" type="button" class="secondary" aria-disabled="true" aria-label="Note direction: Perspective highway, locked" hidden>Perspective highway <small>Locked</small></button>
-        <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
-       </div>
-       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Beat guides<small>Show subtle beat lines and stronger group markers. Timing is estimated when a beatmap has no tempo grid.</small></span><input id="optBeatGuides" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Show FPS<small>Display live frames per second during gameplay. Hidden in replay videos.</small></span><input id="optShowFPS" type="checkbox" class="settings-switch"></label>
@@ -32454,6 +32549,23 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationSkinPane" role="tabpanel" aria-labelledby="customizationSkins">
        <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden>${PERSPECTIVE_WARNING}</p>
        ${skinPanelMarkup}
+       <section class="settings-group perspective-view-group" aria-labelledby="playfieldViewHeading">
+        <h4 id="playfieldViewHeading">Playfield view</h4>
+       <div class="settingrow settings-note-direction">
+        <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
+        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}">${label2}</option>`).join("")}</select></div>
+        <button id="lockedNoteDirection" type="button" class="secondary" aria-disabled="true" aria-label="Note direction: Perspective highway, locked" hidden>Perspective highway <small>Locked</small></button>
+        <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
+       </div>
+       <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
+        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>Change how the track looks. Timing stays the same.</p></div>
+        <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="0" max="100" step="1">
+        <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="0" max="100" step="1">
+        <button id="perspectiveCameraReset" type="button" class="secondary">Reset camera</button></div>
+        <canvas id="perspectiveCameraPreview" width="270" height="174" role="img" aria-label="Perspective highway preview"></canvas>
+       </section>
+       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
+       </section>
       </section>
       <section id="customizationSoundPane" role="tabpanel" aria-labelledby="customizationSounds" hidden>
        ${soundCustomizationMarkup}
@@ -32520,15 +32632,20 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
     };
     const setDisplay = (p) => {
-      setFields(p, ["optHallway", "optDirection", "optRenderer"]);
+      setFields(p, ["optRenderer"]);
       el("optShowFPS").checked = p.showFPS;
       el("optBeatGuides").checked = p.beatGuides === true;
       el("optInputOverlay").checked = p.hudVisibility?.inputOverlay ?? p.inputOverlay;
+    };
+    const setPlayfield = (p) => {
+      setFields(p, ["optHallway", "optDirection"]);
+      setCameraDraft(p.perspectiveCamera);
     };
     const values2 = (p) => {
       setGeneral(p);
       setAudio(p);
       setDisplay(p);
+      setPlayfield(p);
       dogStudio.set(p);
       setFields(p, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
       soundOptions.set(normalizeSoundFx(p.soundFx));
@@ -32555,6 +32672,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           countdown: Number(el("optCountdown").value),
           hallway: el("optHallway").value,
           direction: el("optDirection").value,
+          perspectiveCamera: cameraDraft(),
           playfieldPosition: playfieldPosition2,
           renderer: el("optRenderer").value,
           highwaySkin: panel2.highwaySkin(),
@@ -32606,10 +32724,36 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     modal2.setAttribute("aria-labelledby", "settingsTitle");
     const perspectiveDialog = el("settingsPerspectiveConfirm"), directionInput = el("optDirection");
     const directionAllowed = (notes) => !notesRequirePerspective(notes) || directionInput.value === "perspective";
+    const tiltInput = el("optPerspectiveTilt"), depthInput = el("optPerspectiveDepth"), cameraPreview = el("perspectiveCameraPreview");
+    const cameraDraft = () => normalizePerspectiveCamera({ tilt: Number(tiltInput.value), depth: Number(depthInput.value) });
+    function setCameraDraft(value) {
+      const cam = normalizePerspectiveCamera(value);
+      tiltInput.value = String(cam.tilt);
+      depthInput.value = String(cam.depth);
+      refreshCameraPreview();
+    }
+    function refreshCameraPreview() {
+      const panel = el("perspectiveCameraOptions");
+      panel.hidden = directionInput.value !== "perspective";
+      if (panel.hidden) return;
+      const camera = cameraDraft(), context = cameraPreview.getContext("2d");
+      el("perspectiveTiltValue").value = camera.tilt + "%";
+      el("perspectiveDepthValue").value = camera.depth + "%";
+      if (!context) return;
+      drawProjectedField(new ProjectedCanvasPainter(context, true), {
+        width: cameraPreview.width, height: cameraPreview.height, direction: "perspective", camera,
+        notes: SIGNAL_SAMPLE, time: 0, lead: 1, active: [], visible: (notes) => notes, pressed: [false, false, false, false], keys: [],
+        highwaySkin: "starter-signal", doc: cameraPreview.ownerDocument
+      });
+    }
+    for (const control of [tiltInput, depthInput]) control.addEventListener("input", refreshCameraPreview);
+    directionInput.addEventListener("change", refreshCameraPreview);
+    el("perspectiveCameraReset").onclick = () => setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
     let pendingPerspective = null;
     function setDirection(value) {
       directionInput.value = value;
       refreshSelectMenus(directionInput);
+      refreshCameraPreview();
     }
     const lockedDirection = el("lockedNoteDirection"), directionAlert = el("perspectiveNotesAlert");
     function reportPerspectiveOnly() {
@@ -32673,7 +32817,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, el, saveButton: el("saveOpts"), notes: returnToHud?.skin.notes ?? s2.skinId, hud: returnToHud?.skin.hud ?? s2.hudId, highwaySkin: returnToHud?.highwaySkin ?? s2.highwaySkin, gameplayBackground: returnToHud?.gameplayBackground ?? { skin: s2.gameplayBackgroundSkin, overrides: s2.gameplayBackgroundOverrides }, skinAllowed, onRemoved: (ids3) => {
       if (fallbackRemovedSkinSettings(s2, ids3) && !save2()) toast2("The skin was removed. Could not save fallback preferences; the game will choose a default.");
     } });
-    el("openHudLiveEditor")?.addEventListener("click", () => onHudEdit({ fromPause, settingsReturn: {
+    const captureSettingsDraft = () => ({
       scrollTop: el("settingsScroll").scrollTop,
       sectionPath: [...sectionPath],
       keys: [...keys3],
@@ -32689,11 +32833,18 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optInputOverlay", "optShowFPS", "optBeatGuides"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optInputOverlay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
-    } }));
+    });
+    el("openHudLiveEditor")?.addEventListener("click", () => onHudEdit({ fromPause, settingsReturn: captureSettingsDraft() }));
+    const dogPlacement = el("dogOpenPlacement");
+    if (dogPlacement) {
+      dogPlacement.disabled = fromPause || onlineMatch;
+      if (dogPlacement.disabled) dogPlacement.title = "Open Options from the main menu to preview solo placement.";
+      dogPlacement.onclick = () => onDogPlacement?.(captureSettingsDraft());
+    }
     el("optInputOverlay").addEventListener("change", () => {
       inputOverlayChanged = true;
       delete hudVisibility.inputOverlay;
@@ -32821,6 +32972,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       playfieldPosition2 = CENTER_PLAYFIELD;
     }
     function restoreSkins() {
+      setPlayfield(DEFAULT_SETTINGS);
       panel2.reset();
       panel2.resetBackground();
       panel2.resetHighway();
@@ -32960,11 +33112,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
       syncAutoRecord();
       refreshSelectMenus(modal2);
+      refreshCameraPreview();
       onAudioMusicPreview(musicDraft());
       sectionPath = [...returnToHud.sectionPath];
-      activate(SETTINGS_SECTION.DISPLAY, false, { record: false });
+      activate(returnToHud.dogPlacement ? 6 : SETTINGS_SECTION.DISPLAY, false, { record: false });
+      if (returnToHud.dogPlacement) customize(3);
       el("settingsScroll").scrollTop = returnToHud.scrollTop;
-      el("openHudLiveEditor")?.focus({ preventScroll: true });
+      el(returnToHud.dogPlacement ? "dogOpenPlacement" : "openHudLiveEditor")?.focus({ preventScroll: true });
     } else activate(section, true);
     syncNoteDirection(panel2.draftNotes() || returnToHud?.skin.notes || s2.skinId);
     for (const id of ["optVolume", "optPreviewVolume"]) el(id).oninput = (e) => {
@@ -33640,11 +33794,7 @@ var stageDogStudioMarkup = `
     <div><strong>Dance preview</strong><p id="dogStudioSong" role="status">No track playing</p></div>
     <div class="dog-demo-buttons"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button><button id="dogStudioShuffle" type="button" class="secondary">Random song</button><button id="dogStudioMiss" type="button" class="secondary">Preview miss</button></div>
     <label class="dog-toggle"><span>Keep dogs still</span><input id="dogStudioStill" type="checkbox" class="settings-switch"></label>
-    <fieldset class="dog-position"><legend>Solo placement</legend>
-     <label for="dogStudioX">Left / right</label><input id="dogStudioX" type="range" min="0" max="100" step="1">
-     <label for="dogStudioY">Top / bottom</label><input id="dogStudioY" type="range" min="0" max="100" step="1">
-    </fieldset>
-    <p class="dog-studio-help">Drag the dog or use the sliders. In multiplayer, each dog stays outside its own track. Your visibility choice only affects your screen.</p>
+    <div class="dog-placement-entry"><button id="dogOpenPlacement" type="button" class="secondary">Place dog in game</button><p class="dog-studio-help">Preview your real solo playfield and HUD. In multiplayer, each dog stays outside its own track.</p></div>
    </div>
   </div>
   </div>
@@ -33657,9 +33807,8 @@ function mountStageDogStudio(root, dialog) {
   const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
   const sprite = by("dogStudioDancer"), demo = by("dogStudioPlace"), enabled = by("dogStudioEnabled");
   const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
-  const x = by("dogStudioX"), y = by("dogStudioY"), miss = by("dogStudioMiss");
-  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, gesture = null, missAt = -Infinity;
-  const position = () => normalizeStageDogPosition({ x: Number(x.value) / 100, y: Number(y.value) / 100 });
+  const miss = by("dogStudioMiss");
+  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity;
   function paintChoice() {
     for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
     if (sprite.dataset.dog !== dog) delete sprite.dataset.pose;
@@ -33668,9 +33817,8 @@ function mountStageDogStudio(root, dialog) {
     sprite.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
     miss.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
-    const point = position(), px = point.x < .5 ? 13 + point.x / .5 * 18 : 69 + (point.x - .5) / .5 * 18;
-    sprite.style.setProperty("--dog-x", px + "%");
-    sprite.style.setProperty("--dog-y", (24 + point.y * 45) + "%");
+    sprite.style.setProperty("--dog-x", "73%");
+    sprite.style.setProperty("--dog-y", "45%");
   }
   function randomTrack() {
     const state = songPreview.state();
@@ -33717,20 +33865,7 @@ function mountStageDogStudio(root, dialog) {
   shuffle.onclick = randomTrack;
   miss.onclick = () => { missAt = performance.now() / 1000; };
   for (const card of cards) card.onclick = () => { dog = stageDogId(card.dataset.choice); missAt = -Infinity; paintChoice(); };
-  for (const input of [x, y, enabled, still]) input.oninput = paintChoice;
-  function drag(e) {
-    const r = demo.getBoundingClientRect();
-    const f = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width));
-    x.value = String(Math.round((f < .5 ? Math.max(0, Math.min(.49, (f-.13)/.36)) : Math.max(.5, Math.min(1, .5+(f-.69)/.36))) * 100));
-    y.value = String(Math.round(Math.max(0, Math.min(1, ((e.clientY-r.top)/r.height-.24)/.45)) * 100));
-    paintChoice();
-  }
-  demo.onpointerdown = (e) => {
-    if (!enabled.checked || !e.isPrimary || e.button !== 0) return;
-    gesture = e.pointerId; demo.setPointerCapture(gesture); drag(e);
-  };
-  demo.onpointermove = (e) => { if (gesture === e.pointerId) drag(e); };
-  demo.onlostpointercapture = () => { gesture = null; };
+  for (const input of [enabled, still]) input.oninput = paintChoice;
   dialog.addEventListener("close", () => setActive(false), {once:true});
   return {
     active: setActive,
@@ -33738,11 +33873,10 @@ function mountStageDogStudio(root, dialog) {
       dog = stageDogId(p.stageDog);
       const mode = stageDogMode(p.stageDogMotion);
       enabled.checked = mode !== "off"; still.checked = mode === "still";
-      const point = normalizeStageDogPosition(p.stageDogPosition);
-      x.value = String(Math.round(point.x * 100)); y.value = String(Math.round(point.y * 100));
+      point = normalizeStageDogPosition(p.stageDogPosition);
       paintChoice();
     },
-    read() { return { stageDog: dog, stageDogMotion: !enabled.checked ? "off" : still.checked ? "still" : "animated", stageDogPosition: position() }; }
+    read() { return { stageDog: dog, stageDogMotion: !enabled.checked ? "off" : still.checked ? "still" : "animated", stageDogPosition: point }; }
   };
 }
 function stageDogId(value) {
@@ -33766,7 +33900,7 @@ function placeSoloStageDog(g, sprite) {
   const stage = $("stage"), layout = sprite.parentElement;
   const place = () => {
     const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
-    const point = normalizeStageDogPosition(store.settings.stageDogPosition), left = point.x < .5;
+    const point = normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? store.settings.stageDogPosition), left = point.x < .5;
     const size = Math.max(78, Math.min(168, innerWidth * .11)), gap = Math.max(14, Math.min(24, frame.width * .015));
     const trackEdge = left ? track.left - frame.left : track.right - frame.left;
     const near = left ? trackEdge - gap - size : trackEdge + gap;
@@ -33794,8 +33928,8 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const mode = stageDogMode(store.settings.stageDogMotion);
-  sprite.hidden = !g || Boolean(g.replay || g.editorPreview || g.videoFormat) || mode === "off";
+  const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ?? store.settings.stageDogMotion);
+  sprite.hidden = !g || Boolean(g.replay || g.editorPreview && !g.dogPlacement || g.videoFormat) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !g?.online?.stageDog;
   if (sprite.hidden) return;
   if (g.online) {
@@ -33806,8 +33940,9 @@ function syncStageDog(g) {
   g.stageDogSprite = sprite;
   g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
-  if (sprite.dataset.dog !== stageDogId(store.settings.stageDog)) delete sprite.dataset.pose;
-  sprite.dataset.dog = stageDogId(store.settings.stageDog);
+  const id = stageDogId(g.dogPlacement?.stageDog ?? store.settings.stageDog);
+  if (sprite.dataset.dog !== id) delete sprite.dataset.pose;
+  sprite.dataset.dog = id;
   primeStageDogReaction(sprite.dataset.dog);
   if (!peer.hidden && peer.dataset.dog !== g.online.stageDog) {
     delete peer.dataset.pose;
@@ -33934,7 +34069,7 @@ function swapLiveNotes(g, skin) {
   const host = $("renderHost"), oldStage = g.stage, children = [...host.childNodes];
   let nextStage;
   try {
-    nextStage = createStage(host, skin, g.stageRenderer, normalizeScrollDirection(g.appearance.direction), { mobile: g.mobileRender });
+    nextStage = createStage(host, skin, g.stageRenderer, normalizeScrollDirection(g.appearance.direction), { mobile: g.mobileRender, camera: g.appearance.perspectiveCamera });
     nextStage.mobileReduced = oldStage.mobileReduced;
     const t = g.clock.now() + g.prefs.offset / 1e3;
     nextStage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.controllerLabels ?? g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
@@ -34004,6 +34139,7 @@ var settings = makeSettings({
   skinAllowed: (id, role) => campaignSkinSelectable(store, id, role),
   onCalibrationStart: () => songPreview.pause(),
   onHudEdit: openLiveHudEdit,
+  onDogPlacement: openDogPlacement,
   onAudioMusicPreview: previewMusicSettings,
   onSoundPreview: (event, cfg) => audioContext().then(() => soundFx.play(event, cfg, { preview: true })).catch(() => false),
   onSave: () => {
@@ -34016,6 +34152,12 @@ var settings = makeSettings({
     if (game && !game.ended) game.clock?.setMonitorVolume(store.settings.volume);
     if (game && !game.ended) {
       syncLiveScrollSpeed(game);
+      if (game.online) {
+        const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance);
+        game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin };
+        $("game").dataset.highwaySkin = replayHighwaySkin(game.appearance);
+        syncGameHud(game);
+      }
       syncBeatGuides(game);
       syncStageDog(game);
     }
@@ -34195,6 +34337,118 @@ function attachLiveHudEditor(g, settingsReturn) {
     },
     onEscape: backFromHudEditor
   });
+}
+let liveDogPlacementClose = null;
+async function openDogPlacement(draft) {
+  if (busy || game || liveHudEditor || liveDogPlacementClose) return;
+  const playable = t => t && isUnlocked(t) && DIFF.some(level => t.charts[level]?.notes?.length);
+  const track = playable(selected) ? selected : available().find(playable);
+  if (!track) { toast("Choose a playable song to preview dog placement."); return; }
+  const difficulty = track.charts[diff]?.notes?.length ? diff : DIFF.find(level => track.charts[level]?.notes?.length);
+  const back = { ...draft, dogPlacement: true };
+  closeSettings();
+  await start({ track, difficulty, editorPreview: true, dogDraft: draft });
+  const g = game;
+  if (!g?.dogPlacement) { openSettings({ section: 6, returnToHud: back }); return; }
+  const root = $("game"), dog = $("stageDog"), stage = $("stage"), layout = dog.parentElement;
+  root.dataset.dogPlacement = "";
+  $("pause").hidden = true;
+  set("gameMode", "PULSEFOUR · SOLO PLACEMENT PREVIEW");
+  const controls = document.createElement("section");
+  controls.className = "dog-hud-placement";
+  controls.setAttribute("aria-label", "Solo dog placement");
+  controls.innerHTML = `<strong>Place your stage dog</strong><small>Live playfield preview · No score recorded</small>
+    <p role="status">Drag the dog or use the position sliders.</p>
+    <label>Left / right <input type="range" min="0" max="100" step="1" data-dog-axis="x"></label>
+    <label>Top / bottom <input type="range" min="0" max="100" step="1" data-dog-axis="y"></label>
+    <div><button type="button" class="secondary" data-dog-placement="play">Animate preview</button>
+    <button type="button" class="secondary" data-dog-placement="cancel">Cancel</button>
+    <button type="button" class="primary" data-dog-placement="keep">Keep placement</button></div>`;
+  root.append(controls);
+  const status = controls.querySelector("p"), sliderX = controls.querySelector('[data-dog-axis=x]'), sliderY = controls.querySelector('[data-dog-axis=y]');
+  const play = controls.querySelector('[data-dog-placement=play]');
+  const initial = Math.max(0, Math.min(g.clock.buffer.duration - .01, g.chart.notes[0].t - .55));
+  let time = initial, last = null, running = false, raf = 0, drag = null;
+  let point = normalizeStageDogPosition(g.dogPlacement.stageDogPosition);
+  function paint() {
+    sliderX.value = Math.round(point.x * 100);
+    sliderY.value = Math.round(point.y * 100);
+    g.dogPlacement.stageDogPosition = point;
+    g.placeStageDog?.();
+    status.textContent = getComputedStyle(dog).display === "none"
+      ? "There is no room beside the track at this screen size. You can still set a position for a wider screen."
+      : draft.stageDogs.stageDogMotion === "off" ? "Dogs are off. Shown here only to preview placement." : "Drag the dog or use the position sliders.";
+  }
+  function draw(stamp) {
+    if (game !== g) return;
+    if (running) {
+      if (last !== null) time += Math.min(.05, (stamp - last) / 1e3);
+      if (time >= Math.min(g.clock.buffer.duration, initial + 12)) time = initial;
+    }
+    last = stamp;
+    g.stage.draw(g.engine.notes, time + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.prefs.keys.map(keyName), [], g.beatGuides);
+    drawStageDog(g, time);
+    if (running) raf = requestAnimationFrame(draw);
+  }
+  function setRunning(value) {
+    running = value; last = null;
+    cancelAnimationFrame(raf);
+    play.textContent = value ? "Freeze preview" : "Animate preview";
+    draw(performance.now());
+  }
+  function onDrag(e) {
+    if (drag?.id !== e.pointerId) return;
+    const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
+    const width = Math.max(78, Math.min(168, innerWidth * .11)), height = width * 242 / 192;
+    const gap = Math.max(14, Math.min(24, frame.width * .015));
+    const x = e.clientX - frame.left - drag.dx, y = e.clientY - frame.top - drag.dy;
+    const left = x + width / 2 < (track.left + track.right) / 2 - frame.left;
+    const near = left ? track.left - frame.left - gap - width : track.right - frame.left + gap;
+    const far = left ? 8 : frame.width - width - 8;
+    const blend = Math.min(1, Math.max(0, Math.abs(far-near) >= 1 ? (x-near)/(far-near) : 0));
+    const outward = .24 + .76 * blend;
+    const bottom = Math.max(8, frame.height - height - Math.max(9, frame.height * .03));
+    point = normalizeStageDogPosition({ x: .5 + (left ? -1 : 1) * outward / 2, y: (y - 8) / Math.max(1, bottom - 8) });
+    paint();
+  }
+  function dragDown(e) {
+    if (!e.isPrimary || e.button !== 0) return;
+    const r = dog.getBoundingClientRect();
+    drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    dog.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function dragEnd() { drag = null; }
+  function resize() { paint(); if (!running) requestAnimationFrame(draw); }
+  sliderX.oninput = () => { point = { ...point, x: Number(sliderX.value) / 100 }; paint(); };
+  sliderY.oninput = () => { point = { ...point, y: Number(sliderY.value) / 100 }; paint(); };
+  const cancel = controls.querySelector('[data-dog-placement=cancel]');
+  const keep = controls.querySelector('[data-dog-placement=keep]');
+  play.onclick = () => setRunning(!running);
+  cancel.onclick = () => liveDogPlacementClose(false);
+  keep.onclick = () => liveDogPlacementClose(true);
+  dog.addEventListener("pointerdown", dragDown);
+  dog.addEventListener("pointermove", onDrag);
+  dog.addEventListener("lostpointercapture", dragEnd);
+  window.addEventListener("resize", resize);
+  liveDogPlacementClose = (retain) => {
+    liveDogPlacementClose = null;
+    window.removeEventListener("resize", resize);
+    dog.removeEventListener("pointerdown", dragDown);
+    dog.removeEventListener("pointermove", onDrag);
+    dog.removeEventListener("lostpointercapture", dragEnd);
+    if (drag && dog.hasPointerCapture(drag.id)) dog.releasePointerCapture(drag.id);
+    cancelAnimationFrame(raf);
+    controls.remove();
+    delete root.dataset.dogPlacement;
+    exitGame();
+    if (retain) back.stageDogs = { ...back.stageDogs, stageDogPosition: point };
+    openSettings({ section: 6, returnToHud: back });
+  };
+  if (Number(draft.controls.optSpeed) > 0) g.liveScrollSpeed = Number(draft.controls.optSpeed);
+  paint();
+  draw(performance.now());
+  keep.focus({ preventScroll: true });
 }
 function backFromHudEditor() {
   closeLiveHudEditor(false);
@@ -36726,6 +36980,7 @@ function readGameAppearance(notes, hud, session = null) {
     highwaySkin,
     layout: store.settings.hudLayout,
     direction: notesRequirePerspective(notes) ? "perspective" : store.settings.direction,
+    perspectiveCamera: store.settings.perspectiveCamera,
     playfieldPosition: store.settings.playfieldPosition,
     backgroundSkin,
     backgroundId,
@@ -36779,14 +37034,25 @@ async function start(options2 = {}) {
     document.querySelector("header").hidden = true;
     const fallback = (id) => loadSkin(id).catch(() => loadSkin("arrow-neon").catch(() => ORIGINAL));
     const savedAppearance = normalizeReplayAppearance(replay?.appearance);
-    const requestedNotes = online?.noteSkin ?? store.settings.skinId;
-    const noteDirection = notesRequirePerspective(online?.noteSkin) ? "perspective" : store.settings.direction;
+    const dogDraft = editorPreview ? options2.dogDraft : null;
+    const requestedNotes = dogDraft?.skin.notes ?? online?.noteSkin ?? store.settings.skinId;
+    const noteDirection = notesRequirePerspective(online?.noteSkin) ? "perspective" : dogDraft?.controls.optDirection ?? store.settings.direction;
     const liveNotes = compatibleNotes(requestedNotes, noteDirection);
     if (!replay && notesRequirePerspective(requestedNotes) && liveNotes !== requestedNotes && noteDirection !== "perspective")
       toast("Starter Signal now uses Perspective. Select it in Options to switch.");
     const currentHud = campaignSkinSelectable(store, store.settings.hudId, "hud") ? store.settings.hudId : "arrow-neon";
-    const [skin, hudSkin] = await Promise.all([fallback(savedAppearance?.notes ?? liveNotes), fallback(savedAppearance?.hud ?? currentHud)]);
-    const appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, replay ? {} : null);
+    const [skin, hudSkin] = await Promise.all([fallback(savedAppearance?.notes ?? liveNotes), fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
+    let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, replay ? {} : null);
+    if (dogDraft) {
+      const background = dogDraft.gameplayBackground;
+      appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
+        visibility: { ...dogDraft.hudVisibility, inputOverlay: dogDraft.hudVisibility?.inputOverlay ?? dogDraft.controls.optInputOverlay },
+        playfieldPosition: dogDraft.playfieldPosition, hallway: dogDraft.controls.optHallway,
+        direction: notesRequirePerspective(skin.id) ? "perspective" : noteDirection, highwaySkin: dogDraft.highwaySkin,
+        backgroundSkin: background.skin, backgroundId: background.overrides?.[background.skin],
+        ...(dogDraft.controls.optPerspectiveTilt != null && dogDraft.controls.optPerspectiveDepth != null ?
+          { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth) }) } : {}) });
+    }
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
     if (appearance.backgroundId || appearance.backgroundSkin) {
       backgroundArt = await resolveGameplayBackground(appearance, loadSkin);
@@ -36816,8 +37082,8 @@ async function start(options2 = {}) {
     applyReplayPreset($("game"), replayPreset);
     playfieldPosition.set(appearance.playfieldPosition);
     applyGameDirection(appearance.direction);
-    const stageRenderer = mobileRender && autoVideo ? "canvas" : store.settings.renderer;
-    const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender });
+    const stageRenderer = mobileRender && autoVideo ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
+    const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     const perfParam = new URLSearchParams(location.search);
     const frameBudget = mobileRender ? mobileFrameBudget(perfParam.get("perf") === "low") : null;
     stage.mobileReduced = Boolean(frameBudget?.reduced);
@@ -36834,6 +37100,7 @@ async function start(options2 = {}) {
       online,
       studioReturn,
       editorPreview,
+      dogPlacement: dogDraft ? { ...dogDraft.stageDogs } : null,
       mobileRender,
       backgroundArt,
       frameBudget,
@@ -36880,13 +37147,18 @@ async function start(options2 = {}) {
     if (online) {
       online.index = new WeakMap(game.engine.notes.map((note, index) => [note, index]));
       online.stage = mountOpponentStage($("opponentStage"), online.opponentChart, {
-        onStageMiss: (time) => queueStageMiss(game, "peer", time)
+        onStageMiss: (time) => queueStageMiss(game, "peer", time),
+        view: () => ({ direction: game.appearance.direction, speed: game.liveScrollSpeed, visualOffset: game.prefs.visualOffset, camera: store.settings.perspectiveCamera })
       });
       online.pulses = 0;
       online.lastReport = -Infinity;
       online.progressBlocked = false;
     }
     syncBeatGuides(game);
+    if (dogDraft?.controls.optBeatGuides) {
+      game.beatGuides = beatGuideGrid(chart, buffer);
+      $("game").toggleAttribute("data-beat-guides", Boolean(game.beatGuides));
+    }
     syncStageDog(game);
     set("opponentStageName", replay?.opponent ? playerName(replay.opponent.nickname) : online && partyInfo?.name ? partyInfo.name : "Opponent");
     if (replay?.opponent) {
@@ -36979,7 +37251,7 @@ async function start(options2 = {}) {
           applyGameSkin(captureHud2, appearance.hallway, shell);
           if (art) setGameplayBackground(art, shell);
           syncReplayScene(current);
-          current.recordingStage = createStage(shell.querySelector("#renderHost"), captureNotes, "canvas", normalizeScrollDirection(appearance.direction));
+          current.recordingStage = createStage(shell.querySelector("#renderHost"), captureNotes, "canvas", normalizeScrollDirection(appearance.direction), { camera: appearance.perspectiveCamera });
         }
         const captureHud = current.recordingLook?.hud ?? hudSkin;
         const sprites = captureHud.native ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud), ...Object.values(captureHud.judgments)])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
@@ -37150,6 +37422,7 @@ function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g
   applyGameDirection(g.appearance.direction);
   playfieldPosition.set(point);
   g.stage.setDirection?.(normalizeScrollDirection(g.appearance.direction));
+  g.stage.setPerspective?.(g.appearance.perspectiveCamera);
   const visibility = g.replay ? hallwayHud(visible4) : { ...visible4 };
   if (g.online) {
     layout = { ...layout };
@@ -37281,7 +37554,7 @@ function frame() {
     if (!g.online.progressBlocked && stamp - g.online.lastReport >= 125) {
       g.online.lastReport = stamp;
       try {
-        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, g.replaySkinIds ?? { notes: g.skin.id, hud: g.hudSkin.id }, store.settings.stageDog));
+        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, { notes: g.skin.id, hud: g.hudSkin.id, highway: g.appearance.highwaySkin }, store.settings.stageDog, g.liveJudgment, g.lastEvent));
       } catch {
         g.online.progressBlocked = true;
       }
@@ -37334,7 +37607,7 @@ function frame() {
 }
 function hit(l, source2) {
   const g = game;
-  if (!g || g.ended || g.replay || g.liveMenuOpen) return;
+  if (!g || g.dogPlacement || g.ended || g.replay || g.liveMenuOpen) return;
   if (activeController && (isBindableKey(source2) || typeof source2 === "number")) setActiveController(null);
   const lane = g.inputs[l], first = !lane.size;
   if (lane.has(source2)) return;
@@ -38414,6 +38687,10 @@ window.addEventListener("keydown", (e) => {
       settingsBack();
       return;
     }
+    if (game?.dogPlacement && liveDogPlacementClose) {
+      liveDogPlacementClose(false);
+      return;
+    }
     if (liveHudEditor) {
       backFromHudEditor();
       return;
@@ -38480,7 +38757,7 @@ window.addEventListener("keyup", (e) => {
   if (l >= 0) release(l, e.code);
 });
 function handleGameFocusLost() {
-  if (!game || game.ended) return;
+  if (!game || game.dogPlacement || game.ended) return;
   if (liveHudEditor) {
     if (game.editorPreview) setHudEditorTransport(false);
     else if (game.autoVideo && !game.videoNotice) stopAutoVideo(game, "Recording stopped because the game tab lost focus.");

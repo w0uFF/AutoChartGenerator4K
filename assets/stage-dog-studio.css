@@ -52,3 +52,14 @@
  .dog-demo-controls{padding:9px}
 }
 .dog-sprite[data-dog=staffie]{background-image:url("side-stage/staffie.webp")}
+
+/* Live solo placement controls. Scope to the preview so gameplay layout is unchanged. */
+.dog-placement-entry { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; }
+.dog-demo-view#dogStudioPlace { cursor:default; touch-action:auto; }
+#game[data-dog-placement] #stageDog:not([hidden]) { pointer-events:auto; touch-action:none; cursor:grab; }
+#game[data-dog-placement] #stageDog:not([hidden]):active { cursor:grabbing; }
+#game[data-dog-placement] .dog-hud-placement { position:fixed; z-index:12; left:max(12px,env(safe-area-inset-left)); bottom:max(12px,env(safe-area-inset-bottom)); width:min(340px,calc(100vw - 24px)); max-height:46vh; overflow:auto; box-sizing:border-box; display:grid; gap:.35rem; padding:.7rem; border:1px solid rgba(218,175,129,.45); border-radius:12px; background:#1b181b; color:#f4eadf; box-shadow:0 6px 24px #0008; }
+#game[data-dog-placement] .dog-hud-placement p { font-size:.8rem; margin:.1rem 0; }
+#game[data-dog-placement] .dog-hud-placement label { display:grid; grid-template-columns:6rem 1fr; gap:.4rem; align-items:center; font-size:.8rem; }
+#game[data-dog-placement] .dog-hud-placement div { display:flex; flex-wrap:wrap; gap:.28rem; }
+#game[data-dog-placement] .dog-hud-placement button { min-height:36px; padding:.36rem .5rem; }
