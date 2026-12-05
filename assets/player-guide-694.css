@@ -1,0 +1,36 @@
+#landingGuide { --menu-art: url(arcade/guide-694.webp); --tile-accent: #d3aa7f; }
+#landingView .pf-utility-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  #landingView .pf-utility-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.player-guide {
+  display: grid; gap: clamp(16px, 2.4vw, 28px); padding: clamp(12px, 2vw, 24px) 0;
+  max-width: 1080px; margin-inline: auto; min-width: 0;
+  --guide-border: #8d6a4e8c; --guide-ink: #f3eadf; --guide-muted: #e2d4c7;
+  color: var(--guide-ink);
+}
+#playerGuideView[hidden] { display: none; }
+.guide-hero, .guide-first {
+  display: flex; justify-content: space-between; align-items: center; gap: 20px;
+  padding: clamp(16px, 3vw, 32px); border: 1px solid var(--guide-border); border-radius: 16px;
+  background: linear-gradient(110deg, #261e1af5 30%, #3b2b21eb);
+}
+.guide-hero h1, .guide-first h2, #guide-topics-title { margin: 0 0 .45rem; color: var(--guide-ink); line-height: 1.15; }
+.guide-hero h1 { font-size: clamp(2rem, 5vw, 3.4rem); }
+.guide-hero p, .guide-first p, .guide-topics p { margin: 0; color: var(--guide-muted); line-height: 1.55; }
+.guide-hero .guide-kicker, .guide-first .guide-kicker { color: #efc79f; font-size: .73rem; font-weight: 750; letter-spacing: .14em; margin-bottom: .45rem; }
+.guide-first-actions { display: grid; gap: .75rem; align-items: center; min-width: max-content; }
+.guide-keys { display: flex; justify-content: center; gap: .35rem; }
+.guide-keys kbd { border: 1px solid var(--guide-border); border-bottom-width: 3px; border-radius: 5px; background: #211a17; padding: .3em .65em; color: var(--guide-ink); }
+.guide-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; align-items: start; }
+.guide-topics details { background: #261e1af2; border: 1px solid var(--guide-border); border-radius: 10px; }
+.guide-topics summary { cursor: pointer; min-height: 44px; padding: .72rem 1rem; font-weight: 700; }
+.guide-topics summary::marker { color: #efc79f; }
+.guide-topics details[open] p { padding: 0 1rem 1rem; }
+.player-guide :is(button, summary):focus-visible { outline: 2px solid #efc79f; outline-offset: 3px; }
+@media (max-width: 630px) {
+  .guide-hero, .guide-first { flex-direction: column; align-items: stretch; gap: 14px; }
+  .guide-hero button { align-self: flex-start; }
+  .guide-first-actions { min-width: 0; justify-items: start; }
+  .guide-topics { grid-template-columns: 1fr; }
+}

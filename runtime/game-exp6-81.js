@@ -35679,7 +35679,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=693", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=694", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35722,6 +35722,13 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     if (/^#v[0-9]+(?:-[0-9]+)+$/.test(url2.hash)) url2.hash = "";
     if (url2.href !== location.href) history.replaceState(history.state, "", url2);
   }
+  if (pageChanged && tab === "guide") {
+    const guideUrl = new URL(location.href);
+    if (guideUrl.searchParams.get("view") === "guide") {
+      guideUrl.searchParams.delete("view");
+      history.replaceState(history.state, "", guideUrl);
+    }
+  }
   if (pageChanged && t !== "campaign") campaignMedalDialog.close();
   if (pageChanged) message("");
   if (tab === "free" && t !== "free") lastFreeSelection = { track: selected, difficulty: diff };
@@ -35739,7 +35746,8 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     else b.removeAttribute("aria-current");
   });
   $("landingView").hidden = t !== "home";
-  $("sectionIntro").hidden = t === "home" || profiles || t === "studio" || t === "multiplayer" || t === "patch-notes";
+  $("sectionIntro").hidden = t === "home" || profiles || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  $("playerGuideView").hidden = t !== "guide";
   $("patchNotesView").hidden = t !== "patch-notes";
   $("multiplayerView").hidden = t !== "multiplayer";
   $("studioView").hidden = t !== "studio";
@@ -35760,6 +35768,10 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     return;
   }
   campaignProfilePage.hide();
+  if (t === "guide") {
+    if (focus) $("playerGuideTitle").focus({ preventScroll: true });
+    return;
+  }
   if (t === "patch-notes") {
     openPatchNotes({ focus });
     return;
@@ -39527,6 +39539,22 @@ window.addEventListener("popstate", () => {
   else if (!wantsPatchNotes() && tab === "patch-notes") tabTo(tabBeforePatchNotes, { restoreFree: true });
 });
 if (wantsPatchNotes()) tabTo("patch-notes", { focus: false });
+var wantsGuide = () => new URLSearchParams(location.search).get("view") === "guide";
+$("landingGuide").onclick = () => {
+  if (busy || game || tab === "guide") return;
+  const guideUrl = new URL(location.href);
+  guideUrl.searchParams.set("view", "guide");
+  guideUrl.hash = "";
+  history.pushState(history.state, "", guideUrl);
+  tabTo("guide");
+};
+$("guideBack").onclick = () => tabTo("home");
+$("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
+window.addEventListener("popstate", () => {
+  if (wantsGuide() && tab !== "guide") tabTo("guide");
+  else if (!wantsGuide() && tab === "guide") tabTo("home");
+});
+if (wantsGuide()) tabTo("guide", { focus: false });
 async function addAlbumChapters() {
   const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter()]);
   const known = new Set(tracks.map((track) => track.id));
