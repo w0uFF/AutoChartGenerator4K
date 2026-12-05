@@ -1,0 +1,12 @@
+.dog-roster .dog-card[data-choice="random"] .dog-random-icon {
+ width:var(--dog-width,52px); aspect-ratio:192/242; min-height:0;
+ background:none; color:#f0c399;
+}
+.dog-roster .dog-card[data-choice="random"][aria-pressed="true"] {
+ background:linear-gradient(145deg,#5b391f,#32211b); border-color:#f6bf80;
+}
+@container dog-studio (min-width:580px) {
+ .dog-roster .dog-card[data-choice="random"] .dog-random-icon { --dog-width:38px; grid-column:1; grid-row:1/-1; }
+ .dog-roster .dog-card[data-choice="random"] strong { grid-column:2; grid-row:1; }
+ .dog-roster .dog-card[data-choice="random"] small { grid-column:2; grid-row:2; }
+}
