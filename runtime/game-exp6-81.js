@@ -31923,12 +31923,16 @@ function paintHighwayPreview(canvas2, id, skin) {
 var gameplayBackgroundMarkup = `
  <section class="skin-tools gameplay-background-panel" aria-labelledby="gameplayBackgroundHeading">
   <h4 id="gameplayBackgroundHeading">Gameplay background</h4>
-  <p>Choose the art behind the lanes separately from notes and judgments. Changes apply next run. Menu artwork stays unchanged. Mobile gameplay shows uploaded images only when Mobile Lite is off.</p>
+  <p>Choose the art behind the lanes. Menu artwork stays unchanged.</p>
   <label for="gameplayBackgroundSkin">Background skin</label>
   <select id="gameplayBackgroundSkin"><option value="default">Default playfield</option></select>
   <img id="gameplayBackgroundPreview" class="gameplay-background-preview" alt="Selected gameplay background" hidden>
+  <details class="custom-background-image">
+   <summary>Use your own image</summary>
   <label>Replace with an image <input id="gameplayBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"></label>
   <button type="button" class="secondary" id="gameplayBackgroundRestore" hidden>Restore original art</button>
+   <p>Custom images appear on mobile when Mobile Lite is off.</p>
+  </details>
   <p id="gameplayBackgroundStatus" role="status">Display\u2019s hallway setting still controls whether the art appears.</p>
  </section>`;
 function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy, onChange = () => {
@@ -32029,7 +32033,7 @@ var rewardIds = new Set(CAMPAIGN_REWARDS.map((reward) => reward.assetId ?? rewar
 var skinPanelMarkup = `
  <div class="skin-studio">
   <div class="skin-studio-preset">
-   <div><label for="appearancePreset">Appearance preset</label><p>Start with a matched set, then mix any part below.</p></div>
+   <div><label for="appearancePreset">Appearance preset</label><p>Apply a full look, or customize each part below.</p></div>
    <select id="appearancePreset"><option value="">Custom mix</option>${APPEARANCE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join("")}</select>
   </div>
   <div class="skin-config-grid" role="group" aria-label="Skin configuration">
@@ -32052,18 +32056,18 @@ var skinPanelMarkup = `
     </section>
     ${gameplayBackgroundMarkup}
    </div>
-   <div class="skin-config-column skin-config-local" role="group" aria-label="Local skins">
- <details class="skin-tools" open><summary>Import a skin</summary>
+  </div>
+ </div>`;
+var skinLibraryMarkup = `
+ <div class="skin-studio skin-library-workspace">
+  <header class="customization-intro"><h4>Skin library</h4><p>Bring your own skins into WuffBeat, manage local files, or export a skin to share.</p></header>
+  <details class="skin-tools"><summary>Import a skin</summary>
    <p>Import a WuffBeat .wbskin, an osu!mania 4K .osk/.zip, or an extracted osu! skin folder. Files stay in this browser.</p>
    <label>Skin package <input type="file" id="skinArchive" accept=".wbskin,.osk,.zip" aria-label="Skin package"></label>
    <label>Extracted osu! skin folder <input type="file" id="skinFolder" webkitdirectory multiple aria-label="Extracted osu! skin folder"></label>
  </details>
- ${customSkinManagerMarkup}
- <p id="skinLocalStatus" role="status"></p>
-   </div>
-  </div>
- <section class="skin-tools skin-sharing" aria-labelledby="shareSkinHeading">
-   <h4 id="shareSkinHeading">Share a skin</h4>
+  <details class="skin-tools skin-sharing">
+   <summary>Export a skin</summary>
    <label for="existingSkin">Existing skin</label><select id="existingSkin"><option>Loading\u2026</option></select>
    <label for="maniaExportTarget">osu!mania export client</label>
    <select id="maniaExportTarget">${Object.entries(MANIA_EXPORT_TARGETS).map(([id, { label: label2 }]) => `<option value="${id}">${label2}</option>`).join("")}</select>
@@ -32072,8 +32076,10 @@ var skinPanelMarkup = `
     <button class="secondary" id="exportOsuManiaSkin" type="button">Export osu!mania (.osk)</button>
    </div>
    <p>WuffBeat packages preserve this skin\u2019s 4K sprites, including holds, supported HUD art and optional custom gameplay backgrounds. osu!mania export supports static 4K sprites, not layouts or animations. Campaign reward skins aren\u2019t shareable here.</p>
- </section>
- <p id="skinActionStatus" role="status"></p>
+  </details>
+  ${customSkinManagerMarkup}
+  <p id="skinLocalStatus" role="status"></p>
+  <p id="skinActionStatus" role="status"></p>
  </div>`;
 function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, skinAllowed = () => true, onRemoved = () => {
 }, onNotesChanged = () => {
@@ -32405,8 +32411,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      `)}
      ${settingsPane(6, `
       <div class="customization-tabs" role="tablist" aria-label="Customization categories">
-       <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Skins</button>
+       <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
        <button id="customizationSounds" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationSoundPane" tabindex="-1">Sounds</button>
+       <button id="customizationLibrary" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationLibraryPane" tabindex="-1">Skin Library</button>
       </div>
       <section id="customizationSkinPane" role="tabpanel" aria-labelledby="customizationSkins">
        <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden>${PERSPECTIVE_WARNING}</p>
@@ -32415,6 +32422,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationSoundPane" role="tabpanel" aria-labelledby="customizationSounds" hidden>
        ${soundCustomizationMarkup}
        <button id="openSoundVolumes" type="button" class="secondary">Adjust volumes in Audio</button>
+      </section>
+      <section id="customizationLibraryPane" role="tabpanel" aria-labelledby="customizationLibrary" hidden>
+       ${skinLibraryMarkup}
       </section>
      `)}
     </div>
@@ -32728,8 +32738,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization"];
     let resetScope = null;
     const resetDialog = el("settingsResetConfirm");
+    const noTabDefaults = () => active === 5 || active === 6 && activeCustomization === 2;
     function askReset(scope2) {
-      if (!canRestore() || scope2 === "tab" && active === 5) return;
+      if (!canRestore() || scope2 === "tab" && noTabDefaults()) return;
       resetScope = scope2;
       el("settingsResetPrompt").textContent = scope2 === "all" ? "Restore defaults for all Options tabs? Your songs, skins, and custom sound files will stay." : `Restore defaults for ${resetName()}? Other tabs will keep their current settings.`;
       el("settingsConfirmReset").textContent = scope2 === "all" ? "Restore all defaults" : "Restore tab defaults";
@@ -32746,11 +32757,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       closeReset();
     });
     function updateResetButtons() {
-      el("resetOpts").hidden = active === 5;
+      el("resetOpts").hidden = noTabDefaults();
       el("resetOpts").setAttribute("aria-label", `Restore ${resetName()} defaults`);
     }
     function resetName() {
-      return active === 6 ? activeCustomization ? "Sounds" : "Skins" : resetNames[active];
+      return active === 6 ? activeCustomization === 1 ? "Sounds" : "Appearance" : resetNames[active];
     }
     function restoreControls() {
       keys3 = [...DEFAULT_KEYS];
@@ -32780,7 +32791,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       return false;
     }
     function restoreActive() {
-      if (!canRestore() || active === 5) return;
+      if (!canRestore() || noTabDefaults()) return;
       if (active === 0) setGeneral(DEFAULT_SETTINGS);
       if (active === 1) {
         setAudio(DEFAULT_SETTINGS);
@@ -32797,7 +32808,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         if (notesRequirePerspective(panel2.draftNotes())) setDirection("perspective");
       }
       if (active === 6) {
-        if (activeCustomization) {
+        if (activeCustomization === 1) {
           const { uiVolume, gameVolume } = soundOptions.read();
           soundOptions.set({ ...normalizeSoundFx(DEFAULT_SETTINGS.soundFx), uiVolume, gameVolume });
         } else restoreSkins();
@@ -32844,7 +32855,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       } else if (selected2.bottom > rail.bottom) tablist.scrollTop += selected2.bottom - rail.bottom;
       else if (selected2.top < rail.top) tablist.scrollTop -= rail.top - selected2.top;
     }
-    const customizationTabs = [el("customizationSkins"), el("customizationSounds")];
+    const customizationTabs = [el("customizationSkins"), el("customizationSounds"), el("customizationLibrary")];
     function customize(i, focus = false) {
       activeCustomization = i;
       closeReset();
@@ -32865,7 +32876,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
-        customize(e.key === "Home" ? 0 : e.key === "End" ? 1 : 1 - i, true);
+        const count = customizationTabs.length;
+        customize(e.key === "Home" ? 0 : e.key === "End" ? count - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + count) % count, true);
       });
     }
     el("openSoundVolumes").onclick = () => activate(1, true);

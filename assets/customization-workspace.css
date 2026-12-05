@@ -1,0 +1,212 @@
+/* A small workspace within Options. Tools don't compete with the live previews. */
+#settingsModal #settingsPane6 {
+  --custom-edge: #b48b6460;
+  --custom-quiet: #e4cbb4;
+  --custom-ink: #fff1e0;
+  --custom-gold: #e9b786;
+  gap: 14px;
+}
+#settingsModal #settingsPane6 > .settings-pane-heading {
+  margin: 0;
+}
+#settingsModal #settingsPane6 .customization-tabs {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 5px;
+  background: #1d141485;
+  border-color: var(--custom-edge);
+}
+#settingsModal #settingsPane6 .customization-tabs button {
+  min-height: 44px;
+  padding: 6px clamp(4px,1vw,12px);
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--custom-quiet);
+  font-size: .83rem;
+  font-weight: 720;
+  line-height: 1.15;
+  white-space: normal;
+}
+#settingsModal #settingsPane6 .customization-tabs button:hover {
+  background: #5d403344;
+  color: var(--custom-ink);
+}
+#settingsModal #settingsPane6 .customization-tabs button[aria-selected="true"] {
+  border-color: #ba8f6494;
+  background: linear-gradient(135deg,#73503aa0,#493026c4);
+  color: var(--custom-ink);
+  box-shadow: inset 0 1px #ffdeb51e;
+}
+#settingsModal #settingsPane6 [role="tabpanel"]:not([hidden]) {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#settingsModal #settingsPane6 .skin-studio-preset {
+  padding: 13px 15px;
+  grid-template-columns: minmax(0,1fr) minmax(150px,36%);
+  border-color: #c59b727f;
+}
+#settingsModal #settingsPane6 .skin-studio-preset label {
+  color: var(--custom-ink);
+  font-size: 1.03rem;
+}
+#settingsModal #settingsPane6 .skin-studio-preset p {
+  margin-top: 3px;
+  color: var(--custom-quiet);
+  font-size: .85rem;
+}
+#settingsModal #settingsPane6 .skin-config-grid {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-template-rows: auto;
+  align-items: start;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+#settingsModal #settingsPane6 .skin-config-column {
+  grid-area: auto;
+  gap: 12px;
+}
+#settingsModal #settingsPane6 :is(.skin-config-card,.gameplay-background-panel) {
+  padding: 12px;
+  gap: 8px;
+  background: linear-gradient(145deg,#392822a2,#231a18b5);
+  border-color: var(--custom-edge);
+}
+#settingsModal #settingsPane6 .skin-config-card header {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  justify-items: stretch;
+  gap: 6px;
+}
+#settingsModal #settingsPane6 :is(.skin-config-card header label,.gameplay-background-panel h4) {
+  color: var(--custom-ink);
+  font-size: .92rem;
+}
+#settingsModal #settingsPane6 :is(.skin-config-card,.gameplay-background-panel) p {
+  font-size: .79rem;
+  color: var(--custom-quiet);
+}
+#settingsModal #settingsPane6 .skin-studio #skinPreview {
+  min-height: 66px;
+  padding: 8px;
+}
+#settingsModal #settingsPane6 .skin-studio #hudPreview {
+  min-height: 58px;
+  padding: 8px;
+}
+#settingsModal #settingsPane6 .skin-studio #skinPreview canvas {
+  width: min(18%,55px);
+}
+#settingsModal #settingsPane6 .skin-studio #highwayPreview {
+  max-height: 116px;
+  object-fit: contain;
+}
+#settingsModal #settingsPane6 .skin-studio :is(.pf-select,.pf-select-trigger) {
+  min-width: 0;
+  max-width: 100%;
+}
+#settingsModal #settingsPane6 .skin-studio .pf-select-trigger {
+  padding-inline: 9px;
+  font-size: .82rem;
+}
+#settingsModal #settingsPane6 .customization-intro {
+  position: static;
+  display: block;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+#settingsModal #settingsPane6 .customization-intro h4 {
+  margin: 0 0 4px;
+  color: var(--custom-ink);
+  font-size: 1rem;
+}
+#settingsModal #settingsPane6 .customization-intro p,
+#settingsModal #settingsPane6 .skin-library-workspace p {font-size: .84rem}
+#settingsModal #settingsPane6 .skin-library-workspace {
+  display: grid;
+  gap: 10px;
+}
+#settingsModal #settingsPane6 .skin-library-workspace .skin-tools {
+  padding: 12px 14px;
+  border-color: var(--custom-edge);
+}
+#settingsModal #settingsPane6 .skin-library-workspace details:not([open]) {
+  padding-block: 0;
+}
+#settingsModal #settingsPane6 :is(.skin-library-workspace details,.custom-background-image) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 10px;
+  list-style: none;
+  color: var(--custom-ink);
+  cursor: pointer;
+}
+#settingsModal #settingsPane6 :is(.skin-library-workspace details,.custom-background-image) > summary::-webkit-details-marker {display:none}
+#settingsModal #settingsPane6 :is(.skin-library-workspace details,.custom-background-image) > summary::after {
+  content: "+";
+  color: var(--custom-gold);
+  font-size: 1.1rem;
+}
+#settingsModal #settingsPane6 :is(.skin-library-workspace details,.custom-background-image)[open] > summary::after {content:"−"}
+#settingsModal #settingsPane6 .skin-library-workspace details[open] > summary {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--custom-edge);
+}
+#settingsModal #settingsPane6 .custom-background-image {
+  min-width: 0;
+  padding-inline: 9px;
+  border: 1px solid var(--custom-edge);
+  border-radius: 8px;
+  background: #241a18a4;
+}
+#settingsModal #settingsPane6 .custom-background-image > summary {font-size:.79rem}
+#settingsModal #settingsPane6 .custom-background-image[open] > :is(label,p) {
+  display: block;
+  margin-bottom: 8px;
+}
+#settingsModal #settingsPane6 .skin-studio input[type="file"] {max-width:100%; min-width:0}
+#settingsModal #settingsPane6 :is(#skinLocalStatus,#skinActionStatus,#skinNotice):empty {display:none}
+#settingsModal #settingsPane6 #openSoundVolumes {
+  justify-self: start;
+  min-height: 44px;
+}
+@container skin-studio (max-width: 480px) {
+  #settingsModal #settingsPane6 .skin-studio-preset,
+  #settingsModal #settingsPane6 .skin-config-grid {
+    grid-template-columns: minmax(0,1fr);
+  }
+  #settingsModal #settingsPane6 .skin-config-card header {
+    grid-template-columns: minmax(0,1fr) minmax(113px,51%);
+    align-items: center;
+  }
+}
+@container skin-studio (max-width: 315px) {
+  #settingsModal #settingsPane6 .skin-config-card header {grid-template-columns:minmax(0,1fr)}
+}
+#settingsModal #settingsPane6 .customization-tabs {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  background: #291e19f5;
+}
+@container skin-studio (min-width:481px) {
+  #settingsModal #settingsPane6 .skin-config-column { display: contents }
+  #settingsModal #settingsPane6 .skin-config-grid {
+    align-items: stretch;
+  }
+  #settingsModal #settingsPane6 .skin-config-grid > .skin-config-visuals > .skin-config-card {
+    grid-template-rows: auto minmax(0,1fr);
+  }
+  #settingsModal #settingsPane6 #skinNotice {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  #settingsModal #settingsPane6 .skin-studio :is(#skinPreview,#hudPreview) { min-height: 74px }
+}
