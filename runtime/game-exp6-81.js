@@ -26669,14 +26669,17 @@ function activeCampaignSave(store2) {
   const state2 = store2.campaignSaves;
   return state2?.slots?.find((slot) => slot.id === state2.activeId) ?? null;
 }
-function createCampaignSave(store2, nickname) {
+function validCampaignCompanion(id) {
+  return typeof id === "string" && (stageDogId(id) === id || id === "basset");
+}
+function createCampaignSave(store2, nickname, companion) {
   const state2 = initializeCampaignSaves(store2);
   if (state2.slots.length >= MAX_CAMPAIGN_SAVES) return null;
   let next = Number.isSafeInteger(state2.nextId) && state2.nextId > 0 && state2.nextId < Number.MAX_SAFE_INTEGER ? state2.nextId : 1;
   while (state2.slots.some((slot2) => slot2.id === "campaign-" + next)) next++;
   const id = "campaign-" + next;
   state2.nextId = next + 1;
-  const slot = { id, nickname: normalizeNickname(nickname), createdAt: (/* @__PURE__ */ new Date()).toISOString(), cleared: [], medals: {}, scores: {} };
+  const slot = { id, nickname: normalizeNickname(nickname), createdAt: (/* @__PURE__ */ new Date()).toISOString(), cleared: [], medals: {}, scores: {}, ...validCampaignCompanion(companion) ? { companion: stageDogId(companion) } : {} };
   state2.slots.push(slot);
   state2.activeId = id;
   return slot;
@@ -26718,7 +26721,7 @@ function recordCampaignScore(slot, trackId, difficulty, result) {
 // src/campaign-backup.js
 var CAMPAIGN_BACKUP_FORMAT = "wuffbeat-campaign-backup";
 var MAX_CAMPAIGN_BACKUP_BYTES = 2 * 1024 * 1024;
-var VERSION2 = 1;
+var VERSION2 = 2;
 var MAX_STAGES = 256;
 var MAX_MAPS2 = MAX_STAGES * 4;
 var MAX_SCORES = 10;
@@ -26767,7 +26770,7 @@ function parseScore(score) {
   return clean4;
 }
 function parseProfile(profile) {
-  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter)) throw invalid("profile");
+  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanion(profile.companion)) throw invalid("profile");
   return {
     id: profile.id,
     nickname: profile.nickname,
@@ -26778,7 +26781,8 @@ function parseProfile(profile) {
       if (!Array.isArray(scores) || scores.length > MAX_SCORES) throw invalid("ranked scores");
       return scores.map(parseScore);
     }, "scores"),
-    ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {}
+    ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {},
+    ...profile.companion ? { companion: stageDogId(profile.companion) } : {}
   };
 }
 function distinctLedger(raw) {
@@ -26812,12 +26816,13 @@ function fromStoredProfile(slot) {
     cleared: slot.cleared ?? [],
     medals: slot.medals ?? {},
     scores,
-    ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {}
+    ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {},
+    ...validCampaignCompanion(slot.companion) ? { companion: stageDogId(slot.companion) } : {}
   });
 }
 function validate(raw) {
   if (!record(raw) || raw.format !== CAMPAIGN_BACKUP_FORMAT) throw Error("Choose a WuffBeat campaign backup JSON file. No changes were made.");
-  if (raw.version !== VERSION2) throw Error("This campaign backup version is not supported. No changes were made.");
+  if (raw.version !== 1 && raw.version !== VERSION2) throw Error("This campaign backup version is not supported. No changes were made.");
   if (!keys2(raw, ["format", "version", "exportedAt", "profiles", "rewards"]) || !textDate(raw.exportedAt) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_CAMPAIGN_SAVES) throw invalid("backup structure");
   const profiles = raw.profiles.map(parseProfile);
   if (unique(profiles.map((profile) => profile.id)).length !== profiles.length) throw invalid("duplicate profile ID");
@@ -26846,7 +26851,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: VERSION2,
+    version: store2.campaignSaves?.slots?.some((slot) => validCampaignCompanion(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -26860,7 +26865,7 @@ function exportCampaignProfile(slot, now = /* @__PURE__ */ new Date()) {
   if (!slot) throw Error("Choose a Campaign profile first.");
   return exportCampaignBackup({ campaignSaves: { slots: [slot] } }, now);
 }
-var fingerprint = ({ id, lastChapter, ...rest }) => JSON.stringify(rest);
+var fingerprint = ({ id, lastChapter, companion, ...rest }) => JSON.stringify(rest);
 function planCampaignBackupImport(store2, text3) {
   const backup = parseCampaignBackup(text3), original = store2.campaignSaves ?? { slots: [], activeId: null, nextId: 1 };
   const seen = /* @__PURE__ */ new Map();
@@ -26911,7 +26916,7 @@ function planCampaignBackupImport(store2, text3) {
 }
 
 // src/campaign-profile-page.js
-function mountCampaignProfilePage(before, { read, load, create, rename, remove, back, exportBackup, importBackup, resetCampaign }) {
+function mountCampaignProfilePage(before, { read, load, create, rename, chooseCompanion, remove, back, exportBackup, importBackup, resetCampaign }) {
   const page = document.createElement("section");
   page.id = "campaignProfilesView";
   page.className = "campaign-profiles";
@@ -26940,7 +26945,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
     <section class="campaign-profile-panel campaign-backup-panel" aria-labelledby="campaignBackupTitle">
      <h2 id="campaignBackupTitle">Campaign backup</h2>
      <p>Your progress saves automatically in this browser. Download a JSON backup to recover it or move it to another browser.</p>
-     <p class="campaign-backup-scope">Includes profiles, stage clears, medals, best scores and automatically unlocked rewards. Medal purchases stay in this browser. Excludes music, run history, replays and Free Play. Import adds copies and skips identical profiles.</p>
+     <p class="campaign-backup-scope">Includes profiles, companions, stage clears, medals, best scores and automatically unlocked rewards. Medal purchases stay in this browser. Excludes music, run history, replays and Free Play. Import adds copies and skips identical profiles.</p>
      <div class="campaign-profile-actions">
       <button type="button" class="secondary" id="campaignBackupExport">Export backup</button>
       <button type="button" class="secondary" id="campaignBackupImport">Import backup</button>
@@ -26951,7 +26956,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
       <button type="button" class="secondary campaign-profile-danger" id="openCampaignHardReset" aria-expanded="false" aria-controls="campaignResetConfirm">Reset all Campaign progress</button>
       <section id="campaignResetConfirm" aria-labelledby="campaignResetTitle" hidden>
        <h3 id="campaignResetTitle">Reset every Campaign profile?</h3>
-       <p>Clears, medals, Campaign best scores and Campaign skins earned or bought with medals will be removed from this browser. Profile names and selected profile stay. Songs, settings, Free Play history and recordings are not reset.</p>
+       <p>Clears, medals, Campaign best scores and Campaign skins earned or bought with medals will be removed from this browser. Profile names, companions and selected profile stay. Songs, settings, Free Play history and recordings are not reset.</p>
        <p>This cannot be undone. Export a backup first if you might want your progress back.</p>
        <div class="campaign-profile-actions">
         <button id="cancelCampaignHardReset" type="button" class="secondary">Cancel</button>
@@ -26967,7 +26972,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
   const el = (id) => page.querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
   const list2 = el("campaignSaveList"), action = el("campaignProfileAction");
-  let mode = "default", returnFocus = null, rows, importing = false;
+  let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "";
   const backupInput = el("campaignBackupFile");
   const backupStatus = (text3) => {
     el("campaignBackupStatus").textContent = text3;
@@ -27083,7 +27088,27 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
       (element ?? el("campaignProfileTitle")).focus({ preventScroll: true });
     }
   }
-  function edit(kind, slot) {
+  function pickNewCompanion(nickname) {
+    mode = "new-dog";
+    draftNickname = nickname;
+    updateBackupControls();
+    action.innerHTML = `<span class="campaign-dog-step">STEP 2 OF 2</span><h2 id="campaignProfileActionTitle">Choose your companion</h2>
+      <p>Your dog will join you on this profile’s Campaign runs. You can change them whenever you like.</p>
+      <form id="newCampaignCompanionForm">${campaignDogChoices("")}
+        <div class="campaign-profile-actions"><button type="submit" class="primary">Start campaign</button><button type="button" class="secondary" id="backCampaignName">Back</button></div>
+        <p id="newCampaignCompanionStatus" role="status"></p>
+      </form>`;
+    el("backCampaignName").onclick = () => edit("new", null, draftNickname);
+    const form = el("newCampaignCompanionForm");
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      try { create(draftNickname, new FormData(form).get("companion")); }
+      catch (error2) { el("newCampaignCompanionStatus").textContent = error2.message; }
+    };
+    form.querySelector('input[type="radio"]').focus({ preventScroll: true });
+    action.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+  function edit(kind, slot, savedDraft) {
     showReset(false);
     mode = kind;
     updateBackupControls();
@@ -27112,18 +27137,18 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
       return;
     }
     const editing = kind === "rename";
-    action.innerHTML = `<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "New profile"}</h2>
+    action.innerHTML = `${editing ? "" : '<span class="campaign-dog-step">STEP 1 OF 2</span>'}<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "Name your profile"}</h2>
    <p>${editing ? "Only the name changes. Your campaign progress stays the same." : "Start at the first stage with your own independent campaign progress."}</p>
    <form id="campaignNameForm">
     <label for="campaignNickname">Campaign nickname</label>
-    <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" placeholder="Player">
+    <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${editing ? "" : "required"} placeholder="Player">
     <div class="campaign-profile-actions">
-     <button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Start campaign"}</button>
+     <button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Choose a companion"}</button>
      <button type="button" class="secondary" id="backCampaignSaves">Cancel</button>
     </div><p id="campaignNameStatus" role="status"></p>
    </form>`;
     const input = el("campaignNickname");
-    input.value = slot?.nickname ?? read().nickname;
+    input.value = slot?.nickname ?? savedDraft ?? read().nickname;
     el("backCampaignSaves").onclick = () => clearAction();
     el("campaignNameForm").onsubmit = (e) => {
       e.preventDefault();
@@ -27132,7 +27157,11 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
           rename(slot.id, input.value);
           render("Profile name saved.");
           (rows.get(slot.id)?.load ?? el("campaignProfileTitle")).focus({ preventScroll: true });
-        } else create(input.value);
+        } else {
+          const nickname = normalizeNickname(input.value);
+          if (!nickname) throw Error("Enter a name for your Campaign profile.");
+          pickNewCompanion(nickname);
+        }
       } catch (error2) {
         el("campaignNameStatus").textContent = error2.message;
       }
@@ -27157,7 +27186,14 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
       controls.className = "campaign-profile-actions";
       name.textContent = playerName(slot.nickname);
       meta.textContent = stagesCleared(slot, data);
-      identity.append(name, meta);
+      const dogButton = button("", () => chooseCompanion(slot, (saved) => {
+        if (page.hidden) return;
+        render(saved ? "Companion saved." : "");
+        rows.get(slot.id)?.dog?.focus({ preventScroll: true });
+      }));
+      dogButton.classList.add("campaign-dog-chip");
+      paintCampaignDogChip(dogButton, slot);
+      identity.append(name, meta, dogButton);
       if (slot.id === activeId) {
         const tag2 = document.createElement("span");
         tag2.className = "campaign-profile-tag";
@@ -27179,7 +27215,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
       controls.append(loadButton, renameButton, deleteButton);
       item.append(identity, controls);
       list2.append(item);
-      rows.set(slot.id, { load: loadButton, rename: renameButton, remove: deleteButton, meta });
+      rows.set(slot.id, { load: loadButton, rename: renameButton, remove: deleteButton, dog: dogButton, meta });
     }
     action.innerHTML = `<h2 id="campaignProfileActionTitle">Start a new campaign</h2>
    <p>Create a separate profile with its own progress, medals and best scores.</p>
@@ -27217,6 +27253,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, remove, 
     escape() {
       if (mode === "default") return false;
       if (mode === "hard-reset") cancelReset();
+      else if (mode === "new-dog") edit("new", null, draftNickname);
       else clearAction();
       return true;
     }
@@ -33588,6 +33625,7 @@ function compatibleNotes(id, direction) {
 }
 function dismissModal() {
   if (!modal.open) return;
+  if ($("cancelCampaignCompanion")) return $("cancelCampaignCompanion").click();
   if (busy && $("songWorkProgress")) {
     const cancel = $("songWorkProgress").dataset.cancelOnDismiss === "true";
     closeModal();
@@ -33882,10 +33920,85 @@ function beatGuideGrid(chart, buffer) {
   return grid;
 }
 var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+function campaignDogChoices(selected) {
+  return `<fieldset class="campaign-dog-picker"><legend class="sr-only">Stage Dog</legend>
+    ${STAGE_DOGS.map(([id, name, breed]) => `<label class="campaign-dog-card">
+      <input type="radio" name="companion" value="${id}" required ${id === selected ? "checked" : ""}>
+      <span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span>
+      <span class="campaign-dog-copy"><strong>${name}</strong><small>${breed}</small></span>
+    </label>`).join("")}</fieldset>`;
+}
+function campaignDogId(slot) {
+  return stageDogId(slot?.companion ?? store.settings.stageDog);
+}
+function campaignSaveForGame(g) {
+  if (!g || g.replay || g.editorPreview || g.studioReturn) return null;
+  if (g.campaignSave) return g.campaignSave;
+  const saveId = g.online && g.track.partyCampaign?.saveId;
+  return saveId ? store.campaignSaves?.slots?.find((slot) => slot.id === saveId) ?? null : null;
+}
+function stageDogForGame(g) {
+  return stageDogId(g?.dogPlacement?.stageDog ?? campaignDogId(campaignSaveForGame(g)));
+}
+function paintCampaignDogChip(button, slot) {
+  const id = campaignDogId(slot), [,name] = STAGE_DOGS.find(([dog]) => dog === id);
+  button.innerHTML = `<span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span><span class="campaign-dog-chip-copy"><small>Companion</small><strong>${name}</strong></span><span class="campaign-dog-change" aria-hidden="true">Change</span>`;
+  button.setAttribute("aria-label", `Change companion for ${playerName(slot.nickname)} (current: ${name})`);
+}
+function paintActiveCampaignDog() {
+  const button = $("campaignCompanion"), slot = tab === "campaign" ? activeCampaignSave(store) : null;
+  button.hidden = !slot;
+  if (slot) paintCampaignDogChip(button, slot);
+}
+function openCampaignCompanion(slot, done) {
+  if (!slot) return;
+  const prev = campaignDogId(slot), g = game;
+  const close = (saved = false) => {
+    if (g && game === g && !g.ended) {
+      if (g.online) showOnlineGameMenu(g);
+      else if (g.paused) showPauseMenu(g);
+      $("pauseCampaignCompanion")?.focus({ preventScroll: true });
+    } else {
+      closeModal();
+      done?.(saved);
+    }
+  };
+  modalOpen(`<span class="eyebrow">CAMPAIGN PROFILE</span><h2>Change your companion</h2>
+    <p id="campaignCompanionProfile"></p>
+    <form id="campaignCompanionForm">${campaignDogChoices(prev)}
+      <div class="modal-actions"><button type="submit" class="primary">Save companion</button><button type="button" class="secondary" id="cancelCampaignCompanion">Cancel</button></div>
+      <p id="campaignCompanionStatus" role="status"></p>
+    </form>`, { cancelCampaignCompanion: () => close() });
+  set("campaignCompanionProfile", playerName(slot.nickname) + " · Your Campaign progress stays the same.");
+  const form = $("campaignCompanionForm");
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const next = new FormData(form).get("companion"), before = slot.companion;
+    if (!validCampaignCompanion(next)) return;
+    if (!(store.campaignSaves?.slots ?? []).includes(slot)) {
+      set("campaignCompanionStatus", "This profile no longer exists.");
+      return;
+    }
+    slot.companion = stageDogId(next);
+    if (!save()) {
+      if (before === undefined) delete slot.companion;
+      else slot.companion = before;
+      set("campaignCompanionStatus", "Could not save your companion. Your previous choice was kept.");
+      return;
+    }
+    if (g && game === g) syncStageDog(g);
+    paintActiveCampaignDog();
+    close(true);
+    toast("Companion saved.");
+  };
+  form.querySelector('input:checked')?.focus({ preventScroll: true });
+  dismissButton.setAttribute("aria-label", "Cancel companion selection");
+  dismissButton.title = "Cancel companion selection";
+}
 var stageDogStudioMarkup = `
  <div class="dog-studio">
   <header class="dog-studio-head">
-   <div><h4>Stage Dogs</h4><p>Choose who dances beside your track.</p></div>
+   <div><h4>Stage Dogs</h4><p>Choose your default Stage Dog. Campaign profiles have their own companion.</p></div>
    <label class="dog-toggle"><span>Show dogs</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch"></label>
   </header>
   <div class="dog-studio-body">
@@ -34131,7 +34244,7 @@ function syncStageDog(g) {
   g.stageDogSprite = sprite;
   g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
-  const id = stageDogId(g.dogPlacement?.stageDog ?? store.settings.stageDog);
+  const id = stageDogForGame(g);
   if (sprite.dataset.dog !== id) delete sprite.dataset.pose;
   sprite.dataset.dog = id;
   primeStageDogReaction(sprite.dataset.dog);
@@ -34952,8 +35065,10 @@ var campaignProfilePage = mountCampaignProfilePage($("sectionIntro"), {
     return result;
   },
   load: (id) => enterCampaign(selectCampaignSave(store, id)),
-  create: (nickname) => {
-    const slot = createCampaignSave(store, nickname);
+  chooseCompanion: openCampaignCompanion,
+  create: (nickname, companion) => {
+    if (!validCampaignCompanion(companion)) throw Error("Choose a companion first.");
+    const slot = createCampaignSave(store, nickname, companion);
     if (!slot) throw Error("All profile slots are in use. Delete one to free a slot.");
     enterCampaign(slot);
   },
@@ -35432,7 +35547,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=691", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=692", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35725,6 +35840,7 @@ function renderOfficialFilters() {
 function renderMenu() {
   const campaign = tab === "campaign";
   $("campaignSavesButton").hidden = !campaign;
+  paintActiveCampaignDog();
   $("campaignExportSave").hidden = !campaign || !activeCampaignSave(store);
   $("import").hidden = campaign;
   if (tab === "free") renderOfficialFilters();
@@ -37898,7 +38014,7 @@ function frame() {
     if (!g.online.progressBlocked && stamp - g.online.lastReport >= 125) {
       g.online.lastReport = stamp;
       try {
-        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, { notes: g.skin.id, hud: g.hudSkin.id, highway: g.appearance.highwaySkin }, store.settings.stageDog, g.liveJudgment, g.lastEvent, g.stageDogMissStreak));
+        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, { notes: g.skin.id, hud: g.hudSkin.id, highway: g.appearance.highwaySkin }, stageDogForGame(g), g.liveJudgment, g.lastEvent, g.stageDogMissStreak));
       } catch {
         g.online.progressBlocked = true;
       }
@@ -37986,7 +38102,8 @@ function release(l, source2) {
 function showOnlineGameMenu(g) {
   if (game !== g || !g.online || !g.started || g.ended) return;
   g.liveMenuOpen = true;
-  modalOpen('<span class="eyebrow">MULTIPLAYER</span><h2>Match menu</h2><p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">\u2192</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button></div>', { backToOnlineMatch: () => closeOnlineGameMenu(g), onlineMenuOptions: () => openSettings() });
+  const companion = campaignSaveForGame(g);
+  modalOpen(`<span class="eyebrow">MULTIPLAYER</span><h2>Match menu</h2><p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">\u2192</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}</div>`, { backToOnlineMatch: () => closeOnlineGameMenu(g), onlineMenuOptions: () => openSettings(), ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.liveSkinNotice) {
     const notice = $("pauseSkinNotice");
     notice.hidden = false;
@@ -37999,9 +38116,10 @@ function closeOnlineGameMenu(g) {
   closeModal();
 }
 function showPauseMenu(g) {
+  const companion = campaignSaveForGame(g);
   modalOpen(`<span class="eyebrow">${g.replay ? "REPLAY PAUSED" : "SESSION PAUSED"}</span><h2>Take a moment.</h2>
   <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
-  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button><button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession });
+  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);
   $("pauseSkinNotice").hidden = !g.liveSkinNotice;
   set("pauseSkinNotice", g.liveSkinNotice ?? "");
@@ -38935,6 +39053,9 @@ $("landingProfile").onsubmit = (e) => {
 };
 $("landingCampaign").onclick = requestCampaign;
 $("campaignSavesButton").onclick = openCampaignSaves;
+$("campaignCompanion").onclick = () => {
+  if (tab === "campaign" && !game && !busy) openCampaignCompanion(activeCampaignSave(store), () => $("campaignCompanion").focus({preventScroll:true}));
+};
 $("campaignExportSave").onclick = () => {
   if (tab !== "campaign") return;
   try {
@@ -39113,6 +39234,7 @@ window.addEventListener("keydown", (e) => {
       backFromHudEditor();
       return;
     }
+    if (modal.open && $("cancelCampaignCompanion")) return $("cancelCampaignCompanion").click();
     if (game?.videoFormat) {
       cancelVideo();
       return;

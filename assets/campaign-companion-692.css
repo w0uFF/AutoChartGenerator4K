@@ -1,0 +1,31 @@
+.campaign-dog-step{display:inline-block;margin-bottom:.3rem;color:#deba96;font-size:.7rem;font-weight:800;letter-spacing:.13em}
+.campaign-dog-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;padding:0;border:0;margin:.82rem 0 1rem;min-inline-size:0}
+.campaign-dog-card{position:relative;display:grid;justify-items:center;align-content:center;gap:.22rem;min-height:110px;padding:.45rem .3rem;border:1px solid #8e654cb5;border-radius:.72rem;background:linear-gradient(145deg,#32241e,#21191b);color:#f5e1cd;cursor:pointer;text-align:center;user-select:none;overflow-wrap:anywhere;box-sizing:border-box}
+.campaign-profile-edit label.campaign-dog-card{display:grid;margin:0}
+.campaign-dog-card:hover{background:#402b22}
+.campaign-dog-card:has(input:checked){border-color:#f6bf80;background:linear-gradient(145deg,#5b391f,#32211b);box-shadow:inset 0 0 0 1px #e4a97088}
+.campaign-dog-card:has(input:focus-visible){outline:2px solid #ffd7a8;outline-offset:3px}
+.campaign-dog-card input[type=radio]{position:absolute;inset-block-start:.46rem;inset-inline-end:.46rem;inline-size:.8rem;block-size:.8rem;margin:0;padding:0;accent-color:#e6ad76}
+.campaign-dog-art{display:block;flex:none;width:var(--companion-art-width,38px);aspect-ratio:192/242;background-repeat:no-repeat;background-size:300% 100%;background-position:0 0;pointer-events:none}
+.campaign-dog-copy{display:grid;gap:.14rem;line-height:1.15}
+.campaign-dog-copy strong{font-size:.84rem;font-weight:800}
+.campaign-dog-copy small{color:#d5bba5;font-size:.65rem}
+button.campaign-dog-chip{display:inline-flex!important;align-items:center;gap:.48rem;min-height:44px;padding:.23rem .52rem;text-align:start;white-space:normal;user-select:none}
+button.campaign-dog-chip[hidden]{display:none!important}
+.campaign-profile-identity .campaign-dog-chip{width:max-content;max-width:100%;margin-top:.25rem}
+.campaign-dog-chip .campaign-dog-art{--companion-art-width:26px}
+.campaign-dog-chip-copy{display:grid;gap:.04rem;line-height:1.1}
+.campaign-dog-chip-copy small{color:#cfb49c;font-size:.65rem}
+.campaign-dog-chip-copy strong{color:#f9ddbf;font-size:.82rem}
+.campaign-dog-change{color:#e2af7b;font-size:.72rem;padding-inline:.18rem}
+@media(min-width:680px){#modal .campaign-dog-card{min-height:115px;--companion-art-width:42px}}
+@media(max-width:370px){.campaign-dog-picker{gap:.32rem}.campaign-dog-card{min-height:100px;padding:.38rem .19rem;--companion-art-width:31px}.campaign-dog-copy small{font-size:.61rem}}
+.campaign-dog-art[data-companion-art="beauceron"]{background-image:url("side-stage/idle/beauceron.webp?v=4")}
+.campaign-dog-art[data-companion-art="corgi"]{background-image:url("side-stage/idle/corgi.webp?v=4")}
+.campaign-dog-art[data-companion-art="collie"]{background-image:url("side-stage/idle/collie.webp?v=4")}
+.campaign-dog-art[data-companion-art="husky"]{background-image:url("side-stage/idle/husky.webp?v=4")}
+.campaign-dog-art[data-companion-art="beagle"]{background-image:url("side-stage/idle/beagle.webp?v=4")}
+.campaign-dog-art[data-companion-art="swiss"]{background-image:url("side-stage/idle/swiss.webp?v=4")}
+.campaign-dog-art[data-companion-art="aussie"]{background-image:url("side-stage/idle/aussie.webp?v=4")}
+.campaign-dog-art[data-companion-art="malinois"]{background-image:url("side-stage/idle/malinois.webp?v=4")}
+.campaign-dog-art[data-companion-art="staffie"]{background-image:url("side-stage/idle/staffie.webp?v=4")}
