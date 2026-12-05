@@ -33771,8 +33771,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     el("openHudLiveEditor")?.addEventListener("click", () => onHudEdit({ fromPause, settingsReturn: captureSettingsDraft() }));
     const dogPlacement = el("dogOpenPlacement");
     if (dogPlacement) {
-      dogPlacement.disabled = fromPause || onlineMatch;
-      if (dogPlacement.disabled) dogPlacement.title = "Open Options from the main menu to preview solo placement.";
+      const reason = game || fromPause || onlineMatch
+        ? "Dog placement uses a separate solo preview. Return to the song menu and open Options to move your dog."
+        : !onDogPlacement ? "Dog placement is not available in this view." : "";
+      explainDisabledDogControl(dogPlacement,reason,el("dogPlacementReason"));
+      paintDogControlReason(el("dogPlacementReason"),reason);
       dogPlacement.onclick = () => onDogPlacement?.(captureSettingsDraft());
     }
     const calibration = mountTimingCalibration(el("timingCalibration"), { onStart: onCalibrationStart, onApply: ({ audioMs, visualMs }) => {
@@ -34694,8 +34697,31 @@ function showSettingsModal(html, handlers) {
   optionsWindow.refresh();
   enhanceSelectMenus(settingsModal);
 }
+function liveBackgroundKey(appearance) {
+  return appearance.hallway === "off" ? "off" : JSON.stringify([appearance.backgroundSkin ?? DEFAULT_BACKGROUND,appearance.backgroundId ?? null]);
+}
+function refreshLiveGameplayBackground(g) {
+  if (game !== g || g.replay || g.videoFormat || g.ended) return;
+  const appearance = g.appearance;
+  const key = liveBackgroundKey(appearance);
+  if (g.backgroundRequest?.key === key) return;
+  const request = g.backgroundRequest = {key};
+  function apply(art) {
+    if (game !== g || g.ended || g.backgroundRequest !== request) { art?.revoke(); return; }
+    const previous = g.backgroundArt;
+    g.backgroundArt = art;
+    setGameplayBackground(art);
+    if (g.recordingShell && !g.recordingLook?.art) setGameplayBackground(art,g.recordingShell);
+    previous?.revoke();
+  }
+  if (appearance.hallway === "off" || !appearance.backgroundId && !appearance.backgroundSkin) apply(null);
+  else void resolveGameplayBackground(appearance,loadSkin).then(apply,() => apply(null));
+}
 function paintPausedAppearance(g) {
-  if (!g.replay) g.appearance = readGameAppearance(g.skin.id, g.hudSkin.id, g.appearance);
+  if (!g.replay) {
+    g.appearance = readGameAppearance(g.skin.id, g.hudSkin.id, g.appearance);
+    refreshLiveGameplayBackground(g);
+  }
   $("game").dataset.hallway = g.appearance.hallway;
   $("game").dataset.highwaySkin = replayHighwaySkin(g.appearance);
   syncGameHud(g);
@@ -34841,9 +34867,11 @@ var stageDogStudioMarkup = `
    </div>
    <div class="dog-demo-controls">
     <div><strong>Dance preview</strong><p id="dogStudioSong" role="status">No track playing</p></div>
-    <div class="dog-demo-buttons"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button><button id="dogStudioShuffle" type="button" class="secondary">Random song</button><button id="dogStudioMiss" type="button" class="secondary">Preview miss</button><button id="dogStudioTumble" type="button" class="secondary">Preview tumble</button></div>
+    <div class="dog-demo-buttons"><span class="dog-option-target"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button></span><span class="dog-option-target"><button id="dogStudioShuffle" type="button" class="secondary">Random song</button></span><span class="dog-option-target"><button id="dogStudioMiss" type="button" class="secondary">Preview miss</button></span><span class="dog-option-target"><button id="dogStudioTumble" type="button" class="secondary">Preview tumble</button></span></div>
+    <p id="dogAudioReason" class="dog-studio-help dog-disabled-reason" hidden></p>
+    <p id="dogMotionReason" class="dog-studio-help dog-disabled-reason" hidden></p>
     <label class="dog-toggle"><span>Keep dogs still</span><input id="dogStudioStill" type="checkbox" class="settings-switch"></label>
-    <label class="dog-size-control">Dog size <input id="dogStudioSize" type="range" min="35" max="100" step="1"><output id="dogStudioSizeValue" for="dogStudioSize"></output></label><button id="dogStudioResetSize" class="secondary dog-size-reset" type="button">Reset size</button><div class="dog-placement-entry"><button id="dogOpenPlacement" type="button" class="secondary">Place dog in game</button><p class="dog-studio-help">Preview your real solo playfield and HUD. In multiplayer, each dog stays outside its own track.</p></div>
+    <label class="dog-size-control">Dog size <input id="dogStudioSize" type="range" min="35" max="100" step="1"><output id="dogStudioSizeValue" for="dogStudioSize"></output></label><button id="dogStudioResetSize" class="secondary dog-size-reset" type="button">Reset size</button><div class="dog-placement-entry"><span class="dog-option-target"><button id="dogOpenPlacement" type="button" class="secondary">Place dog in game</button></span><p id="dogPlacementReason" class="dog-studio-help dog-disabled-reason" hidden></p><p class="dog-studio-help">Preview and move your dog on the solo playfield.</p></div>
    </div>
   </div>
   </div>
@@ -34851,6 +34879,20 @@ var stageDogStudioMarkup = `
 function normalizeStageDogPosition(value) {
   const clean = (n, fallback) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
   return { x: clean(value?.x, .62), y: clean(value?.y, 1) };
+}
+function explainDisabledDogControl(button, reason, hint) {
+  const parent = button.closest(".dog-option-target");
+  if (button.disabled !== Boolean(reason)) button.disabled = Boolean(reason);
+  if (parent) {
+    if (reason && parent.title !== reason) parent.title = reason;
+    if (!reason && parent.hasAttribute("title")) parent.removeAttribute("title");
+  }
+  if (reason && button.getAttribute("aria-describedby") !== hint.id) button.setAttribute("aria-describedby",hint.id);
+  if (!reason && button.hasAttribute("aria-describedby")) button.removeAttribute("aria-describedby");
+}
+function paintDogControlReason(hint, reason) {
+  if (hint.hidden !== !reason) hint.hidden = !reason;
+  if (hint.textContent !== reason) hint.textContent = reason;
 }
 function mountStageDogStudio(root, dialog) {
   const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
@@ -34893,7 +34935,11 @@ function mountStageDogStudio(root, dialog) {
     if (song.textContent !== line) song.textContent = line;
     const label = playing ? "Pause preview" : "Play preview";
     if (play.textContent !== label) play.textContent = label;
-    play.disabled = shuffle.disabled = Boolean(g || state?.pending);
+    const audioReason = g ? "During a run, the dog preview follows the current song." : state?.pending ? "The preview song is still loading." : "";
+    const audioHint = by("dogAudioReason");
+    explainDisabledDogControl(play,audioReason,audioHint);
+    explainDisabledDogControl(shuffle,audioReason,audioHint);
+    paintDogControlReason(audioHint,audioReason);
     let col = 0, bar = -1;
     if (playing && track && enabled.checked && !still.checked && !stageDogReducedMotion.matches && !document.hidden) {
       if (source !== clock || dance?.track !== track) {
@@ -34904,6 +34950,12 @@ function mountStageDogStudio(root, dialog) {
       ({ col, bar } = stageDogCue(dance, clock.now()));
     }
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
+    const motionReason = !enabled.checked ? "Turn on Show dogs to preview reactions." : still.checked ? "Turn off Keep dogs still to preview reactions." :
+      stageDogReducedMotion.matches ? "Your device’s reduced-motion preference disables animated reactions." : "";
+    const motionHint = by("dogMotionReason");
+    explainDisabledDogControl(miss,motionReason,motionHint);
+    explainDisabledDogControl(tumble,motionReason,motionHint);
+    paintDogControlReason(motionHint,motionReason);
     const wall = performance.now() / 1000;
     const pose = miss.disabled ? "still" : playing ? "dance" : "idle";
     if (pose === "idle") col = stageDogIdleFrame(wall);
@@ -35456,8 +35508,11 @@ var settings = makeSettings({
       syncLiveScrollSpeed(game);
       if (game.online) {
         const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance);
-        game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin };
+        game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin,
+          hallway: updated.hallway, backgroundSkin: updated.backgroundSkin, backgroundId: updated.backgroundId };
+        $("game").dataset.hallway = updated.hallway;
         $("game").dataset.highwaySkin = replayHighwaySkin(game.appearance);
+        refreshLiveGameplayBackground(game);
         syncGameHud(game);
       }
       syncBeatGuides(game);
@@ -38342,10 +38397,10 @@ function leavePlaySession() {
   }
   restore2?.();
 }
-function readGameAppearance(notes, hud, session = null) {
-  let backgroundSkin = normalizeBackgroundSkin(session ? session.backgroundSkin : store.settings.gameplayBackgroundSkin);
+function readGameAppearance(notes, hud, session = null, legacyReplay = false) {
+  let backgroundSkin = normalizeBackgroundSkin(legacyReplay ? null : store.settings.gameplayBackgroundSkin);
   if (backgroundSkin !== DEFAULT_BACKGROUND && !campaignSkinSelectable(store, backgroundSkin, "background")) backgroundSkin = DEFAULT_BACKGROUND;
-  const backgroundId = session ? session.backgroundSkin === backgroundSkin ? session.backgroundId : void 0 : store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
+  const backgroundId = legacyReplay ? undefined : store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
   const highway = normalizeHighwaySkin(store.settings.highwaySkin);
   const highwaySkin = campaignSkinSelectable(store, highway, "highway") ? highway : DEFAULT_HIGHWAY;
   return normalizeReplayAppearance({
@@ -38427,7 +38482,7 @@ async function start(options2 = {}) {
     const savedModel = replayStudioModel(savedAppearance?.noteShape);
     const replayNotes = savedModel ? loadSkin(DEFAULT_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
     const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
-    let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, replay ? {} : null);
+    let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay));
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
       appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
@@ -38489,6 +38544,7 @@ async function start(options2 = {}) {
       dogPlacement: dogDraft ? { ...dogDraft.stageDogs } : null,
       mobileRender,
       backgroundArt,
+      backgroundRequest: { key: liveBackgroundKey(appearance) },
       frameBudget,
       perfOverride: perfParam.has("perf"),
       fpsMeter: null,
@@ -39144,7 +39200,6 @@ function clearResumeCountdown(g) {
   if (g.resumeRaf) cancelAnimationFrame(g.resumeRaf);
   g.resumeRaf = 0;
   g.resumeDeadline = null;
-  $("countdown").classList.remove("resume-countdown");
   set("countdown", "");
 }
 function pause(lostFocus = false, { showMenu = true } = {}) {
@@ -39193,7 +39248,6 @@ function resume() {
   if (!g || !g.paused || g.ended || g.resumeDeadline != null) return;
   closeModal();
   g.resumeDeadline = performance.now() + 3e3;
-  $("countdown").classList.add("resume-countdown");
   const tick = (now) => {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });

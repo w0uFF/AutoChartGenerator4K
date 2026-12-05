@@ -1,0 +1,4 @@
+.dog-option-target { display:inline-flex; min-width:0; max-width:100%; vertical-align:top; }
+.dog-option-target[title] { cursor:help; }
+.dog-option-target[title] > button:disabled { pointer-events:none; }
+#settingsModal .dog-disabled-reason:not([hidden]) { color:#ebc8af; }
