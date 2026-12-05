@@ -5,7 +5,8 @@
   <p>Four keys. Play in your browser and turn your own music into beatmaps.</p>
   <p><strong><a href="https://wuffbeat.org/">Play WuffBeat</a></strong> · <strong><a href="https://wuffbeat.org/?view=patch-notes">Patch Notes</a></strong> · <a href="#player-guides">Player Guides</a></p>
   <p>Free to play · In beta · No installation required</p>
-  <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-brahtan-prism.jpg" width="760" alt="Brahtan dances beside a dense arrow pattern on the Ethereal Prism highway in Dog Force on Expert"></a>
+  <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-brahtan-holds.jpg" width="760" alt="Brahtan dances beside a four-lane pattern with two pink hold notes on the Ethereal Prism highway"></a>
+  <p><sub>Chart shown: <a href="https://github.com/stepmania/stepmania/blob/5_1-new/Songs/StepMania%205/Goin%27%20Under/Goin%27%20Under.ssc">Goin’ Under (Hard)</a> · Music by NegaRen · Steps by Fraxtil, from StepMania.</sub></p>
 </div>
 
 ## Play, create, and share
