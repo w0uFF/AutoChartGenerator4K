@@ -1,0 +1,17 @@
+.player-guide .guide-hero-actions { display:flex; flex-wrap:wrap; gap:.55rem; }
+.player-guide .guide-first { padding-block:clamp(12px,2vw,22px); }
+.player-guide .guide-first h2 { margin:0 0 .4rem; }
+.player-guide .guide-first-actions .guide-bind-status { min-height:1.55em; margin-bottom:0; }
+.player-guide .guide-lesson { grid-template-columns:minmax(0,1fr) minmax(160px,215px); align-items:center; }
+.player-guide .guide-step-buttons { margin:.6rem 0; gap:.35rem; }
+.player-guide .guide-gap-note { padding:.65rem .8rem; border-inline-start:2px solid #d5ab87; background:#332820; }
+.player-guide .guide-topic-wide { grid-column:1/-1; }
+.player-guide .guide-topic-wide figure { margin-inline:0; }
+@media (max-width:660px) {
+  .player-guide .guide-lesson { grid-template-columns:minmax(0,1fr); align-items:start; }
+  .player-guide .guide-highway { justify-self:center; width:min(80%,190px); }
+}
+.player-guide .guide-library .guide-spot { box-sizing:border-box; }
+.guide-library-song { --x:1.9%; --y:57.1%; --w:53.8%; --h:11.2%; }
+.guide-library-difficulty { --x:60.5%; --y:68.5%; --w:38.2%; --h:7.6%; }
+.guide-library .guide-library-play { --x:60.5%; --y:89.1%; --w:38.2%; --h:7.9%; }
