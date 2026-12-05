@@ -14,7 +14,7 @@
 .dog-sprite{width:var(--dog-width,52px);aspect-ratio:192/242;background-repeat:no-repeat;background-size:400% var(--pose-rows,400%);display:block}
 .dog-sprite[data-dog=beauceron]{background-image:url("side-stage/beauceron.webp")}
 .dog-sprite[data-dog=corgi]{background-image:url("side-stage/corgi.webp");--pose-rows:200%}
-.dog-sprite[data-dog=collie]{background-image:url("side-stage/collie.webp");--pose-rows:200%}
+.dog-sprite[data-dog=collie]{background-image:url("side-stage/collie.webp?v=2")}
 .dog-demo{border:1px solid #865f498a;border-radius:11px;overflow:hidden;background:#2c201b;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-width:0}
 .dog-demo-view{position:relative;min-width:0;min-height:176px;display:grid;place-items:center;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 70% 91%,#64402c 0,transparent 58%),linear-gradient(150deg,#1d1b20,#29212a);overflow:hidden}
 .dog-demo-view:active{cursor:grabbing}
@@ -34,7 +34,7 @@
 @container dog-studio (max-width:380px){.dog-demo{grid-template-columns:1fr}.dog-demo-view{min-height:166px}.dog-demo-controls{padding:9px}}
 @media(max-width:480px){#settingsModal #settingsPane6 .customization-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dog-sprite[data-dog=husky]{background-image:url("side-stage/husky.webp");--pose-rows:200%}
-.dog-sprite[data-dog=basset]{background-image:url("side-stage/basset.webp");--pose-rows:200%}
+.dog-sprite[data-dog=beagle]{background-image:url("side-stage/beagle.webp")}
 .dog-sprite[data-dog=swiss]{background-image:url("side-stage/swiss.webp");--pose-rows:200%}
 .dog-sprite[data-dog=aussie]{background-image:url("side-stage/aussie.webp");--pose-rows:200%}
 .dog-sprite[data-dog=malinois]{background-image:url("side-stage/malinois.webp")}

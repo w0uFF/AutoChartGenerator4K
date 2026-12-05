@@ -10,7 +10,7 @@
 #game > .game-layout:has(> .side-stage:not([hidden])) {position:relative}
 #game > .game-layout > .side-stage[data-dog="beauceron"]{background-image:url("side-stage/beauceron.webp")}
 #game > .game-layout > .side-stage[data-dog="corgi"]{background-image:url("side-stage/corgi.webp");--pose-rows:200%}
-#game > .game-layout > .side-stage[data-dog="collie"]{background-image:url("side-stage/collie.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog="collie"]{background-image:url("side-stage/collie.webp?v=2")}
 #game[data-online] > .game-layout > .side-stage {--side-size:clamp(66px,8.5vw,152px)}
 #game[data-mobile-lite] > .game-layout > .side-stage {display:none}
 @media (max-width:1060px) {
@@ -37,7 +37,7 @@
  inset-block-start:var(--side-stage-y,auto); inset-block-end:auto;
 }
 #game > .game-layout > .side-stage[data-dog=husky]{background-image:url("side-stage/husky.webp");--pose-rows:200%}
-#game > .game-layout > .side-stage[data-dog=basset]{background-image:url("side-stage/basset.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog=beagle]{background-image:url("side-stage/beagle.webp")}
 #game > .game-layout > .side-stage[data-dog=swiss]{background-image:url("side-stage/swiss.webp");--pose-rows:200%}
 #game > .game-layout > .side-stage[data-dog=aussie]{background-image:url("side-stage/aussie.webp");--pose-rows:200%}
 #game > .game-layout > .side-stage[data-dog=malinois]{background-image:url("side-stage/malinois.webp")}
