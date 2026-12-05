@@ -1,0 +1,25 @@
+#settingsModal .note-studio-actions {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin-block:.6rem;}
+#settingsModal .note-studio-actions .secondary,#settingsModal .note-studio .secondary {min-height:36px;padding:.4rem .7rem;font-size:.79rem;}
+#settingsModal .note-studio {
+ margin-block:1rem;padding:clamp(.65rem,2vw,1.15rem);border:1px solid #81614d;border-radius:12px;background:#1f1822;
+}
+#settingsModal .note-studio-heading {display:flex;justify-content:space-between;align-items:start;gap:.6rem;margin-bottom:.75rem;}
+#settingsModal .note-studio h4 {margin:0 0 .25rem;color:#ffe1bf;}
+#settingsModal .note-studio p {margin:.3rem 0;color:#dcc7bf;font-size:.8rem;}
+#settingsModal .note-studio [role=status] {min-height:1rem;color:#f5d399;}
+#settingsModal .note-studio-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.65rem;margin-block:.65rem;}
+#settingsModal .note-studio-fields label,#settingsModal .note-studio-sliders {display:grid;gap:.4rem;color:#f1ddce;font-size:.8rem;min-width:0;}
+#settingsModal .note-studio-convert {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem;align-items:end;}
+#settingsModal .note-studio-convert label {grid-column:1/-1;}
+#settingsModal .note-studio [type=file] {max-width:100%;font-size:.75rem;}
+#settingsModal #noteStudioOutline {width:min(100%,300px);height:auto;display:block;border:1px solid #796a80;border-radius:7px;cursor:crosshair;}
+#settingsModal #noteStudioPreview {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+#settingsModal #noteStudioPreview canvas {width:100%;height:auto;}
+#settingsModal .note-studio-sliders input {width:100%;padding:0;accent-color:#c49ab1;}
+@media (min-width:1161px) and (min-height:540px) {
+ #game[data-online][data-center-duel-dogs]:not([data-replay]) > .game-layout {
+  --duel-gap:clamp(170px,17vw,238px);
+  width:min(calc(908px + var(--duel-gap)),100%);
+ }
+ #game[data-online][data-center-duel-dogs]:not([data-replay]) > .game-layout::after {opacity:.33;}
+}

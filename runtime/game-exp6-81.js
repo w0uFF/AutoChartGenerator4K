@@ -1,3 +1,4 @@
+import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -334,8 +335,8 @@ function initialSkinSettings(saved, existing = false) {
 }
 const DEFAULT_3D_NOTES = "starter-signal";
 const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D"});
-var notesRequirePerspective = (id) => id === DEFAULT_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id);
-const is3DNotesExtra = (id) => Object.hasOwn(EXTRA_3D_NOTES, id);
+var notesRequirePerspective = (id) => id === DEFAULT_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
+const is3DNotesExtra = (id) => Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
 const uses3DNotes = (id, direction) => (direction === "perspective") === notesRequirePerspective(id);
 
 // src/live-skins.js
@@ -355,7 +356,7 @@ function createLiveSkinUpdater({ load, allowed = () => true, current, apply, onS
   return async function update(run, ids3) {
     const token = {};
     requests.set(run, token);
-    const changed = ROLES.filter((role) => ids3[role] && (role === "notes" ? run.skin.id : run.hudSkin.id) !== ids3[role]);
+    const changed = ROLES.filter((role) => ids3[role] && (role === "notes" ? run.skin.id : run.hudSkin.id) !== ids3[role] || role === "notes" && Boolean(studioNote(ids3.notes)) && run.skin.extruded !== studioNote(ids3.notes));
     if (!current(run)) return;
     if (!changed.length) {
       onStatus(run, "ready");
@@ -1524,9 +1525,11 @@ var JudgeEngine = class {
   get score() {
     return Math.round(this.points / (Math.max(1, this.notes.length + this.emptyPresses) * 1e3) * 1e6);
   }
-  result() {
-    for (let lane = 0; lane < 4; lane++) this.settle(lane, false);
-    this.advance(Infinity);
+  result(finalize = true) {
+    if (finalize) {
+      for (let lane = 0; lane < 4; lane++) this.settle(lane, false);
+      this.advance(Infinity);
+    }
     return {
       score: this.score,
       accuracy: this.accuracy,
@@ -3502,12 +3505,14 @@ var image = (url2) => new Promise((resolve, reject) => {
 var registryPromise;
 var cache2 = /* @__PURE__ */ new Map([["original", Promise.resolve(ORIGINAL)]]);
 function listSkins() {
-  return registryPromise ??= json(new URL("registry.json?v=673", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
+  return (registryPromise ??= json(new URL("registry.json?v=673", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
     registryPromise = null;
     throw e;
-  });
+  })).then(items => [...items,...studioSkinEntries()]);
 }
 function loadSkin(id) {
+  const shape=studioNote(id);
+  if(shape) return loadSkin(DEFAULT_3D_NOTES).then(skin=>({...skin,id,name:shape.name,extruded:shape}));
   if (id?.startsWith("osu-") || id?.startsWith("wb-")) return loadManiaSkin(id);
   if (cache2.has(id)) return cache2.get(id);
   const p = (async () => {
@@ -3583,14 +3588,14 @@ var hasAccuracy = (value) => Number.isFinite(value) && value >= 0 && value <= 10
 var opponentAccuracy = (value) => hasAccuracy(value) ? value.toFixed(2) + "%" : "\u2014";
 var official = new Map(CAMPAIGN_REWARDS.map(({ id, role }) => [id, role]));
 function publicOpponentAppearance(appearance) {
-  const known = (id, role) => official.get(id) === role || role === "notes" && notesRequirePerspective(id) ? id : ARROW;
+  const known = (id, role) => official.get(id) === role || role === "notes" && notesRequirePerspective(id) && !studioNote(id) ? id : ARROW;
   return { notes: known(appearance?.notes, "notes"), hud: known(appearance?.hud, "hud") };
 }
 // Only package-owned cosmetic IDs cross the wire. Imported files are never sent or selected by the receiver.
 var PUBLIC_DUEL_SKINS = new Set(["original", ARROW, "glass-circuit", "ember-glyph", "quartz-pulse", "ethereal-prism"]);
 var PUBLIC_DUEL_CAMPAIGN_SKINS = new Set(CAMPAIGN_REWARDS.filter(({role}) => role === "notes" || role === "hud").map(({id, assetId, role}) => (assetId ?? id) + ":" + role));
 function publicDuelAppearance(appearance) {
-  const valid = (id, role) => typeof id === "string" && (PUBLIC_DUEL_SKINS.has(id) || PUBLIC_DUEL_CAMPAIGN_SKINS.has(id + ":" + role) || role === "notes" && notesRequirePerspective(id)) ? id : ARROW;
+  const valid = (id, role) => typeof id === "string" && (PUBLIC_DUEL_SKINS.has(id) || PUBLIC_DUEL_CAMPAIGN_SKINS.has(id + ":" + role) || role === "notes" && notesRequirePerspective(id) && !studioNote(id)) ? id : ARROW;
   return { notes: valid(appearance?.notes, "notes"), hud: valid(appearance?.hud, "hud"), highway: normalizeHighwaySkin(appearance?.highway) };
 }
 function publicDuelJudgment(kind, time, snapshotTime) {
@@ -8204,11 +8209,17 @@ function makeRecordedStageDogs(root, actors) {
       const point = normalizeStageDogPosition(actors.position?.());
       const left = peerBox ? i === 0 : point.x < .5;
       const fromViewport = normalize(sprite.getBoundingClientRect());
+      const central = peerBox && root.hasAttribute("data-center-duel-dogs") ? centeredDuelDogs(
+        {top:ownBox.y,bottom:ownBox.y+ownBox.h,right:ownBox.x+ownBox.w,width:ownBox.w,height:ownBox.h},
+        {top:peerBox.y,bottom:peerBox.y+peerBox.h,left:peerBox.x,width:peerBox.w,height:peerBox.h},
+        dockBox ? {top:dockBox.y,height:dockBox.h} : null,size*100,height) : null;
+      const fitted = central?.[i];
       const sameSide = !peerBox || (left ? fromViewport?.x + fromViewport?.w <= field.x : fromViewport?.x >= field.x + field.w);
       const align = Boolean(peerBox) || point.y >= .999;
       const dockEdge = dockBox?.y ?? field.y + field.h;
       if (align && fromViewport) fromViewport.y = dockEdge - fromViewport.h - plateRoom;
-      let box = sameSide && available(fromViewport) ? fromViewport : null;
+      const centralBox = fitted && {x:fitted.x,y:fitted.y,w:fitted.w,h:fitted.w/aspect};
+      let box = available(centralBox) ? centralBox : sameSide && available(fromViewport) ? fromViewport : null;
       const columnW = left ? field.x - 2 * gap : width - field.x - field.w - 2 * gap;
       const target = Math.min(field.h * size * aspect, columnW, (height - 2 * gap - plateRoom) * aspect);
       if (!box) {
@@ -24620,6 +24631,7 @@ function normalizeReplayAppearance(value) {
   return {
     notes,
     hud,
+    ...replayStudioShape(value.noteShape) && { noteShape: replayStudioShape(value.noteShape) },
     hallway: ["full", "dim", "off"].includes(value.hallway) ? value.hallway : "full",
     ...Object.hasOwn(value, "highwaySkin") ? { highwaySkin: normalizeHighwaySkin(value.highwaySkin) } : {},
     layout: normalizeHudLayout(value.layout),
@@ -27622,7 +27634,45 @@ function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style
     if (held) for (const d of [-.16,.16]) painter.poly(ring(BACKSTAGE_SHAPE,d,0,.09,.43,z+.004),shell,alpha);
   }
 }
-function draw3DNote(painter, field, u, p, lane, color, role, alpha, pressed, style) {
+function drawExtrudedNote(painter,f,u,p,lane,role,alpha,pressed,model) {
+  const [shell,flank,satin,light,ink] = finishes[lane];
+  const receptor=role==="receptor", halo=role==="splash", dark=receptor&&!pressed;
+  const scale=(role==="tail"?.55:halo?1.12:1), width=.22*model.width/100*scale;
+  const depth=.065*model.depth/100*scale/Math.sqrt(f.depthScale(p));
+  const z=(.008+model.lift/3900)*scale*(receptor?.55:1);
+  const project=(x,y,z2)=>f.project(u+x*width,p+y*depth,z2);
+  const contour=(ratio,z2)=>model.outline.map(([x,y])=>project(x*ratio,y*ratio,z2));
+  const foot=contour(1,0), lip=contour(1,z*.52), top=contour(.89,z);
+  if (halo) {
+    const inner=contour(.91,.003);
+    for(let i=0;i<foot.length;i++){const j=(i+1)%foot.length;painter.poly([foot[i],foot[j],inner[j],inner[i]],light,alpha*.55);}
+    return;
+  }
+  for(let i=0;i<foot.length;i++) {
+    const j=(i+1)%foot.length, a=[foot[i],foot[j],lip[j],lip[i]], b=[lip[i],lip[j],top[j],top[i]];
+    if(facesTowardEye(a)) painter.poly(a,shell,alpha);
+    if(facesTowardEye(b)) painter.poly(b,dark?flank:satin,alpha);
+  }
+  for(const tri of model.triangles) {
+    const [a,b,c]=tri.map(i=>top[i]);
+    painter.poly([a,b,c,c],dark?"#242a3a":satin,alpha);
+  }
+  const pos=(x,y)=>model.triangles.some(t=>{
+    const [a,b,c]=t.map(i=>model.outline[i]), pt=[x/.89,y/.89];
+    return [[a,b],[b,c],[c,a]].every(([v,w])=>(w[0]-v[0])*(pt[1]-v[1])-(w[1]-v[1])*(pt[0]-v[0])>=0);
+  });
+  const enamel=(x,y,rx,ry)=>{
+    const points=FRET_RING.map(([a,b])=>[x+a*rx,y+b*ry]);
+    if(points.every(([v,w])=>pos(v,w)))painter.poly(points.map(([v,w])=>project(v,w,z+.0015)),dark?flank:ink,alpha*.85);
+  };
+  if(model.style==="ring") enamel(0,0,.54,.54);
+  if(model.style==="lines"){enamel(0,.15,.65,.1);enamel(0,-.12,.32,.11);}
+  if(model.style==="paw"){
+    for(const [x,y,w,h] of [[-.25,-.08,.17,.24],[-.08,-.24,.17,.24],[.08,-.24,.17,.24],[.25,-.08,.17,.24],[0,.14,.45,.43]])enamel(x,y,w,h);
+  }
+}
+function draw3DNote(painter, field, u, p, lane, color, role, alpha, pressed, style, model) {
+  if(model) return drawExtrudedNote(painter,field,u,p,lane,role,alpha,pressed,model);
   if (!is3DNotesExtra(style)) return drawStarterSignalMarker(painter,field,u,p,lane,color,role,alpha,pressed);
   drawAlt3DMarker(painter,field,u,p,lane,role,alpha,pressed,style);
 }
@@ -27840,7 +27890,8 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   const f = projectedPlayfield(width, height, direction, camera), [far, near] = f.bounds;
   const colors = skin?.colors ?? COLORS3;
   const starterSignal = f.perspective;
-  const noteStyle = notesRequirePerspective(skin?.id) ? skin.id : DEFAULT_3D_NOTES;
+  const noteStyle = notesRequirePerspective(skin?.id) || skin?.extruded ? skin.id : DEFAULT_3D_NOTES;
+  const model = f.perspective ? skin?.extruded : null;
   if (!f.perspective && notesRequirePerspective(skin?.id)) skin = null;
   const starterDeck = f.perspective && highwaySkin === "starter-signal";
   const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY, { bridge, beam } = surface;
@@ -27911,7 +27962,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   } else drawPoly(0, 1 - hitWidth, 1, 1 + hitWidth, surface.hit, surface.hitAlpha);
   for (let i = 0; i < 4; i++) {
     const u = noteU(i), sprite2 = starterSignal ? null : skin?.sprites[pressed2[i] ? skin.pressed[i] : skin.idle[i]];
-    if (starterSignal) draw3DNote(painter, f, u, 1, i, colors[i], "receptor", 1, pressed2[i], noteStyle);
+    if (starterSignal) draw3DNote(painter, f, u, 1, i, colors[i], "receptor", 1, pressed2[i], noteStyle, model);
     else if (f.perspective) marker(u, 1, sprite2, pressed2[i] ? "#defaf1" : colors[i], 1.04, pressed2[i] ? 1 : 0.88, 0, "receptor");
     else if (!sprite2) {
       marker(u, 1, null, colors[i], 1.22, pressed2[i] ? 0.9 : 0.66);
@@ -27929,7 +27980,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     if (Number.isFinite(tail) && n.end > n.t && p >= far && tail <= near) {
       const p0 = Math.max(far, tail), p1 = Math.min(near, p), half = clamp6(noteW / f.span * 0.25, 0.015, 0.065);
       if (p1 >= p0) {
-        if (starterSignal && noteStyle === DEFAULT_3D_NOTES) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
+        if (starterSignal && noteStyle === DEFAULT_3D_NOTES && !model) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
         else if (starterSignal) {
           const [shell,flank,satin,light] = (noteStyle === "stadium-frets-3d" ? FRET_FINISH : finishes)[n.lane];
           const w = noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021;
@@ -27944,7 +27995,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
           drawPoly(u - half * 0.25, p0, u + half * 0.25, p1, "#e1faff", isHeld ? 0.86 : 0.5);
         }
         if (tail >= far) {
-          if (starterSignal) draw3DNote(painter, f, u, tail, n.lane, color2, "tail", 1, false, noteStyle);
+          if (starterSignal) draw3DNote(painter, f, u, tail, n.lane, color2, "tail", 1, false, noteStyle, model);
           else marker(u, tail, skin?.sprites[skin.hold?.tail?.[n.lane]], color2, 0.51, 0.95, travelAngle, "tail");
         }
       }
@@ -27954,7 +28005,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   if (f.perspective) prepared.sort((a, b) => a[2] - b[2]);
   for (const [n, u, p, color2] of prepared) {
     if (starterSignal) {
-      draw3DNote(painter, f, u, p, n.lane, color2, n.end > n.t ? "head" : "note", 1, false, noteStyle);
+      draw3DNote(painter, f, u, p, n.lane, color2, n.end > n.t ? "head" : "note", 1, false, noteStyle, model);
       continue;
     }
     const id = n.end && skin?.hold ? skin.hold.head[n.lane] : skin?.tap[n.lane];
@@ -27963,7 +28014,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   if (skin && splashAlpha) for (let i = 0; i < 4; i++) {
     const alpha = splashAlpha(i, time);
     if (alpha <= 0) continue;
-    if (starterSignal) draw3DNote(painter, f, noteU(i), 1, i, colors[i], "splash", alpha, false, noteStyle);
+    if (starterSignal) draw3DNote(painter, f, noteU(i), 1, i, colors[i], "splash", alpha, false, noteStyle, model);
     else marker(noteU(i), 1, skin.sprites[skin.splash[i]], colors[i], 1.35, alpha, f.horizontal ? travelAngle : 0, "splash");
   }
   painter.end();
@@ -28106,9 +28157,12 @@ var ProjectedThreePainter = class {
     pos.needsUpdate = true;
   }
   poly(points, color2, alpha = 1) {
-    this.paint(points, color2, alpha);
+    if(points.length===3) return this.paint([points[0],points[1],points[2],points[2]],color2,alpha);
+    if(points.length<=4) return this.paint(points,color2,alpha);
+    for(let i=1;i<points.length-1;i++) this.paint([points[0],points[i],points[i+1],points[i+1]],color2,alpha);
   }
   shade(points, near, far, alpha = 1) {
+    if(points.length!==4) return this.poly(points,near,alpha);
     this.paint(points, near, alpha, null, far);
   }
   texture(image2) {
@@ -30159,7 +30213,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     difficulty,
     ...trim(raw.difficultyLabel, 100) ? { difficultyLabel: trim(raw.difficultyLabel, 100) } : {},
     mode,
-    ...raw.failed === true ? { failed: true } : {},
+    ...raw.failed === true ? { failed: true, ...(Number.isFinite(raw.endAt) && raw.endAt >= 0 && raw.endAt <= 10800 ? {endAt:raw.endAt} : {}) } : {},
     date,
     nickname: normalizeNickname(raw.nickname),
     score: Math.round(score),
@@ -30300,7 +30354,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
     makeFilter("grade","Rank",[["","All ranks"],...RANK_THRESHOLDS.map(([,x])=>[x,x])]),
     makeFilter("replay","Recording",[["","Any recording status"],["replay","Replay available"],["video","Video saved"],["none","No replay or video"]]),
     makeFilter("result","Result",[["","All attempts"],["completed","Completed"],["failed","Out of HP"]]),
-    makeFilter("range","Played",[["","Any time"],["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"]])
+    makeFilter("range","Played",[["","Any time"],["today","Today"],["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"]])
   );
   const reset = el("button","secondary history-reset","Clear filters");
   reset.type = "button";
@@ -30351,7 +30405,9 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
   const fmtNumber = new Intl.NumberFormat(void 0), fmtDate = new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "short" });
   const redraw = () => {
     const q = filters.query.trim().toLocaleLowerCase();
-    const since = filters.range ? Date.now() - Number(filters.range)*86400000 : null;
+    const day = new Date();
+    day.setHours(0,0,0,0);
+    const since = filters.range === "today" ? day.getTime() : filters.range ? Date.now() - Number(filters.range)*86400000 : null;
     let matches = filtered.filter((r) =>
       (!q || r.title.toLocaleLowerCase().includes(q) || playerName(r.nickname).toLocaleLowerCase().includes(q)) &&
       (!filters.difficulty || r.difficulty === filters.difficulty) &&
@@ -30419,7 +30475,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       const reason = !hasReplay ? "No replay saved for this run." : !available2 ? "The original audio or chart is unavailable." : "";
       const actionBox = el("div", "run-history-action");
       actionBox.append(action);
-      if (available2 && typeof onExport === "function") {
+      if (!run.failed && available2 && typeof onExport === "function") {
         const exportButton = el("button", "secondary run-history-export", "Export video");
         exportButton.type = "button";
         exportButton.addEventListener("click", () => onExport(run));
@@ -32587,8 +32643,8 @@ function paintStarterSignalCaps(host, skin) {
       c.scale(1.48, 1.48);
       shade(painter,quad(field,.36,.83,.64,1.027),"#151420","#262332",.92);
       painter.poly(quad(field,.365,.997,.635,1.003),"#a9937f",.59);
-      draw3DNote(painter,field,u,1,lane,skin.colors[lane],"receptor",1,false,skin.id);
-      draw3DNote(painter,field,u,p,lane,skin.colors[lane],"note",1,false,skin.id);
+      draw3DNote(painter,field,u,1,lane,skin.colors[lane],"receptor",1,false,skin.id,skin.extruded);
+      draw3DNote(painter,field,u,p,lane,skin.colors[lane],"note",1,false,skin.id,skin.extruded);
       painter.end();
     }
     canvas2.setAttribute("aria-hidden", "true");
@@ -33142,7 +33198,12 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       saveButton.disabled = false;
     }
   });
-  return { reset, updateHighway, selectView() {
+  return { reset, updateHighway, setStudioPreset(record) {
+    if (!selectedOption(selectors.notes,record.id)) selectors.notes.add(new Option(record.name + " (local 3D)",record.id));
+    else [...selectors.notes.options].find(o=>o.value===record.id).textContent=record.name + " (local 3D)";
+    selectors.notes.value=record.id;
+    void previews();
+  }, selectView() {
     if (choicesReady) void previews();
     else updateHighway();
   }, flatNotes: () => previousFlat, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
@@ -33269,7 +33330,38 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           <select id="perspectiveNoteStyle"><option value="${DEFAULT_3D_NOTES}">Starter Signal</option>${Object.entries(EXTRA_3D_NOTES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
          <label for="perspectiveDeckStyle"><span>Highway surface</span><select id="perspectiveDeckStyle"></select></label>
         </div>
-        <div class="perspective-note-samples skin-preview" id="perspectiveNoteShowcase" role="img" aria-label="3D note and receptor preview"></div>
+        <div class="note-studio-actions">
+         <button id="noteStudioOpen" type="button" class="secondary" aria-expanded="false" aria-controls="noteStudioEditor">Create 3D notes</button>
+         <button id="noteStudioEdit" type="button" class="secondary">Edit selected notes</button>
+        </div>
+        <section id="noteStudioEditor" class="note-studio" aria-labelledby="noteStudioTitle" hidden>
+         <div class="note-studio-heading"><div><h4 id="noteStudioTitle">3D Note Studio</h4><p>Draw an outline, start from a preset, or convert a transparent 2D note. Your presets stay on this browser.</p></div>
+          <button id="noteStudioClose" type="button" class="secondary">Close editor</button></div>
+         <div class="note-studio-fields">
+          <label>Preset name<input id="noteStudioName" maxlength="40" type="text" placeholder="My 3D notes"></label>
+          <label>Start from shape<select id="noteStudioTemplate"><option value="">Choose a template</option><option value="starter-signal">Starter Signal</option>${Object.entries(EXTRA_3D_NOTES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
+         </div>
+         <div class="note-studio-fields">
+          <label>Import a transparent PNG or WebP<input id="noteStudioFile" type="file" accept="image/png,image/webp"></label>
+          <div class="note-studio-convert"><label for="noteStudioLane">Lane from your 2D skin</label><select id="noteStudioLane" aria-label="Source lane"><option value="0">Lane 1</option><option value="1">Lane 2</option><option value="2">Lane 3</option><option value="3">Lane 4</option></select><button id="noteStudioConvert" type="button" class="secondary">Convert</button></div>
+         </div>
+         <div class="note-studio-fields note-studio-body">
+          <div>
+           <p>Click to add corners around the outline, in order.</p>
+           <canvas id="noteStudioOutline" width="300" height="230" aria-label="Draw a note silhouette" role="img"></canvas>
+           <div class="note-studio-actions"><button id="noteStudioUndo" class="secondary" type="button">Undo point</button><button id="noteStudioClear" class="secondary" type="button">Clear outline</button><output id="noteStudioCount"></output></div>
+          </div>
+          <div class="note-studio-sliders">
+           <label>Width<input id="noteStudioWidth" type="range" min="40" max="100"></label>
+           <label>Depth on track<input id="noteStudioDepth" type="range" min="30" max="100"></label>
+           <label>Height above track<input id="noteStudioLift" type="range" min="12" max="100"></label>
+           <label>Top detail<select id="noteStudioFinish"><option value="plain">Solid</option><option value="ring">Round inlay</option><option value="lines">Twin bars</option><option value="paw">Pawprint</option></select></label>
+           <div id="noteStudioPreview" role="img" aria-label="Test render of the 3D note and receptor"></div>
+          </div>
+         </div>
+         <button id="noteStudioSave" type="button" class="secondary">Save 3D preset</button>
+         <p id="noteStudioStatus" role="status"></p>
+        </section>
        <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
         <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>100% is the default for both controls. These settings change the view, not timing.</p></div>
         <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="-100" max="200" step="1">
@@ -33472,11 +33564,15 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       perspectiveDeck.value = highway;
       const id = skin?.id ?? el("skinSelect").value;
+      const available=[{id:DEFAULT_3D_NOTES,name:"Starter Signal"},...Object.entries(EXTRA_3D_NOTES).map(([id,name])=>({id,name})),...studioSkinEntries()];
+      const stamp=JSON.stringify(available);
+      if (perspectiveNotes.dataset.entries!==stamp) {
+        perspectiveNotes.replaceChildren(...available.map(o=>new Option(o.name,o.id)));
+        perspectiveNotes.dataset.entries=stamp;
+      }
       perspectiveNotes.value = notesRequirePerspective(id) ? id : DEFAULT_3D_NOTES;
       refreshSelectMenus(perspectiveDeck);
       refreshSelectMenus(perspectiveNotes);
-      const showcase = el("perspectiveNoteShowcase");
-      if (skin && notesRequirePerspective(skin.id) && showcase.dataset.notePreset !== skin.id) paintStarterSignalCaps(showcase,skin);
     }
     function fromPerspectiveControl(sourceID, value) {
       const source = el(sourceID);
@@ -33500,8 +33596,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       cameraPlay.setAttribute("aria-pressed", "false");
       cameraPlay.textContent = "Animate preview";
     }
-    cameraPlay.onclick = () => {
-      if (cameraRaf) { stopCameraPreview(); return; }
+    function startCameraPreview() {
+      if (cameraRaf || cameraPreview.closest("[hidden]")) return;
       cameraPlay.setAttribute("aria-pressed", "true");
       cameraPlay.textContent = "Pause preview";
       function step(stamp) {
@@ -33512,12 +33608,18 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         cameraRaf = requestAnimationFrame(step);
       }
       cameraRaf = requestAnimationFrame(step);
-    };
+    }
+    function startCameraByDefault() {
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) startCameraPreview();
+    }
+    cameraPlay.onclick = () => cameraRaf ? stopCameraPreview() : startCameraPreview();
     for (const control of [tiltInput, depthInput]) control.addEventListener("input", () => panel2.updateHighway());
     directionInput.addEventListener("change", () => {
       if (directionInput.value !== "perspective") flatDirection = normalizeScrollDirection(directionInput.value);
       syncNoteDirection();
       panel2.selectView();
+      if (directionInput.value !== "perspective") stopCameraPreview();
+      else startCameraByDefault();
     });
     el("perspectiveCameraReset").onclick = () => {
       setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
@@ -33585,6 +33687,17 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }, el, saveButton: el("saveOpts"), notes: returnToHud?.skin.notes ?? s2.skinId, hud: returnToHud?.skin.hud ?? s2.hudId, highwaySkin: returnToHud?.highwaySkin ?? s2.highwaySkin, gameplayBackground: returnToHud?.gameplayBackground ?? { skin: s2.gameplayBackgroundSkin, overrides: s2.gameplayBackgroundOverrides }, skinAllowed, onRemoved: (ids3) => {
       if (fallbackRemovedSkinSettings(s2, ids3) && !save2()) toast2("The skin was removed. Could not save fallback preferences; the game will choose a default.");
     } });
+    const noteStudio = mountNoteStudio(el("customizationPerspectivePane"), {
+      selected: () => perspectiveNotes.value,
+      preview: (host,shape) => paintStarterSignalCaps(host,{id:"studio-draft",name:shape.name,colors:COLORS3,extruded:shape}),
+      flatSprite: async lane => {
+        const skin=await loadSkin(panel2.flatNotes());
+        const sprite=skin.sprites?.[skin.tap?.[lane]];
+        if(!sprite) throw Error("Pick a 2D note skin with image sprites, or import a transparent PNG.");
+        return sprite;
+      },
+      onSave: record => panel2.setStudioPreset(record)
+    });
     const captureSettingsDraft = () => ({
       scrollTop: el("settingsScroll").scrollTop,
       sectionPath: [...sectionPath],
@@ -33691,6 +33804,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       padEditor.destroy();
       scrollSpeedControl.destroy();
       stopCameraPreview();
+      noteStudio.close();
       compact.removeEventListener("change", orientation);
       if (shell.isConnected && modal2.getAttribute("aria-labelledby") === "settingsTitle") {
         if (previousLabel === null) modal2.removeAttribute("aria-labelledby");
@@ -33816,6 +33930,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
       dogStudio.active(i === 6 && activeCustomization === 3);
       if (i === 6 && [0,4].includes(activeCustomization)) panel2.updateHighway();
+      if (i === 6 && activeCustomization === 4) startCameraByDefault();
       else stopCameraPreview();
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
@@ -33842,6 +33957,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       scroll.scrollTop = 0;
       dogStudio.active(active === 6 && i === 3);
       if (active === 6 && (i === 0 || i === 4)) panel2.updateHighway();
+      if (active === 6 && i === 4) startCameraByDefault();
       else stopCameraPreview();
       if (focus) customizationTabs[i].focus({ preventScroll: true });
     }
@@ -34865,6 +34981,19 @@ function syncStageDogDensity(sprite, width, animate) {
     image.src = new URL("../assets/side-stage/hd/" + (dog === "husky" ? "gamine/" + gamine[kind] + ".webp?v=1" : stem + ".webp" + cache), import.meta.url).href;
   }
 }
+function centeredDuelDogs(left, right, dock, size, screenHeight) {
+  if (!left?.width || !right?.width) return null;
+  const aspect=192/242, gutter=10, inset=12;
+  const a=left.right+inset, b=right.left-inset, span=b-a;
+  const hLane=Math.min(left.height,right.height);
+  const dockTop=dock?.height ? dock.top : Math.min(left.bottom,right.bottom);
+  const floor=Math.min(screenHeight-8,dockTop);
+  const top=Math.max(left.top,right.top,8);
+  const width=Math.min((span-gutter)/2,hLane*size/100*aspect,(floor-top-DOG_PLATE_ROOM)*aspect);
+  if(width<55)return null;
+  const x=(a+b-2*width-gutter)/2,y=floor-width/aspect-DOG_PLATE_ROOM;
+  return [{x,y,w:width},{x:x+width+gutter,y,w:width}];
+}
 function placeSoloStageDog(g, sprite) {
   if (sprite.hidden) return;
   const stage = $("stage"), layout = sprite.parentElement;
@@ -34880,9 +35009,9 @@ function placeSoloStageDog(g, sprite) {
     const dual = Boolean(g.online || g.replay?.opponent);
     const peerCanvas = dual ? opponent.querySelector("canvas") : null;
     const peerTrack = peerCanvas ? peerCanvas.getBoundingClientRect() : null;
-    const move = (item, highway, side, point) => {
+    const move = (item, highway, side, point, fixed) => {
       if (!item || item.hidden) return;
-      const fit = highway?.width ? fitStageDog(highway, side, point, obstacles, size, dock) : null;
+      const fit = fixed ?? (highway?.width ? fitStageDog(highway, side, point, obstacles, size, dock) : null);
       item.toggleAttribute("data-no-room", !fit);
       syncStageDogDensity(item, fit && getComputedStyle(item).display !== "none" ? fit.w : 0, g.stageDogMode === "animated");
       if (!fit) return;
@@ -34891,8 +35020,11 @@ function placeSoloStageDog(g, sprite) {
       item.style.setProperty("--side-stage-size", fit.w + "px");
     };
     if (dual) {
-      move(sprite, track, true, { x: .38, y: 1 });
-      move(g.peerStageDogSprite, peerTrack, false, { x: .62, y: 1 });
+      const pair = gameScreen.hasAttribute("data-center-duel-dogs") ? centeredDuelDogs(track,peerTrack,dock,size,innerHeight) : null;
+      const a=pair?.[0], b=pair?.[1];
+      const clear=(box)=>box&&!obstacles.some(o=>box.x+box.w>o.left&&box.x<o.right&&box.y+box.w*242/192+DOG_PLATE_ROOM>o.top&&box.y<o.bottom);
+      move(sprite, track, true, { x: .38, y: 1 }, clear(a)&&clear(b)?a:null);
+      move(g.peerStageDogSprite, peerTrack, false, { x: .62, y: 1 }, clear(a)&&clear(b)?b:null);
     } else {
       const point = normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? g.replayDogLook?.point ?? store.settings.stageDogPosition);
       move(sprite, track, point.x < .5, point);
@@ -34915,6 +35047,8 @@ function syncStageDog(g) {
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !otherDog;
+  $("game").toggleAttribute("data-center-duel-dogs", Boolean(g?.online && !peer.hidden));
+  g?.recordingShell?.toggleAttribute("data-center-duel-dogs", Boolean(g?.online && !peer.hidden));
   if (sprite.hidden) {
     syncStageDogDensity(sprite, 0, false);
     syncStageDogDensity(peer, 0, false);
@@ -35210,7 +35344,7 @@ function swapLiveNotes(g, skin) {
   return true;
 }
 function applyLiveSkinChoices(g, { notes, hud }) {
-  const before = { notes: g.skin.id, hud: g.hudSkin.id }, failed = [];
+  const before = { notes: g.skin.id, hud: g.hudSkin.id, noteShape:g.skin.extruded ?? null }, failed = [];
   const oldDirection = g.appearance.direction;
   if (notes) g.appearance = { ...g.appearance, direction: notesRequirePerspective(notes.id) ? "perspective" :
     normalizeScrollDirection(store.settings.direction === "perspective" ? "down" : store.settings.direction) };
@@ -35230,7 +35364,7 @@ function applyLiveSkinChoices(g, { notes, hud }) {
   if (g.skin.id !== before.notes || g.hudSkin.id !== before.hud) {
     g.replaySkinIds ??= before;
     if (g.paused && !g.online) paintPausedAppearance(g);
-    else g.appearance = { ...g.appearance, notes: g.skin.id, hud: g.hudSkin.id };
+    else g.appearance = { ...g.appearance, notes: g.skin.id, hud: g.hudSkin.id, noteShape:g.skin.extruded };
   }
   return failed;
 }
@@ -36940,7 +37074,7 @@ function openReplayPreset() {
   if (!recent) set("replayPresetHint", hint + " Finish one run to preview the look here.");
 }
 function offerVideoExport(run, preferredFormat) {
-  if (busy || game || !run || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
+  if (busy || game || !run || run.failed || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
   const formats = replayVideoFormats();
   if (!formats.length) {
     toast("This browser does not support local video recording.");
@@ -38146,6 +38280,7 @@ function readGameAppearance(notes, hud, session = null) {
   return normalizeReplayAppearance({
     notes,
     hud,
+    ...studioNote(notes) && { noteShape: studioNote(notes) },
     hallway: store.settings.hallway,
     highwaySkin,
     layout: store.settings.hudLayout,
@@ -38217,7 +38352,9 @@ async function start(options2 = {}) {
     if (!replay && notesRequirePerspective(requestedNotes) && liveNotes !== requestedNotes && noteDirection !== "perspective")
       toast("Starter Signal now uses Perspective. Select it in Options to switch.");
     const currentHud = campaignSkinSelectable(store, store.settings.hudId, "hud") ? store.settings.hudId : "arrow-neon";
-    const [skin, hudSkin] = await Promise.all([fallback(savedAppearance?.notes ?? liveNotes), fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
+    const savedModel = replayStudioModel(savedAppearance?.noteShape);
+    const replayNotes = savedModel ? loadSkin(DEFAULT_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
+    const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
     let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, replay ? {} : null);
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
@@ -38295,7 +38432,8 @@ async function start(options2 = {}) {
       campaignSave,
       replayPreset,
       replayDogLook,
-      replayDogHealth: replayDogLook?.hp ? { max: 400, left: 400 } : null,
+      replayDogHealth: replayDogLook?.hp || replay?.failed ? { max: 400, left: 400 } : null,
+      failedReplayEnd: replay?.failed && Number.isFinite(replay.endAt) ? Math.min(buffer.duration+.2, replay.endAt) : null,
       replayHitAudio,
       replay,
       queue,
@@ -38379,7 +38517,7 @@ async function start(options2 = {}) {
     monitor.disabled = false;
     monitor.setAttribute("aria-pressed", "false");
     $("cancelReplayVideo").textContent = videoFormat ? "Cancel export" : "Stop recording";
-    set("total", fmt(buffer.duration));
+    set("total", fmt(game.failedReplayEnd ?? buffer.duration));
     set("speedLabel", `Scroll: ${prefs.speed.toFixed(2)} s`);
     set("timingLabel", `AUDIO CLOCK \xB7 ${prefs.offset} ms OFFSET`);
     const keyCap = (k) => {
@@ -38646,7 +38784,10 @@ function processEvents(g, t) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length || heads.length) updateStageMissStreak(g, events, g.clock.now(), heads.find((grade) => hitGrades.has(grade)));
-  if (g.replayDogHealth && events.length && g.clock.now() >= 0) applySoloHealth(g.replayDogHealth, events);
+  if (g.replayDogHealth && events.length && g.clock.now() >= 0) {
+    applySoloHealth(g.replayDogHealth, events);
+    if (g.replay?.failed) paintSoloLife(g.replayDogHealth);
+  }
   if (events.length) {
     if (g.life && g.clock.now() >= 0) {
       applySoloHealth(g.life, events);
@@ -38687,7 +38828,9 @@ function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
   g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
-  const now = g.clock.now(), t = now + g.prefs.offset / 1e3;
+  const elapsed = g.clock.now();
+  const now = g.failedReplayEnd == null ? elapsed : Math.min(elapsed,g.failedReplayEnd);
+  const t = now + g.prefs.offset / 1e3;
   const replayIntro = Boolean(g.replay && now < 0);
   if (g.queue) {
     if (!replayIntro) g.queue.advance(g.engine, t);
@@ -38728,7 +38871,7 @@ function frame() {
     textIfChanged($("elapsed"), fmt(now));
     if (!g.mobileRender || g.video || g.progressPaintAt == null || now - g.progressPaintAt >= 0.04) {
       g.progressPaintAt = now;
-      $("bar").style.width = `${Math.max(0, Math.min(100, now / g.clock.buffer.duration * 100))}%`;
+      $("bar").style.width = `${Math.max(0, Math.min(100, now / Math.max(.001,g.failedReplayEnd ?? g.clock.buffer.duration) * 100))}%`;
     }
   }
   const stamp = performance.now();
@@ -38779,7 +38922,7 @@ function frame() {
       stopAutoVideo(g, e.message);
     }
   }
-  if (g.clock.now() >= g.clock.buffer.duration + 0.2) {
+  if (elapsed >= (g.failedReplayEnd ?? g.clock.buffer.duration + .2)) {
     if (g.editorPreview) {
       setHudEditorTransport(false);
       return;
@@ -39051,6 +39194,7 @@ function exitGame() {
   $("game").removeAttribute("data-mobile-lite");
   $("game").removeAttribute("data-online");
   $("game").removeAttribute("data-beat-guides");
+  $("game").removeAttribute("data-center-duel-dogs");
   $("game").removeAttribute("data-duel-replay");
   $("menu").hidden = false;
   $("videoExportBanner").hidden = true;
@@ -39144,7 +39288,7 @@ function paintSoloLife(life) {
 }
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
-  if (g.video) stopAutoVideo(g, "Recording cancelled because the track ended early.");
+  if (g.autoVideo) stopAutoVideo(g, "Recording cancelled because the track ended early.");
   g.ended = true;
   g.clock.pause();
   cancelAnimationFrame(g.raf);
@@ -39152,12 +39296,18 @@ function failSoloLife(g) {
   const failed = saveRun({
     trackId: g.track.id, title: g.track.title, titleStyle: 1, difficulty: g.diff, mode: g.mode,
     nickname: g.nickname, failed: true,
+    endAt: Math.max(0, Math.min(g.clock.buffer.duration+.2,g.clock.now())),
+    chartVersion: g.chart.version ?? "", fingerprint: chartFingerprint(g.chart),
+    appearance: replaySkinSnapshot(g.appearance,g.replaySkinIds),
+    events: g.recorder.snapshot(), useRecordedAdvance: true, stageCompanion:g.runStageCompanion,
     score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score,
     accuracy: g.engine.accuracy, maxCombo: g.engine.maxCombo, settings: g.prefs,
     stats: { counts: g.engine.counts, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
       meanOffset: offsets.length ? offsets.reduce((a,b)=>a+b,0)/offsets.length*1000 : undefined }
   });
-  const historyNote = failed.stored ? "This attempt is saved in History only." : "This attempt is available in History for this session.";
+  freeRankRuns = null;
+  const hasReplay = Array.isArray(failed.run?.events);
+  const historyNote = failed.stored ? "This attempt is saved in History." : "This attempt is available in History for this session.";
   const where = g.mode === "campaign" ? "Campaign progress and scores are unchanged." : "Your best scores are unchanged.";
   const sprite = g.stageDogSprite;
   const showFall = sprite && !sprite.hidden && getComputedStyle(sprite).display !== "none" &&
@@ -39165,8 +39315,8 @@ function failSoloLife(g) {
   modalOpen(
     `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
-    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button></div>`,
-    { soloLifeRetry: restart, soloLifeLeave: leavePlaySession }
+    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
+    { soloLifeRetry: restart, soloLifeLeave: leavePlaySession, soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
   if (showFall) playSoloHpFall(g, sprite.dataset.dog);
 }
@@ -39214,8 +39364,8 @@ function partyHistoryEntry(g, date = new Date().toISOString()) {
 function finish() {
   const g = game;
   if (!g || g.ended) return;
-  g.queue?.advance(g.engine, Infinity);
-  const r = g.engine.result(), cleared = r.accuracy >= 75;
+  if (g.failedReplayEnd == null) g.queue?.advance(g.engine, Infinity);
+  const r = g.engine.result(g.failedReplayEnd == null), cleared = r.accuracy >= 75;
   if (g.life && g.engine.events.length) {
     applySoloHealth(g.life, g.engine.events);
     if (g.life.left === 0) return failSoloLife(g);
@@ -39349,9 +39499,9 @@ function finish() {
     campaignMessage = [newChapters.length ? `New campaigns unlocked: ${newChapters.map((chapter) => chapter.title).join(", ")}` : "", routes.length ? `New stages unlocked: ${routes.length}` : "", labels3.length ? `New medals: ${labels3.join(", ")}` : "", rewards.length ? `Skin rewards unlocked: ${rewards.map((reward) => reward.name).join(", ")}. Equip them in Options \u2192 Skins.` : ""].filter(Boolean).join(" \xB7 ");
   }
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
-  const grade = practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
+  const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
     { back: leavePlaySession, again: restart, ...completedReplay ? { watchRun: () => {
       exitGame();
       watchReplay(completedReplay);
