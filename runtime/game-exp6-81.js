@@ -29073,6 +29073,20 @@ function legacyChartTitle(title2, version) {
 }
 
 // src/local-library.js
+var IMPORTED_TITLE_LIMIT = 120;
+function cleanImportedSongTitle(value) {
+  return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, IMPORTED_TITLE_LIMIT).trimEnd() : "";
+}
+function defaultAudioImportTitle(file) {
+  return cleanImportedSongTitle(file.name.replace(/\.[^.]+$/, "")) || "Imported song";
+}
+async function setImportedSongTitle(track, value) {
+  const title = cleanImportedSongTitle(value);
+  if (!title || !removableLocalSong(track)) throw Error("Choose a title for a local song.");
+  if (title === track.title) return;
+  if (track.persisted) await updateSong(track.id, { customTitle: title });
+  Object.assign(track, { title, customTitle: title });
+}
 var scope = new URL("../", import.meta.url).pathname;
 var DATABASE2 = "pulse-four-library-v1:" + scope;
 var TABLE2 = "songs";
@@ -29127,8 +29141,9 @@ function updateSong(id, patch, { create = false } = {}) {
     tx.onabort = () => reject(writeError ?? tx.error ?? Error("Local song no longer exists."));
   }));
 }
-function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt }, file) {
+function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt, customTitle }, file) {
   return updateSong(id, {
+    ...cleanImportedSongTitle(customTitle) ? { customTitle: cleanImportedSongTitle(customTitle) } : {},
     title: title2,
     color: color2,
     charts,
@@ -29157,11 +29172,11 @@ var readSong = async (id) => (await query3("readonly", (store2) => store2.get(id
 var readLibrary = async () => {
   const records = await query3("readonly", (store2) => store2.getAll());
   const playable = (entry) => typeof entry?.id === "string" && entry.file instanceof Blob && ["easy", "normal", "hard", "expert"].every((level) => Array.isArray(entry.charts?.[level]?.notes));
-  return records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt }) => {
+  return records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, customTitle }) => {
     const version = charts?.normal?.version;
     const name = typeof file?.name === "string" ? file.name.replace(/\.[^.]+$/, "") : "";
     const displayTitle = (source2 === "studio" || source2 === "osu" || source2 === "native") && title2 ? title2 : name ? chartTitle(name, version) : legacyChartTitle(typeof title2 === "string" ? title2 : "Imported song", version);
-    return { id, title: displayTitle, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, official: false, persisted: true };
+    return { id, title: cleanImportedSongTitle(customTitle) || displayTitle, customTitle: cleanImportedSongTitle(customTitle), color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, official: false, persisted: true };
   });
 };
 
@@ -30741,6 +30756,9 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
 function openSongImportOptions({ modal: modal2, show, close, files, options: options2 = {}, onBack, onContinue }) {
   if (!files?.length) return;
   const batch = files.length > 1;
+  const defaultTitles = files.map(defaultAudioImportTitle);
+  const titleDefaults = defaultTitles.map((name, i) => options2.songTitles?.[i] || name);
+  let titleFields = [];
   let intent = !batch && options2.manual ? "manual" : "auto", engine = chartMode(options2.engine ?? DEFAULT_CHART_MODE);
   let cover = options2.artworkOverride ? { name: "Custom cover", blob: options2.artworkOverride } : null, stem2 = options2.stem ?? null;
   let previewUrl = "", revision = 0;
@@ -30752,6 +30770,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   };
   show(`<span class="eyebrow">FREE PLAY \xB7 AUDIO READY</span><h2 id="importOptionsTitle" data-dialog-title>${batch ? "Generate charts" : "Finish importing audio"}</h2>
   <p><strong id="importOptionSource"></strong><br>All settings below are optional. Continue with the defaults or make changes first.</p>
+  ${batch ? '<details id="importSongTitleDetails" class="song-import-options"><summary>Song titles (optional)</summary><div id="importSongTitles" class="song-title-list"></div></details>' : '<div id="importSongTitles" class="song-title-list"></div>'}
   ${batch ? '<p class="muted">Chart mode applies to all tracks. Import one track at a time to trim it or add a cover or hold guide.</p>' : `
    <fieldset id="importIntent" class="chart-mode import-intent"><legend>Chart creation <small>(optional)</small></legend>
     <div class="import-intent-options">
@@ -30783,13 +30802,19 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   <div class="modal-actions"><button type="button" class="primary" id="continueSongImport">Generate charts</button><button type="button" class="secondary" id="cancelSongOptions">${onBack ? "Back" : "Cancel"}</button></div>`, {
     continueSongImport: () => {
       const trim2 = intent === "auto" && Boolean(el("importTrimAudio")?.checked);
-      const next = { ...options2, engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
+      const songTitles = titleFields.map((input, i) => {
+        const value = cleanImportedSongTitle(input.value);
+        return value && value !== defaultTitles[i] ? value : null;
+      });
+      const next = { ...options2, songTitles, songTitle: songTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
     cancelSongOptions: cancel
   });
   el("importOptionSource").textContent = batch ? `${files.length} audio files selected` : files[0].name;
+  titleFields = mountImportedTitleFields(el("importSongTitles"), titleDefaults, batch ? files.map((file) => file.name) : []);
+  if (batch && options2.songTitles?.some(Boolean)) el("importSongTitleDetails").open = true;
   const title2 = el("importOptionsTitle");
   const handleClose = () => {
     if (!modal2.open || !title2.isConnected) cleanup();
@@ -35069,6 +35094,8 @@ function renderSelection() {
   renderSessionImport(t);
   $("removeSong").hidden = !t.imported && !t.persisted;
   $("removeSong").disabled = busy;
+  $("renameSong").hidden = tab !== "free" || !removableLocalSong(t);
+  $("renameSong").disabled = busy;
   $("exportOsu").hidden = $("removeSong").hidden;
   $("exportOsu").disabled = busy;
   $("exportNative").hidden = tab !== "free" || t.official || !t.audio && !t.imported && !t.persisted;
@@ -35508,7 +35535,7 @@ function showAudioImportOptions(files, options2 = {}, onBack = () => showSongImp
   openSongImportOptions({ modal, show: modalOpen, close: closeModal, files, options: options2, onBack, onContinue: (next) => {
     const backToOptions = () => showAudioImportOptions(files, next, onBack);
     if (files.length > 1) {
-      void importBatch(files, { engine: next.engine });
+      void importBatch(files, { engine: next.engine, songTitles: next.songTitles });
       return;
     }
     return importWithIntent(files[0], { ...next, backToOptions });
@@ -35582,7 +35609,7 @@ async function prepareTrimmedImport(file, options2) {
 }
 async function importWithIntent(file, options2 = {}) {
   if (options2.manual) {
-    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink);
+    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle);
     return;
   }
   if (options2.trim) {
@@ -35591,7 +35618,7 @@ async function importWithIntent(file, options2 = {}) {
   }
   await importFile(file, options2);
 }
-async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint } = {}, batch = null) {
+async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle } = {}, batch = null) {
   if (!file || busy && !batch || game || !selected) return;
   engine = chartMode(engine);
   if (!CHART_MODES[engine].holds) stem2 = null;
@@ -35621,9 +35648,10 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     }
     const charts = await generateCharts(buf, engine, guide, progress.step);
     progress.step("cover");
-    const title2 = chartTitle(file.name.replace(/\.[^.]+$/, ""), charts.normal.version);
     const id = "local-" + charts.normal.version + "-" + hash + stemKey;
     const previous = custom.find((song) => song.id === id);
+    const customTitle = cleanImportedSongTitle(songTitle) || previous?.customTitle;
+    const title2 = customTitle || chartTitle(file.name.replace(/\.[^.]+$/, ""), charts.normal.version);
     const addedAt = validAddedAt(previous?.addedAt) ? previous.addedAt : Date.now();
     const embeddedArtwork = await extractTrackArtwork(file);
     const artwork = {
@@ -35636,12 +35664,12 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     let persisted = false, saveIssue = "";
     progress.step("save");
     try {
-      await saveSong({ id, title: title2, color: "#88d8ff", charts, ...artwork, source: source2, addedAt }, file);
+      await saveSong({ id, title: title2, customTitle, color: "#88d8ff", charts, ...artwork, source: source2, addedAt }, file);
       persisted = true;
     } catch (e) {
       saveIssue = localSaveIssue(e);
     }
-    const track = selectGenerated(id, title2, "#88d8ff", persisted ? null : buf, charts, { persisted, imported: true, source: source2, addedAt, sourceFile: persisted ? null : file, ...artwork, artScanned: true, saveIssue }, !batch);
+    const track = selectGenerated(id, title2, "#88d8ff", persisted ? null : buf, charts, { persisted, imported: true, source: source2, addedAt, customTitle, sourceFile: persisted ? null : file, ...artwork, artScanned: true, saveIssue }, !batch);
     if (batch) return { track, count: DIFF.length, skipped: 0, unsaved: !track.persisted };
     void soundFx.play("generated", store.settings.soundFx);
     message(selected.persisted ? "Saved to Free Play in this browser. Audio was not uploaded." : "Not saved. This copy is available for this session only.");
@@ -35702,7 +35730,7 @@ async function importOsu(file, audio, batch = null, packed = null) {
     songPreview.release();
     renderSelection();
   }
-  const progress = batch ?? openSongWork(native ? "native" : "osu");
+  let progress = batch ?? openSongWork(native ? "native" : "osu");
   try {
     let pack;
     if (packed) pack = packed;
@@ -35714,6 +35742,18 @@ async function importOsu(file, audio, batch = null, packed = null) {
       const { title: title2, artist, difficulty, chart } = parsed;
       pack = { songs: [{ title: title2, artist, audio, artwork: null, charts: { normal: chart }, difficulties: { normal: difficulty } }], skipped: 0 };
     } else pack = await importOsuArchive(file);
+    let titles = [];
+    if (!batch && progress.open() && pack.songs.length) {
+      busy = false;
+      const defaults = pack.songs.map((entry) => cleanImportedSongTitle(entry.title) || "Imported song");
+      const edits = await askImportedTitles(defaults, pack.songs.map((entry) => entry.artist || ""), {
+        heading: "Review song titles", description: "Use the titles from the maps, or change them before importing.", submit: "Import maps"
+      });
+      if (!edits || game || busy || tab !== "free") return;
+      titles = edits;
+      busy = true;
+      progress = openSongWork(native ? "native" : "osu");
+    }
     const ac = await audioContext(), artCache = /* @__PURE__ */ new Map(), added = [];
     let previousAudio = null, previousDecoded = null;
     const old = Number.isFinite(pack.skipped) ? pack.skipped : Array.isArray(pack.skipped) ? pack.skipped.length : 0;
@@ -35726,7 +35766,7 @@ async function importOsu(file, audio, batch = null, packed = null) {
       if (buffer.duration <= 0 || buffer.duration > 1800.2) throw Error("The audio must be playable and under 30 minutes.");
       return { hex, buffer, embeddedArtwork: await extractTrackArtwork(f) };
     }
-    for (const entry of pack.songs) {
+    for (const [position, entry] of pack.songs.entries()) {
       progress.step("decode");
       const { audio: f, difficulties, artwork, artist, title: title2 } = entry;
       const candidateCount = Object.keys(entry.charts).length;
@@ -35764,12 +35804,17 @@ async function importOsu(file, audio, batch = null, packed = null) {
       const digest2 = await crypto.subtle.digest("SHA-256", key);
       const hash = Array.from(new Uint8Array(digest2), (n) => n.toString(16).padStart(2, "0")).join("");
       const id = (native ? "native-" : "osu-") + hex + "-" + hash, previous = custom.find((t) => t.id === id);
+      const customTitle = titles[position];
       if (previous) {
+        if (customTitle) {
+          try { await setImportedSongTitle(previous, customTitle); }
+          catch (e) { toast(e.message || "The existing song title could not be saved."); }
+        }
         added.push(previous);
         count2 += levels3.length;
         continue;
       }
-      const track = { id, title: title2, color: "#a0caff", source: native ? "native" : "osu", imported: true, official: false, addedAt: Date.now(), subtitle: artist, charts, chartNames: osuDifficulties, sourceArtwork, embeddedArtwork, artScanned: true };
+      const track = { id, title: customTitle || title2, customTitle, color: "#a0caff", source: native ? "native" : "osu", imported: true, official: false, addedAt: Date.now(), subtitle: artist, charts, chartNames: osuDifficulties, sourceArtwork, embeddedArtwork, artScanned: true };
       progress.step("save");
       try {
         await saveSong(track, f);
@@ -35783,7 +35828,7 @@ async function importOsu(file, audio, batch = null, packed = null) {
     }
     if (!added.length) throw Error(errors[0]?.message || "No playable 4K charts were found.");
     const unsaved = added.some((t) => !t.persisted);
-    if (batch) return { track: added[0], count: count2, skipped, unsaved };
+    if (batch) return { track: added[0], tracks: added, count: count2, skipped, unsaved };
     selected = added[0];
     diff = studioDifficulty(selected, "normal");
     const mapType = native ? "shared 4K" : "osu!mania 4K";
@@ -35890,7 +35935,7 @@ async function importBatch(picked, options2 = {}) {
     toast(`Select up to ${batchLimit} files at a time.`);
     return;
   }
-  const files = [...picked], errors = [], total = files.length;
+  const files = [...picked], errors = [], total = files.length, ready = new Set();
   busy = true;
   songPreview.release();
   renderSelection();
@@ -35914,9 +35959,10 @@ async function importBatch(picked, options2 = {}) {
       try {
         if (/\.osu$/i.test(file.name)) throw Error("Import a standalone .osu file separately with its audio, or use a complete .osz pack.");
         const isMap = /\.(osz|pfmap)$/i.test(file.name);
-        const result = isMap ? await importOsu(file, null, { step }) : await importFile(file, { ...options2, stem: null }, { step });
+        const result = isMap ? await importOsu(file, null, { step }) : await importFile(file, { ...options2, songTitle: options2.songTitles?.[index], stem: null }, { step });
         if (!result?.track) throw Error("No playable chart was found.");
         if (!isMap) generatedTrack ??= result.track;
+        for (const track of result.tracks ?? [result.track]) ready.add(track);
         first ??= result.track;
         successful++;
         skipped += result.skipped;
@@ -35942,10 +35988,12 @@ async function importBatch(picked, options2 = {}) {
   <p id="batchImportSummary" role="status"></p><ul id="batchImportErrors" class="batch-import-errors" hidden></ul>
   ${generatedTrack ? '<p id="batchGeneratedName"></p>' : ""}
   <div class="modal-actions"><button class="primary" id="finishBatchImport" type="button">${generatedTrack ? "Continue without editing" : "Done"}</button>
-  ${generatedTrack ? '<button type="button" class="secondary" id="editBatchGenerated">Edit in Chart Studio</button>' : ""}</div>`,
+  ${generatedTrack ? '<button type="button" class="secondary" id="editBatchGenerated">Edit in Chart Studio</button>' : ""}
+  ${ready.size ? '<button type="button" class="secondary" id="renameBatchTracks">Rename imported songs</button>' : ""}</div>`,
     {
       finishBatchImport: generatedTrack ? continueWithGenerated : closeModal,
-      ...generatedTrack ? { editBatchGenerated: () => void prepareStudio(generatedTrack) } : {}
+      ...generatedTrack ? { editBatchGenerated: () => void prepareStudio(generatedTrack) } : {},
+      ...ready.size ? { renameBatchTracks: () => void renameImportedBatch([...ready]) } : {}
     }
   );
   set("batchImportSummary", summary);
@@ -36296,7 +36344,7 @@ function renderStudioLauncher({ focus = false } = {}) {
   if (focus) $("studioLauncherTitle").focus({ preventScroll: true });
   showStudioDrafts($("studioDrafts"));
 }
-async function prepareStudio(track, file = null, artworkOverride, preferredDifficulty = diff, retryLink) {
+async function prepareStudio(track, file = null, artworkOverride, preferredDifficulty = diff, retryLink, songTitle) {
   if (busy || game) return;
   songPreview.release();
   busy = true;
@@ -36308,7 +36356,7 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
       const ac = await audioContext();
       buffer = await ac.decodeAudioData(await file.arrayBuffer());
       difficulty = "normal";
-      track = { title: file.name.replace(/\.[^.]+$/, ""), sourceFile: file, color: "#88d8ff", artworkOverride, embeddedArtwork: await extractTrackArtwork(file) };
+      track = { title: cleanImportedSongTitle(songTitle) || defaultAudioImportTitle(file), sourceFile: file, color: "#88d8ff", artworkOverride, embeddedArtwork: await extractTrackArtwork(file) };
     } else {
       difficulty = studioDifficulty(track, preferredDifficulty);
       file = await studioSourceFile(track);
@@ -37542,6 +37590,89 @@ function confirmSongRemoval(songs, { studio = false } = {}) {
     list2.append(li);
   }
 }
+function mountImportedTitleFields(host, titles, hints = []) {
+  return titles.map((title, index) => {
+    const label = document.createElement("label"), caption = document.createElement("span"), field = document.createElement("input");
+    caption.textContent = titles.length === 1 ? "Song title" : "Song title " + (index + 1);
+    field.type = "text";
+    field.maxLength = IMPORTED_TITLE_LIMIT;
+    field.autocomplete = "off";
+    field.value = title;
+    field.id = "importSongTitle" + index;
+    label.append(caption, field);
+    if (hints[index]) {
+      const source = document.createElement("small");
+      source.textContent = hints[index];
+      label.append(source);
+    }
+    host.append(label);
+    return field;
+  });
+}
+function askImportedTitles(defaults, hints, { heading, description, submit, requireTitle = false }) {
+  return new Promise((resolve) => {
+    const closed = () => resolve(null);
+    modalOpen('<section class="library-modal song-title-editor"><h2 id="songTitleHeading"></h2><p id="songTitleDescription"></p><form id="songTitleForm"><div class="song-title-list" id="reviewSongTitles"></div><div class="modal-actions"><button type="submit" class="primary" id="confirmSongTitles"></button><button type="button" class="secondary" id="cancelSongTitles">Cancel</button></div></form></section>', { cancelSongTitles: closeModal });
+    set("songTitleHeading", heading);
+    set("songTitleDescription", description);
+    set("confirmSongTitles", submit);
+    const fields = mountImportedTitleFields($("reviewSongTitles"), defaults, hints);
+    modal.addEventListener("close", closed, { once: true });
+    if (requireTitle) for (const field of fields) {
+      field.required = true;
+      field.addEventListener("input", () => field.setCustomValidity(""));
+    }
+    $("songTitleForm").onsubmit = (event) => {
+      event.preventDefault();
+      const names = fields.map((field) => cleanImportedSongTitle(field.value));
+      if (requireTitle) {
+        const invalid = names.indexOf("");
+        if (invalid >= 0) {
+          fields[invalid].setCustomValidity("Enter a song title.");
+          fields[invalid].reportValidity();
+          return;
+        }
+      }
+      modal.removeEventListener("close", closed);
+      resolve(names.map((name, index) => name && name !== defaults[index] ? name : null));
+    };
+    if (requireTitle && fields.length === 1) {
+      fields[0].focus({ preventScroll: true });
+      fields[0].select();
+    }
+  });
+}
+async function renameImportedBatch(tracks) {
+  if (busy || game || !tracks.length || !tracks.every(removableLocalSong)) return;
+  const single = tracks.length === 1;
+  const edits = await askImportedTitles(tracks.map((track) => track.title), [], {
+    heading: single ? "Rename song" : "Rename imported songs",
+    description: "This changes the title in your library, without replacing the audio, charts, scores or replays.",
+    submit: "Save title" + (single ? "" : "s"), requireTitle: true
+  });
+  if (!edits || busy || game) return;
+  busy = true;
+  closeModal();
+  try {
+    let saved = 0, failed = 0;
+    for (const [index, title] of edits.entries()) if (title) {
+      try { await setImportedSongTitle(tracks[index], title); saved++; }
+      catch { failed++; }
+    }
+    if (failed) toast(saved ? "Some titles could not be saved." : "Could not save this title. The original is unchanged.");
+    else if (saved) {
+      const temporary = tracks.some((track, i) => edits[i] && !track.persisted);
+      const note = temporary ? "Title updated for this session. Save the song to keep it." : saved === 1 ? "Song title saved." : "Song titles saved.";
+      message(note);
+      toast(note);
+    }
+  } finally {
+    busy = false;
+    renderMenu();
+    if (single) $("renameSong").focus({ preventScroll: true });
+  }
+}
+$("renameSong").onclick = () => { if (selected) void renameImportedBatch([selected]); };
 $("removeSong").onclick = () => confirmSongRemoval(selected ? [selected] : []);
 $("changeCover").onclick = () => {
   if (!busy) $("coverFile").click();

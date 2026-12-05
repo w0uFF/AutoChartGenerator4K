@@ -1,0 +1,22 @@
+#modal .song-title-list {
+ display:grid;gap:8px;margin-block:10px 12px;min-width:0;
+}
+#modal .song-title-list label {
+ display:grid;gap:5px;min-width:0;font-size:.88rem;font-weight:650;
+ color:#f6e2ce;
+}
+#modal .song-title-list input {
+ width:100%;min-width:0;min-height:44px;padding:8px 11px;
+ border:1px solid #aa826176;border-radius:8px;background:#30231edb;color:#fff4e5;
+ font:inherit;font-size:1rem;
+}
+#modal .song-title-list :is(small,label) {overflow-wrap:anywhere}
+#modal .song-title-list small {
+ color:#dcc1a7;font-size:.77rem;line-height:1.35;font-weight:500;
+}
+#modal .song-title-list:has(label:nth-child(4)) {
+ max-height:min(42dvh,350px);overflow:auto;overscroll-behavior:contain;
+ padding:2px 6px 6px 2px;
+}
+#modal .song-title-editor .modal-actions {margin-top:12px}
+#renameSong {min-height:44px}
