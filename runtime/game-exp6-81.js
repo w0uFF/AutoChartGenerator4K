@@ -1356,6 +1356,14 @@ var JUDGES = [...WINDOWS.map((x) => x[0]), "Miss"];
 var MISS_WINDOW = WINDOWS.at(-1)[1];
 var HOLD_SCORING = "head-keeps-combo-v1";
 var EMPTY_PRESS_SCORING = "empty-press-miss-v1";
+var GAP_TAP_SCORING = "gap-taps-v2";
+function normalizeEmptyPressScoring(rule) {
+  return rule === EMPTY_PRESS_SCORING || rule === GAP_TAP_SCORING ? rule : null;
+}
+function negotiateEmptyPressScoring(peer) {
+  return peer.gapTapScoring === GAP_TAP_SCORING ? GAP_TAP_SCORING
+    : peer.emptyPressScoring === EMPTY_PRESS_SCORING ? EMPTY_PRESS_SCORING : null;
+}
 var CHORD_GRACE = 8e-3;
 var HOLD_HEAD_SCORE_SHARE = 0.75;
 var HOLD_RELEASE_GRACE = 0.075;
@@ -1369,7 +1377,8 @@ var JudgeEngine = class {
   #missWindow;
   constructor(chart, { modifier, holdScoring = HOLD_SCORING, emptyPressScoring = null } = {}) {
     this.holdScoring = holdScoring === HOLD_SCORING ? HOLD_SCORING : null;
-    this.emptyPressScoring = emptyPressScoring === EMPTY_PRESS_SCORING;
+    this.emptyPressScoring = normalizeEmptyPressScoring(emptyPressScoring);
+    this.lastHitHeads = [-Infinity, -Infinity, -Infinity, -Infinity];
     this.emptyPresses = 0;
     this.lastEmptyPress = -Infinity;
     const id = gameplayModifier(modifier);
@@ -1435,8 +1444,24 @@ var JudgeEngine = class {
       }
     }
   }
+  #otherLaneDue(lane, t) {
+    for (let i = 0; i < this.lanes.length; i++) {
+      if (i === lane) continue;
+      const elapsed = t - this.lastHitHeads[i];
+      if (elapsed >= 0 && elapsed <= CHORD_GRACE + 1e-9) return true;
+      if (this.holds[i]) continue;
+      const notes = this.lanes[i];
+      for (let k = this.cursors[i]; k < notes.length; k++) {
+        const note = notes[k], delta = note.t - t;
+        if (delta > this.#missWindow) break;
+        if (!note.state && Math.abs(delta) <= this.#missWindow) return true;
+      }
+    }
+    return false;
+  }
   emptyPress(lane, t) {
     if (!this.emptyPressScoring || t < 0 || !Number.isFinite(t)) return null;
+    if (this.emptyPressScoring === GAP_TAP_SCORING && !this.#otherLaneDue(lane, t)) return null;
     this.emptyPresses++;
     this.done++;
     this.counts.Miss++;
@@ -1465,6 +1490,7 @@ var JudgeEngine = class {
     if (!note) return this.emptyPress(lane, t);
     const delta = t - note.t, w = this.#windows.find((x) => Math.abs(delta) <= x[1] + 1e-9);
     if (!w) return this.emptyPress(lane, t);
+    this.lastHitHeads[lane] = t;
     if (Number.isFinite(note.end) && note.end > note.t) {
       note.state = 2;
       note.head = w;
@@ -1472,7 +1498,8 @@ var JudgeEngine = class {
       this.holds[lane] = note;
       return "Hold";
     }
-    this.apply(note, w[0], w[2], delta, false, false, t - this.lastEmptyPress > CHORD_GRACE);
+    const grace = this.emptyPressScoring === GAP_TAP_SCORING ? CHORD_GRACE + 1e-9 : CHORD_GRACE;
+    this.apply(note, w[0], w[2], delta, false, false, t - this.lastEmptyPress > grace);
     return w[0];
   }
   release(lane, t) {
@@ -3913,7 +3940,7 @@ var types = ["advance", "hit", "release"];
 function metadata(raw) {
   if (!raw || !Number.isSafeInteger(raw.count) || raw.count < 0 || raw.count > MAX_REPLAY_EVENTS || !Number.isFinite(raw.offset) || Math.abs(raw.offset) > 250 || !Number.isFinite(raw.speed) || raw.speed < 0.5 || raw.speed > 3) return null;
   return {
-    ...raw.emptyPressScoring === EMPTY_PRESS_SCORING ? { emptyPressScoring: EMPTY_PRESS_SCORING } : {},
+    ...normalizeEmptyPressScoring(raw.emptyPressScoring) ? { emptyPressScoring: raw.emptyPressScoring } : {},
     ...raw.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {},
     count: raw.count,
     nickname: normalizeNickname(raw.nickname),
@@ -5817,10 +5844,10 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         const first = !downloadPeer;
         downloadPeer = true;
         peerHoldScoring = m.holdScoring === HOLD_SCORING ? HOLD_SCORING : null;
-        peerEmptyPressScoring = m.emptyPressScoring === EMPTY_PRESS_SCORING ? EMPTY_PRESS_SCORING : null;
+        peerEmptyPressScoring = negotiateEmptyPressScoring(m);
         clearTimeout(downloadPeerTimer);
         downloadPeerTimer = null;
-        if (op === "download-hello") sendLobby("download-ack", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING });
+        if (op === "download-hello") sendLobby("download-ack", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
         if (first) repaint();
       }
       return true;
@@ -6493,7 +6520,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     renderRoomSongs();
     updateControls();
     sendLobby("setlist-hello");
-    sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING });
+    sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
     if (!downloadPeer) downloadPeerTimer = setTimeout(() => {
       if (token === epoch && connected() && !downloadPeer) status("Both players need the latest WuffBeat version to share songs. Refresh the game, then reconnect.");
     }, 3500);
@@ -29975,7 +30002,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const date = new Date(timestamp).toISOString();
   const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
-  const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...raw.settings?.emptyPressScoring === EMPTY_PRESS_SCORING ? { emptyPressScoring: EMPTY_PRESS_SCORING } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
   if (keysAreValid(raw.settings?.keys)) {
     const bindings2 = normalizeKeyBindings(raw.settings.keys, raw.settings.altKeys);
     settings2.keys = bindings2.keys;
@@ -35800,7 +35827,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=696", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=698", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37725,7 +37752,7 @@ async function start(options2 = {}) {
   const chart = t.charts[d], prefs = {
     modifier,
     ...noFail ? { noFail: true } : {},
-    emptyPressScoring: replay ? replay.settings?.emptyPressScoring ?? null : online ? online.emptyPressScoring ?? null : EMPTY_PRESS_SCORING,
+    emptyPressScoring: replay ? replay.settings?.emptyPressScoring ?? null : online ? online.emptyPressScoring ?? null : GAP_TAP_SCORING,
     holdScoring: replay ? replay.settings?.holdScoring ?? null : online ? online.holdScoring ?? null : HOLD_SCORING,
     speed: replay?.settings?.speed ?? store.settings.speed,
     offset: replay?.settings?.offset ?? store.settings.offset,
@@ -39729,9 +39756,9 @@ document.addEventListener("keydown", (event) => {
   syncGuideBindings(`Lane ${lane + 1} saved: ${keyName(code)}.`);
 }, true);
 var guideStepCopy = {
-  line: "Let the arrows come to you. Tap the matching key as the moving arrow reaches the row of four stationary arrows.",
-  hold: "Start the hold when its arrowhead reaches the hit line. Keep that key down until the tail reaches the line to earn full credit.",
-  judge: "The judgment shows how close your press was to the beat. Marvelous is the tightest window. The number above it is your current combo."
+  line: "Tap the matching key when the note reaches the hit line.",
+  hold: "Press at the head and keep the key down through the tail. No second tap is needed.",
+  judge: "The judgment tells you how close your press was to the beat. The number above shows your combo."
 };
 var guideStepButtons = [...$("playerGuideView").querySelectorAll("[data-guide-step]")];
 for (const stepButton of guideStepButtons) stepButton.onclick = () => {
