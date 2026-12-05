@@ -2516,7 +2516,7 @@ function id3Picture(frame2, v) {
   }
   return candidate(frame2.subarray(pos), type);
 }
-async function readId3(file, offset = 0, limit3 = file.size - offset) {
+async function readId3(file, offset = 0, limit3 = file.size - offset, titleOnly = false) {
   const header = await take(file, offset, 10);
   if (!ascii(header, 0, "ID3") || header[3] < 2 || header[3] > 4) return null;
   const major = header[3], size2 = syncSafe(header, 6), flags = header[5];
@@ -2532,7 +2532,7 @@ async function readId3(file, offset = 0, limit3 = file.size - offset) {
     const length = major === 2 ? u24(b, pos + 3) : major === 3 ? u32(b, pos + 4) : syncSafe(b, pos + 4);
     const end = pos + frameHeader + length;
     if (!(end > pos && end <= b.length)) break;
-    if (id === "APIC" || id === "PIC") {
+    if (titleOnly ? id === "TIT2" || id === "TT2" : id === "APIC" || id === "PIC") {
       let pictureStart = pos + frameHeader;
       const f = b[pos + 9];
       if (major === 3 && f & 192 || major === 4 && f & 12) {
@@ -2544,7 +2544,10 @@ async function readId3(file, offset = 0, limit3 = file.size - offset) {
       if (pictureStart < end) {
         let frame2 = b.subarray(pictureStart, end);
         if (major === 4 && (f & 2 || flags & 128)) frame2 = unsynchronize(frame2);
-        best = choose(best, id3Picture(frame2, major));
+        if (titleOnly) {
+          const label = tagTitle(frame2.subarray(1), ["windows-1252", "utf-16le", "utf-16be", "utf-8"][frame2[0]]);
+          if (label) return label;
+        } else best = choose(best, id3Picture(frame2, major));
         if (best?.type === 3) return best.blob;
       }
     }
@@ -2559,15 +2562,17 @@ function flacPicture(b) {
   const size2 = u32(b, sizeAt), start2 = sizeAt + 4;
   return size2 <= MAX_IMAGE_BYTES && start2 + size2 <= b.length ? candidate(b.subarray(start2, start2 + size2), type) : null;
 }
-async function readFlac(file, start2 = 0) {
+async function readFlac(file, start2 = 0, titleOnly = false) {
   let offset = start2 + 4, best = null, headers = 0, readBytes2 = 0;
   while (offset + 4 <= file.size && headers++ < 1024) {
     const block = await take(file, offset, 4), length = u24(block, 1), type = block[0] & 127;
     offset += 4;
     if (offset + length > file.size) break;
-    if (type === 6 && length <= MAX_TAG_BYTES && readBytes2 + length <= MAX_TAG_BYTES) {
+    if (type === (titleOnly ? 4 : 6) && length <= MAX_TAG_BYTES && readBytes2 + length <= MAX_TAG_BYTES) {
       readBytes2 += length;
-      best = choose(best, flacPicture(await take(file, offset, length)));
+      const blockData = await take(file, offset, length);
+      if (titleOnly) return vorbisTitle(blockData, 0);
+      best = choose(best, flacPicture(blockData));
       if (best?.type === 3) return best.blob;
     }
     if (block[0] & 128) break;
@@ -2576,7 +2581,8 @@ async function readFlac(file, start2 = 0) {
   return best?.blob ?? null;
 }
 var BRAND_BOXES = /* @__PURE__ */ new Set(["ftyp", "moov", "free", "wide", "mdat", "skip"]);
-async function readMp4(file) {
+async function readMp4(file, titleOnly = false) {
+  const itemName = titleOnly ? "\xa9nam" : "covr";
   let atoms = 0, total = 0;
   const read = async (start2, end, depth, inCover = false) => {
     for (let p = start2; p + 8 <= end && atoms++ < MAX_MP4_ATOMS; ) {
@@ -2591,13 +2597,19 @@ async function readMp4(file) {
       const type = text(h, 4, 8), from = p + head, to = p + length;
       if (inCover && type === "data") {
         const n = to - (from + 8);
-        if (n > 0 && n <= MAX_IMAGE_BYTES && total + n <= MAX_TAG_BYTES) {
+        if (titleOnly && n > 0 && n <= 1024) {
+          const dataType = u32(h, head);
+          if (dataType === 1 || dataType === 2) {
+            const title = tagTitle(await take(file, from + 8, n), dataType === 2 ? "utf-16be" : "utf-8");
+            if (title) return title;
+          }
+        } else if (!titleOnly && n > 0 && n <= MAX_IMAGE_BYTES && total + n <= MAX_TAG_BYTES) {
           total += n;
           const found = candidate(await take(file, from + 8, n));
           if (found) return found.blob;
         }
-      } else if (depth < 6 && ["moov", "udta", "meta", "ilst", "covr"].includes(type)) {
-        const found = await read(from + (type === "meta" ? 4 : 0), to, depth + 1, type === "covr");
+      } else if (depth < 6 && ["moov", "udta", "meta", "ilst", itemName].includes(type)) {
+        const found = await read(from + (type === "meta" ? 4 : 0), to, depth + 1, type === itemName);
         if (found) return found;
       }
       p = to;
@@ -2643,7 +2655,7 @@ function oggPicture(packet) {
   }
   return (best ?? legacy)?.blob ?? null;
 }
-async function readOgg(file) {
+async function readOgg(file, titleOnly = false) {
   const bytes3 = await take(file, 0, Math.min(file.size, MAX_TAG_BYTES));
   const parts = [];
   let size2 = 0, pages = 0, wanted = null;
@@ -2666,7 +2678,7 @@ async function readOgg(file) {
             packet.set(part, i);
             i += part.length;
           }
-          if (ascii(packet, 0, "OpusTags") || packet[0] === 3 && ascii(packet, 1, "vorbis")) return oggPicture(packet);
+          if (ascii(packet, 0, "OpusTags") || packet[0] === 3 && ascii(packet, 1, "vorbis")) return titleOnly ? vorbisTitle(packet, ascii(packet, 0, "OpusTags") ? 8 : 7) : oggPicture(packet);
           parts.length = 0;
           size2 = 0;
         }
@@ -2677,14 +2689,22 @@ async function readOgg(file) {
   }
   return null;
 }
-async function readWave(file) {
+async function readWave(file, titleOnly = false) {
   let p = 12, count2 = 0;
   while (p + 8 <= file.size && count2++ < 1024) {
     const h = await take(file, p, 8), n = u32(h, 4, true);
     if (!(p + 8 + n <= file.size)) break;
     if (ascii(h, 0, "id3 ") || ascii(h, 0, "ID3 ")) {
-      const image2 = await readId3(file, p + 8, n);
-      if (image2) return image2;
+      const entry = await readId3(file, p + 8, n, titleOnly);
+      if (entry) return entry;
+    } else if (titleOnly && ascii(h, 0, "LIST") && n >= 4 && n <= 65536) {
+      const info = await take(file, p + 8, n);
+      if (ascii(info, 0, "INFO")) for (let i = 4; i + 8 <= info.length; ) {
+        const size = u32(info, i + 4, true), end = i + 8 + size;
+        if (end > info.length) break;
+        if (ascii(info, i, "INAM") && size <= 1024) return tagTitle(info.subarray(i + 8, end));
+        i = end + (size & 1);
+      }
     }
     p += 8 + n + (n & 1);
   }
@@ -29195,8 +29215,60 @@ var IMPORTED_TITLE_LIMIT = 120;
 function cleanImportedSongTitle(value) {
   return typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, IMPORTED_TITLE_LIMIT).trimEnd() : "";
 }
-function defaultAudioImportTitle(file) {
-  return cleanImportedSongTitle(file.name.replace(/\.[^.]+$/, "")) || "Imported song";
+function audioFilenameTitle(file) {
+  const name = cleanImportedSongTitle(file?.name?.replace(/\.[^.]+$/, ""));
+  return name && !isTemporaryAudioTitle(name) ? name : "";
+}
+function isTemporaryAudioTitle(value) {
+  return typeof value === "string" && /^(?:inbound(?:[ _.-]?[0-9a-z_-]{8,})?|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?: · (?:Trimmed|Tap only))*$/i.test(value.trim());
+}
+function defaultAudioImportTitle(file, index, numbered = false) {
+  return audioFilenameTitle(file) || (numbered ? "Imported song " + (index + 1) : "Imported song");
+}
+function tagTitle(bytes, encoding = "utf-8") {
+  if (!bytes?.length || bytes.length > 1024 || !encoding) return "";
+  if (bytes[0] === 254 && bytes[1] === 255) encoding = "utf-16be";
+  if (bytes[0] === 255 && bytes[1] === 254) encoding = "utf-16le";
+  const decoder = new TextDecoder(encoding);
+  const title = cleanImportedSongTitle(decoder.decode(bytes).split("\0")[0].replace(/[\u202a-\u202e\u2066-\u2069]/g, ""));
+  return title && !isTemporaryAudioTitle(title) ? title : "";
+}
+function vorbisTitle(packet, pos) {
+  if (pos + 8 > packet.length) return "";
+  pos += 4 + u32(packet, pos, true);
+  if (pos + 4 > packet.length) return "";
+  const count = u32(packet, pos, true);
+  pos += 4;
+  for (let i = 0; i < Math.min(count, 16384) && pos + 4 <= packet.length; i++) {
+    const n = u32(packet, pos, true);
+    pos += 4;
+    if (pos + n > packet.length) return "";
+    if (n > 6 && n <= 1030 && text(packet, pos, pos + 6).toUpperCase() === "TITLE=") return tagTitle(packet.subarray(pos + 6, pos + n));
+    pos += n;
+  }
+  return "";
+}
+const audioImportTitles = new WeakMap();
+function resolveAudioImportTitle(file) {
+  if (audioFilenameTitle(file)) return Promise.resolve(audioFilenameTitle(file));
+  if (!(file instanceof Blob)) return Promise.resolve("");
+  if (!audioImportTitles.has(file)) audioImportTitles.set(file, (async () => {
+    const h = await take(file, 0, 16);
+    if (ascii(h, 0, "ID3")) {
+      const title = await readId3(file, 0, file.size, true);
+      if (title) return title;
+    }
+    if (ascii(h, 0, "fLaC")) return readFlac(file, 0, true);
+    if ((ascii(h, 0, "RIFF") || ascii(h, 0, "RF64")) && ascii(h, 8, "WAVE")) return readWave(file, true);
+    if (ascii(h, 0, "OggS")) return readOgg(file, true);
+    if (BRAND_BOXES.has(text(h, 4, 8))) return readMp4(file, true);
+    if (file.size >= 128 && (/\.mp3$/i.test(file.name) || file.type === "audio/mpeg" || ascii(h, 0, "ID3"))) {
+      const tail = await take(file, file.size - 128, 128);
+      if (ascii(tail, 0, "TAG")) return tagTitle(tail.subarray(3, 33), "windows-1252");
+    }
+    return "";
+  })().catch(() => ""));
+  return audioImportTitles.get(file);
 }
 async function setImportedSongTitle(track, value) {
   const title = cleanImportedSongTitle(value);
@@ -29290,12 +29362,14 @@ var readSong = async (id) => (await query3("readonly", (store2) => store2.get(id
 var readLibrary = async () => {
   const records = await query3("readonly", (store2) => store2.getAll());
   const playable = (entry) => typeof entry?.id === "string" && entry.file instanceof Blob && ["easy", "normal", "hard", "expert"].every((level) => Array.isArray(entry.charts?.[level]?.notes));
-  return records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, customTitle }) => {
+  return Promise.all(records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(async ({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, customTitle }) => {
     const version = charts?.normal?.version;
-    const name = typeof file?.name === "string" ? file.name.replace(/\.[^.]+$/, "") : "";
-    const displayTitle = (source2 === "studio" || source2 === "osu" || source2 === "native") && title2 ? title2 : name ? chartTitle(name, version) : legacyChartTitle(typeof title2 === "string" ? title2 : "Imported song", version);
-    return { id, title: cleanImportedSongTitle(customTitle) || displayTitle, customTitle: cleanImportedSongTitle(customTitle), color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, official: false, persisted: true };
-  });
+    const stored = cleanImportedSongTitle(title2);
+    const displayTitle = cleanImportedSongTitle(customTitle) || (stored && !isTemporaryAudioTitle(stored)
+      ? legacyChartTitle(stored, version)
+      : chartTitle(await resolveAudioImportTitle(file) || "Imported song", version));
+    return { id, title: displayTitle, customTitle: cleanImportedSongTitle(customTitle), color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, official: false, persisted: true };
+  }));
 };
 
 // src/osu-beatmap-export.js
@@ -30874,7 +30948,7 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
 function openSongImportOptions({ modal: modal2, show, close, files, options: options2 = {}, onBack, onContinue }) {
   if (!files?.length) return;
   const batch = files.length > 1;
-  const defaultTitles = files.map(defaultAudioImportTitle);
+  const defaultTitles = files.map((file, i) => options2.sourceTitles?.[i] || defaultAudioImportTitle(file, i, batch));
   const titleDefaults = defaultTitles.map((name, i) => options2.songTitles?.[i] || name);
   let titleFields = [];
   let intent = !batch && options2.manual ? "manual" : "auto", engine = chartMode(options2.engine ?? DEFAULT_CHART_MODE);
@@ -30918,21 +30992,35 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
    <div class="song-import-guide-row"><small id="guideNote" role="status"></small><button type="button" class="secondary" id="clearGuide">Clear guide</button></div></div>
   </details>`}
   <div class="modal-actions"><button type="button" class="primary" id="continueSongImport">Generate charts</button><button type="button" class="secondary" id="cancelSongOptions">${onBack ? "Back" : "Cancel"}</button></div>`, {
-    continueSongImport: () => {
+    continueSongImport: async () => {
+      const button = el("continueSongImport");
+      button.disabled = true;
+      await titlesReady;
+      if (!button.isConnected) return;
       const trim2 = intent === "auto" && Boolean(el("importTrimAudio")?.checked);
       const songTitles = titleFields.map((input, i) => {
         const value = cleanImportedSongTitle(input.value);
         return value && value !== defaultTitles[i] ? value : null;
       });
-      const next = { ...options2, songTitles, songTitle: songTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
+      const next = { ...options2, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
     cancelSongOptions: cancel
   });
-  el("importOptionSource").textContent = batch ? `${files.length} audio files selected` : files[0].name;
-  titleFields = mountImportedTitleFields(el("importSongTitles"), titleDefaults, batch ? files.map((file) => file.name) : []);
-  if (batch && options2.songTitles?.some(Boolean)) el("importSongTitleDetails").open = true;
+  const sourceLabel = el("importOptionSource");
+  sourceLabel.textContent = batch ? `${files.length} audio files selected` : audioFilenameTitle(files[0]) ? files[0].name : "Audio file selected";
+  titleFields = mountImportedTitleFields(el("importSongTitles"), titleDefaults, batch ? files.map((file) => audioFilenameTitle(file) ? file.name : "") : []);
+  if (batch && (options2.songTitles?.some(Boolean) || files.some((file) => !audioFilenameTitle(file)))) el("importSongTitleDetails").open = true;
+  const titlesReady = Promise.all(files.map(async (file, i) => {
+    if (audioFilenameTitle(file) || options2.sourceTitles?.[i]) return;
+    const title = await resolveAudioImportTitle(file);
+    const input = titleFields[i];
+    if (title && input?.isConnected) {
+      if (!options2.songTitles?.[i] && input.value === defaultTitles[i]) input.value = title;
+      defaultTitles[i] = title;
+    }
+  }));
   const title2 = el("importOptionsTitle");
   const handleClose = () => {
     if (!modal2.open || !title2.isConnected) cleanup();
@@ -33969,7 +34057,7 @@ function syncStageDogDensity(sprite, width, animate) {
     image.onload = () => {
       if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
     };
-    image.src = new URL("../assets/side-stage/hd/" + name + ".webp", import.meta.url).href;
+    image.src = new URL("../assets/side-stage/hd/" + name + ".webp" + (kind === "Fall" ? "?v=2" : ""), import.meta.url).href;
   }
 }
 function placeSoloStageDog(g, sprite) {
@@ -34043,12 +34131,11 @@ function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
   const react = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
-  const { col, bar } = react ? stageDogCue(g, time) : { col: 0, bar: -1 };
   const hp = g.life ? g.life.left / g.life.max : 1;
-  const own = g.stageDogReactOwn, peer = g.stageDogReactPeer;
-  const moves = hp < .25 ? (col === 1 || col === 2 ? 1 : 0) : hp < .55 ? Math.min(col, 2) : col;
+  const { col, bar } = react ? stageDogCue(g, time, hp) : { col: 0, bar: -1 };
   const phrase = hp < .55 ? -1 : hp < .75 ? Math.floor(bar / 2) : bar;
-  paintDancer(sprite, moves, phrase, hp >= .75 && g.stageDogAccent, 0, react && own ? time - own.at : Infinity, own?.tier);
+  const own = g.stageDogReactOwn, peer = g.stageDogReactPeer;
+  paintDancer(sprite, col, phrase, hp >= .75 && g.stageDogAccent, 0, react && own ? time - own.at : Infinity, own?.tier);
   if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDancer(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2, react && peer ? time - peer.at : Infinity, peer?.tier);
 }
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
@@ -34070,7 +34157,7 @@ function primeStageDogTumble(dog) {
   const group = stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog));
   if (stageDogTumbleImages.has(group)) return;
   const image = new Image();
-  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp", import.meta.url).href;
+  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp?v=2", import.meta.url).href;
   stageDogTumbleImages.set(group, image);
 }
 function normalizeStageMissStreak(count) {
@@ -34129,7 +34216,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1) {
   delete sprite.dataset.reaction;
   paintDogPose(sprite, col, bar, accent, variation);
 }
-function stageDogCue(g, time) {
+function stageDogCue(g, time, hp = 1) {
   let col = 0, bar = -1;
   if (time >= 0) {
     if (!g.beatGuides && g.stageDogGrid === undefined) {
@@ -34162,7 +34249,9 @@ function stageDogCue(g, time) {
           g.stageDogEnergyKey = key;
         }
         const u = (beat % 2) / 2;
-        col = g.stageDogAccent ? u < .18 ? 0 : u < .46 ? 1 : u < .68 ? 2 : 3 : u < .23 ? 0 : u < .51 ? 1 : u < .74 ? 2 : 3;
+        if (hp < .25) col = u < .5 ? 0 : 1;
+        else if (hp < .55) col = u < .25 ? 0 : u < .5 ? 1 : u < .75 ? 2 : 1;
+        else col = g.stageDogAccent && hp >= .75 ? u < .18 ? 0 : u < .46 ? 1 : u < .68 ? 2 : 3 : u < .23 ? 0 : u < .51 ? 1 : u < .74 ? 2 : 3;
       }
     }
   }
@@ -35255,7 +35344,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=688", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=689", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36258,7 +36347,7 @@ function showAudioImportOptions(files, options2 = {}, onBack = () => showSongImp
   openSongImportOptions({ modal, show: modalOpen, close: closeModal, files, options: options2, onBack, onContinue: (next) => {
     const backToOptions = () => showAudioImportOptions(files, next, onBack);
     if (files.length > 1) {
-      void importBatch(files, { engine: next.engine, songTitles: next.songTitles });
+      void importBatch(files, { engine: next.engine, songTitles: next.songTitles, sourceTitles: next.sourceTitles });
       return;
     }
     return importWithIntent(files[0], { ...next, backToOptions });
@@ -36332,7 +36421,7 @@ async function prepareTrimmedImport(file, options2) {
 }
 async function importWithIntent(file, options2 = {}) {
   if (options2.manual) {
-    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle);
+    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle || options2.sourceTitle || await resolveAudioImportTitle(file));
     return;
   }
   if (options2.trim) {
@@ -36341,7 +36430,7 @@ async function importWithIntent(file, options2 = {}) {
   }
   await importFile(file, options2);
 }
-async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle } = {}, batch = null) {
+async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle, sourceTitle } = {}, batch = null) {
   if (!file || busy && !batch || game || !selected) return;
   engine = chartMode(engine);
   if (!CHART_MODES[engine].holds) stem2 = null;
@@ -36374,7 +36463,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     const id = "local-" + charts.normal.version + "-" + hash + stemKey;
     const previous = custom.find((song) => song.id === id);
     const customTitle = cleanImportedSongTitle(songTitle) || previous?.customTitle;
-    const title2 = customTitle || chartTitle(file.name.replace(/\.[^.]+$/, ""), charts.normal.version);
+    const title2 = customTitle || chartTitle(sourceTitle || await resolveAudioImportTitle(file) || "Imported song", charts.normal.version);
     const addedAt = validAddedAt(previous?.addedAt) ? previous.addedAt : Date.now();
     const embeddedArtwork = await extractTrackArtwork(file);
     const artwork = {
@@ -36677,12 +36766,12 @@ async function importBatch(picked, options2 = {}) {
   try {
     for (const [index, file] of files.entries()) {
       if (stopped) break;
-      status.textContent = `${index + 1} / ${total} \xB7 ${file.name}`;
+      status.textContent = `${index + 1} / ${total} \xB7 ${options2.songTitles?.[index] || options2.sourceTitles?.[index] || defaultAudioImportTitle(file, index, true)}`;
       step("read");
       try {
         if (/\.osu$/i.test(file.name)) throw Error("Import a standalone .osu file separately with its audio, or use a complete .osz pack.");
         const isMap = /\.(osz|pfmap)$/i.test(file.name);
-        const result = isMap ? await importOsu(file, null, { step }) : await importFile(file, { ...options2, songTitle: options2.songTitles?.[index], stem: null }, { step });
+        const result = isMap ? await importOsu(file, null, { step }) : await importFile(file, { ...options2, songTitle: options2.songTitles?.[index], sourceTitle: options2.sourceTitles?.[index], stem: null }, { step });
         if (!result?.track) throw Error("No playable chart was found.");
         if (!isMap) generatedTrack ??= result.track;
         for (const track of result.tracks ?? [result.track]) ready.add(track);
@@ -38078,7 +38167,7 @@ function playSoloHpFall(g, dog) {
   const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
   if (!sprite || i < 0) return;
   const group = stageDogReactionGroup(i);
-  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp", import.meta.url).href}")`;
+  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp?v=2", import.meta.url).href}")`;
   sprite.style.backgroundSize = group === "c" ? "400% 100%" : "400% 400%";
   const started = performance.now();
   function draw(now) {

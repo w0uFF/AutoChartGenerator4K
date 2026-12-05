@@ -1,8 +1,8 @@
 #game > .game-layout > .side-stage[data-reaction^=fall-],
 #settingsModal .dog-sprite[data-reaction^=fall-] { background-size:400% 400%; }
 #game > .game-layout > .side-stage[data-reaction=fall-a],
-#settingsModal .dog-sprite[data-reaction=fall-a] { background-image:url("side-stage/tumble-a.webp"); }
+#settingsModal .dog-sprite[data-reaction=fall-a] { background-image:url("side-stage/tumble-a.webp?v=2"); }
 #game > .game-layout > .side-stage[data-reaction=fall-b],
-#settingsModal .dog-sprite[data-reaction=fall-b] { background-image:url("side-stage/tumble-b.webp"); }
+#settingsModal .dog-sprite[data-reaction=fall-b] { background-image:url("side-stage/tumble-b.webp?v=2"); }
 #game > .game-layout > .side-stage[data-reaction=fall-c],
-#settingsModal .dog-sprite[data-reaction=fall-c] { background-image:url("side-stage/tumble-c.webp"); background-size:400% 100%; }
+#settingsModal .dog-sprite[data-reaction=fall-c] { background-image:url("side-stage/tumble-c.webp?v=2"); background-size:400% 100%; }

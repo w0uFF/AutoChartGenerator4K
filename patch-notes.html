@@ -32,6 +32,7 @@
     </div>
 
     <nav class="patch-index" aria-label="Versions">
+      <a href="#v6-89">6.89 Beta · Stage Dog reactions and song imports</a>
       <a href="#v6-88">6.88 Beta · Recoverable health</a>
       <a href="#v6-87">6.87 Beta · Stage Dogs, camera and survival</a>
       <a href="#v6-82">6.82 Beta · Stage Dogs and multiplayer</a>
@@ -45,6 +46,24 @@
     </nav>
 
     <!-- Add a link and an article for each meaningful batch of player-facing changes, newest first. Keep existing version anchors. -->
+    <article class="patch-entry" id="v6-89" aria-labelledby="patch-v689">
+      <div class="patch-meta"><span class="patch-version">6.89 Beta</span><time datetime="2026-12-05">5 December 2026</time></div>
+      <h2 id="patch-v689">A little more character</h2>
+      <div class="patch-overview" aria-label="What changed">
+        <h3>At a glance</h3>
+        <ul class="patch-changes">
+          <li><span class="patch-tag patch-tag-changed">Changed</span><span>All nine Stage Dogs look startled when they slip and disappointed when they land. Their dances stay on the beat as they slow down at low HP.</span></li>
+          <li><span class="patch-tag patch-tag-fixed">Fixed</span><span>Mobile web imports no longer show temporary “inbound…” names as song titles.</span></li>
+        </ul>
+      </div>
+      <details class="patch-details">
+        <summary>Full details</summary>
+        <div class="patch-detail-body">
+          <p>Large dogs use the sharper sprites for dance, misses and tumbles. At low HP they make smaller, slower moves timed to the song; their full moves return as HP recovers. At zero HP, the failure reaction plays without delaying the retry button.</p>
+          <p>Imports keep the real filename when the browser provides one. Otherwise, WuffBeat reads the embedded title where available, or uses an editable “Imported song” default. Android app builds are unchanged.</p>
+        </div>
+      </details>
+    </article>
     <article class="patch-entry" id="v6-88" aria-labelledby="patch-v688">
       <div class="patch-meta"><span class="patch-version">6.88 Beta</span><time datetime="2026-12-05">5 December 2026</time></div>
       <h2 id="patch-v688">Fight your way back</h2>
