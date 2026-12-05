@@ -32,6 +32,7 @@
     </div>
 
     <nav class="patch-index" aria-label="Versions">
+      <a href="#v7-34">7.34 Beta Hotfix · Replay audio and pause fixes</a>
       <a href="#v7-29">7.15–7.29 Beta · Perspective Highway and next-track flow</a>
       <a href="#v7-14">7.13–7.14 Beta · Gameplay HUD and History</a>
       <a href="#v7-09">7.08–7.09 Beta · Stage Dog companions</a>
@@ -55,6 +56,19 @@
     </nav>
 
     <!-- Add a link and an article for each meaningful batch of player-facing changes, newest first. Keep existing version anchors. -->
+    <article class="patch-entry" id="v7-34" aria-labelledby="patch-v734">
+      <div class="patch-meta"><span class="patch-version">7.34 Beta Hotfix</span><time datetime="2026-12-06">6 December 2026</time></div>
+      <h2 id="patch-v734">Replay audio and pause fixes</h2>
+      <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
+        <li><span class="patch-tag patch-tag-fixed">Fixed</span><span>Hit and miss sounds play in replays and new video exports. Both are on by default and use your Gameplay sounds volume.</span></li>
+        <li><span class="patch-tag patch-tag-fixed">Fixed</span><span>Resuming during a track’s intro uses one countdown, not two. Stage Dogs keep animating during countdowns and replays use the saved companion setting.</span></li>
+        <li><span class="patch-tag patch-tag-changed">Changed</span><span>Replay pause now says Restart Replay. At zero HP, Back to Song Library returns you to the songs instead of the main menu.</span></li>
+      </ul></div>
+      <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
+        <p>In History → Replay look, use the separate Hit sound and Miss sound menus to follow your Gameplay sound choices or pick a sound for replays and videos. Turning down the music no longer turns those effects down too. Already exported files are unchanged: export the replay again to include the sounds.</p>
+        <p>The resume countdown replaces the unfinished intro. If the track has already started, it resumes from the exact paused position.</p>
+      </div></details>
+    </article>
     <article class="patch-entry" id="v7-29" aria-labelledby="patch-v729">
       <div class="patch-meta"><span class="patch-version">7.15–7.29 Beta</span><time datetime="2026-12-06">6 December 2026</time></div>
       <h2 id="patch-v729">A new look for Perspective Highway</h2>
