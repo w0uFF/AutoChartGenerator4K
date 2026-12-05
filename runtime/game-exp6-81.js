@@ -32895,7 +32895,7 @@ var skinPanelMarkup = `
   </div>
   <div class="skin-config-grid" role="group" aria-label="Skin configuration">
    <div class="skin-config-column skin-config-visuals">
-    <section class="skin-config-card" aria-labelledby="notesSkinLabel">
+    <section class="skin-config-card" id="flatNotesSkinCard" aria-labelledby="notesSkinLabel">
      <header><label id="notesSkinLabel" for="skinSelect">Notes &amp; receptors</label><select id="skinSelect"><option>Loading\u2026</option></select></header>
      <div id="skinPreview" class="skin-preview" aria-label="Note skin preview"></div>
     </section>
@@ -32951,7 +32951,8 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
   let previous3D = notesRequirePerspective(notes) ? notes : DEFAULT_3D_NOTES;
   const syncNoteOptions = () => {
     for (const option of selectors.notes.options) {
-      option.disabled = isPerspective() ? !notesRequirePerspective(option.value) :
+      option.hidden = notesRequirePerspective(option.value);
+      option.disabled = isPerspective() ? !option.hidden :
         notesRequirePerspective(option.value) && (is3DNotesExtra(option.value) || !skinAllowed(option.value, "notes"));
     }
     refreshSelectMenus(selectors.notes);
@@ -33299,7 +33300,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      ${settingsPane(6, `
       <div class="customization-tabs" role="tablist" aria-label="Customization categories">
        <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
-       <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">Perspective</button>
+       <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">Perspective (GH Style)</button>
        <button id="customizationSounds" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationSoundPane" tabindex="-1">Sounds</button>
        <button id="customizationLibrary" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationLibraryPane" tabindex="-1">Skin Library</button>
        <button id="customizationDogs" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationDogsPane" tabindex="-1">Stage Dogs</button>
@@ -33311,16 +33312,16 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <h4 id="playfieldViewHeading">Playfield view</h4>
        <div class="settingrow settings-note-direction">
         <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
-        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}">${label2}</option>`).join("")}</select></div>
+        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}"${id==="perspective"?" hidden":""}>${label2}</option>`).join("")}</select></div>
         <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
-        <button id="openPerspectiveControls" type="button" class="secondary">Perspective settings</button>
+        <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
        </div>
        <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        </section>
       </section>
       <section id="customizationPerspectivePane" role="tabpanel" aria-labelledby="customizationPerspective" hidden>
        <header class="perspective-tab-top">
-        <div><h4>Perspective highway</h4><p>Play on a 3D highway. Your camera and note style don't change scoring.</p></div>
+        <div><h4>Perspective (GH Style)</h4><p>Play on a 3D highway. Your camera and note style don't change scoring.</p></div>
         <label class="perspective-tab-switch"><input id="perspectiveTabEnabled" type="checkbox" class="settings-switch"><span>Use Perspective</span></label>
        </header>
        <p id="perspectiveOffHint" class="settings-note">Perspective is off. Turn it on to choose 3D notes and adjust the camera. You can switch back to your flat view anytime.</p>
@@ -33631,7 +33632,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       refreshSelectMenus(directionInput);
       panel2.updateHighway();
     }
-    const lockedDirection = el("lockedNoteDirection"), directionAlert = el("perspectiveNotesAlert");
+    const directionAlert = el("perspectiveNotesAlert");
     function reportPerspectiveOnly() {
       const warning = document.createElement("strong");
       warning.className = "settings-perspective-warning";
@@ -33642,8 +33643,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const perspective = directionInput.value === "perspective";
       const info = el("perspectiveNotesHint");
       info.hidden = !perspective;
-      info.textContent = "Perspective uses 3D notes. Switch Note direction to a flat view to use your 2D skin.";
-      directionInput.disabled = false;
+      info.textContent = "Perspective is active. To change your 3D notes or return to a flat view, open Perspective (GH Style).";
+      el("flatNotesSkinCard").hidden = perspective;
+      el("noteDirectionChoices").hidden = perspective;
+      directionInput.disabled = perspective;
       refreshSelectMenus(directionInput);
       directionAlert.replaceChildren();
     }
