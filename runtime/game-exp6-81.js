@@ -35198,8 +35198,11 @@ function drawStageDog(g, time) {
     if (state?.missed) {
       return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
     }
+    const recovery = stageDogRecoveryPose(state?.recovery, time);
+    if (recovery) return paintDancer(target,0,-1,false,0,0,recovery.tier,"idle",true,recovery.frame);
     const dance = time >= 0 && (g.editorPreview || time < (state?.danceUntil ?? -Infinity));
-    if (!dance) return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Infinity, 1, "idle");
+    const idleOrigin = Number.isFinite(state?.danceUntil) ? state.danceUntil : 0;
+    if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
     const { col, bar } = stageDogCue(g, time, strength);
     const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
     paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity);
@@ -35208,6 +35211,13 @@ function drawStageDog(g, time) {
   draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
 }
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
+const STAGE_DOG_RECOVERY = [ .14, .17, .27 ];
+function stageDogRecoveryPose(recovery, time) {
+  if (!recovery) return null;
+  const {tier, at} = recovery, age = time - at, duration = STAGE_DOG_RECOVERY[tier-1];
+  if (age < 0 || age >= duration) return null;
+  return {tier,frame:age < duration*.57 ? 2 : 3};
+}
 var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
 var stageDogReactionImages = new Map();
 function stageDogReactionGroup(index) {
@@ -35253,6 +35263,7 @@ function stageDogState(g, who) {
 function queueStageHit(g, who, time, judge) {
   if (!g || g.editorPreview || !hitGrades.has(judge) || !Number.isFinite(time) || time < 0) return;
   const state = stageDogState(g, who);
+  if (state.missed) state.recovery = {tier:state.tier || 1,at:time};
   state.missed = state.fallen = false;
   state.at = -Infinity;
   state.tier = 0;
@@ -35278,6 +35289,7 @@ function updateStageMissStreak(g, events, time, head, who = "own") {
 function queueStageMiss(g, who, time, streak) {
   if (!g || g.editorPreview || !Number.isFinite(time) || time < 0 || !streak) return;
   const state = stageDogState(g, who);
+  state.recovery = null;
   state.missed = true;
   state.danceUntil = -Infinity;
   if (state.fallen) return;
@@ -35287,7 +35299,7 @@ function queueStageMiss(g, who, time, streak) {
   state.tier = tier;
   if (tier === 3) state.fallen = true;
 }
-function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, pose = "dance", latched = false) {
+function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, pose = "dance", latched = false, bridgeFrame = null) {
   const level = Math.min(3, Math.max(1, tier)), duration = STAGE_DOG_MISS_DURATIONS[level - 1];
   if (missTime >= 0 && (latched || missTime < duration)) {
     let index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
@@ -35300,12 +35312,12 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, po
         if (ti >= 0 && asset?.complete && asset.naturalWidth) { index = ti; group = tg; image = asset; kind = "fall"; }
       }
       const u = missTime / duration;
-      const frame = latched
+      const frame = bridgeFrame ?? (latched
         ? kind === "fall" ? u < .16 ? 0 : 1
         : level >= 2 ? u < .12 ? 0 : u < .28 ? 1 : 2 : u < .18 ? 0 : 1
         : fall ? u < .16 ? 0 : u < .52 ? 1 : u < .75 ? 2 : 3
         : level === 2 ? u < .12 ? 0 : u < .28 ? 1 : u < .77 ? 2 : 3
-        : u < .18 ? 0 : u < .43 ? 1 : u < .76 ? 2 : 3;
+        : u < .18 ? 0 : u < .43 ? 1 : u < .76 ? 2 : 3);
       const key = kind + ":" + index + ":" + frame;
       if (image?.complete && image.naturalWidth) {
         if (sprite.dataset.pose !== key) {
