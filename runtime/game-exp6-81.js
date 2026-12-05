@@ -39085,7 +39085,11 @@ function mountMovablePauseMenu(dialog) {
     }
   }
   dialog.addEventListener("pointerdown", (e) => {
-    if (!dialog.hasAttribute("data-pause-window-movable") || !e.target.closest("[data-pause-drag]") || e.button !== 0 || !e.isPrimary || e.pointerType === "touch") return;
+    if (!dialog.hasAttribute("data-pause-window-movable") || e.button !== 0 || !e.isPrimary || e.pointerType === "touch") return;
+    if (!(e.target instanceof Element) || e.target.closest("button, a[href], input, select, textarea, summary, [role=button], [contenteditable=true]")) return;
+    const rect = dialog.getBoundingClientRect(), title = handle()?.getBoundingClientRect();
+    if (!title || e.clientX < rect.left || e.clientX >= rect.right ||
+      e.clientY < rect.top || e.clientY >= Math.min(rect.bottom, title.bottom)) return;
     e.preventDefault();
     drag = { id:e.pointerId, x:e.clientX, y:e.clientY, dx:offset.x, dy:offset.y };
     dialog.setAttribute("data-pause-window-dragging","");

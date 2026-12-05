@@ -1,0 +1,6 @@
+/* Only the upper frame and title are grab zones; result and pause controls keep their normal cursors. */
+#modal[data-pause-window-movable] { cursor:grab; }
+#modal[data-pause-window-movable] #modalContent { cursor:auto; }
+#modal[data-pause-window-movable] .pause-window-title { cursor:grab; }
+#modal[data-pause-window-dragging],
+#modal[data-pause-window-dragging] .pause-window-title { cursor:grabbing; }
