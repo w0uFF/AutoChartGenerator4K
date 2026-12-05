@@ -26,3 +26,10 @@
 @media (max-width:1160px) {
   #game[data-online] > .game-layout > .side-stage {display:none}
 }
+#game[data-online] > .game-layout > .side-stage-peer {
+ inset-inline-start:auto; inset-inline-end:calc(-1 * var(--side-size) - 14px);
+}
+#game:not([data-online]) > .game-layout > #stageDog {
+ inset-inline-start:var(--side-stage-x,calc(50% + 260px)); inset-inline-end:auto;
+}
+#game:not([data-online]) > .game-layout > #stageDog[data-no-room] {display:none}

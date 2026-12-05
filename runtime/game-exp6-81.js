@@ -3552,7 +3552,7 @@ function firstNote(notes, time) {
   }
   return first;
 }
-function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance) {
+function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance, dog) {
   const notes = engine.notes;
   const judged = [];
   for (let i = firstNote(notes, t - 0.72); i < notes.length && notes[i].t <= t + 0.22 && judged.length < 48; i++) {
@@ -3567,6 +3567,7 @@ function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance) 
     pulses,
     holds: engine.holds.map((note) => note ? indexByNote.get(note) ?? -1 : -1),
     judged,
+    ...dog !== undefined ? { stageDog: stageDogId(dog) } : {},
     ...appearance ? { appearance: publicOpponentAppearance(appearance) } : {}
   };
 }
@@ -3639,10 +3640,11 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay } = {}) {
     });
   }
   function update(snapshot, stamp = performance.now()) {
-    if (closed || !playout || !validOpponentSnapshot(snapshot) || !playout.push(snapshot, stamp)) return;
+    if (closed || !playout || !validOpponentSnapshot(snapshot) || !playout.push(snapshot, stamp)) return false;
     const appearance2 = publicOpponentAppearance(snapshot.appearance);
     useSkin("notes", appearance2.notes);
     useSkin("hud", appearance2.hud);
+    return true;
   }
   function draw(stamp, localTime) {
     if (closed || !ctx2) return;
@@ -33611,23 +33613,60 @@ function stageDogId(value) {
 function stageDogMode(value) {
   return value === "off" || value === "still" ? value : "animated";
 }
+function receiveStageDogProgress(g, snapshot) {
+  if (!g?.online || !validOpponentSnapshot(snapshot)) return;
+  if (g.online.stage?.update(snapshot) === false) return;
+  const dog = stageDogId(snapshot.stageDog);
+  if (g.online.stageDog !== dog) {
+    g.online.stageDog = dog;
+    syncStageDog(g);
+  }
+}
+function placeSoloStageDog(g, sprite) {
+  if (g.online || sprite.hidden) return;
+  const stage = $("stage"), layout = sprite.parentElement;
+  const place = () => {
+    const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
+    const x = track.right - frame.left + Math.max(14, Math.min(24, frame.width * .015));
+    const size = Math.max(78, Math.min(168, innerWidth * .11));
+    sprite.style.setProperty("--side-stage-x", x + "px");
+    sprite.toggleAttribute("data-no-room", x + size + 8 > frame.width);
+  };
+  if (!g.stageDogObserver && typeof ResizeObserver === "function") {
+    g.stageDogObserver = new ResizeObserver(place);
+    g.stageDogObserver.observe(stage);
+    g.stageDogObserver.observe(layout);
+  }
+  g.placeStageDog = place;
+  place();
+}
 function syncStageDog(g) {
-  const sprite = $("stageDog");
-  if (!sprite) return;
+  const sprite = $("stageDog"), peer = $("peerStageDog");
+  if (!sprite || !peer) return;
   const mode = stageDogMode(store.settings.stageDogMotion);
   sprite.hidden = !g || Boolean(g.replay || g.editorPreview || g.videoFormat) || mode === "off";
+  peer.hidden = sprite.hidden || !g?.online?.stageDog;
   if (sprite.hidden) return;
+  if (g.online) {
+    sprite.removeAttribute("data-no-room");
+    sprite.style.removeProperty("--side-stage-x");
+  }
   g.stageDogSprite = sprite;
-  g.stageDog = stageDogId(store.settings.stageDog);
+  g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
-  sprite.dataset.dog = g.stageDog;
-  g.stageDogFrame = "";
+  if (sprite.dataset.dog !== stageDogId(store.settings.stageDog)) delete sprite.dataset.pose;
+  sprite.dataset.dog = stageDogId(store.settings.stageDog);
+  if (!peer.hidden && peer.dataset.dog !== g.online.stageDog) {
+    delete peer.dataset.pose;
+    peer.dataset.dog = g.online.stageDog;
+  }
+  placeSoloStageDog(g, sprite);
   drawStageDog(g, g.clock.now());
 }
 function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
-  let col = 0, row = 0;
+  let col = 0, bar = -1;
   if (g.stageDogMode === "animated" && !stageDogReducedMotion.matches && time >= 0) {
     const grid = g.beatGuides ?? (g.stageDogGrid === undefined ? g.stageDogGrid = beatGuideGrid(g.chart, g.clock.buffer) : g.stageDogGrid);
     const segments = grid?.segments;
@@ -33639,7 +33678,7 @@ function drawStageDog(g, time) {
       const {t, period, meter} = segments[i];
       const beat = (time - t) / period;
       if (beat >= 0) {
-        const bar = Math.floor(beat / meter);
+        bar = Math.floor(beat / meter);
         const key = i + ":" + bar;
         if (key !== g.stageDogEnergyKey) {
           const buffer = g.clock.buffer, channel = buffer.getChannelData(0);
@@ -33656,15 +33695,19 @@ function drawStageDog(g, time) {
         }
         const u = (beat % 2) / 2;
         col = g.stageDogAccent ? u < .18 ? 0 : u < .46 ? 1 : u < .68 ? 2 : 3 : u < .23 ? 0 : u < .51 ? 1 : u < .74 ? 2 : 3;
-        row = g.stageDog === "beauceron" ? [0, 0, 1, 0, 3, 0, 2, 0][bar % 8] : bar % 4 === 3 ? 1 : 0;
-        if (g.stageDogAccent && bar % 2 === 1) row = g.stageDog === "beauceron" ? 3 : 1;
       }
     }
   }
+  paintDogPose(sprite, col, bar, g.stageDogAccent);
+  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDogPose(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2);
+}
+function paintDogPose(sprite, col, bar, accent, variation = 0) {
+  const full = sprite.dataset.dog === "beauceron", phrase = bar + variation;
+  let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
+  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
   const key = row + ":" + col;
-  if (key === g.stageDogFrame) return;
-  g.stageDogFrame = key;
-  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / (g.stageDog === "beauceron" ? 3 : 1) * 100) + "%";
+  if (key === sprite.dataset.pose && !sprite.hidden) return;
+  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / (full ? 3 : 1) * 100) + "%";
   sprite.dataset.pose = key;
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -34548,7 +34591,7 @@ var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView
     } });
   },
   onPeerProgress(snapshot) {
-    game?.online?.stage?.update(snapshot);
+    receiveStageDogProgress(game, snapshot);
   },
   onPeerResult(result) {
     const g = game?.online ? game : pendingPartyRun;
@@ -36913,6 +36956,7 @@ function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g
   placeReplayInputs($("game"), Boolean(g.replay));
   refreshLiveDock();
   syncReplayScene(g);
+  g.placeStageDog?.();
 }
 function applyGameSkin(skin, hallway, el = $("game")) {
   el.classList.toggle("themed", !skin.native);
@@ -37030,7 +37074,7 @@ function frame() {
     if (!g.online.progressBlocked && stamp - g.online.lastReport >= 125) {
       g.online.lastReport = stamp;
       try {
-        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, g.replaySkinIds ?? { notes: g.skin.id, hud: g.hudSkin.id }));
+        g.online.progress(opponentSnapshot(g.engine, t, g.pressed, g.online.pulses, g.online.index, g.replaySkinIds ?? { notes: g.skin.id, hud: g.hudSkin.id }, store.settings.stageDog));
       } catch {
         g.online.progressBlocked = true;
       }
@@ -37243,6 +37287,7 @@ function exitGame() {
   if (game) {
     game.online?.stage?.close();
     game.opponentReplayStage?.close();
+    game.stageDogObserver?.disconnect();
     clearTimeout(game.online?.replayTimeout);
     disposeAutoVideoLook(game);
     game.refreshReplayDock?.destroy();
