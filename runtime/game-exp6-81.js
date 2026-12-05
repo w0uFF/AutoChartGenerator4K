@@ -27591,9 +27591,10 @@ const FRET_RING = Array.from({length:12}, (_,i) => [Math.cos((i + .5) * Math.PI 
 const BACKSTAGE_SHAPE = [[-.44,.5],[.44,.5],[.5,.4],[.5,-.4],[.44,-.5],[-.44,-.5],[-.5,-.4],[-.5,.4]];
 const PAW_RING = [[-.29,.46],[.29,.46],[.48,.19],[.48,-.14],[.28,-.48],[-.28,-.48],[-.48,-.14],[-.48,.19]];
 const FRET_FINISH = [["#233a1c","#4f6526","#92bd48","#d6ec83","#f5ffd9"],["#422329","#8f3442","#de6574","#f69c94","#ffe8df"],["#463519","#87651f","#d5a841","#ffe3a2","#fff6da"],["#213547","#365f88","#549ccc","#a8d7f0","#e6faff"]];
+const perspectiveNoteFinish = (style, lane) => (style === "stadium-frets-3d" ? FRET_FINISH : finishes)[lane];
 function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style) {
   const fret = style === "stadium-frets-3d", paw = style === "pawprint-3d";
-  const [shell, flank, satin, light, ink] = (fret ? FRET_FINISH : finishes)[lane];
+  const [shell, flank, satin, light, ink] = perspectiveNoteFinish(style, lane);
   const receptor = role === "receptor", halo = role === "splash", tail = role === "tail", held = role === "head", dark = receptor && !pressed;
   const scale = tail ? .54 : halo ? 1.10 : 1;
   const width = (fret ? .164 : paw ? .179 : .213) * scale, depth = (fret ? .045 : paw ? .048 : .036) * scale / Math.sqrt(field.depthScale(p));
@@ -27732,7 +27733,7 @@ function drawStarterSignalHold(painter, field, u, p0, p1, lane, color2, held) {
   shade(painter, slab(field, u - 0.026, p0, u + 0.026, p1, 9e-3), held ? light : satin, flank, alpha);
   painter.poly(slab(field, u - 9e-3, p0, u + 9e-3, p1, 0.01), held ? ink : light, held ? 0.64 : 0.52);
 }
-function drawStarterSignalDeck(painter, field, pressed2) {
+function drawStarterSignalDeck(painter, field, pressed2, noteStyle) {
   const [far, near] = field.bounds;
   const face = (a, b, c, d, z, paint, alpha = 1) => painter.poly(slab(field, a, b, c, d, z), paint, alpha);
   const beam = (left, right, z0, z1) => {
@@ -27744,9 +27745,9 @@ function drawStarterSignalDeck(painter, field, pressed2) {
   };
   beam(-0.02, 1.02, -0.029, -6e-3);
   for (let i = 0; i < 4; i++) {
-    const u = i * 0.25, [shell, flank] = finishes[i];
+    const u = i * 0.25, [, flank, satin] = perspectiveNoteFinish(noteStyle,i);
     shade(painter, slab(field, u + 4e-3, far, u + 0.246, near), i % 2 ? "#19202a" : "#151c24", "#303b43");
-    if (pressed2[i]) shade(painter, slab(field, u + 9e-3, 0.55, u + 0.241, 1.035, 4e-4), flank, shell, 0.53);
+    if (pressed2[i]) shade(painter, slab(field, u + 9e-3, 0.55, u + 0.241, 1.035, 4e-4), satin, flank, 0.38);
     if (i) face(u - 18e-4, far, u + 18e-4, near, 5e-4, "#758791", 0.48);
   }
   for (const [a, b] of [[-0.028, -4e-3], [1.004, 1.028]]) {
@@ -27928,7 +27929,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     }
   };
   painter.begin(width, height);
-  if (starterDeck) drawStarterSignalDeck(painter, f, pressed2);
+  if (starterDeck) drawStarterSignalDeck(painter, f, pressed2, noteStyle);
   else {
     if (f.perspective) {
       prism(painter, f, -0.035, far, 1.035, near, -0.039, -6e-3, bridge, 0.98);
@@ -27944,8 +27945,14 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     }
     for (let i = 0; i < 4; i++) {
       const u = i / 4;
-      const type = pressed2[i] ? 2 : i % 2;
-      if (!deck || pressed2[i]) drawPoly(u + (deck ? 5e-3 : 0), far, u + 0.25 - (deck ? 5e-3 : 0), near, surface.surface[type], classic && f.perspective && !pressed2[i] ? 0.96 : surface.opacity[type]);
+      const type = !f.perspective && pressed2[i] ? 2 : i % 2;
+      const inset = deck ? 5e-3 : 0;
+      if (!deck || !f.perspective && pressed2[i])
+        drawPoly(u + inset, far, u + 0.25 - inset, near, surface.surface[type], classic && f.perspective ? 0.96 : surface.opacity[type]);
+      if (f.perspective && pressed2[i]) {
+        const [, flank, satin] = perspectiveNoteFinish(noteStyle,i);
+        shade(painter, quad(f,u+inset,far,u+.25-inset,near), satin, flank, .26);
+      }
       if (!deck) drawPoly(u - 15e-4, far, u + 15e-4, near, i === 0 && !classic ? surface.edge : surface.rail ?? colors[i], i === 0 && !classic ? surface.edgeAlpha : surface.railAlpha);
     }
     if (!deck) drawPoly(0.998, far, 1, near, surface.edge, surface.edgeAlpha);
@@ -27989,7 +27996,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
       if (p1 >= p0) {
         if (starterSignal && noteStyle === DEFAULT_3D_NOTES && !model) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
         else if (starterSignal) {
-          const [shell,flank,satin,light] = (noteStyle === "stadium-frets-3d" ? FRET_FINISH : finishes)[n.lane];
+          const [shell,flank,satin,light] = perspectiveNoteFinish(noteStyle, n.lane);
           const w = noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021;
           prism(painter, f, u-w, p0, u+w, p1, 0, .014, {front:shell,side:flank,top:isHeld?light:satin}, isHeld?.99:.86);
           painter.poly(quad(f,u-w*.3,p0,u+w*.3,p1,.015),light,isHeld?.92:.65);
