@@ -1,0 +1,12 @@
+#game:not([hidden]) .game-top .game-time > #gameTitle {
+ color:var(--instrument-text,#fcf5ee); font-size:clamp(.85rem,1.35vw,1.18rem); font-weight:770;
+ margin:0 0 .11rem; padding:0; text-align:center; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#game:not([hidden]) .game-top .game-time > #gameDifficulty {
+ color:var(--instrument-muted,#d1c6db); font-size:clamp(.68rem,.95vw,.78rem); font-weight:650;
+ display:block; min-width:0; text-align:center; line-height:1.16; margin-top:.22rem;
+ white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#game:not([hidden]) .game-top .game-time > .game-time-row {
+ min-height:0;
+}

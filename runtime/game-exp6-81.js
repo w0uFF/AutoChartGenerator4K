@@ -1670,17 +1670,10 @@ function createRunRecorder() {
 function createReplayQueue(events, { useRecordedAdvance = events?.some?.((e) => e?.type === "advance") ?? false } = {}) {
   const timeline = sanitizeReplayEvents(events);
   if (!timeline) throw Error("Replay input stream is invalid.");
-  const pressed2 = [false, false, false, false], physicalPressed = /* @__PURE__ */ new Set(), holdHeads = [];
-  const resetPhysical = (keys3) => {
-    if (keys3) {
-      physicalPressed.clear();
-      for (const key of keys3) physicalPressed.add(key);
-    }
-  };
+  const pressed2 = [false, false, false, false], holdHeads = [];
   let cursor = 0, last2 = -Infinity;
   return {
     pressed: pressed2,
-    physicalPressed,
     takeHoldHeads: () => holdHeads.splice(0),
     get done() {
       return cursor === timeline.length;
@@ -1691,10 +1684,6 @@ function createReplayQueue(events, { useRecordedAdvance = events?.some?.((e) => 
       while (cursor < timeline.length && timeline[cursor].t <= t) {
         const e = timeline[cursor++];
         switch (e.type) {
-          case "input":
-            if (e.down) physicalPressed.add(e.key);
-            else physicalPressed.delete(e.key);
-            break;
           case "hit": {
             const previous = engine.holds?.[e.lane];
             pressed2[e.lane] = true;
@@ -1709,11 +1698,9 @@ function createReplayQueue(events, { useRecordedAdvance = events?.some?.((e) => 
             break;
           case "pause":
             if (e.pressed) for (let i = 0; i < 4; i++) pressed2[i] = e.pressed[i];
-            resetPhysical(e.physical);
             break;
           case "resume":
             for (let i = 0; i < 4; i++) pressed2[i] = e.pressed[i];
-            resetPhysical(e.physical);
             engine.resume(e.t, pressed2);
             break;
           case "advance":
@@ -7141,25 +7128,6 @@ function hardResetCampaign(store2, persist) {
 }
 
 // src/replay-frame.js
-var inputSlots = /* @__PURE__ */ new WeakMap();
-function placeReplayInputs(root, enabled) {
-  const overlay = root.querySelector("#inputOverlay");
-  const row = root.querySelector(".game-time .game-time-row");
-  if (!overlay || !row) return;
-  const anchor = inputSlots.get(root);
-  if (!enabled) {
-    if (anchor) {
-      anchor.replaceWith(overlay);
-      inputSlots.delete(root);
-    }
-    return;
-  }
-  if (anchor) return;
-  const placeholder2 = root.ownerDocument.createComment("replay-input-anchor");
-  overlay.before(placeholder2);
-  inputSlots.set(root, placeholder2);
-  row.insertBefore(overlay, row.querySelector("#total"));
-}
 function replayHallwayPlacement(width, height, field, horizontal) {
   const cross = horizontal ? field.top + field.height / 2 - height / 2 : field.left + field.width / 2 - width / 2;
   const screen = horizontal ? height : width;
@@ -8210,7 +8178,7 @@ function makeRecordedStageDogs(root, actors) {
     } : null;
     const ownBox = normalize(ownField?.getBoundingClientRect()), peerBox = normalize(peerField?.getBoundingClientRect());
     if (!ownBox) return;
-    const selectors = ".game-layout > .game-side > *, .game-top, #inputOverlay, .custom-hud-layer > *, .solo-life-hud";
+    const selectors = ".game-layout > .game-side > *, .game-top, .custom-hud-layer > *, .solo-life-hud";
     const blocks = [ownBox, peerBox, ...[...root.querySelectorAll(selectors)].map((el) => normalize(el.getBoundingClientRect()))].filter(Boolean);
     const gap = Math.max(5, 10 * scale), plateRoom = 28 * scale;
     const available = (b) => b && b.w >= 24 && b.x >= 0 && b.y >= 0 && b.x + b.w <= width + .5 && b.y + b.h + plateRoom <= height + .5 &&
@@ -8394,7 +8362,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     ctx2.rect(0, 0, sourceWidth, sourceHeight);
     ctx2.clip();
     background(ctx2, sourceWidth, sourceHeight);
-    for (const selector of [".game-layout", ".game-top", ":scope > .input-overlay", ".custom-hud-layer", "#soloLifeHud:not([hidden])"]) {
+    for (const selector of [".game-layout", ".game-top", ".custom-hud-layer", "#soloLifeHud:not([hidden])"]) {
       const element = root.querySelector(selector);
       if (element) paint(ctx2, element);
     }
@@ -24486,7 +24454,6 @@ var sample = {
   judgment: "<strong data-sim-judgment>PERFECT</strong>",
   judgments: "<small>JUDGMENTS</small><span data-sim-count>24M / 5P</span>",
   keyLegend: "<small>KEYS</small><span data-sim-keys>D F J K</span>",
-  inputOverlay: '<span class="hud-sim-keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></span>',
   hold: "<small>LONG NOTE</small><span>HOLD</span>",
   time: '<small data-sim-time>0:12 / 0:42</small><span class="hud-sim-bar"><i></i></span>'
 };
@@ -24506,13 +24473,11 @@ var HUD_ITEMS = Object.freeze({
   judgment: { label: "Hit judgment", short: "Judgment", selector: "#judgment", x: 50, y: 48 },
   judgments: { label: "Judgment counts", short: "Counts", selector: "#judges", x: 4, y: 65 },
   keyLegend: { label: "Key legend", short: "Keys", selector: "#keyLegend", x: 96, y: 22 },
-  inputOverlay: { label: "Live key overlay", short: "Inputs", selector: "#inputOverlay", x: 50, y: 87 },
   hold: { label: "Hold status", short: "Hold", selector: "#holdStatus", x: 96, y: 43 },
   time: { label: "Time and progress", short: "Progress", selector: ".game-time", x: 50, y: 6 },
   countdown: { label: "Countdown", short: "Countdown", selector: "#countdown", x: 50, y: 30 },
   player: { label: "Player name", short: "Player", selector: "#replayPlayerName", x: 4, y: 9 },
   performanceLabel: { label: "Performance heading", short: "Performance", selector: "#performanceLabel", x: 4, y: 13 },
-  mode: { label: "Game mode", short: "Mode", selector: "#gameMode", x: 6, y: 1 },
   title: { label: "Song title", short: "Song", selector: "#gameTitle", x: 6, y: 4 },
   difficulty: { label: "Difficulty and player", short: "Difficulty", selector: "#gameDifficulty", x: 6, y: 7 },
   opponent: { label: "Opponent panel", short: "Opponent", selector: "#opponentStage", x: 84, y: 30 },
@@ -24541,8 +24506,8 @@ function normalizeHudVisibility(value) {
   for (const id of ids2) if (Object.hasOwn(value, id) && typeof value[id] === "boolean") normalized[id] = value[id];
   return normalized;
 }
-function hudItemVisible(visibility, id, inputOverlay = false) {
-  return visibility[id] ?? (id === "inputOverlay" ? inputOverlay : true);
+function hudItemVisible(visibility, id) {
+  return visibility[id] ?? true;
 }
 function moveHudPoint(point, dx, dy) {
   return { x: limit(point.x + dx), y: limit(point.y + dy) };
@@ -24749,7 +24714,7 @@ var markup2 = `
    <button type="button" class="primary" data-live-save>Save layout</button>
   </footer>
  </aside>`;
-function mountLiveHudEditor({ root, layout, visibility, inputOverlay = false, transport = false, playfieldPosition: playfieldPosition2 = CENTER, getPlayfieldTravel, onChange = () => {
+function mountLiveHudEditor({ root, layout, visibility, transport = false, playfieldPosition: playfieldPosition2 = CENTER, getPlayfieldTravel, onChange = () => {
 }, onSave = () => {
 }, onCancel = () => {
 }, onEscape = onCancel, onTransport = () => {
@@ -24810,7 +24775,7 @@ function mountLiveHudEditor({ root, layout, visibility, inputOverlay = false, tr
   function normalizePoint(p, fallback) {
     return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? moveHudPoint(p, 0, 0) : { ...fallback };
   }
-  const shown = (id) => hudItemVisible(visible4, id, inputOverlay);
+  const shown = (id) => hudItemVisible(visible4, id);
   const payload = () => ({ layout: normalizeHudLayout(positions), visibility: { ...visible4 }, playfieldPosition: { ...field } });
   function base2() {
     return root.querySelector(".custom-hud-layer")?.getBoundingClientRect() ?? { left: 8, top: 8, width: Math.max(1, win.innerWidth - 16), height: Math.max(1, win.innerHeight - 16) };
@@ -29214,7 +29179,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .5 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .5 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -29236,7 +29201,6 @@ s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
 s.soloHealthEnabled = s.soloHealthEnabled !== false;
 if (typeof s.previewAutoplay !== "boolean") s.previewAutoplay = DEFAULT_SETTINGS.previewAutoplay;
-if (typeof s.inputOverlay !== "boolean") s.inputOverlay = false;
 s.autoRecordRuns = s.autoRecordRuns === true;
 s.autoRecordSkin = s.autoRecordSkin === "default" ? "default" : "player";
 s.showFPS = s.showFPS === true;
@@ -30766,31 +30730,7 @@ function drawLabels(ctx2, state2, keys3, difficulty, hudSkin, visibility = {}) {
     }
     ctx2.textAlign = "left";
   }
-  panel(ctx2, 966, 120, 278, 130);
-  ctx2.fillStyle = "#ddc8d8";
-  ctx2.font = "600 13px system-ui";
-  ctx2.fillText("INPUT OVERLAY", 985, 150);
-  for (let lane = 0; lane < 4; lane++) {
-    const origin = 985 + lane * 61, down = !!state2.pressed?.[lane];
-    const entry = keys3?.[lane] ?? ["KeyD", "KeyF", "KeyJ", "KeyK"][lane];
-    const pair = Array.isArray(entry) ? entry.slice(0, 2) : [entry];
-    const width = pair.length > 1 ? 25 : 54;
-    const secondHeld = pair[1] && state2.physical?.has(pair[1]);
-    for (let n = 0; n < pair.length; n++) {
-      const x = origin + n * (width + 4), key = pair[n], held = state2.physical?.has(key) || n === 0 && down && !secondHeld;
-      panel(ctx2, x, 171, width, 49, held ? COLORS6[lane] : "#342438", held ? "#fff4e8" : "#785774");
-      ctx2.textAlign = "center";
-      ctx2.textBaseline = "middle";
-      ctx2.font = `750 ${pair.length > 1 ? 15 : 20}px system-ui`;
-      ctx2.fillStyle = held ? "#211623" : "#fff1e2";
-      ctx2.fillText(KEY_LABELS[key] ?? shortText(ctx2, String(key).replace(/^(Key|Digit)/, ""), width - 6), x + width / 2, 195);
-    }
-  }
-  ctx2.textAlign = "left";
-  ctx2.textBaseline = "alphabetic";
-  ctx2.font = "600 13px system-ui";
-  ctx2.fillStyle = "#ddc8d8";
-  ctx2.fillText(difficulty ? `${difficulty.toUpperCase()} \xB7 4K` : "4K", 985, 276);
+
 }
 function drawStage(ctx2, source2, state2, hudSkin, visibility = {}, direction) {
   const bound = { x: 338, y: 110, w: 604, h: 555 };
@@ -33230,7 +33170,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : fallback;
     };
     let keys3 = [...s2.keys], altKeys = [...s2.altKeys], awaiting = null, hudLayout = normalizeHudLayout(s2.hudLayout), hudVisibility = normalizeHudVisibility(s2.hudVisibility), playfieldPosition2 = s2.playfieldPosition;
-    let soundOptions, inputOverlayChanged = false, previewVolumeChanged = false;
+    let soundOptions, previewVolumeChanged = false;
     const musicDraft = () => ({ volume: number4("optVolume", 0, 1, 0.8), previewVolume: number4("optPreviewVolume", 0, 1, 0.6), previewMuted: !previewVolumeChanged && s2.previewMuted });
     const syncAutoRecord = () => {
       const enabled = el("optAutoRecord").checked;
@@ -33260,7 +33200,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       setFields(p, ["optRenderer"]);
       el("optShowFPS").checked = p.showFPS;
       el("optBeatGuides").checked = p.beatGuides === true;
-      el("optInputOverlay").checked = p.hudVisibility?.inputOverlay ?? p.inputOverlay;
     };
     const setPlayfield = (p) => {
       setFields(p, ["optHallway", "optDirection"]);
@@ -33293,7 +33232,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           beatGuides: el("optBeatGuides").checked,
           ...dogStudio.read(),
           previewAutoplay: el("optAutoplay").checked,
-          inputOverlay: el("optInputOverlay").checked,
           countdown: Number(el("optCountdown").value),
           hallway: el("optHallway").value,
           direction: el("optDirection").value,
@@ -33451,14 +33389,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout,
       hudVisibility,
       playfieldPosition: playfieldPosition2,
-      inputOverlayChanged,
       previewVolumeChanged,
       skin: { ...panel2.selected() },
       highwaySkin: panel2.highwaySkin(),
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optInputOverlay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
@@ -33470,10 +33407,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (dogPlacement.disabled) dogPlacement.title = "Open Options from the main menu to preview solo placement.";
       dogPlacement.onclick = () => onDogPlacement?.(captureSettingsDraft());
     }
-    el("optInputOverlay").addEventListener("change", () => {
-      inputOverlayChanged = true;
-      delete hudVisibility.inputOverlay;
-    });
     const calibration = mountTimingCalibration(el("timingCalibration"), { onStart: onCalibrationStart, onApply: ({ audioMs, visualMs }) => {
       el("optOffset").value = String(audioMs);
       el("optVisualOffset").value = String(visualMs);
@@ -33595,7 +33528,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }
     function restoreDisplay() {
       setDisplay(DEFAULT_SETTINGS);
-      inputOverlayChanged = true;
       hudLayout = {};
       hudVisibility = {};
       playfieldPosition2 = CENTER_PLAYFIELD;
@@ -33729,7 +33661,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout = returnToHud.hudLayout;
       hudVisibility = returnToHud.hudVisibility;
       playfieldPosition2 = returnToHud.playfieldPosition;
-      inputOverlayChanged = returnToHud.inputOverlayChanged;
       previewVolumeChanged = returnToHud.previewVolumeChanged === true;
       soundOptions.set(returnToHud.soundFx);
       if (returnToHud.stageDogs) dogStudio.set(returnToHud.stageDogs);
@@ -34345,17 +34276,11 @@ function syncGameControlHints(g) {
   const labels3 = controllerLabels(g.controllerBindings);
   g.controllerLabels = labels3;
   if (!g.controlHintsReady) return;
-  const legend = $("keyLegend"), overlay = $("inputOverlay");
+  const legend = $("keyLegend");
   $("game").toggleAttribute("data-gamepad-active", Boolean(labels3));
   for (let lane = 0; lane < 4; lane++) {
     const first = keyName(g.prefs.keys[lane]), second = keyName(g.prefs.altKeys[lane]);
     textIfChanged(legend.children[lane], labels3?.[lane] ?? (second ? first + " / " + second : first));
-    const [cap2, alt] = overlay.children[lane].children;
-    textIfChanged(cap2, labels3?.[lane] ?? first);
-    if (alt) {
-      alt.hidden = Boolean(labels3);
-      textIfChanged(alt, second);
-    }
   }
 }
 function setActiveController(pad) {
@@ -34720,7 +34645,7 @@ function placeSoloStageDog(g, sprite) {
     const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
     const gameScreen = layout.parentElement;
     const size = normalizeStageDogSize(g.dogPlacement?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize);
-    const hud = [...gameScreen.querySelectorAll(".game-side > *, .game-top, .game-bottom, #inputOverlay, .dog-hud-placement, [data-hud-item], .hud-live-panel")];
+    const hud = [...gameScreen.querySelectorAll(".game-side > *, .game-top, .game-bottom, .dog-hud-placement, [data-hud-item], .hud-live-panel")];
     const obstacles = hud.filter((el) => !el.closest("[hidden]")).map((el) => el.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0 && r.bottom > track.top && r.top < track.bottom);
     const dual = Boolean(g.online || g.replay?.opponent);
@@ -35199,7 +35124,6 @@ function openPauseSettings(g) {
 function paintHudEditStill(g) {
   const t = g.clock.now() + g.prefs.offset / 1e3;
   g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
-  renderInputs(g);
   set("score", String(g.engine.score).padStart(7, "0"));
   set("accuracy", g.engine.accuracy.toFixed(2) + "%");
   set("maxCombo", g.engine.maxCombo);
@@ -35245,8 +35169,6 @@ function closeLiveHudEditor(saveDraft) {
     store.settings.hudVisibility = normalizeHudVisibility(next.visibility);
     if (returnToHud) {
       const hudVisibility = { ...store.settings.hudVisibility }, controls = { ...returnToHud.controls };
-      if (returnToHud.inputOverlayChanged) delete hudVisibility.inputOverlay;
-      else controls.optInputOverlay = hudVisibility.inputOverlay ?? store.settings.inputOverlay;
       returnToHud = { ...returnToHud, controls, hudVisibility, hudLayout: store.settings.hudLayout, playfieldPosition: store.settings.playfieldPosition };
     }
     save();
@@ -35285,7 +35207,6 @@ function attachLiveHudEditor(g, settingsReturn) {
     root: $("game"),
     ...draft,
     getPlayfieldTravel: () => playfieldPosition.travel(),
-    inputOverlay: g.replay || store.settings.inputOverlay,
     transport: g.editorPreview,
     onTransport: setHudEditorTransport,
     onChange(next) {
@@ -35318,7 +35239,6 @@ async function openDogPlacement(draft) {
   const root = $("game"), dog = $("stageDog"), stage = $("stage"), layout = dog.parentElement;
   root.dataset.dogPlacement = "";
   $("pause").hidden = true;
-  set("gameMode", "PULSEFOUR · SOLO PLACEMENT PREVIEW");
   const controls = document.createElement("section");
   controls.className = "dog-hud-placement";
   controls.setAttribute("aria-label", "Solo dog placement");
@@ -36795,7 +36715,7 @@ function offerVideoExport(run, preferredFormat) {
   }
   const top = formats[0], mp4 = formats.find((f) => f.extension === "mp4");
   modalOpen(`<span class="eyebrow">LOCAL VIDEO EXPORT</span><h2>Export replay video</h2>
-  <p>Records the playfield, song and input overlay at 720p, including a 3\u20112\u20111 countdown before the music.</p>
+  <p>Records the playfield and song at 720p, including a 3\u20112\u20111 countdown before the music.</p>
   <p class="settings-note"><strong>Stay on this tab and keep it focused.</strong> Switching tabs, minimizing or clicking another window cancels the recording. This warning won\u2019t appear in the video.</p>
   <label class="settingrow">Recording format <select id="videoFormat"></select></label>
   <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">Start export</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`, {
@@ -38001,7 +37921,7 @@ function readGameAppearance(notes, hud, session = null) {
     playfieldPosition: store.settings.playfieldPosition,
     backgroundSkin,
     backgroundId,
-    visibility: { ...store.settings.hudVisibility, inputOverlay: store.settings.hudVisibility?.inputOverlay ?? store.settings.inputOverlay }
+    visibility: { ...store.settings.hudVisibility }
   });
 }
 function setGameplayBackground(art, root = $("game")) {
@@ -38069,7 +37989,7 @@ async function start(options2 = {}) {
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
       appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
-        visibility: { ...dogDraft.hudVisibility, inputOverlay: dogDraft.hudVisibility?.inputOverlay ?? dogDraft.controls.optInputOverlay },
+        visibility: { ...dogDraft.hudVisibility },
         playfieldPosition: dogDraft.playfieldPosition, hallway: dogDraft.controls.optHallway,
         direction: notesRequirePerspective(skin.id) ? "perspective" : noteDirection, highwaySkin: dogDraft.highwaySkin,
         backgroundSkin: background.skin, backgroundId: background.overrides?.[background.skin],
@@ -38225,7 +38145,6 @@ async function start(options2 = {}) {
     monitor.disabled = false;
     monitor.setAttribute("aria-pressed", "false");
     $("cancelReplayVideo").textContent = videoFormat ? "Cancel export" : "Stop recording";
-    set("gameMode", (replay ? "WuffBeat \xB7 PulseFour" : GAME_MODES[activeGameMode].name.toUpperCase()) + " \xB7 " + (editorPreview ? tab === "campaign" ? "CAMPAIGN" : "FREE PLAY" : studioReturn ? "STUDIO TEST" : replay?.opponent ? "MULTIPLAYER REPLAY" : replay ? "REPLAY" : mode === "campaign" ? "CAMPAIGN" : online?.kind === "coop" ? "CAMPAIGN CO-OP" : online ? "MULTIPLAYER" : "FREE PLAY"));
     set("total", fmt(buffer.duration));
     set("speedLabel", `Scroll: ${prefs.speed.toFixed(2)} s`);
     set("timingLabel", `AUDIO CLOCK \xB7 ${prefs.offset} ms OFFSET`);
@@ -38240,14 +38159,6 @@ async function start(options2 = {}) {
       if (prefs.altKeys[i]) el.textContent += " / " + keyName(prefs.altKeys[i]);
       return el;
     }));
-    $("inputOverlay").replaceChildren(...prefs.keys.map((k, i) => {
-      const lane = document.createElement("span");
-      lane.className = "input-lane";
-      lane.append(keyCap(k));
-      if (prefs.altKeys[i]) lane.append(keyCap(prefs.altKeys[i]));
-      return lane;
-    }));
-    $("inputOverlay").hidden = !replay && !store.settings.inputOverlay;
     game.controlHintsReady = true;
     syncGameControlHints(game);
     $("judges").replaceChildren(...JUDGES.map((j) => {
@@ -38434,7 +38345,6 @@ function syncReplayFrame(g) {
   }
   shell.querySelector("#bar").style.width = $("bar").style.width;
   shell.querySelector("#replayLiveComboValue").textContent = g.engine.combo;
-  renderInputs(g, shell.querySelector("#inputOverlay"));
   if (g.online) {
     const live = $("opponentStage"), mirror = shell.querySelector("#opponentStage");
     for (const field of ["score", "combo", "accuracy"]) {
@@ -38461,10 +38371,7 @@ function makeReplayShell(g) {
   shell.querySelector("#backToSongs").hidden = true;
   shell.querySelector("#pause").hidden = true;
   shell.querySelector("#replayLiveCombo").hidden = false;
-  shell.querySelector("#inputOverlay").hidden = false;
-  placeReplayInputs(shell, true);
   if (g.online) shell.setAttribute("data-duel-replay", "");
-  shell.querySelector("#gameMode").textContent = "WuffBeat \xB7 PulseFour \xB7 " + (g.replay ? (g.online ? "MULTIPLAYER REPLAY" : "REPLAY") : (g.online ? "MULTIPLAYER RUN" : "LIVE RUN"));
   document.body.append(shell);
   g.recordingShell = shell;
   g.refreshReplayDock = mountLiveDock(shell, shell.querySelector("#stage"));
@@ -38481,9 +38388,7 @@ function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g
     visibility.opponent = true;
   }
   $("replayLiveCombo").hidden = !g.replay;
-  $("inputOverlay").hidden = !g.replay && !(visibility.inputOverlay ?? store.settings.inputOverlay);
   applyHudLayout($("game"), g.replay ? hallwayHud(layout) : layout, visibility);
-  placeReplayInputs($("game"), Boolean(g.replay));
   refreshLiveDock();
   syncReplayScene(g);
   g.placeStageDog?.();
@@ -38530,19 +38435,6 @@ function processEvents(g, t) {
     if (!g.engine.combo) set("combo", "");
   }
 }
-function physicalKeys(g) {
-  return g.queue?.physicalPressed ?? new Set(g.inputs.flatMap((inputs) => [...inputs].filter(isBindableKey)));
-}
-function renderInputs(g, overlay = $("inputOverlay")) {
-  if (overlay.hidden) return;
-  const active = physicalKeys(g);
-  for (let i = 0; i < 4; i++) {
-    const lane = overlay.children[i], head = lane.children[0], alt = lane.children[1];
-    const alternateHeld = alt && active.has(alt.dataset.key);
-    head.classList.toggle("is-held", active.has(head.dataset.key) || g.pressed[i] && !alternateHeld);
-    if (alt) alt.classList.toggle("is-held", alternateHeld);
-  }
-}
 function paintPerformanceReadout(g, element) {
   const fps = (g.frameBudget ?? g.fpsMeter)?.fps ?? null;
   const profile = g.mobileRender ? `${g.stage.mobileReduced ? "Mobile Lite" : "Mobile"} \xB7 ${g.stage.kind.includes("WebGL2") ? "GPU" : "Canvas"} \xB7 ` : "";
@@ -38575,7 +38467,6 @@ function frame() {
     failSoloLife(g);
     return;
   }
-  renderInputs(g);
   const keys3 = g.controllerLabels ?? g.prefs.keys.map(keyName), active = g.engine.holds;
   const holdHint = active.map((n, l) => n ? (n.regrip == null ? "HOLD " : "RE-GRIP ") + (g.mobileRender && !g.controllerLabels ? l + 1 : keys3[l]) : "").filter(Boolean).join(" \xB7 ");
   if ($("holdStatus").textContent !== holdHint) set("holdStatus", holdHint);
@@ -38636,7 +38527,6 @@ function frame() {
           liveCombo: g.engine.combo,
           counts: g.engine.counts,
           pressed: g.pressed,
-          physical: physicalKeys(g),
           time: now,
           duration,
           intro: now < 0 ? { remaining: -now, total: g.videoLead } : null,
@@ -38675,7 +38565,6 @@ function hit(l, source2) {
   g.pressed[l] = true;
   if (g.paused) return;
   const t = g.clock.now() + g.prefs.offset / 1e3;
-  if (isBindableKey(source2)) g.recorder.record("input", t, { key: source2, down: true });
   if (first) {
     if (g.online) g.online.pulses |= 1 << l;
     g.recorder.record("hit", t, l);
@@ -38692,7 +38581,6 @@ function release(l, source2) {
   if (!g.inputs[l].size) g.pressed[l] = false;
   if (g.paused || g.ended) return;
   const t = g.clock.now() + g.prefs.offset / 1e3;
-  if (isBindableKey(source2)) g.recorder.record("input", t, { key: source2, down: false });
   if (!g.inputs[l].size) {
     g.recorder.record("release", t, l);
     g.engine.release(l, t);
@@ -38842,7 +38730,7 @@ function pause(lostFocus = false, { showMenu = true } = {}) {
   } catch (e) {
     stopAutoVideo(g, e.message);
   }
-  g.recorder?.record("pause", g.clock.position + g.prefs.offset / 1e3, { pressed: g.pressed, physical: [...physicalKeys(g)] });
+  g.recorder?.record("pause", g.clock.position + g.prefs.offset / 1e3, { pressed: g.pressed });
   cancelAnimationFrame(g.raf);
   if (showMenu) showPauseMenu(g);
 }
@@ -38860,7 +38748,6 @@ function resume() {
     if (left > 0) {
       const count2 = Math.ceil(left / 1e3);
       if ($("countdown").textContent !== String(count2)) set("countdown", count2);
-      renderInputs(g);
       g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
       g.resumeRaf = requestAnimationFrame(tick);
       return;
@@ -38868,7 +38755,7 @@ function resume() {
     clearResumeCountdown(g);
     g.paused = false;
     if (!g.replay) {
-      g.recorder.record("resume", t, { pressed: g.pressed, physical: [...physicalKeys(g)] });
+      g.recorder.record("resume", t, { pressed: g.pressed });
       g.engine.resume(t, g.pressed);
     }
     try {
@@ -38931,7 +38818,6 @@ function exitGame() {
   $("game").removeAttribute("data-online");
   $("game").removeAttribute("data-beat-guides");
   $("game").removeAttribute("data-duel-replay");
-  placeReplayInputs($("game"), false);
   $("menu").hidden = false;
   $("videoExportBanner").hidden = true;
   $("pause").hidden = false;
