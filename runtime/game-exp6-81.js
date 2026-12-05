@@ -3608,7 +3608,7 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, view } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
@@ -3630,7 +3630,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
     }
     return out;
   };
-  let guides = null, lastFrame = -Infinity, closed = false, noteSkin = null, shown = null, gone = /* @__PURE__ */ new Set(), size2 = null, stageMisses = 0, stageMissStreak = 0;
+  let guides = null, lastFrame = -Infinity, closed = false, noteSkin = null, shown = null, gone = /* @__PURE__ */ new Set(), size2 = null, stageMisses = 0, stageMissStreak = 0, stageCombo = 0, stageJudgmentTime = -Infinity;
   const observer = !replay && typeof ResizeObserver === "function" ? new ResizeObserver(([entry]) => {
     size2 = [entry.contentRect.width, entry.contentRect.height];
     lastFrame = -Infinity;
@@ -3725,14 +3725,25 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       const live = playout.frame(stamp, localTime);
       if (live.shown && live.shown !== shown) {
         shown = live.shown;
+        let deltaMisses = 0;
         if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
-          const deltaMisses = shown.stageMisses - stageMisses;
+          deltaMisses = shown.stageMisses - stageMisses;
           stageMissStreak = Number.isSafeInteger(shown.stageMissStreak)
             ? normalizeStageMissStreak(shown.stageMissStreak)
             : shown.combo > 0 ? 0 : normalizeStageMissStreak(stageMissStreak + deltaMisses);
-          if (deltaMisses || stageMissStreak === 0) onStageMiss?.(localTime, stageMissStreak);
           stageMisses = shown.stageMisses;
         }
+        const judgment = publicDuelJudgment(shown.stageJudgment?.kind, shown.stageJudgment?.t, shown.t);
+        const freshJudgment = judgment && judgment.t > stageJudgmentTime;
+        if (freshJudgment) stageJudgmentTime = judgment.t;
+        if (deltaMisses || freshJudgment && judgment.kind === "Miss") {
+          onStageMiss?.(localTime, Math.max(1, stageMissStreak || deltaMisses));
+        } else if (freshJudgment && hitGrades.has(judgment.kind)) {
+          onStageHit?.(localTime, judgment.kind);
+        } else if (!judgment && shown.combo > stageCombo) {
+          onStageHit?.(localTime, "Good");
+        }
+        stageCombo = shown.combo;
         gone = new Set(shown.judged);
         write(score, shown.score.toLocaleString());
         write(combo, String(shown.combo));
@@ -33870,7 +33881,7 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
-var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Mochi", "Corgi"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
 var stageDogStudioMarkup = `
  <div class="dog-studio">
   <header class="dog-studio-head">
@@ -33879,7 +33890,7 @@ var stageDogStudioMarkup = `
   </header>
   <div class="dog-studio-body">
   <div class="dog-roster" role="group" aria-label="Choose your dog">
-   ${STAGE_DOGS.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false"><span class="dog-sprite" data-dog="${id}" aria-hidden="true"></span><strong>${name}</strong><small>${style}</small></button>`).join("")}
+   ${STAGE_DOGS.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false"><span class="dog-sprite" data-dog="${id}" data-idle="true" aria-hidden="true"></span><strong>${name}</strong><small>${style}</small></button>`).join("")}
   </div>
   <div class="dog-demo">
    <div class="dog-demo-view" id="dogStudioPlace" aria-hidden="true">
@@ -33944,12 +33955,15 @@ function mountStageDogStudio(root, dialog) {
       if (source !== clock || dance?.track !== track) {
         source = clock;
         const chart = g?.chart ?? track.charts?.normal ?? track.charts?.hard ?? Object.values(track.charts ?? {})[0];
-        dance = { clock, chart, track };
+        dance = { clock, chart, track, stageDogSprite: sprite };
       }
       ({ col, bar } = stageDogCue(dance, clock.now()));
     }
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
-    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : performance.now() / 1000 - missAt, reactionTier);
+    const wall = performance.now() / 1000;
+    const pose = miss.disabled ? "still" : playing ? "dance" : "idle";
+    if (pose === "idle") col = stageDogIdleFrame(wall);
+    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : wall - missAt, reactionTier, pose);
     raf = requestAnimationFrame(tick);
   }
   function setActive(value) {
@@ -34046,9 +34060,10 @@ function syncStageDogDensity(sprite, width, animate) {
   const key = dense ? dog + (reaction ? ":animated" : ":still") : "";
   if (key === sprite.stageDensityKey) return;
   sprite.stageDensityKey = key;
-  for (const kind of ["Dance", "Miss", "Fall"]) delete sprite.dataset["hi" + kind];
+  for (const kind of ["Dance", "Idle", "Miss", "Fall"]) delete sprite.dataset["hi" + kind];
   if (!dense) return;
-  const assets = [["Dance", dog]];
+  const assets = [["Idle", dog]];
+  if (reaction) assets.push(["Dance", dog]);
   if (reaction) {
     assets.push(["Miss", "reaction-" + stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog))]);
     assets.push(["Fall", "tumble-" + stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog))]);
@@ -34058,7 +34073,9 @@ function syncStageDogDensity(sprite, width, animate) {
     image.onload = () => {
       if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
     };
-    image.src = new URL("../assets/side-stage/hd/" + name + ".webp?v=3", import.meta.url).href;
+    const stem = kind === "Idle" ? "idle/" + name : name;
+    const cache = kind === "Idle" || kind === "Dance" || name.endsWith("-a") ? "?v=4" : "?v=3";
+    image.src = new URL("../assets/side-stage/hd/" + stem + ".webp" + cache, import.meta.url).href;
   }
 }
 function placeSoloStageDog(g, sprite) {
@@ -34128,16 +34145,35 @@ function syncStageDog(g) {
   placeSoloStageDog(g, sprite);
   drawStageDog(g, g.clock.now());
 }
+function stageDogIdleFrame(time) {
+  const phase = ((Math.floor(time / .48) % 4) + 4) % 4;
+  return [0, 1, 2, 1][phase];
+}
+function stageDogCelebrationSeconds(g, judge) {
+  const segments = (g.beatGuides ?? g.stageDogGrid)?.segments;
+  const period = segments?.[g.stageDogSegment ?? 0]?.period ?? 60 / g.chart?.bpm;
+  const quality = judge === "Marvelous" || judge === "Perfect" ? 1.8 : judge === "Great" ? 1.45 : 1.2;
+  return Math.max(.46, Math.min(1.45, (Number.isFinite(period) && period > 0 ? period : .5) * quality));
+}
 function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
-  const react = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
+  const animate = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
   const hp = g.life ? g.life.left / g.life.max : 1;
-  const { col, bar } = react ? stageDogCue(g, time, hp) : { col: 0, bar: -1 };
-  const phrase = hp < .55 ? -1 : hp < .75 ? Math.floor(bar / 2) : bar;
-  const own = g.stageDogReactOwn, peer = g.stageDogReactPeer;
-  paintDancer(sprite, col, phrase, hp >= .75 && g.stageDogAccent, 0, react && own ? time - own.at : Infinity, own?.tier);
-  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDancer(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2, react && peer ? time - peer.at : Infinity, peer?.tier);
+  const draw = (target, state, strength, variation) => {
+    if (!target || target.hidden) return;
+    if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
+    if (state?.missed) {
+      return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
+    }
+    const dance = time >= 0 && (g.editorPreview || time < (state?.danceUntil ?? -Infinity));
+    if (!dance) return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Infinity, 1, "idle");
+    const { col, bar } = stageDogCue(g, time, strength);
+    const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
+    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity);
+  };
+  draw(sprite, g.stageDogReactOwn, hp, 0);
+  draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
 }
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
 var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
@@ -34149,7 +34185,7 @@ function primeStageDogReaction(dog) {
   const group = stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog));
   if (stageDogReactionImages.has(group)) return;
   const image = new Image();
-  image.src = new URL("../assets/side-stage/reaction-" + group + ".webp?v=3", import.meta.url).href;
+  image.src = new URL("../assets/side-stage/reaction-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3"), import.meta.url).href;
   stageDogReactionImages.set(group, image);
 }
 var STAGE_DOG_TUMBLE_ORDER = ["collie", "beauceron", "corgi", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
@@ -34158,38 +34194,55 @@ function primeStageDogTumble(dog) {
   const group = stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog));
   if (stageDogTumbleImages.has(group)) return;
   const image = new Image();
-  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp?v=3", import.meta.url).href;
+  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3"), import.meta.url).href;
   stageDogTumbleImages.set(group, image);
 }
 function normalizeStageMissStreak(count) {
   return Number.isSafeInteger(count) ? Math.min(256, Math.max(0, count)) : 0;
 }
-function updateStageMissStreak(g, events, time) {
-  if (g.replay || g.editorPreview || time < 0) return;
-  let streak = g.stageDogMissStreak ?? 0, missed = false;
+function stageDogState(g, who) {
+  const key = who === "peer" ? "stageDogReactPeer" : "stageDogReactOwn";
+  return g[key] ??= { at: -Infinity, tier: 0, fallen: false, missed: false, danceUntil: -Infinity };
+}
+function queueStageHit(g, who, time, judge) {
+  if (!g || g.replay || g.editorPreview || !hitGrades.has(judge) || !Number.isFinite(time) || time < 0) return;
+  const state = stageDogState(g, who);
+  state.missed = state.fallen = false;
+  state.at = -Infinity;
+  state.tier = 0;
+  state.danceUntil = Math.max(state.danceUntil, time + stageDogCelebrationSeconds(g, judge));
+}
+function updateStageMissStreak(g, events, time, head) {
+  if (g.replay || g.editorPreview || !Number.isFinite(time) || time < 0) return;
+  let streak = g.stageDogMissStreak ?? 0, lastMissStreak = 0, good = hitGrades.has(head) ? head : null;
+  if (good) streak = 0;
   for (const event of events) {
-    if (event.judge === "Miss") { streak = Math.min(256, streak + 1); missed = true; }
-    else if (JUDGES.includes(event.judge)) { streak = 0; missed = false; queueStageMiss(g, "own", time, 0); }
+    if (event.judge === "Miss") { streak = Math.min(256, streak + 1); lastMissStreak = Math.max(lastMissStreak, streak); }
+    else if (JUDGES.includes(event.judge)) {
+      streak = 0;
+      if (hitGrades.has(event.judge)) good = event.judge;
+    }
   }
   g.stageDogMissStreak = streak;
-  if (missed) queueStageMiss(g, "own", time, streak);
+  // A missed note wins a mixed batch visually. A subsequent confirmed hit releases the pose.
+  if (lastMissStreak) queueStageMiss(g, "own", time, lastMissStreak);
+  else if (good) queueStageHit(g, "own", time, good);
 }
 function queueStageMiss(g, who, time, streak) {
-  if (!g || g.replay || g.editorPreview || !Number.isFinite(time) || time < 0) return;
-  const key = who === "peer" ? "stageDogReactPeer" : "stageDogReactOwn", state = g[key] ??= { at: -Infinity, tier: 0, fallen: false };
-  if (!streak) { state.fallen = false; return; }
-  if (!g.stageDogSprite || g.stageDogSprite.hidden || store.settings.stageDogMotion !== "animated" || stageDogReducedMotion.matches) return;
-  const age = time - state.at;
-  if (state.tier === 3 && age < STAGE_DOG_MISS_DURATIONS[2]) return;
-  const tier = streak >= 6 && !state.fallen ? 3 : streak >= 3 ? 2 : 1;
-  if (tier <= state.tier && age < STAGE_DOG_MISS_DURATIONS[Math.max(0, state.tier-1)] + .08) return;
+  if (!g || g.replay || g.editorPreview || !Number.isFinite(time) || time < 0 || !streak) return;
+  const state = stageDogState(g, who);
+  state.missed = true;
+  state.danceUntil = -Infinity;
+  if (state.fallen) return;
+  const age = time - state.at, tier = streak >= 6 ? 3 : streak >= 3 ? 2 : 1;
+  if (tier <= state.tier && age < STAGE_DOG_MISS_DURATIONS[Math.max(0, state.tier - 1)] + .08) return;
   state.at = time;
   state.tier = tier;
   if (tier === 3) state.fallen = true;
 }
-function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1) {
+function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, pose = "dance", latched = false) {
   const level = Math.min(3, Math.max(1, tier)), duration = STAGE_DOG_MISS_DURATIONS[level - 1];
-  if (missTime >= 0 && missTime < duration) {
+  if (missTime >= 0 && (latched || missTime < duration)) {
     let index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
     if (index >= 0) {
       primeStageDogReaction(sprite.dataset.dog);
@@ -34200,7 +34253,10 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1) {
         if (ti >= 0 && asset?.complete && asset.naturalWidth) { index = ti; group = tg; image = asset; kind = "fall"; }
       }
       const u = missTime / duration;
-      const frame = fall ? u < .16 ? 0 : u < .52 ? 1 : u < .75 ? 2 : 3
+      const frame = latched
+        ? kind === "fall" ? u < .16 ? 0 : 1
+        : level >= 2 ? u < .12 ? 0 : u < .28 ? 1 : 2 : u < .18 ? 0 : 1
+        : fall ? u < .16 ? 0 : u < .52 ? 1 : u < .75 ? 2 : 3
         : level === 2 ? u < .12 ? 0 : u < .28 ? 1 : u < .77 ? 2 : 3
         : u < .18 ? 0 : u < .43 ? 1 : u < .76 ? 2 : 3;
       const key = kind + ":" + index + ":" + frame;
@@ -34215,7 +34271,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1) {
     }
   }
   delete sprite.dataset.reaction;
-  paintDogPose(sprite, col, bar, accent, variation);
+  paintDogPose(sprite, col, bar, accent, variation, pose);
 }
 const STAGE_DOG_ROUTINES = [
   [0,1,2,3,0,3,2,1],
@@ -34269,14 +34325,33 @@ function stageDogCue(g, time, hp = 1) {
   }
   return { col, bar };
 }
-function paintDogPose(sprite, col, bar, accent, variation = 0) {
-  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(sprite.dataset.dog), phrase = bar + variation;
+function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance") {
+  const id = sprite.dataset.dog;
+  const idle = pose === "idle" || pose === "still";
+  if (idle) {
+    const frame = pose === "still" ? 0 : Math.max(0, Math.min(2, col));
+    const key = "idle:" + id + ":" + frame;
+    if (sprite.dataset.pose === key) return;
+    sprite.dataset.idle = "true";
+    sprite.style.backgroundPosition = (frame * 50) + "% 0%";
+    sprite.dataset.pose = key;
+    return;
+  }
+  if (sprite.hasAttribute("data-idle")) delete sprite.dataset.idle;
+  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id), phrase = bar + variation;
+  const extra = full ? 4 : 2;
   let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
   if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
-  if (sprite.dataset.dog === "collie" && bar >= 0 && [1,6].includes(phrase % 8)) row = 4;
+  if (bar >= 0 && [1,6].includes(phrase % 8)) row = extra;
+  // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
+  const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
+  if (profile) {
+    if (["husky", "aussie"].includes(id) && col % 2) col--;
+    if (["beagle", "staffie"].includes(id) && col === 2) col = 1;
+  }
   const key = row + ":" + col;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
-  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / (sprite.dataset.dog === "collie" ? 4 : full ? 3 : 1) * 100) + "%";
+  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / extra * 100) + "%";
   sprite.dataset.pose = key;
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -35357,7 +35432,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=690", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=691", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37409,6 +37484,7 @@ async function start(options2 = {}) {
       online.index = new WeakMap(game.engine.notes.map((note, index) => [note, index]));
       online.stage = mountOpponentStage($("opponentStage"), online.opponentChart, {
         onStageMiss: (time, streak) => queueStageMiss(game, "peer", time, streak),
+        onStageHit: (time, judge) => queueStageHit(game, "peer", time, judge),
         view: () => ({ direction: game.appearance.direction, speed: game.liveScrollSpeed, visualOffset: game.prefs.visualOffset, camera: store.settings.perspectiveCamera })
       });
       online.pulses = 0;
@@ -37716,12 +37792,12 @@ function processEvents(g, t) {
   if ((holdHead || events.length) && !g.replay && !g.editorPreview) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
+  if (events.length || holdHead) updateStageMissStreak(g, events, g.clock.now(), holdHead);
   if (events.length) {
     if (g.life && g.clock.now() >= 0) {
       applySoloHealth(g.life, events);
       if (events.some(({ judge }) => judge === "Miss")) showSoloHpDamage(g);
     }
-    updateStageMissStreak(g, events, g.clock.now());
     g.stage.onJudgments?.(events, t);
     g.recordingStage?.onJudgments?.(events, t);
     const e = events.at(-1);
@@ -37771,7 +37847,6 @@ function frame() {
   if (!g || g.paused || g.ended) return;
   g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
   const now = g.clock.now(), t = now + g.prefs.offset / 1e3;
-  drawStageDog(g, now);
   const replayIntro = Boolean(g.replay && now < 0);
   if (g.queue) {
     if (!replayIntro) g.queue.advance(g.engine, t);
@@ -37830,6 +37905,7 @@ function frame() {
       g.online.pulses = 0;
     }
   }
+  drawStageDog(g, now);
   if (g.video) {
     try {
       if (g.video.error) throw g.video.error;
@@ -38192,7 +38268,7 @@ function playSoloHpFall(g, dog) {
   const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
   if (!sprite || i < 0) return;
   const group = stageDogReactionGroup(i);
-  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp?v=3", import.meta.url).href}")`;
+  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3"), import.meta.url).href}")`;
   sprite.style.backgroundSize = group === "c" ? "400% 100%" : "400% 400%";
   const started = performance.now();
   function draw(now) {

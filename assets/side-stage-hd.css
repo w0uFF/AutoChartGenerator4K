@@ -1,15 +1,15 @@
 /* Larger atlases keep the same CSS cell geometry, pose positions, and sheet aspect ratio. */
-#game > .game-layout > .side-stage[data-dog=beauceron][data-hi-dance=beauceron]:not([data-reaction]) { background-image:url("side-stage/hd/beauceron.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=corgi][data-hi-dance=corgi]:not([data-reaction]) { background-image:url("side-stage/hd/corgi.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=collie][data-hi-dance=collie]:not([data-reaction]) { background-image:url("side-stage/hd/collie.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=husky][data-hi-dance=husky]:not([data-reaction]) { background-image:url("side-stage/hd/husky.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=beagle][data-hi-dance=beagle]:not([data-reaction]) { background-image:url("side-stage/hd/beagle.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=swiss][data-hi-dance=swiss]:not([data-reaction]) { background-image:url("side-stage/hd/swiss.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=aussie][data-hi-dance=aussie]:not([data-reaction]) { background-image:url("side-stage/hd/aussie.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=malinois][data-hi-dance=malinois]:not([data-reaction]) { background-image:url("side-stage/hd/malinois.webp?v=3"); }
-#game > .game-layout > .side-stage[data-dog=staffie][data-hi-dance=staffie]:not([data-reaction]) { background-image:url("side-stage/hd/staffie.webp?v=3"); }
-#game > .game-layout > .side-stage[data-reaction=a][data-hi-miss=reaction-a] { background-image:url("side-stage/hd/reaction-a.webp?v=3"); }
-#game > .game-layout > .side-stage[data-reaction=fall-a][data-hi-fall=tumble-a] { background-image:url("side-stage/hd/tumble-a.webp?v=3"); }
+#game > .game-layout > .side-stage[data-dog=beauceron][data-hi-dance=beauceron]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/beauceron.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=corgi][data-hi-dance=corgi]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/corgi.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=collie][data-hi-dance=collie]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/collie.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=husky][data-hi-dance=husky]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/husky.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=beagle][data-hi-dance=beagle]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/beagle.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=swiss][data-hi-dance=swiss]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/swiss.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=aussie][data-hi-dance=aussie]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/aussie.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=malinois][data-hi-dance=malinois]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/malinois.webp?v=4"); }
+#game > .game-layout > .side-stage[data-dog=staffie][data-hi-dance=staffie]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/staffie.webp?v=4"); }
+#game > .game-layout > .side-stage[data-reaction=a][data-hi-miss=reaction-a] { background-image:url("side-stage/hd/reaction-a.webp?v=4"); }
+#game > .game-layout > .side-stage[data-reaction=fall-a][data-hi-fall=tumble-a] { background-image:url("side-stage/hd/tumble-a.webp?v=4"); }
 #game > .game-layout > .side-stage[data-reaction=b][data-hi-miss=reaction-b] { background-image:url("side-stage/hd/reaction-b.webp?v=3"); }
 #game > .game-layout > .side-stage[data-reaction=fall-b][data-hi-fall=tumble-b] { background-image:url("side-stage/hd/tumble-b.webp?v=3"); }
 #game > .game-layout > .side-stage[data-reaction=c][data-hi-miss=reaction-c] { background-image:url("side-stage/hd/reaction-c.webp?v=3"); }

@@ -12,9 +12,9 @@
 .dog-card strong{font-size:.77rem;overflow-wrap:anywhere}
 .dog-card small{font-size:.66rem;color:#d4b8a0}
 .dog-sprite{width:var(--dog-width,52px);aspect-ratio:192/242;background-repeat:no-repeat;background-size:400% var(--pose-rows,400%);display:block}
-.dog-sprite[data-dog=beauceron]{background-image:url("side-stage/beauceron.webp?v=3")}
-.dog-sprite[data-dog=corgi]{background-image:url("side-stage/corgi.webp?v=3");--pose-rows:200%}
-.dog-sprite[data-dog=collie]{background-image:url("side-stage/collie.webp?v=3")}
+.dog-sprite[data-dog=beauceron]{background-image:url("side-stage/beauceron.webp?v=4")}
+.dog-sprite[data-dog=corgi]{background-image:url("side-stage/corgi.webp?v=4");--pose-rows:200%}
+.dog-sprite[data-dog=collie]{background-image:url("side-stage/collie.webp?v=4")}
 .dog-demo{border:1px solid #865f498a;border-radius:11px;overflow:hidden;background:#2c201b;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-width:0}
 .dog-demo-view{position:relative;min-width:0;min-height:176px;display:grid;place-items:center;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 70% 91%,#64402c 0,transparent 58%),linear-gradient(150deg,#1d1b20,#29212a);overflow:hidden}
 .dog-demo-view:active{cursor:grabbing}
@@ -33,11 +33,11 @@
 .dog-studio p.dog-studio-help{font-size:.73rem}
 @container dog-studio (max-width:380px){.dog-demo{grid-template-columns:1fr}.dog-demo-view{min-height:166px}.dog-demo-controls{padding:9px}}
 @media(max-width:480px){#settingsModal #settingsPane6 .customization-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.dog-sprite[data-dog=husky]{background-image:url("side-stage/husky.webp?v=3");--pose-rows:200%}
-.dog-sprite[data-dog=beagle]{background-image:url("side-stage/beagle.webp?v=3")}
-.dog-sprite[data-dog=swiss]{background-image:url("side-stage/swiss.webp?v=3");--pose-rows:200%}
-.dog-sprite[data-dog=aussie]{background-image:url("side-stage/aussie.webp?v=3");--pose-rows:200%}
-.dog-sprite[data-dog=malinois]{background-image:url("side-stage/malinois.webp?v=3")}
+.dog-sprite[data-dog=husky]{background-image:url("side-stage/husky.webp?v=4");--pose-rows:200%}
+.dog-sprite[data-dog=beagle]{background-image:url("side-stage/beagle.webp?v=4")}
+.dog-sprite[data-dog=swiss]{background-image:url("side-stage/swiss.webp?v=4");--pose-rows:200%}
+.dog-sprite[data-dog=aussie]{background-image:url("side-stage/aussie.webp?v=4");--pose-rows:200%}
+.dog-sprite[data-dog=malinois]{background-image:url("side-stage/malinois.webp?v=4")}
 @container dog-studio (min-width:540px){.dog-roster{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .dog-studio-body{display:grid;gap:12px;min-width:0}
 @container dog-studio (min-width:580px){
@@ -51,7 +51,7 @@
  .dog-demo-view{min-height:156px}
  .dog-demo-controls{padding:9px}
 }
-.dog-sprite[data-dog=staffie]{background-image:url("side-stage/staffie.webp?v=3")}
+.dog-sprite[data-dog=staffie]{background-image:url("side-stage/staffie.webp?v=4")}
 
 /* Live solo placement controls. Scope to the preview so gameplay layout is unchanged. */
 .dog-placement-entry { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; }
@@ -65,3 +65,13 @@
 #game[data-dog-placement] .dog-hud-placement button { min-height:36px; padding:.36rem .5rem; }
 
 #settingsModal .dog-sprite[data-dog="collie"]:not([data-reaction]) { --pose-rows:500%; }
+
+#settingsModal .dog-sprite[data-dog="beauceron"]:not([data-reaction]):not([data-idle]) { --pose-rows:500%; }
+#settingsModal .dog-sprite[data-dog="corgi"]:not([data-reaction]):not([data-idle]) { --pose-rows:300%; }
+#settingsModal .dog-sprite[data-dog="collie"]:not([data-reaction]):not([data-idle]) { --pose-rows:500%; }
+#settingsModal .dog-sprite[data-dog="husky"]:not([data-reaction]):not([data-idle]) { --pose-rows:300%; }
+#settingsModal .dog-sprite[data-dog="beagle"]:not([data-reaction]):not([data-idle]) { --pose-rows:500%; }
+#settingsModal .dog-sprite[data-dog="swiss"]:not([data-reaction]):not([data-idle]) { --pose-rows:300%; }
+#settingsModal .dog-sprite[data-dog="aussie"]:not([data-reaction]):not([data-idle]) { --pose-rows:300%; }
+#settingsModal .dog-sprite[data-dog="malinois"]:not([data-reaction]):not([data-idle]) { --pose-rows:500%; }
+#settingsModal .dog-sprite[data-dog="staffie"]:not([data-reaction]):not([data-idle]) { --pose-rows:500%; }
