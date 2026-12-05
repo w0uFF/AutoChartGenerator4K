@@ -4011,11 +4011,26 @@ var levels = /* @__PURE__ */ new Set(["easy", "normal", "hard", "expert"]);
 var validId = (value) => typeof value === "string" && idPattern.test(value);
 var validActor = (value) => value === "host" || value === "guest";
 var validRound = (value) => Number.isSafeInteger(value) && value > 0;
+function setlistTrackSlots(track) {
+  return Object.fromEntries(roomDifficulties(track).map(id => [id, difficultyName(track,id)]));
+}
+function normalizeNextSlots(raw, fallback) {
+  const clean = Object.fromEntries([...levels].filter(id => raw && Object.hasOwn(raw,id) && typeof raw[id] === "string")
+    .map(id => [id, [...raw[id].trim()].slice(0,36).join("") || title(id)]));
+  if (!Object.hasOwn(clean,fallback)) clean[fallback] = title(fallback);
+  return Object.freeze(clean);
+}
+function chooseNextSlot(track, preferred, available = track?.slots) {
+  if (Object.hasOwn(available ?? {},preferred)) return preferred;
+  if (Object.hasOwn(available ?? {},track?.slot)) return track.slot;
+  return [...levels].find(id => Object.hasOwn(available ?? {},id));
+}
 function normalizeSetlistTrack(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || !validId(raw.id) || !validActor(raw.owner) || !levels.has(raw.slot) || typeof raw.title !== "string" || raw.title.length > 512) return null;
   const title2 = Array.from(raw.title.normalize("NFC").replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 120).join("").trimEnd();
   if (!title2 || raw.trackId !== void 0 && !validId(raw.trackId) || raw.key !== void 0 && (typeof raw.key !== "string" || !keyPattern.test(raw.key))) return null;
-  return Object.freeze({ id: raw.id, owner: raw.owner, title: title2, slot: raw.slot, ...raw.trackId ? { trackId: raw.trackId } : {}, ...raw.key ? { key: raw.key } : {} });
+  return Object.freeze({ id: raw.id, owner: raw.owner, title: title2, slot: raw.slot,
+    ...raw.slots && {slots:normalizeNextSlots(raw.slots,raw.slot)}, ...raw.trackId ? { trackId: raw.trackId } : {}, ...raw.key ? { key: raw.key } : {} });
 }
 function createMultiplayerSetlist() {
   return Object.freeze({ queue: Object.freeze([]), seenIds: Object.freeze([]), lastRoundId: 0, round: null });
@@ -5648,7 +5663,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     }, 8e3);
   }
   let setlist = createMultiplayerSetlist(), setlistPeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
-  let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null;
+  let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null, nextLocalChoice = null;
   const otherRole = () => role === "host" ? "guest" : "host";
   const controller = () => leaderRole === "host" ? role : otherRole();
   const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && (leaderRole === "host" || lobbyPolicy === "both");
@@ -5699,6 +5714,9 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     onNextSong?.({
       roundId: currentRound?.id,
       track: valid && accessible ? round.track : null,
+      slots: valid && accessible ? round.track.slots ?? normalizeNextSlots(null,round.track.slot) : null,
+      selected: valid && accessible ? nextLocalChoice?.round === round.id ? nextLocalChoice.slot :
+        chooseNextSlot(round.track,currentRound.difficulty,round.track.slots ?? normalizeNextSlots(null,round.track.slot)) : null,
       ready: valid && round.ready[role],
       waiting: Boolean(continuation?.fromRound),
       message: message2 || (!accessible ? "This stage is not unlocked on your Campaign profile." : "")
@@ -5708,6 +5726,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     if (currentRound) setlist = closeSetlistRound(setlist, currentRound.id);
     continuation = null;
     continuationCandidate = null;
+    nextLocalChoice = null;
     resultsNext(message2);
     repaint();
   }
@@ -5756,7 +5775,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     const advanced = advanceSetlistRound(setlist, round.id, { actor: role, leader: controller() });
     if (!advanced || !match?.end()) return;
     setlist = advanced.state;
-    const next = continuation = { track: advanced.track, kind: advanced.kind, fromRound: round.id, starting: false };
+    const next = continuation = { track: advanced.track, kind: advanced.kind, fromRound: round.id, starting: false,
+      localSlot: nextLocalChoice?.round === round.id ? nextLocalChoice.slot : currentRound?.difficulty };
     sendLobby("next-commit", { id: "round-" + round.id, round: round.id, trackId: next.track.id });
     resultsNext("Loading the next song\u2026");
     repaint();
@@ -5766,7 +5786,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     const next = continuation;
     if (!next?.fromRound || next.starting || !map || !peerHasMap || awaitingGuest || receiveBusy || roomState.running) return;
     next.starting = true;
-    const current = map, level = current.charts[currentRound?.difficulty] ? currentRound.difficulty : next.track.slot, token = epoch;
+    const current = map, level = chooseNextSlot(next.track,next.localSlot ?? currentRound?.difficulty,current.charts), token = epoch;
     void (async () => {
       try {
         match.configure(level);
@@ -5817,7 +5837,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       const advanced = advanceSetlistRound(setlist, m.round, { actor: controller(), leader: controller() });
       if (advanced) {
         setlist = advanced.state;
-        continuation = { track: advanced.track, kind: advanced.kind, fromRound: m.round, starting: false };
+        continuation = { track: advanced.track, kind: advanced.kind, fromRound: m.round, starting: false,
+          localSlot: nextLocalChoice?.round === m.round ? nextLocalChoice.slot : currentRound?.difficulty };
         resultsNext("Loading the next song\u2026");
         repaint();
       }
@@ -6101,6 +6122,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     setlistSources.clear();
     addingToSetlist = false;
     currentRound = null;
+    nextLocalChoice = null;
     roundVerified = false;
     continuation = null;
     continuationCandidate = null;
@@ -6266,6 +6288,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         continuationCandidate = null;
         roundVerified = false;
         currentRound = { id, kind: map?.kind, difficulty };
+        nextLocalChoice = null;
         resultsNext();
         onPartyNotice?.({ kind: "remove", slot: "offer" });
         if (leaderRole === "guest" && map) onPartyNotice?.({ kind: "start", title: map.title, from: remoteIdentity?.name });
@@ -7011,7 +7034,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       roomTrackMetadata(source2.file);
       const key = await roomMapKey(source2.file);
       if (token !== epoch || !allowQueue()) return;
-      const entry = normalizeSetlistTrack({ id: crypto.randomUUID(), title: selected2.title, slot, key, owner: role });
+      const entry = normalizeSetlistTrack({ id: crypto.randomUUID(), title: selected2.title, slot, slots:setlistTrackSlots(source2.track), key, owner: role });
       if (!entry) return;
       setlistSources.set(entry.id, selected2.id);
       if (leaderRole === "host") {
@@ -7062,7 +7085,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
           roomTrackMetadata(source2.file);
           const key = await roomMapKey(source2.file);
           if (saved !== currentRound || !connected()) return;
-          const track = normalizeSetlistTrack({ id: crypto.randomUUID(), title: source2.track.title, trackId: nextStage.id, slot: nextStage.slot, key, owner: role });
+          const track = normalizeSetlistTrack({ id: crypto.randomUUID(), title: source2.track.title, trackId: nextStage.id, slot: nextStage.slot, slots:setlistTrackSlots(source2.track), key, owner: role });
           if (!track) return;
           setlistSources.set(track.id, nextStage.id);
           continuationCandidate = track;
@@ -7072,9 +7095,12 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         }
       })();
     },
-    nextSong(id) {
+    nextSong(id, requestedSlot) {
       const round = setlist.round;
       if (!roundVerified || round?.id !== id || continuation || round.ready[role] || round.kind === "coop" && !canContinueCampaign(round.track.trackId)) return;
+      const slot = chooseNextSlot(round.track,requestedSlot,round.track.slots ?? normalizeNextSlots(null,round.track.slot));
+      if (!slot) return;
+      nextLocalChoice = {round:id,slot};
       setlist = readySetlistNext(setlist, id, role);
       sendLobby("next-ready", { id: "round-" + id, round: id, trackId: round.track.id });
       resultsNext();
@@ -36168,13 +36194,36 @@ function campaignNextStage(g) {
   const levels3 = roomDifficulties(next);
   return { id: next.id, slot: levels3.includes(g.diff) ? g.diff : levels3.includes("hard") ? "hard" : levels3[0] };
 }
+const nextTrackResultsMarkup = (multiplayer = false) => `<section class="next-track-results" id="resultsNextTrack" aria-labelledby="resultsNextTrackName" hidden>
+  <span class="eyebrow">UP NEXT</span><strong id="resultsNextTrackName"></strong>
+  <label for="resultsNextDifficulty">Your difficulty</label><select id="resultsNextDifficulty"></select>
+  <button id="${multiplayer?"nextPartySong":"nextCampaignTrack"}" type="button" class="primary">${multiplayer?"Ready for next track":"Next Track"} <span aria-hidden="true">→</span></button>
+</section>`;
+function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}) {
+  const group = $("resultsNextTrack"), select = $("resultsNextDifficulty");
+  if (!group || !select) return;
+  if (!track && !waiting) { group.hidden = true; return; }
+  group.hidden = false;
+  if (track) {
+    const key = JSON.stringify([track.id,slots]);
+    if (select.dataset.choiceKey !== key) {
+      select.dataset.choiceKey = key;
+      select.replaceChildren(...Object.entries(slots).map(([id,name])=>new Option(name,id)));
+      select.value = selectedSlot;
+      set("resultsNextTrackName",track.title);
+    }
+  }
+  select.disabled = waiting;
+  refreshSelectMenus(select);
+}
 function renderResultsNext(view3) {
   const g = game, button = $("nextPartySong"), message2 = $("nextPartySongStatus");
   if (!g?.ended || !g.online || !button || g.online.roundId !== view3.roundId) return;
-  button.hidden = !view3.track && !view3.waiting;
-  button.disabled = Boolean(view3.ready || view3.waiting);
-  button.textContent = g.online.kind === "coop" ? "Next stage" : "Next song";
-  message2.textContent = view3.message || (view3.ready ? "Waiting for the other player\u2026" : view3.track ? "Next: " + view3.track.title : "");
+  const waiting = Boolean(view3.ready || view3.waiting);
+  showNextTrackResults(view3.track,view3.slots,view3.selected,{waiting});
+  button.disabled = waiting;
+  button.textContent = waiting ? "Ready" : "Ready for next track";
+  message2.textContent = view3.message || (view3.ready ? "Waiting for the other player…" : "");
 }
 function setMapPicker(open2, { focus = false } = {}) {
   mapPickerOpen = Boolean(open2);
@@ -38355,6 +38404,7 @@ async function start(options2 = {}) {
   try {
     const buffer = await decode(t);
     if (token !== loadToken) return;
+    if (options2.campaignHandoff) closeModal();
     const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
     soundFx.stop();
     if (!replay && !editorPreview && (store.settings.soundFx.hit || store.settings.soundFx.miss)) void soundFx.preload(ctx, store.settings.soundFx);
@@ -38677,6 +38727,7 @@ async function start(options2 = {}) {
     else frame();
   } catch (e) {
     if (!game) backgroundArt?.revoke();
+    if (options2.campaignHandoff) closeModal();
     console.error("PulseFour could not start the play session:", e);
     if (videoFormat) {
       busy = false;
@@ -38986,11 +39037,11 @@ function release(l, source2) {
   }
 }
 function pauseMenuHeader(kicker, title) {
-  return `<header class="pause-window-title" data-pause-drag>
+  return `<div class="pause-window-title" data-pause-drag>
     <span class="eyebrow">${kicker}</span><h2>${title}</h2>
     <small class="pause-window-hint" aria-hidden="true">Drag to move</small>
     <span id="pauseWindowMoveHelp" class="sr-only">Use arrow keys to move this dialog or Home to recenter it.</span>
-  </header>`;
+  </div>`;
 }
 function mountMovablePauseMenu(dialog) {
   const desktop = matchMedia("(min-width:720px) and (min-height:460px) and (any-pointer:fine)");
@@ -39308,6 +39359,33 @@ function paintSoloLife(life) {
   meter.setAttribute("aria-valuetext", `${hp}% health remaining`);
   textIfChanged($("soloLifeValue"), `${hp}%`);
 }
+function campaignResultNext(g, cleared) {
+  const profile = activeCampaignSave(store);
+  if (!cleared || g.mode !== "campaign" || g.replay || !g.campaignSave || profile?.id !== g.campaignSave.id) return null;
+  const track = nextTrackInChapter(tracks,g.track);
+  if (!track || !campaignStageUnlocked(track,publishedChapters(tracks),profile.cleared)) return null;
+  const difficulty = [g.diff,"normal","easy","hard","expert",...Object.keys(track.charts)].find(id=>track.charts[id]?.notes?.length);
+  const slots = setlistTrackSlots(track);
+  return difficulty ? {track,difficulty,slots} : null;
+}
+function startNextCampaignTrack(g) {
+  if (game !== g || !g.ended || busy || partyInfo) return;
+  const next = campaignResultNext(g,g.engine.accuracy >= 75);
+  if (!next) return;
+  const choice = $("resultsNextDifficulty")?.value;
+  const difficulty = Object.hasOwn(next.slots,choice) && next.track.charts[choice]?.notes?.length ? choice : next.difficulty;
+  exitGame();
+  selected = next.track;
+  diff = difficulty;
+  renderTrackList();
+  renderSelection();
+  $("menu").hidden = true;
+  document.querySelector("header").hidden = true;
+  modalOpen('<span class="eyebrow">CAMPAIGN</span><h2>Loading next track</h2><p id="campaignNextLoadingName" role="status"></p>',{});
+  set("campaignNextLoadingName",next.track.title);
+  dismissButton.disabled = true;
+  void start({track:next.track,difficulty,campaignHandoff:true});
+}
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
   if (g.autoVideo) stopAutoVideo(g, "Recording cancelled because the track ended early.");
@@ -39337,8 +39415,8 @@ function failSoloLife(g) {
   modalOpen(
     `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
-    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
-    { soloLifeRetry: restart, soloLifeLeave: leavePlaySession, soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
+    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
+    { soloLifeRetry: restart, soloLifeLeave: leavePlaySession, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
   if (showFall) playSoloHpFall(g, sprite.dataset.dog);
 }
@@ -39414,9 +39492,10 @@ function finish() {
       g.video = null;
     }
     const proposeName = playerName(g.nickname).toLowerCase() === DEFAULT_PLAYER_NAME.toLowerCase();
-    modalOpen(`<span class="eyebrow">${coop ? "CAMPAIGN CO-OP" : "MULTIPLAYER \xB7 1V1"}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">\u2014</td></tr><tr><th scope="row">Modifier</th><td id="onlineMineModifier"></td><td id="onlineOpponentModifier">\u2014</td></tr><tr ${coop ? "hidden" : ""}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">\u2014</td></tr><tr><th scope="row">Raw score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">\u2014</td></tr><tr><th scope="row">After modifier</th><td id="onlineAdjustedMine"></td><td id="onlineAdjustedOther">\u2014</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">\u2014</td></tr><tr><th scope="row">Rank</th><td id="onlineRankMine"></td><td id="onlineRankOther">\u2014</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">\u2014</td></tr></tbody></table><p id="partyCampaignReport" ${coop ? "" : "hidden"}></p><p id="duelReplayStatus" role="status">Saving both players\u2019 runs\u2026</p>${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}${proposeName ? `<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>` : ""}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="nextPartySong" type="button" class="primary" hidden>Next song</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div><p id="nextPartySongStatus" role="status"></p>`, {
+    modalOpen(`<span class="eyebrow">${coop ? "CAMPAIGN CO-OP" : "MULTIPLAYER \xB7 1V1"}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">\u2014</td></tr><tr><th scope="row">Modifier</th><td id="onlineMineModifier"></td><td id="onlineOpponentModifier">\u2014</td></tr><tr ${coop ? "hidden" : ""}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">\u2014</td></tr><tr><th scope="row">Raw score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">\u2014</td></tr><tr><th scope="row">After modifier</th><td id="onlineAdjustedMine"></td><td id="onlineAdjustedOther">\u2014</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">\u2014</td></tr><tr><th scope="row">Rank</th><td id="onlineRankMine"></td><td id="onlineRankOther">\u2014</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">\u2014</td></tr></tbody></table><p id="partyCampaignReport" ${coop ? "" : "hidden"}></p><p id="duelReplayStatus" role="status">Saving both players\u2019 runs\u2026</p>${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}${proposeName ? `<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>` : ""}${nextTrackResultsMarkup(true)}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="partyResultOptions" type="button" class="secondary">Options</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div><p id="nextPartySongStatus" role="status"></p>`, {
       back: leavePlaySession,
-      nextPartySong: () => multiplayerRoom?.nextSong(g.online.roundId),
+      partyResultOptions: () => openSettings(),
+      nextPartySong: () => multiplayerRoom?.nextSong(g.online.roundId,$("resultsNextDifficulty")?.value),
       watchDuelReplay: () => {
         multiplayerRoom?.returnToLobby();
         exitGame();
@@ -39520,11 +39599,13 @@ function finish() {
     const labels3 = campaignGoals(g.chart).filter((goal) => outcome.newMedals.includes(goal.id)).map((g2) => g2.title);
     campaignMessage = [newChapters.length ? `New campaigns unlocked: ${newChapters.map((chapter) => chapter.title).join(", ")}` : "", routes.length ? `New stages unlocked: ${routes.length}` : "", labels3.length ? `New medals: ${labels3.join(", ")}` : "", rewards.length ? `Skin rewards unlocked: ${rewards.map((reward) => reward.name).join(", ")}. Equip them in Options \u2192 Skins.` : ""].filter(Boolean).join(" \xB7 ");
   }
+  const nextCampaign = campaignResultNext(g,cleared);
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
   const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
-    { back: leavePlaySession, again: restart, ...completedReplay ? { watchRun: () => {
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
+    { back: leavePlaySession, again: restart, resultOptions: () => openSettings(),
+      ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
       watchReplay(completedReplay);
     }, exportRunVideo: () => {
@@ -39533,6 +39614,10 @@ function finish() {
     } } : {} }
   );
   set("campaignResult", campaignMessage);
+  if (nextCampaign) {
+    showNextTrackResults(nextCampaign.track,nextCampaign.slots,nextCampaign.difficulty);
+    $("nextCampaignTrack").setAttribute("aria-label","Next Track: " + nextCampaign.track.title);
+  }
   fillRankBadge("completedSongRank", grade, { decorative: true });
   if (g.autoVideo) {
     const status = $("resultVideoStatus");
