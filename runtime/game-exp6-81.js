@@ -8178,6 +8178,10 @@ function paintText(ctx2, node, style, owner) {
   if (previous) ctx2.fillText(node.substringData(start2, node.length - start2).trim(), previous.x, previous.y + previous.height / 2);
 }
 function recordedStageDogFrame(dog, pose, matched = true) {
+  if (/^flow:(?:[0-9]|1[0-5])$/.test(pose || "") && STAGE_DOG_REACTION_ORDER.includes(dog)) {
+    const n = Number(pose.slice(5));
+    return { stem: "flow/" + dog, version: 1, columns: 4, rows: 4, row: n >> 2, col: n % 4, singleDensity: true };
+  }
   const fitted = matched ? stageDogScaleFrame(dog,pose) : null;
   if (fitted) return fitted;
   if (!STAGE_DOG_REACTION_ORDER.includes(dog)) return null;
@@ -8222,7 +8226,7 @@ function makeRecordedStageDogs(root, actors) {
     if (!idle) return;
     asset(idle);
     if (!sprite.dataset.pose || !sprite.dataset.pose.startsWith("idle:") || actors.motion?.() === "animated") {
-      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0"]) asset(recordedStageDogFrame(dog, pose));
+      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0", "flow:0"]) asset(recordedStageDogFrame(dog, pose));
     }
   }
   for (const sprite of actors()) loadActor(sprite);
@@ -34930,7 +34934,7 @@ function mountStageDogStudio(root, dialog) {
     const previewDog = dog === "random" ? randomPreview : dog;
     if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
-    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); }
+    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); }
     sprite.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
@@ -34961,14 +34965,14 @@ function mountStageDogStudio(root, dialog) {
     explainDisabledDogControl(play,audioReason,audioHint);
     explainDisabledDogControl(shuffle,audioReason,audioHint);
     paintDogControlReason(audioHint,audioReason);
-    let col = 0, bar = -1;
+    let col = 0, bar = -1, turn = false;
     if (playing && track && enabled.checked && !still.checked && !stageDogReducedMotion.matches && !document.hidden) {
       if (source !== clock || dance?.track !== track) {
         source = clock;
         const chart = g?.chart ?? track.charts?.normal ?? track.charts?.hard ?? Object.values(track.charts ?? {})[0];
         dance = { clock, chart, track, stageDogSprite: sprite };
       }
-      ({ col, bar } = stageDogCue(dance, clock.now()));
+      ({ col, bar, turn } = stageDogCue(dance, clock.now()));
     }
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
     const motionReason = !enabled.checked ? "Turn on Show dogs to preview reactions." : still.checked ? "Turn off Keep dogs still to preview reactions." :
@@ -34978,9 +34982,13 @@ function mountStageDogStudio(root, dialog) {
     explainDisabledDogControl(tumble,motionReason,motionHint);
     paintDogControlReason(motionHint,motionReason);
     const wall = performance.now() / 1000;
-    const pose = miss.disabled ? "still" : playing ? "dance" : "idle";
+    const pose = miss.disabled ? "still" : playing ? turn ? "turn" : "dance" : "idle";
+    const delay = reactionTier === 3 ? .65 : .40, age = wall - missAt;
     if (pose === "idle") col = stageDogIdleFrame(wall);
-    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : wall - missAt, reactionTier, pose, false, null, playing ? clock.now() : NaN);
+    const reacting = !miss.disabled && age >= 0 && age < delay;
+    const recovery = Number.isFinite(missAt) && !miss.disabled && !reacting
+      && paintStageDogRecovery(sprite, { tier: reactionTier, at:missAt + delay, frame:1 }, wall);
+    if (!recovery) paintDancer(sprite, col, bar, false, 0, reacting ? age : Infinity, reactionTier, pose, reacting, null, wall);
     raf = requestAnimationFrame(tick);
   }
   function setActive(value) {
@@ -35187,8 +35195,8 @@ function syncStageDog(g) {
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
   if (mode === "animated" && !stageDogReducedMotion.matches) {
-    primeStageDogTween(id); primeStageDogScale(id);
-    if (!peer.hidden) { primeStageDogTween(otherDog); primeStageDogScale(otherDog); }
+    primeStageDogTween(id); primeStageDogScale(id); primeStageDogFlow(id);
+    if (!peer.hidden) { primeStageDogTween(otherDog); primeStageDogScale(otherDog); primeStageDogFlow(otherDog); }
   }
   if (!peer.hidden && peer.dataset.dog !== otherDog) {
     clearStageDogTween(peer);
@@ -35233,25 +35241,37 @@ function drawStageDog(g, time, countdownTime = null) {
     if (state?.missed) {
       return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
     }
-    const recovery = stageDogRecoveryPose(state?.recovery, time);
-    if (recovery) return paintDancer(target,0,-1,false,0,0,recovery.tier,"idle",true,recovery.frame);
+    if (paintStageDogRecovery(target, state?.recovery, time)) return;
     const dance = time >= 0 && (g.editorPreview || time < (state?.danceUntil ?? -Infinity));
     const idleOrigin = Number.isFinite(state?.danceUntil) ? state.danceUntil : 0;
     if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
-    const { col, bar } = stageDogCue(g, time, strength);
-    const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
-    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity, 1, "dance", false, null, time);
+    const { col, bar, turn } = stageDogCue(g, time, strength);
+    paintDancer(target, col, bar, false, variation, Infinity, 1, turn ? "turn" : "dance", false, null, time);
   };
   draw(sprite, g.stageDogReactOwn, hp, 0);
   draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
 }
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
-const STAGE_DOG_RECOVERY = [ .14, .17, .27 ];
-function stageDogRecoveryPose(recovery, time) {
-  if (!recovery) return null;
-  const {tier, at} = recovery, age = time - at, duration = STAGE_DOG_RECOVERY[tier-1];
-  if (age < 0 || age >= duration) return null;
-  return {tier,frame:age < duration*.57 ? 2 : 3};
+function stageDogLatchedFrame(tier, age) {
+  const u = age / STAGE_DOG_MISS_DURATIONS[tier - 1];
+  return tier === 3 ? (u < .16 ? 0 : 1)
+    : tier === 2 ? (u < .12 ? 0 : u < .28 ? 1 : 2) : (u < .18 ? 0 : 1);
+}
+function paintStageDogRecovery(sprite, recovery, time) {
+  if (!recovery) return false;
+  const {tier, at, frame} = recovery, age = time - at;
+  const duration = tier === 3 ? .39 : .24;
+  if (age < 0 || age >= duration) return false;
+  const images = primeStageDogFlow(sprite.dataset.dog);
+  if (!images?.naturalWidth) return age < .09 &&
+    (paintDancer(sprite, 0, -1, false, 0, 0, tier, "idle", true, frame), true);
+  const u = age / duration;
+  if (u < .15) paintDancer(sprite, 0, -1, false, 0, 0, tier, "idle", true, frame);
+  else if (tier === 3 && u < .52) paintStageDogFlowFrame(sprite, (frame === 0 ? 8 : 10) + (u < .34 ? 0 : 1), images);
+  else if (tier === 3 && u < .63) paintDancer(sprite, 0, -1, false, 0, 0, 2, "idle", true, 2);
+  else if (u < .88) paintStageDogFlowFrame(sprite, 2 + (tier === 3 ? 2 : frame) * 2 + (u < (tier === 3 ? .76 : .48) ? 0 : 1), images);
+  else paintDogPose(sprite, 0, -1, false, 0, "dance");
+  return true;
 }
 var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
 var stageDogReactionImages = new Map();
@@ -35298,7 +35318,10 @@ function stageDogState(g, who) {
 function queueStageHit(g, who, time, judge) {
   if (!g || g.editorPreview || !hitGrades.has(judge) || !Number.isFinite(time) || time < 0) return;
   const state = stageDogState(g, who);
-  if (state.missed) state.recovery = {tier:state.tier || 1,at:time};
+  if (state.missed) {
+    const tier = state.tier || 1;
+    state.recovery = { tier, at:time, frame:stageDogLatchedFrame(tier,Math.max(0,time-state.at)) };
+  }
   state.missed = state.fallen = false;
   state.at = -Infinity;
   state.tier = 0;
@@ -35376,7 +35399,7 @@ const STAGE_DOG_ROUTINES = [
   [0,1,2,1,0,2,3,2]
 ];
 function stageDogCue(g, time, hp = 1) {
-  let col = 0, bar = -1;
+  let col = 0, bar = -1, turn = false;
   if (time >= 0) {
     if (!g.beatGuides && g.stageDogGrid === undefined) {
       const period = 60 / g.chart?.bpm;
@@ -35415,11 +35438,16 @@ function stageDogCue(g, time, hp = 1) {
           const currentDog = STAGE_DOG_REACTION_ORDER.indexOf(g.stageDogSprite?.dataset.dog);
           const routine = STAGE_DOG_ROUTINES[(bar + Math.max(0, currentDog)) % STAGE_DOG_ROUTINES.length];
           col = routine[step];
+          // A turn is a short flourish, entered and left through the same planted stance.
+          if (hp >= .75 && meter === 4 && period >= .34 && step >= 6 && (bar + Math.max(0,currentDog)) % 3 === 1) {
+            col = 0;
+            turn = step === 7;
+          }
         }
       }
     }
   }
-  return { col, bar };
+  return { col, bar, turn };
 }
 const STAGE_DOG_SCALE_FRAMES = {"beauceron":[3,2,["0:3","4:3","tween:4","tween:5"]],"corgi":[3,2,["0:3","2:3","tween:4","tween:5"]],"husky":[3,1,["1:3","2:3"]],"beagle":[3,2,["0:3","4:3","tween:4","tween:5"]],"swiss":[3,2,["0:3","2:3","tween:4","tween:5"]],"aussie":[3,2,["0:3","2:3","tween:4","tween:5"]],"malinois":[3,2,["0:3","4:3","tween:4","tween:5"]],"staffie":[3,2,["0:3","4:3","tween:4","tween:5"]]};
 const stageDogScaleImages = new Map();
@@ -35476,29 +35504,72 @@ function primeStageDogTween(id) {
   }
   return img;
 }
-function drawStageDogTween(sprite,key,time) {
-  const valid = Number.isFinite(time) && /^0:[0-3]$/.test(key);
-  const old = sprite.dataset.pose ?? "", id = sprite.dataset.dog;
-  if (!valid) { clearStageDogTween(sprite); return false; }
-  const pending = stageDogTweens.get(sprite);
-  if (pending) {
-    if (pending.id === id && pending.target === key && time >= pending.start && time < pending.end) return true;
-    clearStageDogTween(sprite);
-    return false;
+const stageDogFlowImages = new Map();
+function primeStageDogFlow(id) {
+  if (!STAGE_DOG_REACTION_ORDER.includes(id)) return null;
+  let img = stageDogFlowImages.get(id);
+  if (!img) {
+    img = new Image();
+    img.src = new URL("../assets/side-stage/flow/" + id + ".webp?v=1", import.meta.url).href;
+    stageDogFlowImages.set(id,img);
   }
-  const img = primeStageDogTween(id);
-  if (!img?.complete || !img.naturalWidth || old === key || !/^0:[0-3]$/.test(old)) return false;
-  const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
-  if (step < 0 || step === 2) return false;
+  return img;
+}
+function paintStageDogFlowFrame(sprite, frame, img) {
   clearStageDogScale(sprite);
-  const end = time + .075;
-  stageDogTweens.set(sprite,{id,target:key,start:time,end});
+  delete sprite.dataset.reaction;
+  delete sprite.dataset.idle;
+  const key = "flow:" + frame;
+  if (sprite.dataset.tween && sprite.dataset.pose === key) return;
   sprite.dataset.tween = "true";
-  sprite.dataset.pose = "tween:" + step;
-  if (paintStageDogScale(sprite,sprite.dataset.pose)) return true;
+  sprite.dataset.pose = key;
   sprite.style.backgroundImage = 'url("' + img.src + '")';
-  sprite.style.backgroundSize = "300% 200%";
-  sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
+  sprite.style.backgroundSize = "400% 400%";
+  sprite.style.backgroundPosition = (frame % 4) * 100 / 3 + "% " + (frame >> 2) * 100 / 3 + "%";
+}
+function drawStageDogTween(sprite,key,time) {
+  if (!Number.isFinite(time)) { clearStageDogTween(sprite); return false; }
+  if (sprite.dataset.pose?.startsWith("flow:") && !stageDogTweens.has(sprite)) {
+    clearStageDogTween(sprite);
+    sprite.dataset.pose = "0:0";
+    if (key === "0:0") delete sprite.dataset.pose;
+  }
+  let old = sprite.dataset.pose ?? "";
+  const id = sprite.dataset.dog;
+  let pending = stageDogTweens.get(sprite);
+  if (pending && (pending.id !== id || pending.target !== key || time < pending.start || time >= pending.end)) {
+    old = pending.target;
+    clearStageDogTween(sprite);
+    pending = null;
+  }
+  if (!pending) {
+    if (old === key) return false;
+    const pair = [old,key].sort().join("/");
+    const special = pair === "0:0/1:0" ? [0,14,15,1] : pair === "0:0/0:3" ? [12,13] : null;
+    const flowImg = special && primeStageDogFlow(id);
+    if (flowImg?.naturalWidth) {
+      const frames = old === "0:0" ? special : special.slice().reverse();
+      pending = { id, target:key, start:time, end:time + (special.length === 4 ? .128 : .102), frames, image:flowImg };
+    } else if (/^0:[0-3]$/.test(old) && /^0:[0-3]$/.test(key)) {
+      const img = primeStageDogTween(id);
+      const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
+      if (step < 0 || step === 2 || !img?.naturalWidth) return false;
+      pending = { id, target:key, start:time, end:time + .086, step, image:img };
+      clearStageDogScale(sprite);
+      sprite.dataset.tween = "true";
+      sprite.dataset.pose = "tween:" + step;
+      if (!paintStageDogScale(sprite,sprite.dataset.pose)) {
+        sprite.style.backgroundImage = 'url("' + img.src + '")';
+        sprite.style.backgroundSize = "300% 200%";
+        sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
+      }
+    } else return false;
+    stageDogTweens.set(sprite,pending);
+  }
+  if (pending.frames) {
+    const index = Math.min(pending.frames.length - 1, Math.floor((time - pending.start)/(pending.end - pending.start)*pending.frames.length));
+    paintStageDogFlowFrame(sprite,pending.frames[index],pending.image);
+  }
   return true;
 }
 function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", time = NaN) {
@@ -35516,17 +35587,9 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
     return;
   }
   if (sprite.hasAttribute("data-idle")) delete sprite.dataset.idle;
-  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id), phrase = bar + variation;
-  const extra = full ? 4 : 2;
-  let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
-  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
-  if (bar >= 0 && [1,6].includes(phrase % 8)) row = extra;
-  // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
-  const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
-  if (profile) {
-    if (id === "aussie" && col % 2) col--;
-    if (["beagle", "staffie"].includes(id) && col === 2) col = 1;
-  }
+  const extra = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id) ? 4 : 2;
+  const row = pose === "turn" && primeStageDogFlow(id)?.naturalWidth ? 1 : 0;
+  if (pose === "turn") col = 0;
   const key = row + ":" + col;
   if (drawStageDogTween(sprite,key,time)) return;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
