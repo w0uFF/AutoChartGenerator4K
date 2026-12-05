@@ -8177,7 +8177,9 @@ function paintText(ctx2, node, style, owner) {
   }
   if (previous) ctx2.fillText(node.substringData(start2, node.length - start2).trim(), previous.x, previous.y + previous.height / 2);
 }
-function recordedStageDogFrame(dog, pose) {
+function recordedStageDogFrame(dog, pose, matched = true) {
+  const fitted = matched ? stageDogScaleFrame(dog,pose) : null;
+  if (fitted) return fitted;
   if (!STAGE_DOG_REACTION_ORDER.includes(dog)) return null;
   const [kind, index, col] = (pose || "").split(":");
   if (kind === "tween" && /^[0-5]$/.test(index)) {
@@ -8290,9 +8292,10 @@ function makeRecordedStageDogs(root, actors) {
       }
       if (!box) continue;
       const dog = sprite.dataset.dog;
-      const frame = recordedStageDogFrame(dog, sprite.dataset.pose);
+      let frame = recordedStageDogFrame(dog, sprite.dataset.pose);
+      if (frame?.fitted && !primeStageDogScale(dog)?.naturalWidth) frame = recordedStageDogFrame(dog,sprite.dataset.pose,false);
       if (!frame) continue;
-      const lower = asset(frame);
+      const lower = frame.fitted ? primeStageDogScale(dog) : asset(frame);
       const higher = box.w > 192 && !frame.singleDensity ? asset(frame, true) : null;
       const image2 = higher?.naturalWidth ? higher : lower;
       if (!image2.complete || !image2.naturalWidth || !(frame.row >= 0 && frame.row < frame.rows && frame.col >= 0 && frame.col < frame.columns)) continue;
@@ -34922,7 +34925,7 @@ function mountStageDogStudio(root, dialog) {
     sprite.style.setProperty("--dog-demo-size", (size / 80).toFixed(3));
     for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
     const previewDog = dog === "random" ? randomPreview : dog;
-    if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); delete sprite.dataset.pose; }
+    if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
     if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); }
     sprite.hidden = !enabled.checked;
@@ -35176,15 +35179,19 @@ function syncStageDog(g) {
   g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
   const id = stageDogForGame(g);
-  if (sprite.dataset.dog !== id) { clearStageDogTween(sprite); delete sprite.dataset.pose; }
+  if (sprite.dataset.dog !== id) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
   sprite.dataset.dog = id;
   const nameplate = sprite.querySelector(".stage-dog-nameplate");
   if (nameplate) textIfChanged(nameplate, stageDogDisplayName(id));
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
-  if (mode === "animated" && !stageDogReducedMotion.matches) { primeStageDogTween(id); if (!peer.hidden) primeStageDogTween(otherDog); }
+  if (mode === "animated" && !stageDogReducedMotion.matches) {
+    primeStageDogTween(id); primeStageDogScale(id);
+    if (!peer.hidden) { primeStageDogTween(otherDog); primeStageDogScale(otherDog); }
+  }
   if (!peer.hidden && peer.dataset.dog !== otherDog) {
     clearStageDogTween(peer);
+    clearStageDogScale(peer);
     delete peer.dataset.pose;
     peer.dataset.dog = otherDog;
     primeStageDogReaction(peer.dataset.dog);
@@ -35343,6 +35350,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, po
       const key = kind + ":" + index + ":" + frame;
       if (image?.complete && image.naturalWidth) {
         clearStageDogTween(sprite);
+        clearStageDogScale(sprite);
         if (sprite.dataset.pose !== key) {
           sprite.dataset.reaction = kind === "fall" ? "fall-" + group : group;
           sprite.style.backgroundPosition = (frame / 3 * 100) + "% " + ((index % 4) / 3 * 100) + "%";
@@ -35407,12 +35415,48 @@ function stageDogCue(g, time, hp = 1) {
   }
   return { col, bar };
 }
+const STAGE_DOG_SCALE_FRAMES = {"beauceron":[3,2,["0:3","4:3","tween:4","tween:5"]],"corgi":[3,2,["0:3","2:3","tween:4","tween:5"]],"husky":[3,1,["1:3","2:3"]],"beagle":[3,2,["0:3","4:3","tween:4","tween:5"]],"swiss":[3,2,["0:3","2:3","tween:4","tween:5"]],"aussie":[3,2,["0:3","2:3","tween:4","tween:5"]],"malinois":[3,2,["0:3","4:3","tween:4","tween:5"]],"staffie":[3,2,["0:3","4:3","tween:4","tween:5"]]};
+const stageDogScaleImages = new Map();
+function stageDogScaleFrame(id,key) {
+  const pack = Object.hasOwn(STAGE_DOG_SCALE_FRAMES,id) && STAGE_DOG_SCALE_FRAMES[id];
+  const pos = pack ? pack[2].indexOf(key) : -1;
+  if (pos < 0) return null;
+  const [columns,rows] = pack;
+  return { stem:"scale-matched/"+id,version:1,columns,rows,row:Math.floor(pos/columns),col:pos%columns,singleDensity:true,fitted:true };
+}
+function primeStageDogScale(id) {
+  if (!Object.hasOwn(STAGE_DOG_SCALE_FRAMES,id)) return null;
+  let img = stageDogScaleImages.get(id);
+  if (!img) {
+    img = new Image();
+    img.src = new URL("../assets/side-stage/scale-matched/" + id + ".webp?v=1",import.meta.url).href;
+    stageDogScaleImages.set(id,img);
+  }
+  return img;
+}
+function clearStageDogScale(sprite) {
+  if (!sprite.dataset.scaleFrame) return;
+  delete sprite.dataset.scaleFrame;
+  sprite.style.removeProperty("background-image");
+  sprite.style.removeProperty("background-size");
+}
+function paintStageDogScale(sprite,key) {
+  const id = sprite.dataset.dog, frame = stageDogScaleFrame(id,key), art = frame && primeStageDogScale(id);
+  if (!art?.complete || !art.naturalWidth) return false;
+  sprite.dataset.scaleFrame = "true";
+  sprite.style.backgroundImage = 'url("' + art.src + '")';
+  sprite.style.backgroundSize = frame.columns*100+"% "+frame.rows*100+"%";
+  sprite.style.backgroundPosition = (frame.columns > 1 ? frame.col*100/(frame.columns-1) : 0)+"% "+
+    (frame.rows > 1 ? frame.row*100/(frame.rows-1) : 0)+"%";
+  return true;
+}
 const STAGE_DOG_TWEEN_PAIRS = ["01","02","03","12","13","23"];
 const stageDogTweenImages = new Map(), stageDogTweens = new WeakMap();
 function clearStageDogTween(sprite) {
   stageDogTweens.delete(sprite);
   if (!sprite.dataset.tween) return;
   delete sprite.dataset.tween;
+  clearStageDogScale(sprite);
   sprite.style.removeProperty("background-image");
   sprite.style.removeProperty("background-size");
 }
@@ -35440,10 +35484,12 @@ function drawStageDogTween(sprite,key,time) {
   if (!img?.complete || !img.naturalWidth || old === key || !/^0:[0-3]$/.test(old)) return false;
   const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
   if (step < 0 || step === 2) return false;
+  clearStageDogScale(sprite);
   const end = time + .075;
   stageDogTweens.set(sprite,{id,target:key,start:time,end});
   sprite.dataset.tween = "true";
   sprite.dataset.pose = "tween:" + step;
+  if (paintStageDogScale(sprite,sprite.dataset.pose)) return true;
   sprite.style.backgroundImage = 'url("' + img.src + '")';
   sprite.style.backgroundSize = "300% 200%";
   sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
@@ -35454,6 +35500,7 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
   const idle = pose === "idle" || pose === "still";
   if (idle) {
     clearStageDogTween(sprite);
+    clearStageDogScale(sprite);
     const frame = pose === "still" ? 0 : Math.max(0, Math.min(2, col));
     const key = "idle:" + id + ":" + frame;
     if (sprite.dataset.pose === key) return;
@@ -35477,6 +35524,8 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
   const key = row + ":" + col;
   if (drawStageDogTween(sprite,key,time)) return;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
+  clearStageDogScale(sprite);
+  if (paintStageDogScale(sprite,key)) { sprite.dataset.pose=key; return; }
   sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / extra * 100) + "%";
   sprite.dataset.pose = key;
 }
