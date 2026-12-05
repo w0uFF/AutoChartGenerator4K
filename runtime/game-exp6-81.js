@@ -26834,13 +26834,20 @@ function songRank(accuracy) {
   if (typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100) return null;
   return RANK_THRESHOLDS.find(([minimum]) => accuracy >= minimum)?.[1] ?? null;
 }
+function soloScoreRank(finalScore) {
+  if (!Number.isFinite(finalScore) || finalScore < 0) return null;
+  return RANK_THRESHOLDS.find(([minimum]) => finalScore >= minimum * 10000)?.[1] ?? null;
+}
+function historyRunRank(run) {
+  return run.mode === "multiplayer" ? songRank(run.accuracy) : soloScoreRank(run.score);
+}
 var difficultyOrder = ["easy", "normal", "hard", "expert"];
 function bestRankedResult(rows) {
   let best = null;
   for (const row of rows) {
-    const rank = songRank(row?.accuracy);
+    const rank = soloScoreRank(row?.score);
     if (!rank) continue;
-    if (!best || row.accuracy > best.accuracy || row.accuracy === best.accuracy && difficultyOrder.indexOf(row.difficulty) > difficultyOrder.indexOf(best.difficulty)) best = { accuracy: row.accuracy, difficulty: row.difficulty, rank };
+    if (!best || row.score > best.score || row.score === best.score && difficultyOrder.indexOf(row.difficulty) > difficultyOrder.indexOf(best.difficulty)) best = { score: row.score, difficulty: row.difficulty, rank };
   }
   return best;
 }
@@ -30158,7 +30165,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       const meta = el("div", "run-history-meta");
       const badge = el("span", "run-history-difficulty", run.difficultyLabel || label(run.difficulty));
       badge.dataset.difficulty = run.difficulty;
-      const rank = rankBadge(doc, songRank(run.accuracy));
+      const rank = rankBadge(doc, historyRunRank(run));
       if (rank) meta.append(rank);
       meta.append(badge);
       if (run.mode) meta.append(el("span", "run-history-mode", run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? "Multiplayer \xB7 1v1" : "Campaign"));
@@ -35827,7 +35834,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=698", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=705", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36169,15 +36176,15 @@ function profileFreePlayScores(trackId, difficulty) {
 function rankedLibraryResult(track, profile) {
   const rows = Object.keys(track.charts).flatMap((difficulty) => {
     const scores = profile ? getCampaignScores(profile, track.id, difficulty) : profileFreePlayScores(track.id, difficulty);
-    return scores.flatMap((row) => [
-      { accuracy: row?.accuracy, difficulty },
-      { accuracy: row?.localRankAccuracy, difficulty }
-    ]);
+    return scores.map((row) => ({ score: row?.score, difficulty }));
   });
   return bestRankedResult(rows);
 }
 function fillRunRank(id, accuracy, { decorative = false } = {}) {
-  const host = $(id), badge = rankBadge(document, songRank(accuracy), { decorative });
+  fillRankBadge(id, songRank(accuracy), { decorative });
+}
+function fillRankBadge(id, rank, { decorative = false } = {}) {
+  const host = $(id), badge = rankBadge(document, rank, { decorative });
   if (host) host.replaceChildren(...badge ? [badge] : []);
 }
 function renderTrackList() {
@@ -36382,7 +36389,7 @@ function renderPersonalBest(track, difficulty) {
   const rows = tab === "campaign" && track.official ? getCampaignScores(activeCampaignSave(store), track.id, difficulty) : profileFreePlayScores(track.id, difficulty);
   const best = bestScoredResult(rows);
   set("best", best?.score.toLocaleString() ?? "\u2014");
-  const rank = songRank(best?.accuracy);
+  const rank = soloScoreRank(best?.score);
   const badge = rankBadge(document, rank, { label: `Personal best rank ${rank} \xB7 ${difficultyName(track, difficulty)}` });
   $("bestRank").replaceChildren(...badge ? [badge] : []);
   $("bestRank").hidden = !badge;
@@ -38845,7 +38852,8 @@ function finish() {
     const labels3 = campaignGoals(g.chart).filter((goal) => outcome.newMedals.includes(goal.id)).map((g2) => g2.title);
     campaignMessage = [newChapters.length ? `New campaigns unlocked: ${newChapters.map((chapter) => chapter.title).join(", ")}` : "", routes.length ? `New stages unlocked: ${routes.length}` : "", labels3.length ? `New medals: ${labels3.join(", ")}` : "", rewards.length ? `Skin rewards unlocked: ${rewards.map((reward) => reward.name).join(", ")}. Equip them in Options \u2192 Skins.` : ""].filter(Boolean).join(" \xB7 ");
   }
-  const grade = songRank(r.accuracy);
+  const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
+  const grade = practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
     `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
     { back: leavePlaySession, again: restart, ...completedReplay ? { watchRun: () => {
@@ -38857,7 +38865,7 @@ function finish() {
     } } : {} }
   );
   set("campaignResult", campaignMessage);
-  fillRunRank("completedSongRank", r.accuracy, { decorative: true });
+  fillRankBadge("completedSongRank", grade, { decorative: true });
   if (g.autoVideo) {
     const status = $("resultVideoStatus");
     status.dataset.runId = completedRun?.id ?? "";
