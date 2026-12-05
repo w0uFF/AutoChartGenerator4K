@@ -31723,6 +31723,33 @@ var HEIGHT3 = 144;
 var LANE = WIDTH3 / 4;
 var HIT4 = HEIGHT3 * 0.82;
 var DEFAULT_COLORS = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
+function paintStarterSignalCaps(host, skin) {
+  const doc = host.ownerDocument, field = projectedPlayfield(320, 210, "perspective");
+  const canvases = Array.from({ length: 4 }, (_, lane) => {
+    const canvas2 = doc.createElement("canvas"), u = (lane + 0.5) / 4, p = 0.94;
+    canvas2.width = canvas2.height = 72;
+    const ctx2 = canvas2.getContext("2d");
+    if (ctx2) {
+      const [x, y] = field.project(u, p, 0.012);
+      ctx2.translate(36 - x * 1.14, 36 - y * 1.14);
+      ctx2.scale(1.14, 1.14);
+      const painter = new ProjectedCanvasPainter(ctx2);
+      drawStarterSignalMarker(painter, field, u, p, lane, skin.colors[lane], "note", 1);
+      painter.end();
+    }
+    canvas2.setAttribute("aria-hidden", "true");
+    return canvas2;
+  });
+  host.replaceChildren(...canvases);
+  host.dataset.previewGeometry = "starter-signal-3d";
+  host.setAttribute("aria-label", "Starter Signal 3D note preview");
+}
+var SIGNAL_SAMPLE = [
+  { lane: 0, t: 0.62 },
+  { lane: 1, t: 0.25 },
+  { lane: 2, t: 0.14, end: 0.77 },
+  { lane: 3, t: 0.47 }
+];
 function paintHighwayPreview(canvas2, id, skin) {
   const doc = canvas2.ownerDocument;
   const d = Math.min(2, Math.max(1.5, doc.defaultView.devicePixelRatio || 1));
@@ -31731,6 +31758,29 @@ function paintHighwayPreview(canvas2, id, skin) {
   const ctx2 = canvas2.getContext("2d");
   if (!ctx2) return;
   ctx2.setTransform(canvas2.width / WIDTH3, 0, 0, canvas2.height / HEIGHT3, 0, 0);
+  if (skin?.id === "starter-signal") {
+    drawProjectedField(new ProjectedCanvasPainter(ctx2, true), {
+      width: WIDTH3,
+      height: HEIGHT3,
+      direction: "perspective",
+      time: 0,
+      lead: 1,
+      notes: SIGNAL_SAMPLE,
+      visible: (notes) => notes,
+      active: [],
+      pressed: [false, false, false, false],
+      keys: [],
+      skin,
+      highwaySkin: id,
+      doc
+    });
+    canvas2.dataset.previewHighway = id;
+    canvas2.dataset.previewNoteSkin = skin.id;
+    canvas2.dataset.previewGeometry = "starter-signal-3d";
+    canvas2.setAttribute("aria-label", `${HIGHWAY_SKINS[id].label} Perspective preview with Starter Signal 3D taps, a hold note, and receptors`);
+    return;
+  }
+  delete canvas2.dataset.previewGeometry;
   const colors = skin?.colors ?? DEFAULT_COLORS, p = highwayPalette(id, { skinned: Boolean(skin && !skin.native) });
   ctx2.fillStyle = "#101317";
   ctx2.fillRect(0, 0, WIDTH3, HEIGHT3);
@@ -32036,7 +32086,12 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       selectors.notes.value = choices.notes;
       selectors.hud.value = choices.hud;
       refreshSelectMenus(el("skinSelect").closest("dialog"));
-      drawPreview(sprites, noteSkin);
+      if (noteSkin.id === "starter-signal") paintStarterSignalCaps(sprites, noteSkin);
+      else {
+        delete sprites.dataset.previewGeometry;
+        sprites.setAttribute("aria-label", "Note skin preview");
+        drawPreview(sprites, noteSkin);
+      }
       updateHighway();
       feedback.replaceChildren();
       if (hudSkin.native) {
