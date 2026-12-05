@@ -31598,7 +31598,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
      <label class="chart-mode-card"><input type="radio" name="importIntent" value="auto"${intent === "auto" ? " checked" : ""}>
       <span class="chart-mode-copy"><strong>Auto</strong><span class="chart-mode-description">Generate playable charts.</span></span></label>
      <label class="chart-mode-card"><input type="radio" name="importIntent" value="manual"${intent === "manual" ? " checked" : ""}>
-      <span class="chart-mode-copy"><strong>Manual</strong><span class="chart-mode-description">Open a blank chart in Chart Studio.</span></span></label>
+      <span class="chart-mode-copy"><strong>Manual</strong><span class="chart-mode-description">Open a blank chart in the experimental Chart Studio editor.</span></span></label>
     </div>
    </fieldset>
    <label id="importTrimOption" class="import-trim-option"><input id="importTrimAudio" type="checkbox"${options2.trim ? " checked" : ""}><span><strong>Trim intro or outro (optional)</strong><small>Choose the part to keep before continuing. The original stays unchanged.</small></span></label>
@@ -33396,7 +33396,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
          <button id="noteStudioEdit" type="button" class="secondary">Edit selected notes</button>
         </div>
         <section id="noteStudioEditor" class="note-studio" aria-labelledby="noteStudioTitle" hidden>
-         <div class="note-studio-heading"><div><h4 id="noteStudioTitle">3D Note Studio</h4><p>Draw an outline, start from a preset, or convert a transparent 2D note. Your presets stay on this browser.</p></div>
+         <div class="note-studio-heading"><div><h4 id="noteStudioTitle">3D Note Studio</h4><p><strong>Experimental:</strong> Try drawing an outline, editing a preset copy, or converting a transparent 2D note. Complex silhouettes may not convert cleanly. Your presets stay in this browser.</p></div>
           <button id="noteStudioClose" type="button" class="secondary">Close editor</button></div>
          <div class="note-studio-fields">
           <label>Preset name<input id="noteStudioName" maxlength="40" type="text" placeholder="My 3D notes"></label>
@@ -36592,7 +36592,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=729", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=730", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
