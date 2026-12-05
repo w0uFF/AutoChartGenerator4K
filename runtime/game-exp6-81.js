@@ -8180,6 +8180,9 @@ function paintText(ctx2, node, style, owner) {
 function recordedStageDogFrame(dog, pose) {
   if (!STAGE_DOG_REACTION_ORDER.includes(dog)) return null;
   const [kind, index, col] = (pose || "").split(":");
+  if (kind === "tween" && /^[0-5]$/.test(index)) {
+    return { stem: "inbetweens/" + dog, version: 1, columns: 3, rows: 2, row: Math.floor(+index / 3), col: +index % 3, singleDensity: true };
+  }
   if (dog === "husky") {
     if (kind === "miss" || kind === "fall") return { stem: "gamine/" + kind, version: 1, columns: 4, rows: 1, row: 0, col: +col };
     if (/^[0-2]:[0-3]$/.test(pose || "")) return { stem: "gamine/dance", version: 1, columns: 4, rows: 3, row: +kind, col: +index };
@@ -8217,7 +8220,7 @@ function makeRecordedStageDogs(root, actors) {
     if (!idle) return;
     asset(idle);
     if (!sprite.dataset.pose || !sprite.dataset.pose.startsWith("idle:") || actors.motion?.() === "animated") {
-      for (const pose of ["0:0", "miss:0:0", "fall:0:0"]) asset(recordedStageDogFrame(dog, pose));
+      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0"]) asset(recordedStageDogFrame(dog, pose));
     }
   }
   for (const sprite of actors()) loadActor(sprite);
@@ -8290,7 +8293,7 @@ function makeRecordedStageDogs(root, actors) {
       const frame = recordedStageDogFrame(dog, sprite.dataset.pose);
       if (!frame) continue;
       const lower = asset(frame);
-      const higher = box.w > 192 ? asset(frame, true) : null;
+      const higher = box.w > 192 && !frame.singleDensity ? asset(frame, true) : null;
       const image2 = higher?.naturalWidth ? higher : lower;
       if (!image2.complete || !image2.naturalWidth || !(frame.row >= 0 && frame.row < frame.rows && frame.col >= 0 && frame.col < frame.columns)) continue;
       const iw = image2.naturalWidth / frame.columns, ih = image2.naturalHeight / frame.rows;
@@ -34919,7 +34922,7 @@ function mountStageDogStudio(root, dialog) {
     sprite.style.setProperty("--dog-demo-size", (size / 80).toFixed(3));
     for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
     const previewDog = dog === "random" ? randomPreview : dog;
-    if (sprite.dataset.dog !== previewDog) delete sprite.dataset.pose;
+    if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
     if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); }
     sprite.hidden = !enabled.checked;
@@ -34971,7 +34974,7 @@ function mountStageDogStudio(root, dialog) {
     const wall = performance.now() / 1000;
     const pose = miss.disabled ? "still" : playing ? "dance" : "idle";
     if (pose === "idle") col = stageDogIdleFrame(wall);
-    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : wall - missAt, reactionTier, pose);
+    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : wall - missAt, reactionTier, pose, false, null, playing ? clock.now() : NaN);
     raf = requestAnimationFrame(tick);
   }
   function setActive(value) {
@@ -35162,22 +35165,26 @@ function syncStageDog(g) {
   $("game").toggleAttribute("data-center-duel-dogs", Boolean(g?.online && !peer.hidden));
   g?.recordingShell?.toggleAttribute("data-center-duel-dogs", Boolean(g?.online && !peer.hidden));
   if (sprite.hidden) {
+    clearStageDogTween(sprite);
+    clearStageDogTween(peer);
     syncStageDogDensity(sprite, 0, false);
     syncStageDogDensity(peer, 0, false);
     return;
   }
-  if (peer.hidden) syncStageDogDensity(peer, 0, false);
+  if (peer.hidden) { clearStageDogTween(peer); syncStageDogDensity(peer, 0, false); }
   g.stageDogSprite = sprite;
   g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
   const id = stageDogForGame(g);
-  if (sprite.dataset.dog !== id) delete sprite.dataset.pose;
+  if (sprite.dataset.dog !== id) { clearStageDogTween(sprite); delete sprite.dataset.pose; }
   sprite.dataset.dog = id;
   const nameplate = sprite.querySelector(".stage-dog-nameplate");
   if (nameplate) textIfChanged(nameplate, stageDogDisplayName(id));
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
+  if (mode === "animated" && !stageDogReducedMotion.matches) { primeStageDogTween(id); if (!peer.hidden) primeStageDogTween(otherDog); }
   if (!peer.hidden && peer.dataset.dog !== otherDog) {
+    clearStageDogTween(peer);
     delete peer.dataset.pose;
     peer.dataset.dog = otherDog;
     primeStageDogReaction(peer.dataset.dog);
@@ -35207,6 +35214,9 @@ function drawStageDog(g, time) {
   const draw = (target, state, strength, variation) => {
     if (!target || target.hidden) return;
     if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
+    if (target === sprite && (g.life?.left === 0 || g.failedReplayEnd != null && time >= g.failedReplayEnd - .001)) {
+      return paintDancer(target,0,-1,false,0,1,3,"idle",true,1);
+    }
     if (state?.missed) {
       return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
     }
@@ -35217,7 +35227,7 @@ function drawStageDog(g, time) {
     if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
     const { col, bar } = stageDogCue(g, time, strength);
     const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
-    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity);
+    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity, 1, "dance", false, null, time);
   };
   draw(sprite, g.stageDogReactOwn, hp, 0);
   draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
@@ -35311,7 +35321,7 @@ function queueStageMiss(g, who, time, streak) {
   state.tier = tier;
   if (tier === 3) state.fallen = true;
 }
-function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, pose = "dance", latched = false, bridgeFrame = null) {
+function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, pose = "dance", latched = false, bridgeFrame = null, time = NaN) {
   const level = Math.min(3, Math.max(1, tier)), duration = STAGE_DOG_MISS_DURATIONS[level - 1];
   if (missTime >= 0 && (latched || missTime < duration)) {
     let index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
@@ -35332,6 +35342,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, po
         : u < .18 ? 0 : u < .43 ? 1 : u < .76 ? 2 : 3);
       const key = kind + ":" + index + ":" + frame;
       if (image?.complete && image.naturalWidth) {
+        clearStageDogTween(sprite);
         if (sprite.dataset.pose !== key) {
           sprite.dataset.reaction = kind === "fall" ? "fall-" + group : group;
           sprite.style.backgroundPosition = (frame / 3 * 100) + "% " + ((index % 4) / 3 * 100) + "%";
@@ -35342,7 +35353,7 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, po
     }
   }
   delete sprite.dataset.reaction;
-  paintDogPose(sprite, col, bar, accent, variation, pose);
+  paintDogPose(sprite, col, bar, accent, variation, pose, time);
 }
 const STAGE_DOG_ROUTINES = [
   [0,1,2,3,0,3,2,1],
@@ -35396,10 +35407,53 @@ function stageDogCue(g, time, hp = 1) {
   }
   return { col, bar };
 }
-function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance") {
+const STAGE_DOG_TWEEN_PAIRS = ["01","02","03","12","13","23"];
+const stageDogTweenImages = new Map(), stageDogTweens = new WeakMap();
+function clearStageDogTween(sprite) {
+  stageDogTweens.delete(sprite);
+  if (!sprite.dataset.tween) return;
+  delete sprite.dataset.tween;
+  sprite.style.removeProperty("background-image");
+  sprite.style.removeProperty("background-size");
+}
+function primeStageDogTween(id) {
+  if (!STAGE_DOG_REACTION_ORDER.includes(id)) return null;
+  let img = stageDogTweenImages.get(id);
+  if (!img) {
+    img = new Image();
+    img.src = new URL("../assets/side-stage/inbetweens/" + id + ".webp?v=1", import.meta.url).href;
+    stageDogTweenImages.set(id,img);
+  }
+  return img;
+}
+function drawStageDogTween(sprite,key,time) {
+  const valid = Number.isFinite(time) && /^0:[0-3]$/.test(key);
+  const old = sprite.dataset.pose ?? "", id = sprite.dataset.dog;
+  if (!valid) { clearStageDogTween(sprite); return false; }
+  const pending = stageDogTweens.get(sprite);
+  if (pending) {
+    if (pending.id === id && pending.target === key && time >= pending.start && time < pending.end) return true;
+    clearStageDogTween(sprite);
+    return false;
+  }
+  const img = primeStageDogTween(id);
+  if (!img?.complete || !img.naturalWidth || old === key || !/^0:[0-3]$/.test(old)) return false;
+  const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
+  if (step < 0 || step === 2) return false;
+  const end = time + .075;
+  stageDogTweens.set(sprite,{id,target:key,start:time,end});
+  sprite.dataset.tween = "true";
+  sprite.dataset.pose = "tween:" + step;
+  sprite.style.backgroundImage = 'url("' + img.src + '")';
+  sprite.style.backgroundSize = "300% 200%";
+  sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
+  return true;
+}
+function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", time = NaN) {
   const id = sprite.dataset.dog;
   const idle = pose === "idle" || pose === "still";
   if (idle) {
+    clearStageDogTween(sprite);
     const frame = pose === "still" ? 0 : Math.max(0, Math.min(2, col));
     const key = "idle:" + id + ":" + frame;
     if (sprite.dataset.pose === key) return;
@@ -35421,6 +35475,7 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance") {
     if (["beagle", "staffie"].includes(id) && col === 2) col = 1;
   }
   const key = row + ":" + col;
+  if (drawStageDogTween(sprite,key,time)) return;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
   sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / extra * 100) + "%";
   sprite.dataset.pose = key;
@@ -39470,6 +39525,7 @@ function startNextCampaignTrack(g) {
 }
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
+  drawStageDog(g,g.clock.now());
   if (g.autoVideo) stopAutoVideo(g, "Recording cancelled because the track ended early.");
   g.ended = true;
   g.clock.pause();
@@ -39491,35 +39547,36 @@ function failSoloLife(g) {
   const hasReplay = Array.isArray(failed.run?.events);
   const historyNote = failed.stored ? "This attempt is saved in History." : "This attempt is available in History for this session.";
   const where = g.mode === "campaign" ? "Campaign progress and scores are unchanged." : "Your best scores are unchanged.";
-  const sprite = g.stageDogSprite;
-  const showFall = sprite && !sprite.hidden && getComputedStyle(sprite).display !== "none" &&
-    g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
+  const dog = stageDogForGame(g);
+  const showFall = stageDogMode(store.settings.stageDogMotion) === "animated" && !stageDogReducedMotion.matches &&
+    STAGE_DOG_TUMBLE_ORDER.includes(dog);
   modalOpen(
     `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
     <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
     { soloLifeRetry: restart, soloLifeLeave: leavePlaySession, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
-  if (showFall) playSoloHpFall(g, sprite.dataset.dog);
+  if (showFall) playSoloHpFall(g, dog);
 }
 function playSoloHpFall(g, dog) {
-  const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
-  if (!sprite || i < 0) return;
-  const group = stageDogReactionGroup(i);
-  const tumbleAsset = dog === "husky" ? "gamine/fall.webp?v=1" : "tumble-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3");
-  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/" + tumbleAsset, import.meta.url).href}")`;
-  sprite.style.backgroundSize = dog === "husky" || group === "c" ? "400% 100%" : "400% 400%";
+  const sprite = $("soloHpFall"), index = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
+  if (!sprite || index < 0) return;
+  const frame = recordedStageDogFrame(dog,"fall:" + index + ":1");
+  if (!frame) return;
+  const asset = new URL("../assets/side-stage/" + frame.stem + ".webp?v=" + frame.version,import.meta.url);
+  sprite.style.backgroundImage = 'url("' + asset.href + '")';
+  sprite.style.backgroundSize = frame.columns * 100 + "% " + frame.rows * 100 + "%";
+  const y = frame.rows > 1 ? frame.row * 100 / (frame.rows - 1) : 0;
+  sprite.style.backgroundPosition = "0% " + y + "%";
   const started = performance.now();
   function draw(now) {
     if (game !== g || !modal.open || !sprite.isConnected) return;
     if (stageDogReducedMotion.matches) { sprite.hidden = true; return; }
-    const age = now - started;
-    // Leave the dog sitting on the failure screen; do not loop or animate recovery.
-    const pose = age < 170 ? 0 : 1;
-    sprite.style.backgroundPosition = (pose * 100 / 3) + "% " + ((i % 4) * 100 / 3) + "%";
-    if (age < 170) requestAnimationFrame(draw);
+    if (now - started < 150) { requestAnimationFrame(draw); return; }
+    sprite.style.backgroundPosition = frame.col * 100 / (frame.columns - 1) + "% " + y + "%";
+    sprite.dataset.pose = "sitting";
   }
-  draw(started);
+  requestAnimationFrame(draw);
 }
 function partyHistoryEntry(g, date = new Date().toISOString()) {
   const online = g.online;
