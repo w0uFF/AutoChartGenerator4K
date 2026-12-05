@@ -320,7 +320,6 @@
     <h1 id="playerGuideTitle" tabindex="-1">Player Guide</h1>
     <p>Four lanes. One key per lane. Start with an Easy chart and find a speed that feels right.</p></div>
     <div class="guide-hero-actions">
-      <button class="primary" type="button" id="guidePlay">Go to Free Play</button>
       <button class="secondary" type="button" id="guideBack">Main menu</button>
     </div>
   </div>
@@ -390,16 +389,18 @@
       </div>
     </details>
   </section>
-  <section aria-labelledby="guide-topics-title">
-    <h2 id="guide-topics-title">More about WuffBeat</h2>
-    <div class="guide-topics">
-      <div class="guide-topic-card guide-topic-wide"><details><summary>Find a song in Free Play</summary>
+  <section class="guide-start" aria-labelledby="guide-start-title">
+    <h2 id="guide-start-title">Find a song in Free Play</h2>
         <p>Choose a song from the list on the left. On the right, pick a difficulty and select <strong>Play Track</strong>.</p>
         <figure class="guide-library">
           <img src="assets/guide/pick-a-track.webp" width="800" height="507" loading="lazy" decoding="async" alt="Free Play: a selected song in the list on the left, with the difficulty choices and Play Track on the right.">
           <div class="guide-spot guide-library-song" aria-hidden="true"></div><div class="guide-spot guide-library-difficulty" aria-hidden="true"></div><div class="guide-spot guide-library-play" aria-hidden="true"></div>
         </figure>
-      </details><button class="secondary guide-topic-jump" type="button" aria-label="Open Free Play" title="Open Free Play" data-guide-jump="free"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
+    <button class="primary" type="button" id="guidePlay">Go to Free Play</button>
+  </section>
+  <section aria-labelledby="guide-topics-title">
+    <h2 id="guide-topics-title">More about WuffBeat</h2>
+    <div class="guide-topics">
       <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Clear the three Starter tracks to unlock more campaigns. Medals unlock themed cosmetics.</p></details><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
       <div class="guide-topic-card"><details><summary>Play with a friend</summary><p>Create a private Multiplayer room, share the six-character code, pick a chart, and ready up. Play a duel or progress through Campaign together.</p></details><button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
       <div class="guide-topic-card"><details><summary>Create &amp; import charts</summary><p>For your own audio, choose <strong>Import or generate</strong> in Free Play. To build a chart by hand, open Chart Studio. You can also import or export compatible osu!mania 4K maps.</p></details><button class="secondary guide-topic-jump" type="button" aria-label="Open Chart Studio" title="Open Chart Studio" data-guide-jump="studio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
@@ -411,7 +412,7 @@
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.01 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.02 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
