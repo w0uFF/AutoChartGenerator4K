@@ -246,8 +246,9 @@ function makeBeatGuideGrid(chart, buffer, { estimate = estimatePreviewGrid } = {
     }
     return { segments: [segment(phase2, p, 4)], duration, estimated: true };
   }
-  const phase = validPeriod(period) ? notePhase(chart.notes, period) : null;
-  return phase === null ? null : { segments: [segment(phase, period, 4)], duration, estimated: true };
+  if (!validPeriod(period)) return null;
+  const phase = notePhase(chart.notes, period) ?? wrap(chart.notes?.find((note) => Number.isFinite(note?.t))?.t ?? 0, period);
+  return { segments: [segment(phase, period, 4)], duration, estimated: true };
 }
 function forEachBeatGuide(grid, time, lead, visit) {
   if (!grid || !Number.isFinite(time) || !Number.isFinite(lead) || lead <= 0) return;
@@ -331,7 +332,11 @@ function initialSkinSettings(saved, existing = false) {
     gameplayBackgroundSkin: saved?.gameplayBackgroundSkin ?? base2.background
   };
 }
-var notesRequirePerspective = (id) => id === "starter-signal";
+const DEFAULT_3D_NOTES = "starter-signal";
+const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D"});
+var notesRequirePerspective = (id) => id === DEFAULT_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id);
+const is3DNotesExtra = (id) => Object.hasOwn(EXTRA_3D_NOTES, id);
+const uses3DNotes = (id, direction) => (direction === "perspective") === notesRequirePerspective(id);
 
 // src/live-skins.js
 var ROLES = ["notes", "hud"];
@@ -2019,6 +2024,8 @@ function updateCampaignRewards(store2, tracks2) {
   }) };
 }
 function campaignSkinSelectable(store2, id, role) {
+  if (is3DNotesExtra(id)) return role === "notes";
+  if (id === DEFAULT_3D_NOTES && role === "notes" && store2.settings?.direction === "perspective") return true;
   const unlocked = Array.isArray(store2.campaignRewards?.unlocked) ? store2.campaignRewards.unlocked : [];
   if (progressiveIds.has(id)) {
     const reward2 = assetRewards.get(id + ":" + role);
@@ -3495,7 +3502,7 @@ var image = (url2) => new Promise((resolve, reject) => {
 var registryPromise;
 var cache2 = /* @__PURE__ */ new Map([["original", Promise.resolve(ORIGINAL)]]);
 function listSkins() {
-  return registryPromise ??= json(new URL("registry.json?v=673", base)).then((items2) => items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item)).catch((e) => {
+  return registryPromise ??= json(new URL("registry.json?v=673", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
     registryPromise = null;
     throw e;
   });
@@ -3504,6 +3511,7 @@ function loadSkin(id) {
   if (id?.startsWith("osu-") || id?.startsWith("wb-")) return loadManiaSkin(id);
   if (cache2.has(id)) return cache2.get(id);
   const p = (async () => {
+    if (is3DNotesExtra(id)) return { ...await loadSkin(DEFAULT_3D_NOTES), id, name: EXTRA_3D_NOTES[id] };
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
@@ -3534,6 +3542,7 @@ function spriteSize(skin, lw) {
   return [w, w / skin.noteAspect];
 }
 function drawPreview(host, skin) {
+  if (notesRequirePerspective(skin.id)) return paintStarterSignalCaps(host, skin);
   host.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const c = document.createElement("canvas");
@@ -3574,14 +3583,14 @@ var hasAccuracy = (value) => Number.isFinite(value) && value >= 0 && value <= 10
 var opponentAccuracy = (value) => hasAccuracy(value) ? value.toFixed(2) + "%" : "\u2014";
 var official = new Map(CAMPAIGN_REWARDS.map(({ id, role }) => [id, role]));
 function publicOpponentAppearance(appearance) {
-  const known = (id, role) => official.get(id) === role ? id : ARROW;
+  const known = (id, role) => official.get(id) === role || role === "notes" && notesRequirePerspective(id) ? id : ARROW;
   return { notes: known(appearance?.notes, "notes"), hud: known(appearance?.hud, "hud") };
 }
 // Only package-owned cosmetic IDs cross the wire. Imported files are never sent or selected by the receiver.
 var PUBLIC_DUEL_SKINS = new Set(["original", ARROW, "glass-circuit", "ember-glyph", "quartz-pulse", "ethereal-prism"]);
 var PUBLIC_DUEL_CAMPAIGN_SKINS = new Set(CAMPAIGN_REWARDS.filter(({role}) => role === "notes" || role === "hud").map(({id, assetId, role}) => (assetId ?? id) + ":" + role));
 function publicDuelAppearance(appearance) {
-  const valid = (id, role) => typeof id === "string" && (PUBLIC_DUEL_SKINS.has(id) || PUBLIC_DUEL_CAMPAIGN_SKINS.has(id + ":" + role)) ? id : ARROW;
+  const valid = (id, role) => typeof id === "string" && (PUBLIC_DUEL_SKINS.has(id) || PUBLIC_DUEL_CAMPAIGN_SKINS.has(id + ":" + role) || role === "notes" && notesRequirePerspective(id)) ? id : ARROW;
   return { notes: valid(appearance?.notes, "notes"), hud: valid(appearance?.hud, "hud"), highway: normalizeHighwaySkin(appearance?.highway) };
 }
 function publicDuelJudgment(kind, time, snapshotTime) {
@@ -8180,6 +8189,7 @@ function makeRecordedStageDogs(root, actors) {
     if (!ownBox) return;
     const selectors = ".game-layout > .game-side > *, .game-top, .custom-hud-layer > *, .solo-life-hud";
     const blocks = [ownBox, peerBox, ...[...root.querySelectorAll(selectors)].map((el) => normalize(el.getBoundingClientRect()))].filter(Boolean);
+    const dockBox = normalize(root.querySelector(".game-top")?.getBoundingClientRect());
     const gap = Math.max(5, 10 * scale), plateRoom = 28 * scale;
     const available = (b) => b && b.w >= 24 && b.x >= 0 && b.y >= 0 && b.x + b.w <= width + .5 && b.y + b.h + plateRoom <= height + .5 &&
       !blocks.some((ob) => b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h + plateRoom > ob.y);
@@ -8195,6 +8205,9 @@ function makeRecordedStageDogs(root, actors) {
       const left = peerBox ? i === 0 : point.x < .5;
       const fromViewport = normalize(sprite.getBoundingClientRect());
       const sameSide = !peerBox || (left ? fromViewport?.x + fromViewport?.w <= field.x : fromViewport?.x >= field.x + field.w);
+      const align = Boolean(peerBox) || point.y >= .999;
+      const dockEdge = dockBox?.y ?? field.y + field.h;
+      if (align && fromViewport) fromViewport.y = dockEdge - fromViewport.h - plateRoom;
       let box = sameSide && available(fromViewport) ? fromViewport : null;
       const columnW = left ? field.x - 2 * gap : width - field.x - field.w - 2 * gap;
       const target = Math.min(field.h * size * aspect, columnW, (height - 2 * gap - plateRoom) * aspect);
@@ -8202,7 +8215,7 @@ function makeRecordedStageDogs(root, actors) {
         for (let w = target; w >= 24 && !box; w -= Math.max(4, target * .06)) {
           const h = w / aspect;
           const px = left ? field.x - gap - w : field.x + field.w + gap;
-          const preferred = Math.max(gap, Math.min(height - h - gap - plateRoom, field.y + (field.h - h) * (peerBox ? .5 : point.y)));
+          const preferred = Math.max(gap, Math.min(height - h - gap - plateRoom, align ? dockEdge - h - plateRoom : field.y + Math.max(0, field.h - h - plateRoom) * point.y));
           const ys = [preferred, ...blocks.flatMap((ob) => [ob.y - h - gap - plateRoom, ob.y + ob.h + gap])];
           for (const py of ys) {
             const next = { x: px, y: py, w, h };
@@ -27562,6 +27575,57 @@ var finishes = [
 var facesTowardEye = ([a, b, c]) => (b[0] - a[0]) * (c[1] - a[1]) < (b[1] - a[1]) * (c[0] - a[0]);
 var shade = (p, points, near, far, alpha = 1) => p.shade ? p.shade(points, near, far, alpha) : p.poly(points, near, alpha);
 var slab = (f, u0, p0, u1, p1, z = 0) => [f.project(u0, p1, z), f.project(u1, p1, z), f.project(u1, p0, z), f.project(u0, p0, z)];
+const FRET_RING = Array.from({length:12}, (_,i) => [Math.cos((i + .5) * Math.PI / 6) * .5, Math.sin((i + .5) * Math.PI / 6) * .5]);
+const BACKSTAGE_SHAPE = [[-.44,.5],[.44,.5],[.5,.4],[.5,-.4],[.44,-.5],[-.44,-.5],[-.5,-.4],[-.5,.4]];
+const PAW_RING = [[-.29,.46],[.29,.46],[.48,.19],[.48,-.14],[.28,-.48],[-.28,-.48],[-.48,-.14],[-.48,.19]];
+const FRET_FINISH = [["#233a1c","#4f6526","#92bd48","#d6ec83","#f5ffd9"],["#422329","#8f3442","#de6574","#f69c94","#ffe8df"],["#463519","#87651f","#d5a841","#ffe3a2","#fff6da"],["#213547","#365f88","#549ccc","#a8d7f0","#e6faff"]];
+function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style) {
+  const fret = style === "stadium-frets-3d", paw = style === "pawprint-3d";
+  const [shell, flank, satin, light, ink] = (fret ? FRET_FINISH : finishes)[lane];
+  const receptor = role === "receptor", halo = role === "splash", tail = role === "tail", held = role === "head", dark = receptor && !pressed;
+  const scale = tail ? .54 : halo ? 1.10 : 1;
+  const width = (fret ? .164 : paw ? .179 : .213) * scale, depth = (fret ? .045 : paw ? .048 : .036) * scale / Math.sqrt(field.depthScale(p));
+  const z = (receptor ? .011 : .027) * scale;
+  const model = fret ? FRET_RING : paw ? PAW_RING : BACKSTAGE_SHAPE;
+  const ring = (outline, cx, cy, sw, sh, lift) => outline.map(([x,y]) => field.project(u + (cx + x * sw) * width, p + (cy + y * sh) * depth, lift));
+  const wall = (bottom, top, stone, side) => {
+    for (let i=0;i<top.length;i++) {
+      const j=(i+1)%top.length, face=[bottom[i],bottom[j],top[j],top[i]];
+      if (facesTowardEye(face)) painter.poly(face, i===0 ? stone : side, alpha);
+    }
+  };
+  if (halo) {
+    const outer=ring(model,0,0,1.08,1.12,.013), inner=ring(model,0,0,.91,.94,.013);
+    for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;painter.poly([outer[i],outer[j],inner[j],inner[i]],light,alpha*.6);}
+    return;
+  }
+  const foot=ring(model,0,0,1,1,0), bevel=ring(model,0,0,1,1,z*.64), top=ring(model,0,0,.91,.87,z);
+  if(!receptor) painter.poly(ring(model,0,0,1.12,1.14,-.001),"#04040a",alpha*.55);
+  wall(foot, bevel, "#0b111c", shell);
+  wall(bevel, top, dark ? flank : satin, flank);
+  shade(painter, top, dark ? "#171e28" : shell, dark ? "#283340" : flank, alpha);
+  if (paw) {
+    const pads=[[-.28,-.13,.22,.33],[-.09,-.29,.20,.32],[.11,-.29,.20,.32],[.29,-.13,.22,.33],[0,.16,.53,.49]];
+    for (const [x,y,w,h] of pads) {
+      const lift=z+(dark?.003:.009);
+      const base=ring(FRET_RING,x,y,w,h,z), pad=ring(FRET_RING,x,y,w*.94,h*.94,lift);
+      wall(base,pad,dark?flank:satin,flank);
+      shade(painter,pad,dark?satin:light,dark?flank:satin,alpha);
+    }
+  } else if (fret) {
+    painter.poly(ring(FRET_RING,0,0,.73,.72,z+.001), dark ? satin : light, alpha);
+    shade(painter,ring(FRET_RING,0,0,.52,.52,z+.004),dark?"#1b2431":satin,dark?shell:light,alpha);
+    if (!dark) painter.poly(ring(FRET_RING,0,.05,.22,.18,z+.005),ink,alpha*.9);
+  } else {
+    shade(painter,ring(BACKSTAGE_SHAPE,0,0,.81,.62,z+.003),dark?"#1b2531":satin,dark?flank:light,alpha);
+    painter.poly(ring(BACKSTAGE_SHAPE,0,.29,.78,.10,z+.003),dark?satin:ink,alpha*.88);
+    if (held) for (const d of [-.16,.16]) painter.poly(ring(BACKSTAGE_SHAPE,d,0,.09,.43,z+.004),shell,alpha);
+  }
+}
+function draw3DNote(painter, field, u, p, lane, color, role, alpha, pressed, style) {
+  if (!is3DNotesExtra(style)) return drawStarterSignalMarker(painter,field,u,p,lane,color,role,alpha,pressed);
+  drawAlt3DMarker(painter,field,u,p,lane,role,alpha,pressed,style);
+}
 function drawStarterSignalMarker(painter, field, u, p, lane, color2, role, alpha, pressed2 = false) {
   const receptor = role === "receptor", tail = role === "tail", splash = role === "splash";
   const [shell, flank, satin, light, ink] = finishes[lane];
@@ -27775,7 +27839,9 @@ function flatSprite(painter, image2, x, y, w, h, alpha = 1, angle = 0) {
 function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera }) {
   const f = projectedPlayfield(width, height, direction, camera), [far, near] = f.bounds;
   const colors = skin?.colors ?? COLORS3;
-  const starterSignal = f.perspective && skin?.id === "starter-signal";
+  const starterSignal = f.perspective;
+  const noteStyle = notesRequirePerspective(skin?.id) ? skin.id : DEFAULT_3D_NOTES;
+  if (!f.perspective && notesRequirePerspective(skin?.id)) skin = null;
   const starterDeck = f.perspective && highwaySkin === "starter-signal";
   const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY, { bridge, beam } = surface;
   const deck = !starterDeck && painter.textureQuad ? highwayDeckArt(highwaySkin, doc, f.perspective) : null;
@@ -27808,10 +27874,6 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   else {
     if (f.perspective) {
       prism(painter, f, -0.035, far, 1.035, near, -0.039, -6e-3, bridge, 0.98);
-      for (const p of [0.13, 0.43, 0.7, 0.91, 1.048]) {
-        prism(painter, f, -0.063, p - 0.012, 1.063, p + 0.012, -0.052, -0.011, bridge, 0.94);
-        painter.poly(quad(f, -0.057, p - 2e-3, 1.057, p, -8e-3), "#678697", 0.68);
-      }
     }
     if (deck) {
       if (f.perspective) {
@@ -27834,8 +27896,6 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
         prism(painter, f, a, far, b, near, -0.028, 0.015, beam, 0.98);
         painter.poly(quad(f, a + 6e-3, far, b - 6e-3, near, 0.016), surface.accent, 0.62);
       }
-      for (const p of [0.12, 0.3, 0.49, 0.66, 0.8, 0.91, 1.06])
-        drawPoly(0, p - 15e-4, 1, p + 15e-4, "#7997a9", p < 0.7 ? 0.13 : 0.22);
     }
   }
   if (guides) forEachBeatGuide(guides, time, lead, (at, bar) => {
@@ -27851,7 +27911,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   } else drawPoly(0, 1 - hitWidth, 1, 1 + hitWidth, surface.hit, surface.hitAlpha);
   for (let i = 0; i < 4; i++) {
     const u = noteU(i), sprite2 = starterSignal ? null : skin?.sprites[pressed2[i] ? skin.pressed[i] : skin.idle[i]];
-    if (starterSignal) drawStarterSignalMarker(painter, f, u, 1, i, colors[i], "receptor", 1, pressed2[i]);
+    if (starterSignal) draw3DNote(painter, f, u, 1, i, colors[i], "receptor", 1, pressed2[i], noteStyle);
     else if (f.perspective) marker(u, 1, sprite2, pressed2[i] ? "#defaf1" : colors[i], 1.04, pressed2[i] ? 1 : 0.88, 0, "receptor");
     else if (!sprite2) {
       marker(u, 1, null, colors[i], 1.22, pressed2[i] ? 0.9 : 0.66);
@@ -27869,7 +27929,13 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     if (Number.isFinite(tail) && n.end > n.t && p >= far && tail <= near) {
       const p0 = Math.max(far, tail), p1 = Math.min(near, p), half = clamp6(noteW / f.span * 0.25, 0.015, 0.065);
       if (p1 >= p0) {
-        if (starterSignal) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
+        if (starterSignal && noteStyle === DEFAULT_3D_NOTES) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
+        else if (starterSignal) {
+          const [shell,flank,satin,light] = (noteStyle === "stadium-frets-3d" ? FRET_FINISH : finishes)[n.lane];
+          const w = noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021;
+          prism(painter, f, u-w, p0, u+w, p1, 0, .014, {front:shell,side:flank,top:isHeld?light:satin}, isHeld?.99:.86);
+          painter.poly(quad(f,u-w*.3,p0,u+w*.3,p1,.015),light,isHeld?.92:.65);
+        }
         else if (f.perspective) {
           prism(painter, f, u - half * 0.8, p0, u + half * 0.8, p1, 0, 0.014, { front: "#203c52", side: "#2e4f65", top: color2 }, isHeld ? 0.97 : 0.71);
           painter.poly(quad(f, u - half * 0.25, p0, u + half * 0.25, p1, 0.015), "#e1faff", isHeld ? 0.86 : 0.5);
@@ -27878,7 +27944,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
           drawPoly(u - half * 0.25, p0, u + half * 0.25, p1, "#e1faff", isHeld ? 0.86 : 0.5);
         }
         if (tail >= far) {
-          if (starterSignal) drawStarterSignalMarker(painter, f, u, tail, n.lane, color2, "tail", 1);
+          if (starterSignal) draw3DNote(painter, f, u, tail, n.lane, color2, "tail", 1, false, noteStyle);
           else marker(u, tail, skin?.sprites[skin.hold?.tail?.[n.lane]], color2, 0.51, 0.95, travelAngle, "tail");
         }
       }
@@ -27888,7 +27954,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   if (f.perspective) prepared.sort((a, b) => a[2] - b[2]);
   for (const [n, u, p, color2] of prepared) {
     if (starterSignal) {
-      drawStarterSignalMarker(painter, f, u, p, n.lane, color2, n.end > n.t ? "head" : "note", 1);
+      draw3DNote(painter, f, u, p, n.lane, color2, n.end > n.t ? "head" : "note", 1, false, noteStyle);
       continue;
     }
     const id = n.end && skin?.hold ? skin.hold.head[n.lane] : skin?.tap[n.lane];
@@ -27897,7 +27963,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   if (skin && splashAlpha) for (let i = 0; i < 4; i++) {
     const alpha = splashAlpha(i, time);
     if (alpha <= 0) continue;
-    if (starterSignal) drawStarterSignalMarker(painter, f, noteU(i), 1, i, colors[i], "splash", alpha);
+    if (starterSignal) draw3DNote(painter, f, noteU(i), 1, i, colors[i], "splash", alpha, false, noteStyle);
     else marker(noteU(i), 1, skin.sprites[skin.splash[i]], colors[i], 1.35, alpha, f.horizontal ? travelAngle : 0, "splash");
   }
   painter.end();
@@ -29179,7 +29245,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .5 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -29197,6 +29263,7 @@ s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
 s.stageDog = stageDogChoice(s.stageDog);
 s.stageDogMotion = stageDogMode(s.stageDogMotion);
+if (s.stageDogPosition?.x === .62 && s.stageDogPosition?.y === .5) s.stageDogPosition = { x: .62, y: 1 };
 s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
 s.soloHealthEnabled = s.soloHealthEnabled !== false;
@@ -29210,6 +29277,10 @@ s.gameplayBackgroundOverrides = normalizeBackgroundOverrides(s.gameplayBackgroun
 s.menuTheme = "calm";
 s.soundFx = normalizeSoundFx(s.soundFx);
 s.direction = normalizeScrollDirection(s.direction);
+s.flatDirection = s.direction !== "perspective" ? s.direction : normalizeScrollDirection(s.flatDirection === "perspective" ? "down" : s.flatDirection);
+s.flatNoteSkin = !notesRequirePerspective(s.skinId) ? s.skinId : !notesRequirePerspective(s.flatNoteSkin) ? s.flatNoteSkin ?? DEFAULT_APPEARANCE_PRESET.notes : DEFAULT_APPEARANCE_PRESET.notes;
+if (s.direction === "perspective" && !notesRequirePerspective(s.skinId)) s.skinId = DEFAULT_3D_NOTES;
+if (s.direction !== "perspective" && notesRequirePerspective(s.skinId)) s.skinId = s.flatNoteSkin;
 const oldDefaultCamera = s.perspectiveCameraVersion !== 2 && s.perspectiveCamera?.tilt === 0 && s.perspectiveCamera?.depth === 50;
 s.perspectiveCamera = normalizePerspectiveCamera(oldDefaultCamera ? null : s.perspectiveCamera);
 s.perspectiveCameraVersion = 2;
@@ -32503,17 +32574,21 @@ var LANE = WIDTH3 / 4;
 var HIT4 = HEIGHT3 * 0.82;
 var DEFAULT_COLORS = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
 function paintStarterSignalCaps(host, skin) {
-  const doc = host.ownerDocument, field = projectedPlayfield(320, 210, "perspective");
+  const field = projectedPlayfield(410, 600, "perspective");
   const canvases = Array.from({ length: 4 }, (_, lane) => {
-    const canvas2 = doc.createElement("canvas"), u = (lane + 0.5) / 4, p = 0.94;
-    canvas2.width = canvas2.height = 72;
-    const ctx2 = canvas2.getContext("2d");
-    if (ctx2) {
-      const [x, y] = field.project(u, p, 0.012);
-      ctx2.translate(36 - x * 1.14, 36 - y * 1.14);
-      ctx2.scale(1.14, 1.14);
-      const painter = new ProjectedCanvasPainter(ctx2);
-      drawStarterSignalMarker(painter, field, u, p, lane, skin.colors[lane], "note", 1);
+    const canvas2 = host.ownerDocument.createElement("canvas"), u = .5, p = .94;
+    canvas2.width = 152;
+    canvas2.height = 154;
+    const c = canvas2.getContext("2d");
+    if (c) {
+      const [x,y] = field.project(u, 1);
+      const painter = new ProjectedCanvasPainter(c);
+      c.translate(76 - x * 1.48, 117 - y * 1.48);
+      c.scale(1.48, 1.48);
+      shade(painter,quad(field,.36,.83,.64,1.027),"#151420","#262332",.92);
+      painter.poly(quad(field,.365,.997,.635,1.003),"#a9937f",.59);
+      draw3DNote(painter,field,u,1,lane,skin.colors[lane],"receptor",1,false,skin.id);
+      draw3DNote(painter,field,u,p,lane,skin.colors[lane],"note",1,false,skin.id);
       painter.end();
     }
     canvas2.setAttribute("aria-hidden", "true");
@@ -32521,7 +32596,8 @@ function paintStarterSignalCaps(host, skin) {
   });
   host.replaceChildren(...canvases);
   host.dataset.previewGeometry = "starter-signal-3d";
-  host.setAttribute("aria-label", "Starter Signal 3D note preview");
+  host.dataset.notePreset = skin.id;
+  host.setAttribute("aria-label", skin.name + " 3D notes and receptors preview");
 }
 var SIGNAL_SAMPLE = [
   { lane: 0, t: 0.62 },
@@ -32529,7 +32605,32 @@ var SIGNAL_SAMPLE = [
   { lane: 2, t: 0.14, end: 0.77 },
   { lane: 3, t: 0.47 }
 ];
-function paintHighwayPreview(canvas2, id, skin) {
+const CAMERA_DEMO_NOTES = Array.from({ length: 22 }, (_, i) => ({
+  lane: [0, 2, 1, 3, 0, 1, 2, 3][i % 8], t: i * .25 + .125, ...(i % 8 === 2 ? { end: i * .25 + .875 } : {})
+}));
+const CAMERA_DEMO_GRID = { segments: [{ t: 0, period: .5, meter: 4 }], duration: 6, estimated: false };
+function paintCameraDemo(canvas2, id, skin, { camera, time = .16, lead = 1.55, guides = true, keys = [] } = {}) {
+  const w = 360, h = 525, ctx2 = canvas2.getContext("2d");
+  if (!ctx2) return;
+  if (canvas2.width !== w || canvas2.height !== h) { canvas2.width = w; canvas2.height = h; }
+  ctx2.setTransform(1, 0, 0, 1, 0, 0);
+  ctx2.globalAlpha = 1;
+  drawProjectedField(new ProjectedCanvasPainter(ctx2, true), {
+    width: w, height: h, direction: "perspective", camera, time, lead, notes: CAMERA_DEMO_NOTES,
+    visible: (notes, t, ahead) => notes.filter((n) => (n.end ?? n.t) >= t - .08 && n.t <= t + ahead + .04),
+    active: [], pressed: [false, false, false, false], keys, skin: skin?.native ? null : skin,
+    highwaySkin: id, doc: canvas2.ownerDocument, guides: guides ? CAMERA_DEMO_GRID : null
+  });
+  canvas2.dataset.previewHighway = id;
+  canvas2.dataset.previewNoteSkin = skin?.id ?? "";
+  canvas2.dataset.previewGeometry = "live-perspective";
+}
+function paintHighwayPreview(canvas2, id, skin, cameraView) {
+  if (cameraView) {
+    paintCameraDemo(canvas2, id, skin, cameraView);
+    canvas2.setAttribute("aria-label", `${HIGHWAY_SKINS[id].label} Perspective preview`);
+    return;
+  }
   const doc = canvas2.ownerDocument;
   const d = Math.min(2, Math.max(1.5, doc.defaultView.devicePixelRatio || 1));
   canvas2.width = Math.round(WIDTH3 * d);
@@ -32781,15 +32882,34 @@ var skinLibraryMarkup = `
   <p id="skinLocalStatus" role="status"></p>
   <p id="skinActionStatus" role="status"></p>
  </div>`;
-function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, skinAllowed = () => true, onRemoved = () => {
+function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, flatNoteSkin, isPerspective = () => false, skinAllowed = () => true, onRemoved = () => {
 }, onNotesChanged = () => {
-}, applyNoteChoice = (_id, apply) => apply() }) {
+}, applyNoteChoice = (_id, apply) => apply(), cameraView = () => null, onHighwayPreview = () => {} }) {
   const selectors = { notes: el("skinSelect"), hud: el("hudSelect") };
   const sharing = el("existingSkin"), maniaTarget2 = el("maniaExportTarget");
   const status = el("skinActionStatus"), localStatus = el("skinLocalStatus"), notice = el("skinNotice"), sprites = el("skinPreview"), feedback = el("hudPreview");
   let choices = { notes, hud }, models = {}, token = 0, busy2 = false;
   const highway = el("highwaySkin"), highwayPreview = el("highwayPreview"), presetChoice = el("appearancePreset");
   let choicesReady = false, acceptedNotes = notes;
+  let previousFlat = notesRequirePerspective(notes) ? flatNoteSkin ?? DEFAULT_APPEARANCE_PRESET.notes : notes;
+  let previous3D = notesRequirePerspective(notes) ? notes : DEFAULT_3D_NOTES;
+  const syncNoteOptions = () => {
+    for (const option of selectors.notes.options) {
+      option.disabled = isPerspective() ? !notesRequirePerspective(option.value) :
+        notesRequirePerspective(option.value) && (is3DNotesExtra(option.value) || !skinAllowed(option.value, "notes"));
+    }
+    refreshSelectMenus(selectors.notes);
+  };
+  function enforceNotesForView() {
+    const id = selectors.notes.value;
+    if (isPerspective()) {
+      if (id && !notesRequirePerspective(id)) previousFlat = id;
+      selectors.notes.value = notesRequirePerspective(id) ? id : selectedOption(selectors.notes, previous3D) ? previous3D : DEFAULT_3D_NOTES;
+    } else if (notesRequirePerspective(id)) {
+      selectors.notes.value = selectedOption(selectors.notes, previousFlat) ? previousFlat : DEFAULT_APPEARANCE_PRESET.notes;
+    }
+    syncNoteOptions();
+  }
   const selectedOption = (select, id) => [...select.options].some((option) => option.value === id);
   const optionByRole = { ...selectors, highway, background: el("gameplayBackgroundSkin") };
   const canApplyPreset = (set2) => appearancePresetSelectable(set2, (id, role) => skinAllowed(id, role) && selectedOption(optionByRole[role], id));
@@ -32804,11 +32924,14 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
   }
   function updateHighway() {
     const id = allowedHighway(highway.value);
-    paintHighwayPreview(highwayPreview, id, models.notes);
+    paintHighwayPreview(highwayPreview, id, models.notes, cameraView());
     if (HIGHWAY_SKINS[id].art) void preloadHighwayArt(id, highwayPreview.ownerDocument).then(() => {
-      if (highwayPreview.isConnected && normalizeHighwaySkin(highway.value) === id)
-        paintHighwayPreview(highwayPreview, id, models.notes);
+      if (highwayPreview.isConnected && normalizeHighwaySkin(highway.value) === id) {
+        paintHighwayPreview(highwayPreview, id, models.notes, cameraView());
+        onHighwayPreview(id, models.notes);
+      }
     });
+    onHighwayPreview(id, models.notes);
     el("highwayHint").textContent = HIGHWAY_SKINS[id].hint;
     syncPreset();
   }
@@ -32849,6 +32972,9 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     for (const id of ["exportWuffBeatSkin", "exportOsuManiaSkin"]) el(id).disabled = busy2 || !shareable.some((skin) => skin.id === sharing.value);
   }
   async function previews() {
+    enforceNotesForView();
+    if (isPerspective() && notesRequirePerspective(selectors.notes.value)) previous3D = selectors.notes.value;
+    if (!isPerspective() && selectors.notes.value && !notesRequirePerspective(selectors.notes.value)) previousFlat = selectors.notes.value;
     const nonce2 = ++token;
     acceptedNotes = selectors.notes.value;
     onNotesChanged(acceptedNotes);
@@ -32871,9 +32997,10 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       selectors.notes.value = choices.notes;
       selectors.hud.value = choices.hud;
       refreshSelectMenus(el("skinSelect").closest("dialog"));
-      if (noteSkin.id === "starter-signal") paintStarterSignalCaps(sprites, noteSkin);
+      if (notesRequirePerspective(noteSkin.id)) paintStarterSignalCaps(sprites, noteSkin);
       else {
         delete sprites.dataset.previewGeometry;
+        delete sprites.dataset.notePreset;
         sprites.setAttribute("aria-label", "Note skin preview");
         drawPreview(sprites, noteSkin);
       }
@@ -32903,7 +33030,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     if (!connected()) return;
     manager.populate(local);
     for (const role of ["notes", "hud"]) {
-      const items2 = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)].filter((item) => skinAllowed(item.id, role));
+      const items2 = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)].filter((item) => role === "notes" && notesRequirePerspective(item.id) || !item.procedural && skinAllowed(item.id, role));
       const select = selectors[role];
       select.replaceChildren(...items2.map((item) => new Option(item.native ? "Minimal (legacy)" : item.name + (role === "notes" && notesRequirePerspective(item.id) ? " (Highway Perspective Only)" : "") + (item.local ? " \xB7 local" : ""), item.id)));
       select.value = items2.some((item) => item.id === next[role]) ? next[role] : "arrow-neon";
@@ -32914,7 +33041,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       const set2 = appearancePreset(option.value);
       option.disabled = Boolean(set2 && !canApplyPreset(set2));
     }
-    shareable = [...base2, ...local].filter((item) => !item.native && !rewardIds.has(item.id) && skinAllowed(item.id, "notes"));
+    shareable = [...base2, ...local].filter((item) => !item.native && !item.procedural && !rewardIds.has(item.id) && skinAllowed(item.id, "notes"));
     sharing.replaceChildren(...shareable.map((item) => new Option(item.name + (item.local ? " \xB7 local" : ""), item.id)));
     sharing.value = shareable.find((item) => item.id === shareId)?.id ?? shareable.find((item) => item.id === next.notes)?.id ?? shareable[0]?.id ?? "";
     await previews();
@@ -32959,8 +33086,9 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       return;
     }
     syncPreset();
-    applyNoteChoice(set2.notes, () => {
-      selectors.notes.value = set2.notes;
+    const desiredNotes = isPerspective() && !notesRequirePerspective(set2.notes) ? previous3D : set2.notes;
+    applyNoteChoice(desiredNotes, () => {
+      selectors.notes.value = desiredNotes;
       selectors.hud.value = set2.hud;
       highway.value = set2.highway;
       background.choose(set2.background);
@@ -32972,6 +33100,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     const desired = selectors.notes.value;
     selectors.notes.value = acceptedNotes;
     refreshSelectMenus(selectors.notes);
+    if (isPerspective() && !notesRequirePerspective(desired) || !isPerspective() && notesRequirePerspective(desired) && (is3DNotesExtra(desired) || !skinAllowed(desired, "notes"))) return;
     applyNoteChoice(desired, () => {
       selectors.notes.value = acceptedNotes = desired;
       refreshSelectMenus(selectors.notes);
@@ -33013,7 +33142,10 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       saveButton.disabled = false;
     }
   });
-  return { reset, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
+  return { reset, updateHighway, selectView() {
+    if (choicesReady) void previews();
+    else updateHighway();
+  }, flatNotes: () => previousFlat, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
     highway.value = DEFAULT_APPEARANCE_PRESET.highway;
     updateHighway();
     refreshSelectMenus(el("skinSelect").closest("dialog"));
@@ -33106,30 +33238,47 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      ${settingsPane(6, `
       <div class="customization-tabs" role="tablist" aria-label="Customization categories">
        <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
+       <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">Perspective</button>
        <button id="customizationSounds" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationSoundPane" tabindex="-1">Sounds</button>
        <button id="customizationLibrary" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationLibraryPane" tabindex="-1">Skin Library</button>
        <button id="customizationDogs" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationDogsPane" tabindex="-1">Stage Dogs</button>
       </div>
       <section id="customizationSkinPane" role="tabpanel" aria-labelledby="customizationSkins">
-       <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden>${PERSPECTIVE_WARNING}</p>
+       <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden></p>
        ${skinPanelMarkup}
        <section class="settings-group perspective-view-group" aria-labelledby="playfieldViewHeading">
         <h4 id="playfieldViewHeading">Playfield view</h4>
        <div class="settingrow settings-note-direction">
         <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
         <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}">${label2}</option>`).join("")}</select></div>
-        <button id="lockedNoteDirection" type="button" class="secondary" aria-disabled="true" aria-label="Note direction: Perspective highway, locked" hidden>Perspective highway <small>Locked</small></button>
         <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
+        <button id="openPerspectiveControls" type="button" class="secondary">Perspective settings</button>
        </div>
+       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
+       </section>
+      </section>
+      <section id="customizationPerspectivePane" role="tabpanel" aria-labelledby="customizationPerspective" hidden>
+       <header class="perspective-tab-top">
+        <div><h4>Perspective highway</h4><p>Play on a 3D highway. Your camera and note style don't change scoring.</p></div>
+        <label class="perspective-tab-switch"><input id="perspectiveTabEnabled" type="checkbox" class="settings-switch"><span>Use Perspective</span></label>
+       </header>
+       <p id="perspectiveOffHint" class="settings-note">Perspective is off. Turn it on to choose 3D notes and adjust the camera. You can switch back to your flat view anytime.</p>
+       <div id="perspectiveActiveControls" hidden>
+        <div class="perspective-tab-fields">
+         <label for="perspectiveNoteStyle"><span>3D notes &amp; receptors</span>
+          <select id="perspectiveNoteStyle"><option value="${DEFAULT_3D_NOTES}">Starter Signal</option>${Object.entries(EXTRA_3D_NOTES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
+         <label for="perspectiveDeckStyle"><span>Highway surface</span><select id="perspectiveDeckStyle"></select></label>
+        </div>
+        <div class="perspective-note-samples skin-preview" id="perspectiveNoteShowcase" role="img" aria-label="3D note and receptor preview"></div>
        <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
         <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>100% is the default for both controls. These settings change the view, not timing.</p></div>
         <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="-100" max="200" step="1">
         <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="-100" max="200" step="1">
-        <button id="perspectiveCameraReset" type="button" class="secondary">Reset camera</button></div>
-        <canvas id="perspectiveCameraPreview" width="270" height="174" role="img" aria-label="Perspective highway preview"></canvas>
+        <div class="perspective-preview-actions"><button id="perspectiveCameraPlay" type="button" class="secondary" aria-pressed="false">Animate preview</button>
+        <button id="perspectiveCameraReset" type="button" class="secondary">Reset camera</button></div></div>
+        <canvas id="perspectiveCameraPreview" width="360" height="525" role="img" aria-label="Perspective preview with your selected highway, notes, and camera"></canvas>
        </section>
-       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
-       </section>
+       </div>
       </section>
       <section id="customizationSoundPane" role="tabpanel" aria-labelledby="customizationSounds" hidden>
        ${soundCustomizationMarkup}
@@ -33203,6 +33352,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     };
     const setPlayfield = (p) => {
       setFields(p, ["optHallway", "optDirection"]);
+      if (p.direction !== "perspective") flatDirection = normalizeScrollDirection(p.direction);
       setCameraDraft(p.perspectiveCamera);
     };
     const values2 = (p) => {
@@ -33235,6 +33385,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           countdown: Number(el("optCountdown").value),
           hallway: el("optHallway").value,
           direction: el("optDirection").value,
+          flatDirection,
           perspectiveCamera: cameraDraft(),
           playfieldPosition: playfieldPosition2,
           renderer: el("optRenderer").value,
@@ -33242,6 +33393,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           gameplayBackgroundSkin: gameplay.skin,
           gameplayBackgroundOverrides: gameplay.overrides,
           skinId: panel2.selected().notes,
+          flatNoteSkin: panel2.flatNotes(),
           hudId: panel2.selected().hud,
           keys: [...keys3],
           altKeys: [...altKeys],
@@ -33286,7 +33438,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const previousLabel = modal2.getAttribute("aria-labelledby"), shell = modal2.querySelector(".settings-shell");
     modal2.setAttribute("aria-labelledby", "settingsTitle");
     const perspectiveDialog = el("settingsPerspectiveConfirm"), directionInput = el("optDirection");
-    const directionAllowed = (notes) => !notesRequirePerspective(notes) || directionInput.value === "perspective";
+    const directionAllowed = (notes) => uses3DNotes(notes, directionInput.value);
     const tiltInput = el("optPerspectiveTilt"), depthInput = el("optPerspectiveDepth"), cameraPreview = el("perspectiveCameraPreview");
     const cameraDraft = () => normalizePerspectiveCamera({ tilt: Number(tiltInput.value), depth: Number(depthInput.value) });
     function setCameraDraft(value) {
@@ -33299,24 +33451,83 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const panel = el("perspectiveCameraOptions");
       panel.hidden = directionInput.value !== "perspective";
       if (panel.hidden) return;
-      const camera = cameraDraft(), context = cameraPreview.getContext("2d");
+      const camera = cameraDraft();
       el("perspectiveTiltValue").value = camera.tilt + "%";
       el("perspectiveDepthValue").value = camera.depth + "%";
-      if (!context) return;
-      drawProjectedField(new ProjectedCanvasPainter(context, true), {
-        width: cameraPreview.width, height: cameraPreview.height, direction: "perspective", camera,
-        notes: SIGNAL_SAMPLE, time: 0, lead: 1, active: [], visible: (notes) => notes, pressed: [false, false, false, false], keys: [],
-        highwaySkin: "starter-signal", doc: cameraPreview.ownerDocument
-      });
+      paintCameraDemo(cameraPreview, cameraHighway, cameraSkin, cameraView());
     }
-    for (const control of [tiltInput, depthInput]) control.addEventListener("input", refreshCameraPreview);
-    directionInput.addEventListener("change", refreshCameraPreview);
-    el("perspectiveCameraReset").onclick = () => setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
+    let flatDirection = s2.direction === "perspective" ? s2.flatDirection ?? "down" : s2.direction;
+    const perspectiveEnabled = el("perspectiveTabEnabled"), perspectiveNotes = el("perspectiveNoteStyle"), perspectiveDeck = el("perspectiveDeckStyle");
+    function refreshPerspectiveTab(highway, skin) {
+      const shown = directionInput.value === "perspective";
+      perspectiveEnabled.checked = shown;
+      el("perspectiveOffHint").hidden = shown;
+      el("perspectiveActiveControls").hidden = !shown;
+      if (!shown) return;
+      const source = el("highwaySkin");
+      const key = [...source.options].map((o) => o.value).join("|");
+      if (perspectiveDeck.dataset.choices !== key) {
+        perspectiveDeck.replaceChildren(...[...source.options].map((o) => new Option(o.textContent,o.value)));
+        perspectiveDeck.dataset.choices = key;
+      }
+      perspectiveDeck.value = highway;
+      const id = skin?.id ?? el("skinSelect").value;
+      perspectiveNotes.value = notesRequirePerspective(id) ? id : DEFAULT_3D_NOTES;
+      refreshSelectMenus(perspectiveDeck);
+      refreshSelectMenus(perspectiveNotes);
+      const showcase = el("perspectiveNoteShowcase");
+      if (skin && notesRequirePerspective(skin.id) && showcase.dataset.notePreset !== skin.id) paintStarterSignalCaps(showcase,skin);
+    }
+    function fromPerspectiveControl(sourceID, value) {
+      const source = el(sourceID);
+      source.value = value;
+      source.dispatchEvent(new Event("change", { bubbles:true }));
+    }
+    perspectiveEnabled.onchange = () => fromPerspectiveControl("optDirection", perspectiveEnabled.checked ? "perspective" : flatDirection);
+    perspectiveNotes.onchange = () => fromPerspectiveControl("skinSelect", perspectiveNotes.value);
+    perspectiveDeck.onchange = () => fromPerspectiveControl("highwaySkin", perspectiveDeck.value);
+    let cameraHighway = normalizeHighwaySkin(s2.highwaySkin), cameraSkin, cameraTime = .16, cameraRaf = 0, cameraOrigin = null;
+    const cameraPlay = el("perspectiveCameraPlay");
+    function cameraView() {
+      if (directionInput.value !== "perspective") return null;
+      return { camera: cameraDraft(), time: cameraTime, lead: Number(el("optSpeed").value) || s2.speed || 1.55,
+        guides: el("optBeatGuides").checked, keys: keys3.map(keyName2) };
+    }
+    function stopCameraPreview() {
+      cancelAnimationFrame(cameraRaf);
+      cameraRaf = 0;
+      cameraOrigin = null;
+      cameraPlay.setAttribute("aria-pressed", "false");
+      cameraPlay.textContent = "Animate preview";
+    }
+    cameraPlay.onclick = () => {
+      if (cameraRaf) { stopCameraPreview(); return; }
+      cameraPlay.setAttribute("aria-pressed", "true");
+      cameraPlay.textContent = "Pause preview";
+      function step(stamp) {
+        if (!modal2.open || !cameraPreview.isConnected || cameraPreview.closest("[hidden]")) { stopCameraPreview(); return; }
+        cameraOrigin ??= stamp - cameraTime * 1e3;
+        cameraTime = ((stamp - cameraOrigin) / 1e3) % 4;
+        refreshCameraPreview();
+        cameraRaf = requestAnimationFrame(step);
+      }
+      cameraRaf = requestAnimationFrame(step);
+    };
+    for (const control of [tiltInput, depthInput]) control.addEventListener("input", () => panel2.updateHighway());
+    directionInput.addEventListener("change", () => {
+      if (directionInput.value !== "perspective") flatDirection = normalizeScrollDirection(directionInput.value);
+      syncNoteDirection();
+      panel2.selectView();
+    });
+    el("perspectiveCameraReset").onclick = () => {
+      setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
+      panel2.updateHighway();
+    };
     let pendingPerspective = null;
     function setDirection(value) {
       directionInput.value = value;
       refreshSelectMenus(directionInput);
-      refreshCameraPreview();
+      panel2.updateHighway();
     }
     const lockedDirection = el("lockedNoteDirection"), directionAlert = el("perspectiveNotesAlert");
     function reportPerspectiveOnly() {
@@ -33325,24 +33536,15 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       warning.textContent = PERSPECTIVE_WARNING;
       directionAlert.replaceChildren(warning);
     }
-    function syncNoteDirection(notes) {
-      const locked = notesRequirePerspective(notes);
-      el("perspectiveNotesHint").hidden = !locked;
-      el("noteDirectionChoices").hidden = locked;
-      directionInput.disabled = locked;
+    function syncNoteDirection() {
+      const perspective = directionInput.value === "perspective";
+      const info = el("perspectiveNotesHint");
+      info.hidden = !perspective;
+      info.textContent = "Perspective uses 3D notes. Switch Note direction to a flat view to use your 2D skin.";
+      directionInput.disabled = false;
       refreshSelectMenus(directionInput);
-      lockedDirection.hidden = !locked;
-      if (locked) {
-        if (directionInput.value !== "perspective") setDirection("perspective");
-      } else directionAlert.replaceChildren();
+      directionAlert.replaceChildren();
     }
-    lockedDirection.addEventListener("click", reportPerspectiveOnly);
-    lockedDirection.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        reportPerspectiveOnly();
-      }
-    });
     function finishPerspective(accept) {
       const apply = pendingPerspective;
       pendingPerspective = null;
@@ -33371,13 +33573,16 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       e.stopPropagation();
       finishPerspective(false);
     });
-    directionInput.addEventListener("change", () => {
-      if (directionAllowed(panel2.draftNotes())) return;
-      setDirection("perspective");
-      reportPerspectiveOnly();
-    });
     const dogStudio = mountStageDogStudio(el("customizationDogsPane"), modal2);
-    const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, el, saveButton: el("saveOpts"), notes: returnToHud?.skin.notes ?? s2.skinId, hud: returnToHud?.skin.hud ?? s2.hudId, highwaySkin: returnToHud?.highwaySkin ?? s2.highwaySkin, gameplayBackground: returnToHud?.gameplayBackground ?? { skin: s2.gameplayBackgroundSkin, overrides: s2.gameplayBackgroundOverrides }, skinAllowed, onRemoved: (ids3) => {
+    const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, isPerspective: () => directionInput.value === "perspective", flatNoteSkin: returnToHud?.flatNoteSkin ?? s2.flatNoteSkin, cameraView: () => {
+      const view = cameraView();
+      return view ? { ...view, time: .16 } : null;
+    }, onHighwayPreview: (highway, skin) => {
+      cameraHighway = highway;
+      cameraSkin = skin;
+      refreshPerspectiveTab(highway, skin);
+      refreshCameraPreview();
+    }, el, saveButton: el("saveOpts"), notes: returnToHud?.skin.notes ?? s2.skinId, hud: returnToHud?.skin.hud ?? s2.hudId, highwaySkin: returnToHud?.highwaySkin ?? s2.highwaySkin, gameplayBackground: returnToHud?.gameplayBackground ?? { skin: s2.gameplayBackgroundSkin, overrides: s2.gameplayBackgroundOverrides }, skinAllowed, onRemoved: (ids3) => {
       if (fallbackRemovedSkinSettings(s2, ids3) && !save2()) toast2("The skin was removed. Could not save fallback preferences; the game will choose a default.");
     } });
     const captureSettingsDraft = () => ({
@@ -33391,6 +33596,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       playfieldPosition: playfieldPosition2,
       previewVolumeChanged,
       skin: { ...panel2.selected() },
+      flatNoteSkin: panel2.flatNotes(),
+      flatDirection,
       highwaySkin: panel2.highwaySkin(),
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
@@ -33483,6 +33690,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       document.removeEventListener("keydown", capture, true);
       padEditor.destroy();
       scrollSpeedControl.destroy();
+      stopCameraPreview();
       compact.removeEventListener("change", orientation);
       if (shell.isConnected && modal2.getAttribute("aria-labelledby") === "settingsTitle") {
         if (previousLabel === null) modal2.removeAttribute("aria-labelledby");
@@ -33517,7 +33725,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("resetOpts").setAttribute("aria-label", `Restore ${resetName()} defaults`);
     }
     function resetName() {
-      return active === 6 ? ["Appearance", "Sounds", "Skin Library", "Stage Dogs"][activeCustomization] : resetNames[active];
+      return active === 6 ? ["Appearance", "Sounds", "Skin Library", "Stage Dogs", "Perspective"][activeCustomization] : resetNames[active];
     }
     function restoreControls() {
       keys3 = [...DEFAULT_KEYS];
@@ -33561,14 +33769,16 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (active === 3) restoreControls();
       if (active === 4) {
         restoreDisplay();
-        if (notesRequirePerspective(panel2.draftNotes())) setDirection("perspective");
       }
       if (active === 6) {
         if (activeCustomization === 1) {
           const { uiVolume, gameVolume } = soundOptions.read();
           soundOptions.set({ ...normalizeSoundFx(DEFAULT_SETTINGS.soundFx), uiVolume, gameVolume });
         } else if (activeCustomization === 3) dogStudio.set(DEFAULT_SETTINGS);
-        else restoreSkins();
+        else if (activeCustomization === 4) {
+          setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
+          if (directionInput.value === "perspective") fromPerspectiveControl("skinSelect",DEFAULT_3D_NOTES);
+        } else restoreSkins();
       }
       refreshSelectMenus(modal2);
       reportReset(resetName());
@@ -33605,6 +33815,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("settingsScroll").scrollTop = 0;
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
       dogStudio.active(i === 6 && activeCustomization === 3);
+      if (i === 6 && [0,4].includes(activeCustomization)) panel2.updateHighway();
+      else stopCameraPreview();
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
       if (compact.matches) {
@@ -33613,7 +33825,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       } else if (selected2.bottom > rail.bottom) tablist.scrollTop += selected2.bottom - rail.bottom;
       else if (selected2.top < rail.top) tablist.scrollTop -= rail.top - selected2.top;
     }
-    const customizationTabs = [el("customizationSkins"), el("customizationSounds"), el("customizationLibrary"), el("customizationDogs")];
+    const customizationTabs = [el("customizationSkins"), el("customizationSounds"), el("customizationLibrary"), el("customizationDogs"), el("customizationPerspective")];
+    const visualCustomizationTabs = [0,4,1,2,3].map((i) => customizationTabs[i]);
+    el("openPerspectiveControls").onclick = () => customize(4,true);
     function customize(i, focus = false) {
       activeCustomization = i;
       closeReset();
@@ -33627,6 +33841,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const scroll = el("settingsScroll");
       scroll.scrollTop = 0;
       dogStudio.active(active === 6 && i === 3);
+      if (active === 6 && (i === 0 || i === 4)) panel2.updateHighway();
+      else stopCameraPreview();
       if (focus) customizationTabs[i].focus({ preventScroll: true });
     }
     for (const [i, tab2] of customizationTabs.entries()) {
@@ -33635,8 +33851,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
-        const count = customizationTabs.length;
-        customize(e.key === "Home" ? 0 : e.key === "End" ? count - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + count) % count, true);
+        const count = visualCustomizationTabs.length, index = visualCustomizationTabs.indexOf(tab2);
+        const next = e.key === "Home" ? 0 : e.key === "End" ? count - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + count) % count;
+        customize(customizationTabs.indexOf(visualCustomizationTabs[next]),true);
       });
     }
     el("openSoundVolumes").onclick = () => activate(1, true);
@@ -33661,6 +33878,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout = returnToHud.hudLayout;
       hudVisibility = returnToHud.hudVisibility;
       playfieldPosition2 = returnToHud.playfieldPosition;
+      flatDirection = returnToHud.flatDirection ?? flatDirection;
       previewVolumeChanged = returnToHud.previewVolumeChanged === true;
       soundOptions.set(returnToHud.soundFx);
       if (returnToHud.stageDogs) dogStudio.set(returnToHud.stageDogs);
@@ -33681,7 +33899,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("settingsScroll").scrollTop = returnToHud.scrollTop;
       el(returnToHud.dogPlacement ? "dogOpenPlacement" : "openHudLiveEditor")?.focus({ preventScroll: true });
     } else activate(section, true);
-    syncNoteDirection(panel2.draftNotes() || returnToHud?.skin.notes || s2.skinId);
+    syncNoteDirection();
+    panel2.selectView();
     for (const id of ["optVolume", "optPreviewVolume"]) el(id).oninput = (e) => {
       e.target.nextElementSibling.value = Math.round(Number(e.target.value) * 100) + "%";
       if (id === "optPreviewVolume") previewVolumeChanged = true;
@@ -34041,7 +34260,9 @@ function confirmStarterPerspective() {
   });
 }
 function compatibleNotes(id, direction) {
-  return campaignSkinSelectable(store, id, "notes") && (!notesRequirePerspective(id) || direction === "perspective") ? id : "arrow-neon";
+  if (direction === "perspective") return notesRequirePerspective(id) ? id : DEFAULT_3D_NOTES;
+  if (!notesRequirePerspective(id) && campaignSkinSelectable(store, id, "notes")) return id;
+  return !notesRequirePerspective(store.settings.flatNoteSkin) && campaignSkinSelectable(store, store.settings.flatNoteSkin, "notes") ? store.settings.flatNoteSkin ?? "arrow-neon" : "arrow-neon";
 }
 function dismissModal() {
   if (!modal.open) return;
@@ -34364,7 +34585,7 @@ function campaignSaveForGame(g) {
 }
 function normalizeReplayCompanion(value) {
   if (!value || !validCampaignCompanion(value.id)) return null;
-  return { id: stageDogId(value.id), motion: stageDogMode(value.motion), point: normalizeStageDogPosition(value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
+  return { id: stageDogId(value.id), motion: stageDogMode(value.motion), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
 }
 function stageDogForGame(g) {
   const choice = g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
@@ -34465,7 +34686,7 @@ var stageDogStudioMarkup = `
  </div>`;
 function normalizeStageDogPosition(value) {
   const clean = (n, fallback) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
-  return { x: clean(value?.x, .62), y: clean(value?.y, .5) };
+  return { x: clean(value?.x, .62), y: clean(value?.y, 1) };
 }
 function mountStageDogStudio(root, dialog) {
   const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
@@ -34580,11 +34801,17 @@ function receiveStageDogProgress(g, snapshot) {
 function normalizeStageDogSize(value) {
   return Number.isFinite(value) ? Math.min(100, Math.max(35, Math.round(value))) : 80;
 }
-function fitStageDog(track, left, point, obstacles, size) {
-  const edge = 8, gap = 14, obstacleGap = 8, aspect = 192 / 242, nameplateHeight = 28;
+const DOG_PLATE_ROOM = 28;
+function stageDogYRange(track, dock, screenHeight) {
+  const top = Math.max(8, track.top);
+  const end = Math.min(screenHeight - 8, Math.max(track.bottom, dock?.height > 0 && dock.top >= track.bottom - 2 ? dock.top : track.bottom));
+  return { top, end };
+}
+function fitStageDog(track, left, point, obstacles, size, dock) {
+  const edge = 8, gap = 14, obstacleGap = 8, aspect = 192 / 242, nameplateHeight = DOG_PLATE_ROOM;
   const minX = left ? edge : track.right + gap;
   const maxX = left ? track.left - gap : document.documentElement.clientWidth - edge;
-  const minY = Math.max(edge, track.top), maxY = Math.min(innerHeight - edge, track.bottom);
+  const { top: minY, end: maxY } = stageDogYRange(track, dock, innerHeight);
   const target = Math.min(track.height * size / 100 * aspect, maxX - minX, (maxY - minY - nameplateHeight) * aspect);
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   const outward = Math.abs(.5 - point.x) * 2;
@@ -34593,7 +34820,8 @@ function fitStageDog(track, left, point, obstacles, size) {
   for (let w = target; w >= 48; w -= 4) {
     const h = w / aspect + nameplateHeight;
     const preferredX = minX + (maxX - w - minX) * (left ? 1 - blend : blend);
-    const preferredY = minY + (maxY - h - minY) * slide;
+    const room = maxY - h - minY;
+    const preferredY = minY + room * slide;
     const xs = [preferredX, ...obstacles.flatMap((r) => [r.left - w - obstacleGap, r.right + obstacleGap])];
     let best = null;
     for (const rawX of xs) {
@@ -34644,6 +34872,7 @@ function placeSoloStageDog(g, sprite) {
   const place = () => {
     const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
     const gameScreen = layout.parentElement;
+    const dock = gameScreen.querySelector(":scope > .game-top")?.getBoundingClientRect();
     const size = normalizeStageDogSize(g.dogPlacement?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize);
     const hud = [...gameScreen.querySelectorAll(".game-side > *, .game-top, .game-bottom, .dog-hud-placement, [data-hud-item], .hud-live-panel")];
     const obstacles = hud.filter((el) => !el.closest("[hidden]")).map((el) => el.getBoundingClientRect())
@@ -34653,7 +34882,7 @@ function placeSoloStageDog(g, sprite) {
     const peerTrack = peerCanvas ? peerCanvas.getBoundingClientRect() : null;
     const move = (item, highway, side, point) => {
       if (!item || item.hidden) return;
-      const fit = highway?.width ? fitStageDog(highway, side, point, obstacles, size) : null;
+      const fit = highway?.width ? fitStageDog(highway, side, point, obstacles, size, dock) : null;
       item.toggleAttribute("data-no-room", !fit);
       syncStageDogDensity(item, fit && getComputedStyle(item).display !== "none" ? fit.w : 0, g.stageDogMode === "animated");
       if (!fit) return;
@@ -34662,8 +34891,8 @@ function placeSoloStageDog(g, sprite) {
       item.style.setProperty("--side-stage-size", fit.w + "px");
     };
     if (dual) {
-      move(sprite, track, true, { x: .38, y: .5 });
-      move(g.peerStageDogSprite, peerTrack, false, { x: .62, y: .5 });
+      move(sprite, track, true, { x: .38, y: 1 });
+      move(g.peerStageDogSprite, peerTrack, false, { x: .62, y: 1 });
     } else {
       const point = normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? g.replayDogLook?.point ?? store.settings.stageDogPosition);
       move(sprite, track, point.x < .5, point);
@@ -34671,7 +34900,7 @@ function placeSoloStageDog(g, sprite) {
   };
   if (!g.stageDogObserver && typeof ResizeObserver === "function") {
     g.stageDogObserver = new ResizeObserver(place);
-    for (const node of [stage, layout, opponent, document.documentElement, ...layout.querySelectorAll(".game-side")]) g.stageDogObserver.observe(node);
+    for (const node of [stage, layout, opponent, document.documentElement, $("game").querySelector(":scope > .game-top"), ...layout.querySelectorAll(".game-side")]) g.stageDogObserver.observe(node);
   }
   g.placeStageDog = place;
   place();
@@ -34940,7 +35169,7 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance") {
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function syncBeatGuides(g) {
-  const enabled = store.settings.beatGuides === true && !g.replay && !g.editorPreview;
+  const enabled = store.settings.beatGuides === true && !g.editorPreview;
   g.beatGuides = enabled ? beatGuideGrid(g.chart, g.clock.buffer) : null;
   g.online?.stage?.setBeatGuides(enabled ? beatGuideGrid(g.online.opponentChart, g.clock.buffer) : null);
   $("game").toggleAttribute("data-beat-guides", Boolean(g.beatGuides));
@@ -34983,7 +35212,8 @@ function swapLiveNotes(g, skin) {
 function applyLiveSkinChoices(g, { notes, hud }) {
   const before = { notes: g.skin.id, hud: g.hudSkin.id }, failed = [];
   const oldDirection = g.appearance.direction;
-  if (notesRequirePerspective(notes?.id)) g.appearance = { ...g.appearance, direction: "perspective" };
+  if (notes) g.appearance = { ...g.appearance, direction: notesRequirePerspective(notes.id) ? "perspective" :
+    normalizeScrollDirection(store.settings.direction === "perspective" ? "down" : store.settings.direction) };
   if (notes && !swapLiveNotes(g, notes)) {
     failed.push("notes");
     g.appearance = { ...g.appearance, direction: oldDirection };
@@ -35006,7 +35236,7 @@ function applyLiveSkinChoices(g, { notes, hud }) {
 }
 var updateLiveSkins = createLiveSkinUpdater({
   load: loadSkin,
-  allowed: (id, role) => campaignSkinSelectable(store, id, role),
+  allowed: (id, role) => role === "notes" && notesRequirePerspective(id) || campaignSkinSelectable(store, id, role),
   current: (g) => game === g && !g.ended && !g.editorPreview,
   apply: applyLiveSkinChoices,
   onStatus: setLiveSkinStatus
@@ -35298,7 +35528,8 @@ async function openDogPlacement(draft) {
     const far = left ? 8 : document.documentElement.clientWidth - frame.left - width - 8;
     const blend = Math.min(1, Math.max(0, Math.abs(far-near) >= 1 ? (x-near)/(far-near) : 0));
     const outward = .24 + .76 * blend;
-    const top = Math.max(8, track.top) - frame.top, bottom = Math.min(innerHeight - 8, track.bottom) - frame.top - height;
+    const bounds = stageDogYRange(track, layout.parentElement.querySelector(":scope > .game-top")?.getBoundingClientRect(), innerHeight);
+    const top = bounds.top - frame.top, bottom = bounds.end - frame.top - height - DOG_PLATE_ROOM;
     const progress = (y - top) / Math.max(1, bottom - top);
     point = normalizeStageDogPosition({ x: .5 + (left ? -1 : 1) * outward / 2, y: progress });
     paint();
@@ -35587,13 +35818,14 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
   read: () => ({ ...store.settings, skinId: compatibleNotes(store.settings.skinId, store.settings.direction) }),
   async skins() {
     const [builtIn, imported] = await Promise.all([listSkins().catch(() => [ORIGINAL, { id: "arrow-neon", name: "Arrow Neon" }]), listManiaSkins().catch(() => [])]);
-    return [...builtIn, ...imported].filter((item) => campaignSkinSelectable(store, item.id, "notes"));
+    const perspective = store.settings.direction === "perspective";
+    return [...builtIn, ...imported].filter((item) => perspective ? notesRequirePerspective(item.id) : !item.procedural && campaignSkinSelectable(store, item.id, "notes"));
   },
   async save(patch) {
-    if (patch.skinId && !campaignSkinSelectable(store, patch.skinId, "notes")) return false;
+    if (patch.skinId && (store.settings.direction === "perspective" ? !notesRequirePerspective(patch.skinId) : !campaignSkinSelectable(store, patch.skinId, "notes"))) return false;
     if (notesRequirePerspective(patch.skinId) && store.settings.direction !== "perspective") {
       if (!await confirmStarterPerspective() || game || busy) return false;
-      patch = { ...patch, direction: "perspective" };
+      patch = { ...patch, flatNoteSkin: store.settings.skinId, direction: "perspective" };
     }
     Object.assign(store.settings, patch);
     if (!save()) toast("Browser storage is unavailable. These settings last for this session only.");
@@ -35735,9 +35967,10 @@ async function refreshRoomSkinOptions() {
   select.disabled = true;
   const [official2, customSkins] = await Promise.all([listSkins().catch(() => [{ id: "arrow-neon", name: "Arrow Neon" }]), listManiaSkins().catch(() => [])]);
   if (!partyInfo || token !== roomSkinRevision) return;
-  const skins = [...official2, ...customSkins].filter((skin) => campaignSkinSelectable(store, skin.id, "notes"));
+  const perspective = store.settings.direction === "perspective";
+  const skins = [...official2, ...customSkins].filter((skin) => perspective ? notesRequirePerspective(skin.id) : !skin.procedural && campaignSkinSelectable(store, skin.id, "notes"));
   const wanted = partyNoteSkin ?? compatibleNotes(store.settings.skinId, store.settings.direction);
-  const initial = skins.some((skin) => skin.id === wanted) ? wanted : "arrow-neon";
+  const initial = skins.some((skin) => skin.id === wanted) ? wanted : perspective ? DEFAULT_3D_NOTES : "arrow-neon";
   select.replaceChildren(...skins.map((skin) => new Option(skin.name, skin.id)));
   select.value = initial;
   select.disabled = false;
@@ -37916,7 +38149,7 @@ function readGameAppearance(notes, hud, session = null) {
     hallway: store.settings.hallway,
     highwaySkin,
     layout: store.settings.hudLayout,
-    direction: notesRequirePerspective(notes) ? "perspective" : store.settings.direction,
+    direction: notesRequirePerspective(notes) ? "perspective" : store.settings.direction === "perspective" ? (session?.direction && session.direction !== "perspective" ? session.direction : "down") : store.settings.direction,
     perspectiveCamera: store.settings.perspectiveCamera,
     playfieldPosition: store.settings.playfieldPosition,
     backgroundSkin,
@@ -38127,6 +38360,7 @@ async function start(options2 = {}) {
         if (game?.replay === replay && replayPeerCompanion(game)) updateStageMissStreak(game, events, now, heads.find((grade) => hitGrades.has(grade)), "peer");
       } });
       const building = game;
+      if (store.settings.beatGuides) building.opponentReplayStage.setBeatGuides(beatGuideGrid(otherChart, buffer));
       await building.opponentReplayStage.ready;
       if (game !== building) return;
       building.opponentReplayStage.draw(performance.now(), -1);
@@ -38185,7 +38419,7 @@ async function start(options2 = {}) {
       try {
         if (document.hidden || !document.hasFocus()) throw Error("Keep this tab visible and focused to record.");
         if (autoVideo) {
-          const captureNotes = recordingSkinPreset ? await fallback(recordingSkinPreset.notes) : skin;
+          const captureNotes = recordingSkinPreset && appearance.direction !== "perspective" ? await fallback(recordingSkinPreset.notes) : skin;
           const captureHud2 = recordingSkinPreset ? recordingSkinPreset.hud === recordingSkinPreset.notes ? captureNotes : await fallback(recordingSkinPreset.hud) : hudSkin;
           const art = recordingSkinPreset ? await resolveGameplayBackground({ backgroundSkin: recordingSkinPreset.background }, loadSkin) : null;
           if (game !== current || !current.recordingShell || current.videoNotice) {
@@ -38241,7 +38475,7 @@ async function start(options2 = {}) {
           const card = { intro: { remaining: lead2, total: lead2 } };
           set("countdown", Math.ceil(lead2));
           current.stage.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
-          current.recordingStage?.draw(current.engine.notes, 0, prefs.speed, current.pressed, prefs.keys.map(keyName), current.engine.holds);
+          current.recordingStage?.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           if (online) online.stage?.draw(performance.now(), -lead2);
           video.draw(card);
           video.start(current.replayHitAudio?.captureGain ?? clock.captureGain);
@@ -38518,7 +38752,7 @@ function frame() {
       const take2 = recordingFrame(stamp, g.lastVideoFrame, now < 0);
       if (take2) {
         g.lastVideoFrame = take2;
-        g.recordingStage?.draw(g.engine.notes, now < 0 ? 0 : t, g.prefs.speed, g.pressed, keys3, active);
+        g.recordingStage?.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
         const duration = g.clock.buffer.duration;
         g.video.draw({
           score: g.engine.score,

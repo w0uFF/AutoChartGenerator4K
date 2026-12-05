@@ -1,0 +1,37 @@
+#settingsModal .perspective-camera-options {align-items:center;gap:clamp(.65rem,2vw,1.3rem);}
+#settingsModal .perspective-preview-actions {display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.25rem;}
+#settingsModal .perspective-preview-actions [aria-pressed="true"] {border-color:#e4a36f;background:#493429;}
+#settingsModal #perspectiveCameraPreview,
+#settingsModal #highwayPreview[data-preview-geometry="live-perspective"] {
+ width:min(100%,230px); height:auto; aspect-ratio:360/525; justify-self:center;
+ background:#111923; border:1px solid #735747; border-radius:8px; object-fit:contain;
+}
+@media (max-width:560px) {
+ #settingsModal :is(#perspectiveCameraPreview,#highwayPreview[data-preview-geometry="live-perspective"]) {width:min(100%,185px);}
+}
+#settingsModal #settingsPane6 .skin-studio #highwayPreview[data-preview-geometry="live-perspective"] { width:min(100%,150px);max-height:220px; }
+#settingsModal #settingsPane6 .skin-studio #skinPreview[data-preview-geometry="starter-signal-3d"] {
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:end;
+}
+#settingsModal #settingsPane6 .skin-studio #skinPreview[data-preview-geometry="starter-signal-3d"] canvas {
+ width:100%;height:auto;max-width:101px;justify-self:center;display:block;
+}
+#settingsModal #settingsPane6 .customization-tabs {grid-template-columns:repeat(5,minmax(0,1fr));}
+#settingsModal #settingsPane6 .customization-tabs button {white-space:normal;}
+#settingsModal .perspective-tab-top {
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.8rem;
+ height:auto;background:none;padding:.75rem 0;border:0;
+}
+#settingsModal .perspective-tab-top h4 {margin:0 0 .2rem;color:#ffe1bf;font-size:1.04rem;}
+#settingsModal .perspective-tab-top p {margin:0;color:#d9bdab;font-size:.81rem;}
+#settingsModal .perspective-tab-switch {display:flex;align-items:center;gap:.55rem;color:#ffe1bf;font-weight:650;}
+#settingsModal .perspective-tab-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:.75rem;}
+#settingsModal .perspective-tab-fields label {display:grid;gap:.35rem;color:#f0d7c5;font-size:.86rem;}
+#settingsModal #perspectiveNoteShowcase {
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px;align-items:end;
+}
+#settingsModal #perspectiveNoteShowcase canvas {width:100%;height:auto;max-width:100px;justify-self:center;display:block;}
+#settingsModal #openPerspectiveControls {justify-self:start;min-height:36px;font-size:.77rem;padding:.3rem .6rem;}
+@media (max-width:680px) {
+ #settingsModal #settingsPane6 .customization-tabs {grid-template-columns:repeat(auto-fit,minmax(88px,1fr));}
+}
