@@ -7493,55 +7493,47 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
 
 // src/replay-hit-audio.js
 var hitGrades = /* @__PURE__ */ new Set(["Marvelous", "Perfect", "Great", "Good"]);
-var normalizeReplayHitVoice = (voice) => voice === "custom" || HIT_SOUND_VOICES.includes(voice) ? voice : "original";
-function replayHitCues(events, heads) {
-  const cues = [];
-  if (heads.some((grade) => hitGrades.has(grade))) cues.push("head");
-  if (events.some((event) => event.holdTail && hitGrades.has(event.judge))) cues.push("tail");
-  if (events.some((event) => !event.holdTail && !event.holdDrop && hitGrades.has(event.judge))) cues.push(void 0);
-  return cues;
-}
-function makeReplayHitAudio(ctx2, clock, preset2, recording, gameplaySounds) {
-  const level = normalizeSoundFx(gameplaySounds).gameVolume;
-  if (!preset2.hitSound && !preset2.missSound || !level) return null;
-  const voice = normalizeReplayHitVoice(preset2.hitVoice);
-  const output = recording ? ctx2.createGain() : clock.gain;
-  if (recording) clock.captureGain.connect(output);
-  const effects = createSoundEffects({ getContext: () => ctx2, output });
-  const settings2 = { hit: preset2.hitSound, hitVoice: voice, miss: preset2.missSound === true, missVoice: normalizeSoundFx(gameplaySounds).missVoice, gameVolume: level };
-  const ready = Promise.all([preset2.hitSound && effects.preloadHit(ctx2, voice), preset2.missSound && effects.preloadMiss(ctx2, settings2.missVoice)]);
+const REPLAY_AUDIO_REVISION = 2;
+var normalizeReplayHitVoice = (voice) => voice === "custom" || HIT_SOUND_VOICES.includes(voice) ? voice : "gameplay";
+var normalizeReplayMissVoice = (voice) => voice === "original" || voice === "custom" ? voice : "gameplay";
+function makeReplayHitAudio(ctx2, clock, preset2, recording, gameplaySounds, audible = true) {
+  const local = normalizeSoundFx(gameplaySounds);
+  if (!preset2.hitSound && !preset2.missSound || !local.gameVolume) return null;
+  const hitVoice = normalizeReplayHitVoice(preset2.hitVoice), missVoice = normalizeReplayMissVoice(preset2.missVoice);
+  const bus = ctx2.createGain(), monitor = audible ? ctx2.createGain() : null, capture = recording ? ctx2.createGain() : null;
+  if (monitor) { bus.connect(monitor); monitor.connect(ctx2.destination); }
+  if (capture) { bus.connect(capture); clock.captureGain.connect(capture); }
+  const effects = createSoundEffects({ getContext: () => ctx2, output:bus });
+  const settings2 = {
+    hit: preset2.hitSound, hitVoice: hitVoice === "gameplay" ? local.hitVoice : hitVoice,
+    miss: preset2.missSound, missVoice: missVoice === "gameplay" ? local.missVoice : missVoice, gameVolume:local.gameVolume
+  };
+  const ready = Promise.all([
+    settings2.hit && effects.preloadHit(ctx2,settings2.hitVoice),
+    settings2.miss && effects.preloadMiss(ctx2,settings2.missVoice)
+  ]);
   return {
     ready,
     async waitUntilReady() {
       let timeout;
       try {
-        await Promise.race([ready, new Promise((resolve) => {
-          timeout = setTimeout(resolve, 700);
-        })]);
-      } finally {
-        clearTimeout(timeout);
+        await Promise.race([ready, new Promise(resolve => {timeout=setTimeout(resolve,1800);})]);
+      } finally {clearTimeout(timeout);}
+    },
+    captureGain: capture,
+    setMonitorMuted(muted) { if (monitor) monitor.gain.value = muted ? 0 : 1; },
+    trigger(events, heads) {
+      for (const {event,endpoint} of gameplaySoundCues(events,heads.some(grade=>hitGrades.has(grade)))) {
+        if (settings2[event]) void effects.play(event,settings2,{endpoint});
       }
     },
-    captureGain: recording ? output : null,
-    trigger(events, heads) {
-      if (settings2.hit) for (const endpoint of replayHitCues(events, heads)) void effects.play("hit", settings2, { endpoint });
-      if (settings2.miss && events.some((event) => event.judge === "Miss")) void effects.play("miss", settings2);
-    },
-    pause() {
-      effects.stop("game");
-    },
+    pause() { effects.stop("game"); },
     close() {
       effects.stop("game");
-      if (recording) {
-        try {
-          clock.captureGain.disconnect(output);
-        } catch {
-        }
-        try {
-          output.disconnect();
-        } catch {
-        }
-      }
+      if (capture) clock.captureGain.disconnect(capture);
+      bus.disconnect();
+      monitor?.disconnect();
+      capture?.disconnect();
     }
   };
 }
@@ -7953,14 +7945,16 @@ var REPLAY_PALETTES = Object.freeze({
   midnight: { name: "Midnight", hint: "Deep navy with cool blue details" },
   noir: { name: "Noir", hint: "Graphite with neutral silver details" }
 });
-var DEFAULT_REPLAY_PRESET = Object.freeze({ palette: "classic", performance: true, hitSound: true, hitVoice: "original", missSound: false });
+var DEFAULT_REPLAY_PRESET = Object.freeze({ palette: "classic", performance: true, audioVersion: REPLAY_AUDIO_REVISION, hitSound: true, hitVoice: "gameplay", missSound: true, missVoice: "gameplay" });
 function normalizeReplayPreset(value) {
   return {
     palette: typeof value?.palette === "string" && Object.hasOwn(REPLAY_PALETTES, value.palette) ? value.palette : DEFAULT_REPLAY_PRESET.palette,
     performance: value?.performance !== false,
     hitSound: typeof value?.hitSound === "boolean" ? value.hitSound : DEFAULT_REPLAY_PRESET.hitSound,
+    audioVersion: REPLAY_AUDIO_REVISION,
     hitVoice: normalizeReplayHitVoice(value?.hitVoice),
-    missSound: value?.missSound === true
+    missSound: value?.audioVersion === REPLAY_AUDIO_REVISION ? value.missSound !== false : DEFAULT_REPLAY_PRESET.missSound,
+    missVoice: normalizeReplayMissVoice(value?.missVoice)
   };
 }
 function applyReplayPreset(root, value) {
@@ -7987,11 +7981,17 @@ var REPLAY_PRESET_MARKUP = `
  <fieldset class="replay-preset-panels"><legend>Replay &amp; video audio</legend>
   <label><input type="checkbox" id="replayPresetHits"> Play note hit sounds</label>
   <label for="replayPresetVoice">Hit sound <select id="replayPresetVoice">
+   <option value="gameplay">Same as Gameplay</option>
    ${HIT_SOUND_VOICES.map((voice) => `<option value="${voice}">${voice[0].toUpperCase() + voice.slice(1)}</option>`).join("")}
    <option value="custom">Custom (from Audio settings)</option>
   </select></label>
-  <label><input type="checkbox" id="replayPresetMiss"> Play custom miss sound</label>
-  <small class="muted">Note hits are on by default for replays and new videos. Their level follows Gameplay sounds in Options \u2192 Audio.</small>
+  <label><input type="checkbox" id="replayPresetMiss"> Play note miss sounds</label>
+  <label for="replayPresetMissVoice">Miss sound <select id="replayPresetMissVoice">
+   <option value="gameplay">Same as Gameplay</option>
+   <option value="original">Original</option>
+   <option value="custom">Custom (from Audio settings)</option>
+  </select></label>
+  <small class="muted">Hit and miss sounds are on by default for replays and new videos. Their volume follows Gameplay sounds in Options → Audio, independently of music volume.</small>
  </fieldset>
  <p class="muted" id="replayPresetHint" role="status">Song, difficulty, player and key inputs always stay visible.</p>
  <div class="modal-actions">
@@ -33315,6 +33315,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <fieldset id="autoRecordQuickSettings" class="auto-record-quick" hidden>
         <legend>Recording options</legend>
         <label class="settingrow"><span class="settings-label">Play note hit sounds<small>Uses the Gameplay sounds level in Audio. Also applies to watched replays.</small></span><input id="optRecordHits" type="checkbox" class="settings-switch"></label>
+        <label class="settingrow"><span class="settings-label">Play note miss sounds<small>Uses the Gameplay sounds level in Audio. Also applies to watched replays.</small></span><input id="optRecordMiss" type="checkbox" class="settings-switch"></label>
         <label class="settingrow"><span class="settings-label">Recording skin<small>Changes the video, not your gameplay.</small></span><select id="optRecordSkin"><option value="player">My gameplay skin</option><option value="default">Default preset \xB7 ${DEFAULT_APPEARANCE_PRESET.label}</option></select></label>
        </fieldset>
        <label class="settingrow"><span class="settings-label">Auto-preview songs<small>Play a preview when you choose a song.</small></span><input id="optAutoplay" type="checkbox" class="settings-switch"></label>
@@ -33480,7 +33481,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const syncAutoRecord = () => {
       const enabled = el("optAutoRecord").checked;
       el("autoRecordQuickSettings").hidden = !enabled;
-      el("optRecordHits").disabled = el("optRecordSkin").disabled = !enabled;
+      el("optRecordHits").disabled = el("optRecordMiss").disabled = el("optRecordSkin").disabled = !enabled;
     };
     const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
     const setFields = (p, ids3) => {
@@ -33490,7 +33491,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const setGeneral = (p) => {
       el("optNickname").value = p.nickname;
       el("optAutoRecord").checked = p.autoRecordRuns;
-      el("optRecordHits").checked = normalizeReplayPreset(p.replayPreset).hitSound;
+      const replayAudio = normalizeReplayPreset(p.replayPreset);
+      el("optRecordHits").checked = replayAudio.hitSound;
+      el("optRecordMiss").checked = replayAudio.missSound;
       el("optRecordSkin").value = p.autoRecordSkin === "default" ? "default" : "player";
       el("optAutoplay").checked = p.previewAutoplay;
       syncAutoRecord();
@@ -33557,7 +33560,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           hudLayout,
           hudVisibility
         });
-        s2.replayPreset = normalizeReplayPreset({ ...s2.replayPreset, hitSound: el("optRecordHits").checked });
+        s2.replayPreset = normalizeReplayPreset({ ...s2.replayPreset, audioVersion: REPLAY_AUDIO_REVISION, hitSound: el("optRecordHits").checked, missSound: el("optRecordMiss").checked });
         const stored = save2();
         previewVolumeChanged = false;
         onAudioMusicPreview(null);
@@ -33781,7 +33784,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
@@ -34793,7 +34796,7 @@ function campaignSaveForGame(g) {
 }
 function normalizeReplayCompanion(value) {
   if (!value || !validCampaignCompanion(value.id)) return null;
-  return { id: stageDogId(value.id), motion: stageDogMode(value.motion), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
+  return { id: stageDogId(value.id), ...(["off", "still", "animated"].includes(value.motion) ? { motion: value.motion } : {}), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
 }
 function stageDogForGame(g) {
   const choice = g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
@@ -35158,10 +35161,8 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const global = stageDogMode(store.settings.stageDogMotion);
-  const saved = g?.replayDogLook?.motion;
   const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ??
-    (global === "off" || saved === "off" ? "off" : global === "still" || saved === "still" ? "still" : global));
+    g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !otherDog;
@@ -35212,7 +35213,7 @@ function stageDogCelebrationSeconds(g, judge) {
   const quality = judge === "Marvelous" || judge === "Perfect" ? 1.8 : judge === "Great" ? 1.45 : 1.2;
   return Math.max(.46, Math.min(1.45, (Number.isFinite(period) && period > 0 ? period : .5) * quality));
 }
-function drawStageDog(g, time) {
+function drawStageDog(g, time, countdownTime = null) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
   const animate = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
@@ -35223,6 +35224,11 @@ function drawStageDog(g, time) {
     if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
     if (target === sprite && (g.life?.left === 0 || g.failedReplayEnd != null && time >= g.failedReplayEnd - .001)) {
       return paintDancer(target,0,-1,false,0,1,3,"idle",true,1);
+    }
+    // The highway clock is paused during resume. Animate a separate idle loop
+    // without advancing the underlying hit, miss, or recovery state.
+    if (countdownTime != null || time < 0) {
+      return paintDancer(target, stageDogIdleFrame(countdownTime ?? time), -1, false, 0, Infinity, 1, "idle");
     }
     if (state?.missed) {
       return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
@@ -37299,7 +37305,7 @@ function openReplayPreset() {
   const commit = (preview2 = false) => {
     const palette2 = modalContent.querySelector("input[name=replayPalette]:checked")?.value;
     const previous = store.settings.replayPreset;
-    store.settings.replayPreset = normalizeReplayPreset({ palette: palette2, performance: $("replayPresetPerformance").checked, hitSound: $("replayPresetHits").checked, hitVoice: $("replayPresetVoice").value, missSound: $("replayPresetMiss").checked });
+    store.settings.replayPreset = normalizeReplayPreset({ palette: palette2, performance: $("replayPresetPerformance").checked, audioVersion: REPLAY_AUDIO_REVISION, hitSound: $("replayPresetHits").checked, hitVoice: $("replayPresetVoice").value, missSound: $("replayPresetMiss").checked, missVoice: $("replayPresetMissVoice").value });
     if (!save()) {
       if (previous === void 0) delete store.settings.replayPreset;
       else store.settings.replayPreset = previous;
@@ -37317,6 +37323,7 @@ function openReplayPreset() {
     $("replayPresetHits").checked = preset2.hitSound;
     $("replayPresetVoice").value = preset2.hitVoice;
     $("replayPresetMiss").checked = preset2.missSound;
+    $("replayPresetMissVoice").value = preset2.missVoice;
     refreshSelectMenus(modal);
   };
   modalOpen(REPLAY_PRESET_MARKUP, { replayPresetSave: () => commit(), replayPresetPreview: () => commit(true), replayPresetReset: () => {
@@ -38631,7 +38638,7 @@ async function start(options2 = {}) {
     }
     const replayPreset = normalizeReplayPreset(store.settings.replayPreset);
     const recordingSkinPreset = autoVideo && store.settings.autoRecordSkin === "default" ? DEFAULT_APPEARANCE_PRESET : null;
-    const replayHitAudio = replay || autoVideo ? makeReplayHitAudio(ctx, clock, replayPreset, Boolean(videoFormat || autoVideo), store.settings.soundFx) : null;
+    const replayHitAudio = replay || autoVideo ? makeReplayHitAudio(ctx, clock, replayPreset, Boolean(videoFormat || autoVideo), store.settings.soundFx, Boolean(replay)) : null;
     applyGameSkin(hudSkin, appearance.hallway);
     $("game").dataset.notes = skin.id;
     $("game").dataset.highwaySkin = replayHighwaySkin(appearance);
@@ -38871,6 +38878,7 @@ async function start(options2 = {}) {
           current.stage.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           current.recordingStage?.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           if (online) online.stage?.draw(performance.now(), -lead2);
+          drawStageDog(current, -lead2);
           video.draw(card);
           video.start(current.replayHitAudio?.captureGain ?? clock.captureGain);
           video.draw(card);
@@ -39319,7 +39327,7 @@ function showPauseMenu(g) {
   const companion = campaignSaveForGame(g);
   modalOpen(`${pauseMenuHeader(g.replay ? "REPLAY PAUSED" : "SESSION PAUSED", "Take a moment.")}
   <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
-  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
+  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);
   $("pauseSkinNotice").hidden = !g.liveSkinNotice;
   set("pauseSkinNotice", g.liveSkinNotice ?? "");
@@ -39385,14 +39393,19 @@ function resume() {
       const count2 = Math.ceil(left / 1e3);
       if ($("countdown").textContent !== String(count2)) set("countdown", count2);
       g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
+      drawStageDog(g, g.clock.position, -left / 1e3);
       g.resumeRaf = requestAnimationFrame(tick);
       return;
     }
     clearResumeCountdown(g);
     g.paused = false;
+    // The resume count replaces any unplayed part of the introductory count.
+    // Once music has started, keep the exact paused song position instead.
+    g.clock.position = Math.max(0, g.clock.position);
     if (!g.replay) {
-      g.recorder.record("resume", t, { pressed: g.pressed });
-      g.engine.resume(t, g.pressed);
+      const resumeTime = g.clock.position + g.prefs.offset / 1e3;
+      g.recorder.record("resume", resumeTime, { pressed: g.pressed });
+      g.engine.resume(resumeTime, g.pressed);
     }
     try {
       g.video?.resume();
@@ -39901,6 +39914,7 @@ $("videoMonitorMute").onclick = () => {
   if (!g?.videoFormat || g.ended) return;
   const button = $("videoMonitorMute"), muted = button.getAttribute("aria-pressed") !== "true";
   g.clock.setMonitorMuted(muted);
+  g.replayHitAudio?.setMonitorMuted(muted);
   button.setAttribute("aria-pressed", String(muted));
 };
 $("cancelReplayVideo").onclick = () => game?.videoFormat ? cancelVideo() : game && stopAutoVideo(game, "Recording stopped. Your run will continue.");
