@@ -1,0 +1,4 @@
+.dog-card .dog-random-icon, .campaign-dog-art[data-companion-art="random"] { display:grid; place-items:center; color:#f0c399; }
+.dog-card .dog-random-icon { width:100%; min-height:70px; border-radius:8px; background:#271d19; }
+.campaign-dog-art[data-companion-art="random"] { background:none; }
+.campaign-dog-chip .campaign-dog-art[data-companion-art="random"] svg { width:18px; height:18px; }

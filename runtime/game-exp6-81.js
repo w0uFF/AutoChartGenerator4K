@@ -26931,6 +26931,9 @@ function activeCampaignSave(store2) {
 function validCampaignCompanion(id) {
   return typeof id === "string" && (stageDogId(id) === id || id === "basset");
 }
+function validCampaignCompanionChoice(id) {
+  return id === "random" || validCampaignCompanion(id);
+}
 function createCampaignSave(store2, nickname, companion) {
   const state2 = initializeCampaignSaves(store2);
   if (state2.slots.length >= MAX_CAMPAIGN_SAVES) return null;
@@ -26938,7 +26941,7 @@ function createCampaignSave(store2, nickname, companion) {
   while (state2.slots.some((slot2) => slot2.id === "campaign-" + next)) next++;
   const id = "campaign-" + next;
   state2.nextId = next + 1;
-  const slot = { id, nickname: normalizeNickname(nickname), createdAt: (/* @__PURE__ */ new Date()).toISOString(), cleared: [], medals: {}, scores: {}, ...validCampaignCompanion(companion) ? { companion: stageDogId(companion) } : {} };
+  const slot = { id, nickname: normalizeNickname(nickname), createdAt: (/* @__PURE__ */ new Date()).toISOString(), cleared: [], medals: {}, scores: {}, ...validCampaignCompanionChoice(companion) ? { companion: stageDogChoice(companion) } : {} };
   state2.slots.push(slot);
   state2.activeId = id;
   return slot;
@@ -27029,7 +27032,7 @@ function parseScore(score) {
   return clean4;
 }
 function parseProfile(profile) {
-  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanion(profile.companion)) throw invalid("profile");
+  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion)) throw invalid("profile");
   return {
     id: profile.id,
     nickname: profile.nickname,
@@ -27041,7 +27044,7 @@ function parseProfile(profile) {
       return scores.map(parseScore);
     }, "scores"),
     ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {},
-    ...profile.companion ? { companion: stageDogId(profile.companion) } : {}
+    ...profile.companion ? { companion: stageDogChoice(profile.companion) } : {}
   };
 }
 function distinctLedger(raw) {
@@ -27076,7 +27079,7 @@ function fromStoredProfile(slot) {
     medals: slot.medals ?? {},
     scores,
     ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {},
-    ...validCampaignCompanion(slot.companion) ? { companion: stageDogId(slot.companion) } : {}
+    ...validCampaignCompanionChoice(slot.companion) ? { companion: stageDogChoice(slot.companion) } : {}
   });
 }
 function validate(raw) {
@@ -27110,7 +27113,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: store2.campaignSaves?.slots?.some((slot) => validCampaignCompanion(slot.companion)) ? VERSION2 : 1,
+    version: store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -29180,7 +29183,7 @@ for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["visua
 }
 s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
-s.stageDog = stageDogId(s.stageDog);
+s.stageDog = stageDogChoice(s.stageDog);
 s.stageDogMotion = stageDogMode(s.stageDogMotion);
 s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
@@ -34216,16 +34219,24 @@ function beatGuideGrid(chart, buffer) {
   return grid;
 }
 var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+var STAGE_DOG_CHOICES = [...STAGE_DOGS, ["random", "Random", "A new draw each run"]];
+const stageDogShuffleIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c4 0 6-10 10-10h5m-3-3 3 3-3 3"/></svg>';
+function stageDogChoice(value) {
+  return value === "random" ? value : stageDogId(value);
+}
+function pickRandomStageDog() {
+  return STAGE_DOGS[Math.floor(Math.random() * STAGE_DOGS.length)][0];
+}
 function campaignDogChoices(selected) {
   return `<fieldset class="campaign-dog-picker"><legend class="sr-only">Stage Dog</legend>
-    ${STAGE_DOGS.map(([id, name, breed]) => `<label class="campaign-dog-card">
+    ${STAGE_DOG_CHOICES.map(([id, name, breed]) => `<label class="campaign-dog-card">
       <input type="radio" name="companion" value="${id}" required ${id === selected ? "checked" : ""}>
-      <span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span>
+      <span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true">${id === "random" ? stageDogShuffleIcon : ""}</span>
       <span class="campaign-dog-copy"><strong>${name}</strong><small>${breed}</small></span>
     </label>`).join("")}</fieldset>`;
 }
 function campaignDogId(slot) {
-  return stageDogId(slot?.companion ?? store.settings.stageDog);
+  return stageDogChoice(slot?.companion ?? store.settings.stageDog);
 }
 function campaignSaveForGame(g) {
   if (!g || g.replay || g.editorPreview || g.studioReturn) return null;
@@ -34238,7 +34249,9 @@ function normalizeReplayCompanion(value) {
   return { id: stageDogId(value.id), motion: stageDogMode(value.motion), point: normalizeStageDogPosition(value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
 }
 function stageDogForGame(g) {
-  return stageDogId(g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? campaignDogId(campaignSaveForGame(g)));
+  const choice = g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
+  if (choice === "random" && !g?.replay && !g?.dogPlacement && g?.initialStageDog) return g.stageDogSprite?.dataset.dog || g.initialStageDog;
+  return stageDogId(choice);
 }
 function starterCompanionSnapshot(g) {
   return normalizeReplayCompanion({ id: stageDogForGame(g), motion: store.settings.stageDogMotion,
@@ -34249,8 +34262,8 @@ function replayPeerCompanion(g) {
   return validCampaignCompanion(id) ? stageDogId(id) : null;
 }
 function paintCampaignDogChip(button, slot) {
-  const id = campaignDogId(slot), [,name] = STAGE_DOGS.find(([dog]) => dog === id);
-  button.innerHTML = `<span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span><span class="campaign-dog-chip-copy"><small>Companion</small><strong>${name}</strong></span><span class="campaign-dog-change" aria-hidden="true">Change</span>`;
+  const id = campaignDogId(slot), [,name] = STAGE_DOG_CHOICES.find(([dog]) => dog === id);
+  button.innerHTML = `<span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true">${id === "random" ? stageDogShuffleIcon : ""}</span><span class="campaign-dog-chip-copy"><small>Companion</small><strong>${name}</strong></span><span class="campaign-dog-change" aria-hidden="true">Change</span>`;
   button.setAttribute("aria-label", `Change companion for ${playerName(slot.nickname)} (current: ${name})`);
 }
 function paintActiveCampaignDog() {
@@ -34282,12 +34295,12 @@ function openCampaignCompanion(slot, done) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const next = new FormData(form).get("companion"), before = slot.companion;
-    if (!validCampaignCompanion(next)) return;
+    if (!validCampaignCompanionChoice(next)) return;
     if (!(store.campaignSaves?.slots ?? []).includes(slot)) {
       set("campaignCompanionStatus", "This profile no longer exists.");
       return;
     }
-    slot.companion = stageDogId(next);
+    slot.companion = stageDogChoice(next);
     if (!save()) {
       if (before === undefined) delete slot.companion;
       else slot.companion = before;
@@ -34311,7 +34324,7 @@ var stageDogStudioMarkup = `
   </header>
   <div class="dog-studio-body">
   <div class="dog-roster" role="group" aria-label="Choose your dog">
-   ${STAGE_DOGS.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false"><span class="dog-sprite" data-dog="${id}" data-idle="true" aria-hidden="true"></span><strong>${name}</strong><small>${style}</small></button>`).join("")}
+   ${STAGE_DOG_CHOICES.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false">${id === "random" ? `<span class="dog-random-icon" aria-hidden="true">${stageDogShuffleIcon}</span>` : `<span class="dog-sprite" data-dog="${id}" data-idle="true" aria-hidden="true"></span>`}<strong>${name}</strong><small>${style}</small></button>`).join("")}
   </div>
   <div class="dog-demo">
    <div class="dog-demo-view" id="dogStudioPlace" aria-hidden="true">
@@ -34336,15 +34349,16 @@ function mountStageDogStudio(root, dialog) {
   const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
   const miss = by("dogStudioMiss"), tumble = by("dogStudioTumble"), sizeSlider = by("dogStudioSize"), sizeValue = by("dogStudioSizeValue");
   let size = 80;
-  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity, reactionTier = 1;
+  let dog = "beauceron", randomPreview = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity, reactionTier = 1;
   function paintChoice() {
     sizeSlider.value = size;
     sizeValue.value = size + "%";
     sprite.style.setProperty("--dog-demo-size", (size / 80).toFixed(3));
     for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
-    if (sprite.dataset.dog !== dog) delete sprite.dataset.pose;
-    sprite.dataset.dog = dog;
-    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(dog); primeStageDogTumble(dog); }
+    const previewDog = dog === "random" ? randomPreview : dog;
+    if (sprite.dataset.dog !== previewDog) delete sprite.dataset.pose;
+    sprite.dataset.dog = previewDog;
+    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); }
     sprite.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
@@ -34398,8 +34412,13 @@ function mountStageDogStudio(root, dialog) {
   play.onclick = () => songPreview.state().playing ? songPreview.pause() : randomTrack();
   shuffle.onclick = randomTrack;
   miss.onclick = () => { reactionTier = 1; missAt = performance.now() / 1000; };
-  tumble.onclick = () => { reactionTier = 3; primeStageDogTumble(dog); missAt = performance.now() / 1000; };
-  for (const card of cards) card.onclick = () => { dog = stageDogId(card.dataset.choice); missAt = -Infinity; paintChoice(); };
+  tumble.onclick = () => { reactionTier = 3; primeStageDogTumble(sprite.dataset.dog); missAt = performance.now() / 1000; };
+  for (const card of cards) card.onclick = () => {
+    dog = stageDogChoice(card.dataset.choice);
+    if (dog === "random") randomPreview = pickRandomStageDog();
+    missAt = -Infinity;
+    paintChoice();
+  };
   for (const input of [enabled, still]) input.oninput = paintChoice;
   sizeSlider.oninput = () => { size = normalizeStageDogSize(Number(sizeSlider.value)); paintChoice(); };
   by("dogStudioResetSize").onclick = () => { size = 80; paintChoice(); };
@@ -34407,7 +34426,8 @@ function mountStageDogStudio(root, dialog) {
   return {
     active: setActive,
     set(p) {
-      dog = stageDogId(p.stageDog);
+      dog = stageDogChoice(p.stageDog);
+      if (dog === "random") randomPreview = pickRandomStageDog();
       const mode = stageDogMode(p.stageDogMotion);
       enabled.checked = mode !== "off"; still.checked = mode === "still";
       point = normalizeStageDogPosition(p.stageDogPosition);
@@ -35382,7 +35402,7 @@ var campaignProfilePage = mountCampaignProfilePage($("sectionIntro"), {
   load: (id) => enterCampaign(selectCampaignSave(store, id)),
   chooseCompanion: openCampaignCompanion,
   create: (nickname, companion) => {
-    if (!validCampaignCompanion(companion)) throw Error("Choose a companion first.");
+    if (!validCampaignCompanionChoice(companion)) throw Error("Choose a companion first.");
     const slot = createCampaignSave(store, nickname, companion);
     if (!slot) throw Error("All profile slots are in use. Delete one to free a slot.");
     enterCampaign(slot);
@@ -35868,7 +35888,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=706", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=708", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37926,7 +37946,12 @@ async function start(options2 = {}) {
       resumeRaf: 0,
       resumeDeadline: null
     };
-    if (!replay && !studioReturn && !editorPreview) game.runStageCompanion = starterCompanionSnapshot(game);
+    if (!replay && !studioReturn && !editorPreview) {
+      const choice = campaignDogId(campaignSaveForGame(game));
+      if (choice === "random") game.randomStageDog = pickRandomStageDog();
+      game.initialStageDog = stageDogForGame(game);
+      game.runStageCompanion = starterCompanionSnapshot(game);
+    }
     syncPerformanceReadout(game);
     paintSoloLife(game.life);
     game.controllerBindings = store.settings.gamepadBindings;
