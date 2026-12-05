@@ -1,9 +1,11 @@
 <div align="center">
   <img src="assets/wuffbeat/dog-mark-664.png" width="72" height="72" alt="WuffBeat dog logo">
   <h1>WuffBeat: Rhythm Lab</h1>
-  <p><strong>A free 4-key browser rhythm game that turns your music into playable beatmaps.</strong></p>
+  <h2>4K Rhythm Game</h2>
+  <p>Four keys. Play in your browser and turn your own music into beatmaps.</p>
   <p><strong><a href="https://wuffbeat.org/">Play WuffBeat</a></strong> · <strong><a href="https://wuffbeat.org/?view=patch-notes">Patch Notes</a></strong> · <a href="#player-guides">Player Guides</a></p>
-  <p>In beta · No installation required to play</p>
+  <p>Free to play · In beta · No installation required</p>
+  <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-gameplay.jpg" width="680" alt="Four colored note lanes and Torro, a Stage Dog, reacting to a Marvelous hit in WuffBeat"></a>
 </div>
 
 ## Play, create, and share
