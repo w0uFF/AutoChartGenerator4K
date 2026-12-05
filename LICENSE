@@ -1,0 +1,61 @@
+WuffBeat Free Reuse License, version 1.0
+
+Copyright (c) WuffBeat contributors, including w0uFF, for their respective
+contributions. All rights not expressly granted below are reserved.
+
+1. Scope
+
+This license covers the original WuffBeat software code and technical
+documentation in this repository, to the extent the WuffBeat copyright
+holders can license them and unless a file or component expressly states
+different terms. It covers the browser game and code reused in desktop
+or mobile projects. It does not grant rights to the WuffBeat name or
+logos, music, sound effects, artwork, fonts, or other media. Third-party
+components remain under their own licenses; keep their notices and comply
+with those terms separately.
+
+2. Permission
+
+You may use, study, copy, modify, and share the covered material, including
+as part of a free project, if you comply with this license. You may make
+private modifications without publishing them. These terms do not limit
+rights you already have under law or a separate license.
+
+3. No sale or paid access
+
+Do not sell or resell the covered material or a version containing it.
+Do not make payment a condition of obtaining, installing, accessing, or
+using it. Do not distribute or make it available as part of a paid product,
+subscription, or bundle. A project may accept optional donations only if
+they unlock no access to the covered material or a version containing it.
+Any use outside this permission requires separate written authorization
+from the applicable copyright holders.
+
+4. Attribution and corresponding source
+
+When you redistribute the covered material, with or without changes:
+
+(a) Keep this license, the copyright notices, and the attribution in
+    NOTICE with the redistributed material. Clearly identify modifications.
+(b) Credit “Based on WuffBeat: Rhythm Lab by w0uFF” with at least one of
+    these links in a reasonably visible location, such as a Credits or
+    About screen, the README, or the public project page:
+    https://wuffbeat.org/
+    https://github.com/w0uFF/AutoChartGenerator4K
+(c) If you distribute a compiled, bundled, or hosted version, provide a
+    reasonably easy way for recipients or users to obtain the corresponding
+    source of the WuffBeat portions and your changes to them at no charge.
+    Those portions and changes must be available under this license.
+    This does not require you to publish independent code that does not
+    incorporate or derive from the covered material.
+
+Do not imply that WuffBeat, w0uFF, or another contributor endorses your
+project. Only use the project name as needed for accurate attribution.
+
+5. Termination and disclaimer
+
+Permission under this license ends if you do not comply with its terms.
+To the extent permitted by applicable law, the covered material is
+provided as is, without warranties. The copyright holders are not liable
+for damages arising from its use. Nothing in this license excludes rights
+or remedies that applicable law does not allow you to waive.

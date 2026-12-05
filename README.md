@@ -45,6 +45,12 @@ Longer term, WuffBeat is planned to support other rhythm-game modes beyond osu!m
 
 These are concepts, not announced modes or release dates.
 
+## License and reuse
+
+WuffBeat is free to play and its source is publicly available. The [WuffBeat Free Reuse License](LICENSE) permits free reuse and modification of covered code. It prohibits resale, paid access, and bundling the covered code into paid products. Redistributed versions must carry the [attribution notice](NOTICE), credit w0uFF with a link to [WuffBeat](https://wuffbeat.org/) or this repository, and make the corresponding WuffBeat source and modifications available free of charge.
+
+This is a **source-available** license, not an open-source license as defined by the Open Source Initiative. Music, visual assets, branding, and third-party components are not relicensed by it.
+
 ## Credits
 
 Created by **w0uFF**.
