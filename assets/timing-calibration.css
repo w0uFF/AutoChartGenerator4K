@@ -49,3 +49,9 @@
 .timing-calibration-actions [data-cal=cancel]{flex:0 1 auto}
 .timing-calibration .timing-calibration-status:empty{display:none}
 .timing-calibration-note{color:#b1c6df;font-size:.73rem;line-height:1.35}
+.timing-calibration-rail{--cal-guide:#a3f0d7;position:relative;min-width:0;height:18px;border:1px solid #536a7d;border-radius:20px;background:#111b23}
+.timing-calibration-rail[hidden]{display:none}
+.timing-calibration-target,.timing-calibration-marker{position:absolute;top:50%;transform:translate(-50%,-50%)}
+.timing-calibration-target{left:50%;height:100%;width:2px;background:#9cacae}
+.timing-calibration-marker{left:var(--cal-position,6%);width:10px;height:10px;border-radius:50%;background:var(--cal-guide)}
+.timing-calibration-rail[data-lit=true] .timing-calibration-target,.timing-calibration-rail[data-lit=true] .timing-calibration-marker{background:#fff5dc}

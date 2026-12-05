@@ -28724,7 +28724,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -28734,7 +28734,7 @@ try {
 }
 var s = state.settings;
 s.nickname = normalizeNickname(s.nickname);
-for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["volume", 0, 1], ["previewVolume", 0, 1]]) {
+for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["visualOffset", -250, 250], ["volume", 0, 1], ["previewVolume", 0, 1]]) {
   if (typeof s[key] !== "number" || !Number.isFinite(s[key])) s[key] = DEFAULT_SETTINGS[key];
   else s[key] = Math.max(min, Math.min(max, s[key]));
 }
@@ -31250,26 +31250,33 @@ function suggestTimingOffset(tapDeltasMs) {
     jitterMs: Math.round(jitter)
   };
 }
+function suggestVisualOffset(tapDeltasMs) {
+  const result = suggestTimingOffset(tapDeltasMs);
+  return result.ok ? { ...result, offsetMs: -result.offsetMs || 0 } : result;
+}
 var timingCalibrationMarkup = `
  <section class="timing-calibration" id="timingCalibration" aria-labelledby="calibrationTitle">
   <div class="timing-calibration-header">
-   <h4 id="calibrationTitle">Listen and tap</h4>
-   <span class="timing-calibration-duration">8 seconds</span>
+   <h4 id="calibrationTitle">Audio &amp; visual calibration</h4>
+   <span class="timing-calibration-duration">~17 seconds \xB7 92 BPM</span>
   </div>
-  <p>Press <kbd>Space</kbd> or tap the button once per click. Follow the sound, not the screen.</p>
+  <p data-cal="instruction">Press <kbd>Space</kbd> or tap once per cue. Follow the clicks first, then the silent visual pulses.</p>
   <div class="timing-calibration-meter" data-cal="meter" aria-hidden="true">
    <span class="timing-calibration-bead" data-cal="bead"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 16h4l3-6 4 12 4-15 4 13 3-4h4"/></svg></span>
    <div><span class="timing-calibration-phase" data-cal="phase">Ready</span><span class="timing-calibration-caption" data-cal="caption">Your taps light up this meter.</span></div>
    <span class="timing-calibration-steps">${Array.from({ length: CALIBRATION.measured }, () => "<i></i>").join("")}</span>
+  </div>
+  <div data-cal="rail" class="timing-calibration-rail" aria-hidden="true" hidden>
+   <span class="timing-calibration-target"></span><span class="timing-calibration-marker" data-cal="marker"></span>
   </div>
   <progress data-cal="progress" max="${CALIBRATION.measured}" value="0" aria-label="Measured taps" hidden></progress>
   <div class="timing-calibration-actions">
    <button type="button" class="primary timing-calibration-start" data-cal="start">Start calibration</button>
    <button type="button" class="primary timing-calibration-tap" data-cal="tap" hidden disabled>Tap</button>
    <button type="button" class="secondary" data-cal="cancel" hidden>Cancel calibration</button>
-   <button type="button" class="primary" data-cal="use" hidden>Use this offset</button>
+   <button type="button" class="primary" data-cal="use" hidden>Use these offsets</button>
   </div>
-  <small class="timing-calibration-note">Measures audio timing, not display lag.</small>
+  <small class="timing-calibration-note">Audio changes timing judgments. Visual timing shifts note position only.</small>
   <p class="timing-calibration-status" data-cal="status" role="status" aria-live="polite"></p>
  </section>`;
 function createAudioContext() {
@@ -31306,7 +31313,9 @@ function mountTimingCalibration(root, { onApply = () => {
   const meter = el("meter"), phase = el("phase"), caption = el("caption"), bead = el("bead");
   const steps = [...root.querySelectorAll(".timing-calibration-steps i")];
   let active = null, recommendation = null, destroyed = false, pulseAlt = false;
-  if (persistImmediately) useBtn.textContent = "Save offset";
+  if (persistImmediately) useBtn.textContent = "Save offsets";
+  const view3 = doc.defaultView, instruction = el("instruction"), initialInstruction = instruction.innerHTML;
+  const rail = el("rail"), marker = el("marker");
   function showMeter(state2, label2, detail, count2 = 0) {
     meter.dataset.state = state2;
     phase.textContent = label2;
@@ -31318,16 +31327,22 @@ function mountTimingCalibration(root, { onApply = () => {
     pulseAlt = !pulseAlt;
     bead.dataset.pulse = pulseAlt ? "a" : "b";
   }
-  function setRunning(running, hasAudio = false) {
+  function setRunning(running, canTap = false) {
     startBtn.hidden = running;
     tapBtn.hidden = !running;
-    tapBtn.disabled = !hasAudio;
+    tapBtn.disabled = !canTap;
     cancelBtn.hidden = !running;
     progress.hidden = !running;
   }
   function clean4(run) {
     if (!run) return;
     clearInterval(run.timer);
+    if (run.raf != null) view3.cancelAnimationFrame(run.raf);
+    rail.hidden = true;
+    delete rail.dataset.lit;
+    marker.style.removeProperty("--cal-position");
+    bead.style.removeProperty("background");
+    bead.style.removeProperty("color");
     for (const source2 of run.sources) {
       try {
         source2.stop();
@@ -31347,7 +31362,10 @@ function mountTimingCalibration(root, { onApply = () => {
     clean4(run);
     setRunning(false);
     progress.value = 0;
-    if (run) {
+    instruction.innerHTML = initialInstruction;
+    recommendation = null;
+    useBtn.hidden = true;
+    if (run || message2) {
       recommendation = null;
       useBtn.hidden = true;
       status.textContent = message2;
@@ -31355,28 +31373,81 @@ function mountTimingCalibration(root, { onApply = () => {
     }
   }
   function cancel() {
-    stop("Calibration cancelled. Your timing offset was not changed.");
+    stop("Calibration cancelled. Your timing offsets were not changed.");
     if (root.isConnected && !root.closest("[hidden]")) startBtn.focus({ preventScroll: true });
   }
   function complete(run) {
     if (active !== run) return;
-    const focused = doc.activeElement;
-    recommendation = suggestTimingOffset(run.taps.values());
+    if (run.mode === "audio") {
+      const audio2 = suggestTimingOffset(run.taps.values());
+      clean4(run);
+      startVisual(audio2);
+      return;
+    }
+    const focused = doc.activeElement, visual = suggestVisualOffset(run.taps.values()), audio = run.audio;
+    recommendation = audio.ok && visual.ok ? { audioMs: audio.offsetMs, visualMs: visual.offsetMs } : null;
     active = null;
     clean4(run);
     setRunning(false);
+    instruction.innerHTML = initialInstruction;
     startBtn.textContent = "Try again";
-    useBtn.hidden = !recommendation.ok;
-    if (recommendation.ok) {
-      showMeter("complete", `${signed(recommendation.offsetMs)} ms`, "Recommended offset", recommendation.count);
-      const instructions = persistImmediately ? "Save offset to apply it on this device." : "Use this offset to fill the setting, then save.";
-      status.textContent = `Based on ${recommendation.count} steady taps.${recommendation.limited ? " At the timing adjustment limit." : ""} ${instructions}`;
+    useBtn.hidden = !recommendation;
+    if (recommendation) {
+      showMeter("complete", "Calibration complete", `Audio ${signed(audio.offsetMs)} ms \xB7 Visual ${signed(visual.offsetMs)} ms`, visual.count);
+      const instructions = persistImmediately ? "Save both offsets to apply them on this device." : "Use these offsets, then select Save settings.";
+      status.textContent = `Audio: ${audio.count} steady taps. Visual: ${visual.count} steady taps.${audio.limited || visual.limited ? " An offset reached its adjustment limit." : ""} ${instructions}`;
       if (focused === tapBtn || focused === cancelBtn) useBtn.focus({ preventScroll: true });
     } else {
-      showMeter("retry", "Try another pass", "Your timing offset has not changed.", recommendation.count);
-      status.textContent = recommendation.reason === "samples" ? "Not enough taps matched a click. Try again and tap once on each beat." : "The taps were too uneven to recommend a reliable offset. Try again with a steady beat.";
+      const failed = [!audio.ok ? "audio" : "", !visual.ok ? "visual" : ""].filter(Boolean).join(" and ");
+      showMeter("retry", "Try another pass", "Your timing offsets have not changed.", visual.count);
+      status.textContent = `Not enough steady ${failed} taps. Try again and tap once on each cue.`;
       if (focused === tapBtn || focused === cancelBtn) startBtn.focus({ preventScroll: true });
     }
+  }
+  function startVisual(audio) {
+    const run = { mode: "visual", audio, firstBeat: view3.performance.now() / 1e3 + 1.15, sources: [], taps: /* @__PURE__ */ new Map(), pulses: /* @__PURE__ */ new Map(), next: 0, until: 0 };
+    active = run;
+    setRunning(true, true);
+    rail.hidden = false;
+    const reducedMotion = view3.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    showMeter("ready", "Step 2 of 2 \xB7 visual", "Tap at the center line. The first three pulses are practice.");
+    instruction.textContent = "Press Space or tap when the moving marker reaches the center. This step is silent.";
+    status.textContent = "Audio step finished. Get ready for the silent visual pulses.";
+    const tick = () => {
+      if (active !== run) return;
+      if (!root.isConnected || root.closest("[hidden]") || modal2 && !modal2.open) {
+        stop();
+        return;
+      }
+      const now = view3.performance.now() / 1e3, total = CALIBRATION.warmup + CALIBRATION.measured;
+      if (run.next < total && now >= run.firstBeat + run.next * CALIBRATION.interval) {
+        const index = run.next++;
+        run.pulses.set(index, now);
+        run.until = now + 0.115;
+        if (index === CALIBRATION.warmup) {
+          showMeter("listening", "Step 2 of 2 \xB7 measuring visual", `Taps recorded: ${run.taps.size} / ${CALIBRATION.measured}`, run.taps.size);
+          status.textContent = "Measuring visual timing. Keep tapping with the light.";
+        }
+      }
+      const lit = now < run.until;
+      const untilCue = run.firstBeat + run.next * CALIBRATION.interval - now;
+      const sweep = 0.5 - untilCue / CALIBRATION.interval;
+      const ratio = run.next === 0 ? Math.max(0, sweep) : sweep < 0 ? 1 + sweep : sweep;
+      const position = reducedMotion ? Math.round(ratio * 4) / 4 : ratio;
+      marker.style.setProperty("--cal-position", `${position * 88 + 6}%`);
+      if (lit !== run.lit) {
+        run.lit = lit;
+        rail.dataset.lit = String(lit);
+        bead.style.background = lit ? "#fff5dc" : "";
+        bead.style.color = lit ? "#241b17" : "";
+      }
+      if (run.next === total && now - run.pulses.get(total - 1) > CALIBRATION.window + 0.04) {
+        complete(run);
+        return;
+      }
+      run.raf = view3.requestAnimationFrame(tick);
+    };
+    run.raf = view3.requestAnimationFrame(tick);
   }
   function update(run) {
     if (active !== run) return;
@@ -31392,7 +31463,7 @@ function mountTimingCalibration(root, { onApply = () => {
     const collecting = elapsed >= CALIBRATION.interval * CALIBRATION.warmup - CALIBRATION.window;
     if (collecting && !run.collecting) {
       run.collecting = true;
-      showMeter("listening", "Measuring", `Taps recorded: ${run.taps.size} / ${CALIBRATION.measured}`, run.taps.size);
+      showMeter("listening", "Step 1 of 2 \xB7 measuring audio", `Taps recorded: ${run.taps.size} / ${CALIBRATION.measured}`, run.taps.size);
       status.textContent = "Measuring. Keep tapping to the clicks.";
     }
   }
@@ -31402,13 +31473,14 @@ function mountTimingCalibration(root, { onApply = () => {
     useBtn.hidden = true;
     progress.value = 0;
     setRunning(true);
-    showMeter("ready", "Starting audio", "Adjust your volume if needed.");
+    instruction.textContent = "Press Space or tap once per click. Follow the sound, not the screen.";
+    showMeter("ready", "Step 1 of 2 \xB7 starting audio", "Adjust your volume if needed.");
     status.textContent = "Starting audio\u2026";
     let run;
     try {
       onStart();
       const context = audioFactory();
-      run = { context, firstBeat: void 0, sources: [], timer: null, taps: /* @__PURE__ */ new Map(), collecting: false };
+      run = { mode: "audio", context, firstBeat: void 0, sources: [], timer: null, taps: /* @__PURE__ */ new Map(), collecting: false };
       active = run;
       await context.resume?.();
       if (active !== run) return;
@@ -31423,24 +31495,31 @@ function mountTimingCalibration(root, { onApply = () => {
         source2.start(run.firstBeat + i * CALIBRATION.interval);
       }
       setRunning(true, true);
-      showMeter("listening", "Warm-up", "Tap along. The first three clicks are practice.");
+      showMeter("listening", "Step 1 of 2 \xB7 audio warm-up", "Tap along. The first three clicks are practice.");
       status.textContent = "The first three clicks are practice.";
       tapBtn.focus({ preventScroll: true });
       run.timer = setInterval(() => update(run), 75);
     } catch {
       if (run && active !== run) return;
       stop();
-      showMeter("retry", "Audio unavailable", "Your timing offset has not changed.");
+      showMeter("retry", "Audio unavailable", "Your timing offsets have not changed.");
       status.textContent = "Calibration audio could not start. Check your sound device and try again.";
     }
   }
   function tap(event) {
     const run = active;
     if (!run || !Number.isFinite(run.firstBeat)) return;
-    pulse();
-    const tapTime = calibrationTapTime(run.context.currentTime, event?.timeStamp, doc.defaultView?.performance?.now());
+    const now = view3.performance.now();
+    if (run.mode === "audio") pulse();
+    const tapTime = calibrationTapTime(run.mode === "visual" ? now / 1e3 : run.context.currentTime, event?.timeStamp, now);
     if (tapTime === null) return;
     const match = calibrationBeat(tapTime, run.firstBeat);
+    if (run.mode === "visual" && match) {
+      const displayed = run.pulses.get(match.index);
+      if (displayed == null) return;
+      match.deltaMs = (tapTime - displayed) * 1e3;
+      if (Math.abs(match.deltaMs) > CALIBRATION.window * 1e3) return;
+    }
     if (!match?.measured || run.taps.has(match.index)) return;
     run.taps.set(match.index, match.deltaMs);
     progress.value = run.taps.size;
@@ -31471,13 +31550,13 @@ function mountTimingCalibration(root, { onApply = () => {
     if (doc.hidden && active) stop("Calibration cancelled because the page became hidden.");
   };
   const use = () => {
-    if (!recommendation?.ok) return;
-    const { offsetMs } = recommendation;
+    if (!recommendation) return;
+    const offsets = recommendation;
     recommendation = null;
     useBtn.hidden = true;
-    onApply(offsetMs);
-    showMeter("complete", `${signed(offsetMs)} ms`, persistImmediately ? "Saved on this device" : "Ready to save in Settings", Number(progress.value));
-    status.textContent = persistImmediately ? `${signed(offsetMs)} ms saved on this device.` : `${signed(offsetMs)} ms is set in the Timing field. Save settings to keep it.`;
+    onApply(offsets);
+    showMeter("complete", persistImmediately ? "Offsets saved" : "Ready to save in Settings", `Audio ${signed(offsets.audioMs)} ms \xB7 Visual ${signed(offsets.visualMs)} ms`, Number(progress.value));
+    status.textContent = persistImmediately ? "Both offsets saved on this device." : "Both offsets are set. Save settings to keep them.";
     startBtn.focus({ preventScroll: true });
   };
   function destroy() {
@@ -32289,7 +32368,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      ${settingsPane(2, `
       <div class="settings-group">
        <label class="settingrow"><span class="settings-label">Scroll lead<small>Lower values make the notes travel faster.</small></span><span class="settings-unit"><input id="optSpeed" type="number" min=".5" max="3" step=".05"><small>s</small></span></label>
-       <label class="settingrow"><span class="settings-label">Timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
+       <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
+       <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        ${timingCalibrationMarkup}
        <label class="settingrow"><span class="settings-label">Start countdown</span><select id="optCountdown"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
       </div>
@@ -32372,7 +32452,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("autoRecordQuickSettings").hidden = !enabled;
       el("optRecordHits").disabled = el("optRecordSkin").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
     };
@@ -32400,7 +32480,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       setGeneral(p);
       setAudio(p);
       setDisplay(p);
-      setFields(p, ["optSpeed", "optOffset", "optCountdown"]);
+      setFields(p, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
       soundOptions.set(normalizeSoundFx(p.soundFx));
       refreshSelectMenus(modal2);
     };
@@ -32414,6 +32494,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           ...musicDraft(),
           speed: number4("optSpeed", 0.5, 3, 1.55),
           offset: number4("optOffset", -250, 250, 0),
+          visualOffset: number4("optVisualOffset", -250, 250, 0),
           autoRecordRuns: el("optAutoRecord").checked,
           autoRecordSkin: el("optRecordSkin").value,
           showFPS: el("optShowFPS").checked,
@@ -32564,8 +32645,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       inputOverlayChanged = true;
       delete hudVisibility.inputOverlay;
     });
-    const calibration = mountTimingCalibration(el("timingCalibration"), { onStart: onCalibrationStart, onApply: (ms2) => {
-      el("optOffset").value = String(ms2);
+    const calibration = mountTimingCalibration(el("timingCalibration"), { onStart: onCalibrationStart, onApply: ({ audioMs, visualMs }) => {
+      el("optOffset").value = String(audioMs);
+      el("optVisualOffset").value = String(visualMs);
     } });
     function focusSlot(lane, slot) {
       el("bindKeys").querySelector(`button[data-lane="${lane}"][data-slot="${slot}"]`)?.focus();
@@ -32706,7 +32788,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         onAudioMusicPreview(musicDraft());
       }
       if (active === 2) {
-        setFields(DEFAULT_SETTINGS, ["optSpeed", "optOffset", "optCountdown"]);
+        setFields(DEFAULT_SETTINGS, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
         calibration.stop();
       }
       if (active === 3) restoreControls();
@@ -32753,7 +32835,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         panes[index].hidden = index !== i;
       }
       el("settingsScroll").scrollTop = 0;
-      if (i !== 1) calibration.stop();
+      if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
       if (compact.matches) {
@@ -33502,7 +33584,7 @@ function swapLiveNotes(g, skin) {
     nextStage = createStage(host, skin, g.stageRenderer, normalizeScrollDirection(g.appearance.direction), { mobile: g.mobileRender });
     nextStage.mobileReduced = oldStage.mobileReduced;
     const t = g.clock.now() + g.prefs.offset / 1e3;
-    nextStage.draw(g.engine.notes, t, g.liveScrollSpeed, g.pressed, g.controllerLabels ?? g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
+    nextStage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.controllerLabels ?? g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
   } catch {
     try {
       nextStage?.dispose();
@@ -33655,7 +33737,7 @@ function openPauseSettings(g) {
 }
 function paintHudEditStill(g) {
   const t = g.clock.now() + g.prefs.offset / 1e3;
-  g.stage.draw(g.engine.notes, t, g.liveScrollSpeed, g.pressed, g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
+  g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.prefs.keys.map(keyName), g.engine.holds, g.beatGuides);
   renderInputs(g);
   set("score", String(g.engine.score).padStart(7, "0"));
   set("accuracy", g.engine.accuracy.toFixed(2) + "%");
@@ -36298,6 +36380,7 @@ async function start(options2 = {}) {
     holdScoring: replay ? replay.settings?.holdScoring ?? null : online ? online.holdScoring ?? null : HOLD_SCORING,
     speed: replay?.settings?.speed ?? store.settings.speed,
     offset: replay?.settings?.offset ?? store.settings.offset,
+    visualOffset: replay ? 0 : store.settings.visualOffset,
     ...normalizeKeyBindings(replay?.settings?.keys ?? store.settings.keys, replay?.settings?.keys ? replay.settings.altKeys : store.settings.altKeys)
   };
   songPreview.release();
@@ -36785,7 +36868,7 @@ function frame() {
     const readout = $("mobilePerfReadout");
     if (!readout.hidden) paintPerformanceReadout(g, readout);
   }
-  g.stage.draw(g.engine.notes, replayIntro ? 0 : t, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
+  g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const lead = g.replay || g.video ? now : t;
   const count2 = lead < 0 ? String(Math.min(g.replay ? REPLAY_COUNTDOWN : Infinity, Math.ceil(-lead))) : "";
   textIfChanged($("countdown"), count2);
@@ -36980,7 +37063,7 @@ function resume() {
       const count2 = Math.ceil(left / 1e3);
       if ($("countdown").textContent !== String(count2)) set("countdown", count2);
       renderInputs(g);
-      g.stage.draw(g.engine.notes, t, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
+      g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
       g.resumeRaf = requestAnimationFrame(tick);
       return;
     }
