@@ -7267,7 +7267,8 @@ async function removeCustomCue(event) {
 var clips = Object.freeze({
   hover: "ui-hover.wav",
   generated: "song-generated.wav",
-  hit: "note-hit.wav"
+  hit: "note-hit.wav",
+  miss: "note-miss-690.wav"
 });
 var HIT_SOUND_VOICES = Object.freeze(["original", "arcade"]);
 var cooldown = { hover: 130, generated: 550, hit: 66, miss: 115 };
@@ -7277,11 +7278,11 @@ var DEFAULT_SOUND_FX = Object.freeze({
   hover: true,
   generated: true,
   hit: true,
-  miss: false,
+  miss: true,
   uiVolume: 0.04,
   gameVolume: 0.2,
   hitVoice: "original",
-  missVoice: "none"
+  missVoice: "original"
 });
 var finite = (n, fallback) => typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
 function normalizeSoundFx(input) {
@@ -7290,6 +7291,7 @@ function normalizeSoundFx(input) {
   for (const name of Object.keys(clips)) if (typeof value[name] === "boolean") next[name] = value[name];
   for (const name of ["uiVolume", "gameVolume"]) next[name] = finite(value[name], next[name]);
   if (value.hitVoice === "custom" || HIT_SOUND_VOICES.includes(value.hitVoice)) next.hitVoice = value.hitVoice;
+  if (value.missVoice !== "original" && value.missVoice !== "custom") next.miss = DEFAULT_SOUND_FX.miss;
   if (value.missVoice === "custom") {
     next.missVoice = "custom";
     next.miss = value.miss === true;
@@ -7340,9 +7342,9 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
     return next;
   }
   async function resolveClip(ctx2, event, voice) {
-    if (voice !== "custom") return event === "miss" ? null : load(ctx2, event, voice);
+    if (voice !== "custom") return load(ctx2, event, voice);
     const clip = await readCue(event);
-    if (!clip?.file) return event === "hit" ? load(ctx2, event, "original") : null;
+    if (!clip?.file) return load(ctx2, event, "original");
     let bank = customByContext.get(ctx2);
     if (!bank) {
       bank = /* @__PURE__ */ new WeakMap();
@@ -7384,7 +7386,7 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
     const config = normalizeSoundFx(configuration);
     const pending = Object.keys(clips).map((event) => load(ctx2, event, "original"));
     if (config.hit && config.hitVoice === "custom") pending.push(resolveClip(ctx2, "hit", "custom"));
-    if (config.miss) pending.push(resolveClip(ctx2, "miss", "custom"));
+    if (config.miss && config.missVoice === "custom") pending.push(resolveClip(ctx2, "miss", "custom"));
     await Promise.allSettled(pending);
   }
   async function play(event, configuration, { preview: preview2 = false, endpoint } = {}) {
@@ -7436,7 +7438,7 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
       return false;
     }
   }
-  return { preload, preloadHit: (ctx2, voice) => resolveClip(ctx2, "hit", voice).catch(() => null), preloadMiss: (ctx2) => resolveClip(ctx2, "miss", "custom").catch(() => null), play, stop };
+  return { preload, preloadHit: (ctx2, voice) => resolveClip(ctx2, "hit", voice).catch(() => null), preloadMiss: (ctx2, voice) => resolveClip(ctx2, "miss", voice).catch(() => null), play, stop };
 }
 
 // src/replay-hit-audio.js
@@ -7456,8 +7458,8 @@ function makeReplayHitAudio(ctx2, clock, preset2, recording, gameplaySounds) {
   const output = recording ? ctx2.createGain() : clock.gain;
   if (recording) clock.captureGain.connect(output);
   const effects = createSoundEffects({ getContext: () => ctx2, output });
-  const settings2 = { hit: preset2.hitSound, hitVoice: voice, miss: preset2.missSound === true, missVoice: "custom", gameVolume: level };
-  const ready = Promise.all([preset2.hitSound && effects.preloadHit(ctx2, voice), preset2.missSound && effects.preloadMiss(ctx2)]);
+  const settings2 = { hit: preset2.hitSound, hitVoice: voice, miss: preset2.missSound === true, missVoice: normalizeSoundFx(gameplaySounds).missVoice, gameVolume: level };
+  const ready = Promise.all([preset2.hitSound && effects.preloadHit(ctx2, voice), preset2.missSound && effects.preloadMiss(ctx2, settings2.missVoice)]);
   return {
     ready,
     async waitUntilReady() {
@@ -31296,7 +31298,7 @@ var options = voices.map((voice) => `<option value="${voice}">${voice[0].toUpper
 var preview = (id) => `<button type="button" class="secondary sound-fx-preview" data-sound-preview="${id}" aria-label="Preview ${eventLabels[id].toLowerCase()} sound"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 3.2a.8.8 0 0 1 1.2-.7l7 4.8a.8.8 0 0 1 0 1.4l-7 4.8a.8.8 0 0 1-1.2-.7Z"/></svg>Preview</button>`;
 var mix = (key, label2) => `<label class="sound-fx-mix"><span>${label2}</span><span class="sound-fx-control"><input type="range" min="0" max="1" step=".01" id="sound-fx-${key}" data-sound-value="${key}"><output for="sound-fx-${key}" data-sound-percent="${key}" aria-hidden="true"></output></span></label>`;
 var uiEvent = (id) => `<div class="sound-fx-event"><label class="sound-fx-toggle"><span>${eventLabels[id]}</span><input type="checkbox" class="settings-switch" data-sound-value="${id}"></label>${preview(id)}</div>`;
-var gameEvent = (id) => `<div class="sound-fx-event sound-fx-event--voice"><label class="sound-fx-toggle"><span>${eventLabels[id]}</span><input type="checkbox" class="settings-switch" data-sound-value="${id}"></label><label class="sound-fx-voice"><span class="sound-fx-sr">${eventLabels[id]} sound</span><select data-sound-value="${id}Voice">${options}</select></label>${preview(id)}</div>`;
+var gameEvent = (id) => `<div class="sound-fx-event sound-fx-event--voice"><label class="sound-fx-toggle"><span>${eventLabels[id]}</span><input type="checkbox" class="settings-switch" data-sound-value="${id}"></label><label class="sound-fx-voice"><span class="sound-fx-sr">${eventLabels[id]} sound</span><select data-sound-value="${id}Voice">${id === "miss" ? '<option value="original">Original</option><option value="custom">Custom</option>' : options}</select></label>${preview(id)}</div>`;
 var customSlot = (id) => `<div class="sound-fx-custom" data-custom-sound="${id}">
  <input type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.opus" hidden>
  <div class="sound-fx-custom-copy"><strong>Custom ${id} sound</strong><small role="status">No file selected.</small></div>
@@ -31315,7 +31317,7 @@ var soundCustomizationMarkup = `<div class="sound-fx sound-fx-customization" dat
  <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-gameplay">
   <h4 id="sound-fx-gameplay">Gameplay sounds</h4>
   ${gameEvent("hit")}${customSlot("hit")}
-  ${uiEvent("miss")}${customSlot("miss")}
+  ${gameEvent("miss")}${customSlot("miss")}
   <p class="muted sound-fx-custom-hint">Use a clip up to 2 seconds and 1 MiB. Imported clips stay in this browser.</p>
  </section>
  <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-interface">
@@ -31335,7 +31337,7 @@ function mountSoundSettings({ root, onPreview = () => {
     generated: fields.generated.checked,
     hit: fields.hit.checked,
     miss: fields.miss.checked,
-    missVoice: "custom",
+    missVoice: fields.missVoice.value === "custom" ? "custom" : "original",
     uiVolume: volume(fields.uiVolume.valueAsNumber),
     gameVolume: volume(fields.gameVolume.valueAsNumber),
     hitVoice: voice(fields.hitVoice.value)
@@ -31360,10 +31362,7 @@ function mountSoundSettings({ root, onPreview = () => {
       status.textContent = clip ? `${clip.name} \xB7 ${clip.duration.toFixed(2)} s` : "No file selected.";
       choose2.textContent = clip ? `Replace ${id}` : `Import ${id}`;
       remove.hidden = !clip;
-      if (id === "miss") {
-        fields.miss.disabled = !clip;
-        previews.get(id).disabled = !clip;
-      }
+
     };
     const id = element.dataset.customSound, input = element.querySelector("input"), status = element.querySelector("small");
     const choose2 = element.querySelector("[data-custom-import]"), remove = element.querySelector("[data-custom-remove]");
@@ -31390,10 +31389,8 @@ function mountSoundSettings({ root, onPreview = () => {
         status.textContent = "Checking audio\u2026";
         clip = await importCustomCue(id, file);
         showClip();
-        if (id === "hit") {
-          fields.hitVoice.value = "custom";
-          refreshSelectMenus(scope2);
-        }
+        fields[id + "Voice"].value = "custom";
+        refreshSelectMenus(scope2);
       });
     };
     remove.onclick = () => void update(async () => {
@@ -31404,7 +31401,10 @@ function mountSoundSettings({ root, onPreview = () => {
         fields.hitVoice.value = "original";
         refreshSelectMenus(scope2);
       }
-      if (id === "miss") fields.miss.checked = false;
+      if (id === "miss" && fields.missVoice.value === "custom") {
+        fields.missVoice.value = "original";
+        refreshSelectMenus(scope2);
+      }
     });
     void update(async () => {
       clip = await readCustomCue(id);
@@ -31415,6 +31415,7 @@ function mountSoundSettings({ root, onPreview = () => {
     set(config = {}) {
       for (const key of Object.keys(eventLabels)) fields[key].checked = config[key] === true;
       fields.hitVoice.value = voice(config.hitVoice);
+      fields.missVoice.value = config.missVoice === "custom" ? "custom" : "original";
       for (const key of ["uiVolume", "gameVolume"]) {
         fields[key].value = String(volume(config[key]));
         syncVolume(key);
@@ -34057,7 +34058,7 @@ function syncStageDogDensity(sprite, width, animate) {
     image.onload = () => {
       if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
     };
-    image.src = new URL("../assets/side-stage/hd/" + name + ".webp" + (kind === "Fall" ? "?v=2" : ""), import.meta.url).href;
+    image.src = new URL("../assets/side-stage/hd/" + name + ".webp?v=3", import.meta.url).href;
   }
 }
 function placeSoloStageDog(g, sprite) {
@@ -34148,7 +34149,7 @@ function primeStageDogReaction(dog) {
   const group = stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog));
   if (stageDogReactionImages.has(group)) return;
   const image = new Image();
-  image.src = new URL("../assets/side-stage/reaction-" + group + ".webp?v=2", import.meta.url).href;
+  image.src = new URL("../assets/side-stage/reaction-" + group + ".webp?v=3", import.meta.url).href;
   stageDogReactionImages.set(group, image);
 }
 var STAGE_DOG_TUMBLE_ORDER = ["collie", "beauceron", "corgi", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
@@ -34157,7 +34158,7 @@ function primeStageDogTumble(dog) {
   const group = stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog));
   if (stageDogTumbleImages.has(group)) return;
   const image = new Image();
-  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp?v=2", import.meta.url).href;
+  image.src = new URL("../assets/side-stage/tumble-" + group + ".webp?v=3", import.meta.url).href;
   stageDogTumbleImages.set(group, image);
 }
 function normalizeStageMissStreak(count) {
@@ -34216,6 +34217,12 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1) {
   delete sprite.dataset.reaction;
   paintDogPose(sprite, col, bar, accent, variation);
 }
+const STAGE_DOG_ROUTINES = [
+  [0,1,2,3,0,3,2,1],
+  [0,1,0,2,0,3,0,1],
+  [0,2,3,2,0,1,2,1],
+  [0,1,2,1,0,2,3,2]
+];
 function stageDogCue(g, time, hp = 1) {
   let col = 0, bar = -1;
   if (time >= 0) {
@@ -34251,7 +34258,12 @@ function stageDogCue(g, time, hp = 1) {
         const u = (beat % 2) / 2;
         if (hp < .25) col = u < .5 ? 0 : 1;
         else if (hp < .55) col = u < .25 ? 0 : u < .5 ? 1 : u < .75 ? 2 : 1;
-        else col = g.stageDogAccent && hp >= .75 ? u < .18 ? 0 : u < .46 ? 1 : u < .68 ? 2 : 3 : u < .23 ? 0 : u < .51 ? 1 : u < .74 ? 2 : 3;
+        else {
+          const step = Math.floor((beat % meter) * 2) % 8;
+          const currentDog = STAGE_DOG_REACTION_ORDER.indexOf(g.stageDogSprite?.dataset.dog);
+          const routine = STAGE_DOG_ROUTINES[(bar + Math.max(0, currentDog)) % STAGE_DOG_ROUTINES.length];
+          col = routine[step];
+        }
       }
     }
   }
@@ -34261,9 +34273,10 @@ function paintDogPose(sprite, col, bar, accent, variation = 0) {
   const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(sprite.dataset.dog), phrase = bar + variation;
   let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
   if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
+  if (sprite.dataset.dog === "collie" && bar >= 0 && [1,6].includes(phrase % 8)) row = 4;
   const key = row + ":" + col;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
-  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / (full ? 3 : 1) * 100) + "%";
+  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / (sprite.dataset.dog === "collie" ? 4 : full ? 3 : 1) * 100) + "%";
   sprite.dataset.pose = key;
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -35344,7 +35357,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=689", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=690", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37704,7 +37717,10 @@ function processEvents(g, t) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length) {
-    if (g.life && g.clock.now() >= 0) applySoloHealth(g.life, events);
+    if (g.life && g.clock.now() >= 0) {
+      applySoloHealth(g.life, events);
+      if (events.some(({ judge }) => judge === "Miss")) showSoloHpDamage(g);
+    }
     updateStageMissStreak(g, events, g.clock.now());
     g.stage.onJudgments?.(events, t);
     g.recordingStage?.onJudgments?.(events, t);
@@ -38021,6 +38037,7 @@ function exitGame() {
     game.online?.stage?.close();
     game.opponentReplayStage?.close();
     game.stageDogObserver?.disconnect();
+    game.hpDamageEffect?.cancel();
     clearTimeout(game.online?.replayTimeout);
     disposeAutoVideoLook(game);
     game.refreshReplayDock?.destroy();
@@ -38133,6 +38150,14 @@ function applySoloHealth(life, events) {
   }
   if (life.left !== before) paintSoloLife(life);
 }
+function showSoloHpDamage(g) {
+  if (stageDogReducedMotion.matches) return;
+  const now = performance.now(), overlay = $("soloHpDamage");
+  if (!overlay?.animate || now - (g.hpDamageAt ?? -Infinity) < 190) return;
+  g.hpDamageAt = now;
+  g.hpDamageEffect?.cancel();
+  g.hpDamageEffect = overlay.animate([{ opacity: 0 }, { opacity: 0.36, offset: 0.14 }, { opacity: 0 }], { duration: 330, easing: "ease-out" });
+}
 function paintSoloLife(life) {
   const box = $("soloLifeHud");
   box.hidden = !life;
@@ -38167,7 +38192,7 @@ function playSoloHpFall(g, dog) {
   const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
   if (!sprite || i < 0) return;
   const group = stageDogReactionGroup(i);
-  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp?v=2", import.meta.url).href}")`;
+  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp?v=3", import.meta.url).href}")`;
   sprite.style.backgroundSize = group === "c" ? "400% 100%" : "400% 400%";
   const started = performance.now();
   function draw(now) {

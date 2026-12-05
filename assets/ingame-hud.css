@@ -1,0 +1,253 @@
+/* WuffBeat live play furniture. Mechanic, note skin, custom positions and replay layouts are untouched. */
+#game:not([data-replay]) {
+  --play-hud-ink:#f6e8d8;
+  --play-hud-muted:#ceb6a1;
+  --play-hud-accent:#e8b584;
+  --play-hud-edge:#b3855f86;
+  --play-hud-well:#201916;
+  --play-hud-score-sheet:url("wuffbeat/live-score-surface.webp");
+  --play-hud-dock-sheet:url("wuffbeat/live-song-dock.webp");
+  --play-hud-paper:linear-gradient(112deg,#191413d9,#251b16a6);
+  --play-hud-radio:linear-gradient(160deg,#2c221d80,#1c16134d);
+}
+
+/* Full-width now-playing ribbon, still aligned by the existing dock to the stage. */
+#game:not([data-replay]):not([hidden]) > .game-top {
+  background:linear-gradient(90deg,#1812109e 0%,#2017126a 46%,#17131037 100%),
+    var(--play-hud-dock-sheet) right center / cover no-repeat, #211814;
+  border-top:1px solid var(--play-hud-edge);
+  box-shadow:inset 0 1px #dcc2a626;
+}
+#game:not([data-replay]) .game-top > .game-heading :is(#gameMode,#gameDifficulty) {
+  color:var(--play-hud-muted);
+  font-weight:650;
+  letter-spacing:.075em;
+}
+#game:not([data-replay]) .game-top > .game-heading #gameMode { color:var(--play-hud-accent); }
+#game:not([data-replay]) .game-top > .game-heading #gameTitle {
+  color:var(--play-hud-ink);
+  font-size:clamp(.94rem,1.8vw,1.36rem);
+  font-weight:770;
+  letter-spacing:-.025em;
+}
+#game:not([data-replay]) :is(.game-time,.hud-widget>.game-time) .game-time-row {
+  color:var(--play-hud-muted);
+  font-weight:700;
+  letter-spacing:.045em;
+  font-variant-numeric:tabular-nums;
+}
+#game:not([data-replay]) :is(.game-time,.hud-widget>.game-time) .progress {
+  background:#120d0bec;
+  border:1px solid #deb3943b;
+  box-shadow:none;
+  height:6px;
+}
+#game:not([data-replay]) :is(.game-time,.hud-widget>.game-time) .progress i {
+  background:linear-gradient(90deg,#a9664a,#e4ab77);
+  box-shadow:none;
+}
+#game:not([data-replay]) > .game-bottom {
+  color:var(--play-hud-muted);
+  background:#17110f;
+  border-top:1px solid #a87b5840;
+  font-size:.65rem;
+}
+
+/* Place the pause affordance symmetrically with the existing back button.
+   These controls are real buttons; only their small stationary surface is decorated. */
+#game:not([data-replay]):not([hidden]) > .game-top > #pause:not([hidden]),
+#game:not([data-replay]) #backToSongs:not([hidden]) {
+  display:inline-grid;
+  place-content:center;
+  gap:.35rem;
+  grid-auto-flow:column;
+  min-block-size:40px;
+  color:var(--play-hud-ink);
+  background:var(--play-hud-paper),var(--play-hud-dock-sheet) center / cover no-repeat,#211814;
+  border:1px solid var(--play-hud-edge);
+  border-radius:9px;
+  box-shadow:inset 0 1px #f4d0b32e,0 2px 6px #0005;
+  font-weight:740;
+}
+#game:not([data-replay]):not([hidden]) > .game-top > #pause:not([hidden]) {
+  position:fixed;
+  z-index:12;
+  inset:max(7px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) auto auto;
+  inline-size:42px;
+  padding:0;
+  font-size:20px;
+}
+#game:not([data-replay]) :is(#pause,#backToSongs):enabled:hover {
+  border-color:#e4b78e;
+  color:#fff1df;
+}
+#game:not([data-replay]) :is(#pause,#backToSongs):focus-visible {
+  outline:2px solid #f1bd86;
+  outline-offset:3px;
+}
+
+/* Solo performance: score first, then two supporting measures, then judgments. */
+#game:not([data-online]):not([data-replay]):not([hidden]) > .game-layout > .game-side:not(.rightside),
+#game:not([data-replay]) .custom-hud-layer .hud-widget:has(>small,>#judges),
+#game:not([data-replay]) .custom-hud-layer .hud-widget>.game-time {
+  background:var(--play-hud-radio),var(--play-hud-score-sheet) center / cover no-repeat,var(--play-hud-well);
+  border:1px solid var(--play-hud-edge);
+  border-radius:12px;
+  box-shadow:inset 0 1px #dcbca228,0 8px 18px #0004;
+}
+#game:not([data-replay]) :is(.game-side,.hud-widget) > :is(#performanceLabel,#controlsLabel) {
+  color:var(--play-hud-accent);
+  letter-spacing:.16em;
+}
+#game:not([data-replay]) :is(.game-side,.hud-widget) > small {
+  color:var(--play-hud-muted);
+  font-weight:730;
+  letter-spacing:.065em;
+}
+#game:not([data-online]):not([data-replay]) :is(.game-side,.hud-widget) > :is(#accuracy,#maxCombo) {
+  color:var(--play-hud-ink);
+  font-variant-numeric:tabular-nums lining-nums;
+  letter-spacing:-.026em;
+}
+#game:not([data-replay]):not(.themed) :is(.game-side,.hud-widget) > #score {
+  color:var(--play-hud-ink);
+  font-weight:830;
+  letter-spacing:-.034em;
+}
+#game:not([data-replay]) :is(.game-side,.hud-widget) #judges {
+  border-color:#b78a655b;
+}
+#game:not([data-replay]) #judges .judge-row {
+  padding-block:4px;
+  border-bottom-color:#b78a652d;
+  font-variant-numeric:tabular-nums;
+}
+#game:not([data-replay]) #judges .judge-row:last-child {border-bottom:0;}
+@media (min-width:851px) and (min-height:521px) {
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay]):not([hidden])
+    > .game-layout > .game-side:not(.rightside) {
+    display:grid;
+    grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
+    gap:4px 8px;
+    align-content:start;
+    padding:17px 13px 10px;
+  }
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > :is(#performanceLabel,small:has(+ #score),#score,#judges) {
+    grid-column:1/-1;
+  }
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > small {margin-top:7px;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > :is(small:has(+ #accuracy),#accuracy) {grid-column:1;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > :is(small:has(+ #maxCombo),#maxCombo) {grid-column:2;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > :is(small:has(+ #accuracy),small:has(+ #maxCombo)) {grid-row:4;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > :is(#accuracy,#maxCombo) {
+    grid-row:5;
+    font-size:clamp(.90rem,1.45vw,1.43rem);
+    white-space:nowrap;
+  }
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > #performanceLabel {grid-row:1;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > small:has(+ #score) {grid-row:2;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > #score {grid-row:3;}
+  #game:not([data-online]):not([data-scroll-axis=horizontal]):not([data-replay])
+    > .game-layout > .game-side:not(.rightside) > #judges {grid-row:6;margin:9px 0 0;padding-top:7px;}
+}
+
+/* Native score judgments stay bold; explicit user-selected badge art remains intact. */
+#game:not([data-replay]) #combo {font-variant-numeric:tabular-nums lining-nums;}
+#game:not([data-replay]):not(.themed) #combo {color:#ffebd4;text-shadow:0 2px 4px #0e0907;}
+#game:not([data-replay]):not(.themed) #judgment:not(:empty) {
+  font-weight:850;
+  letter-spacing:.115em;
+  text-shadow:0 2px 4px #0e0907;
+}
+#game:not([data-replay]) #countdown:not(:empty) {color:#ffdcbb;text-shadow:0 2px 6px #0e0907;}
+#game:not([data-replay]) .input-overlay kbd:not(.is-held),
+#game:not([data-replay]) .keylegend kbd {
+  background:#221814;
+  border-color:#bc8c685e;
+  color:#ebd6c3;
+}
+#game:not([data-replay]) #mobilePerfReadout:not([hidden]) {
+  color:var(--play-hud-ink);
+  border-color:var(--play-hud-edge);
+  background:#1b1411fa;
+}
+@media (max-width:760px),(max-height:520px) and (orientation:landscape) {
+  #game:not([hidden]):not([data-replay])>#mobilePerfReadout:not([hidden]) {inset-block-start:max(53px,calc(env(safe-area-inset-top) + 48px));}
+}
+
+/* Duel player headers use the same print material, but the opponent retains their own label/canvas/skin. */
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) {
+  background:linear-gradient(90deg,#211710d0,#221914bc),
+    var(--play-hud-dock-sheet) right center / cover no-repeat, #211814;
+  border-color:#bf906bbd;
+  box-shadow:inset 0 1px #ebc09832;
+}
+#game[data-online]:not([data-replay]) > .game-layout > #opponentStage:not([hidden]) {
+  background:linear-gradient(to bottom,#272120e8 0 var(--duel-label-h),transparent var(--duel-label-h)),
+    var(--play-hud-dock-sheet) right top / 100% var(--duel-label-h) no-repeat;
+  box-shadow:inset 0 1px #ccad972b;
+}
+#game[data-online]:not([data-replay]) #opponentStageName {color:#e6d3bf;}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat {
+  grid-row:2;
+  flex-wrap:nowrap;
+}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat:has([data-opponent-score]) {grid-column:1;}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat:has([data-opponent-accuracy]) {grid-column:2;}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat:has([data-opponent-combo]) {grid-column:3;}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > #score {
+  font:800 clamp(.7rem,2.4vw,1.15rem)/1.2 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums lining-nums;
+  letter-spacing:0;
+}
+#game[data-online]:not([data-replay]) #opponentStage .duel-opponent-tag {color:#d5c1a8;}
+#game[data-online]:not([data-replay]) #opponentStage [data-opponent-state] {
+  background:#201813ee;
+  color:var(--play-hud-muted);
+  border:1px solid #a9846050;
+  border-radius:6px;
+}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat-label {
+  color:var(--play-hud-muted);
+}
+#game[data-online]:not([data-replay]) :is(#opponentStage .opponent-stat,.game-side)
+  > :is(#score,#accuracy,#maxCombo,strong,b) {
+  color:var(--play-hud-ink);
+  font-variant-numeric:tabular-nums;
+}
+#game:not([data-replay]) .hud-live-panel {
+  background:#201613f7;
+  border-color:var(--play-hud-edge);
+  --ink:#f6e8d8;--muted:#ceb6a1;--line:#825f4c;--hue:#e5b68b;
+}
+#game:not([data-replay]) .hud-live-panel>header {
+  background:linear-gradient(100deg,#38251bee,#281b17dc),
+    var(--play-hud-dock-sheet) center / cover no-repeat;
+  border-color:var(--play-hud-edge);
+}
+#game:not([data-replay]) .hud-live-panel :is(button,input) {accent-color:#e5b68b;}
+#game:not([data-replay]) .hud-live-panel .hud-live-select {background:#32241e;border-color:#96705769;}
+#game:not([data-replay]) .hud-live-panel .hud-live-select[aria-pressed=true] {
+  background:#473126;color:#fff4e8;border-color:#e5b68b;
+}
+#game:not([data-replay]) .hud-live-panel [data-live-save] {
+  color:#271910;background:#e5b68b;border-color:#edc39b;
+}
+#game:not([data-replay]) .hud-live-panel .hud-live-close {background:#473126;color:#fff0dd;}
+
+@media (forced-colors:active) {
+  #game:not([data-replay]) {
+    --play-hud-score-sheet:none;
+    --play-hud-dock-sheet:none;
+  }
+  #game:not([data-replay]) :is(#pause,#backToSongs) {border:1px solid ButtonText;}
+}

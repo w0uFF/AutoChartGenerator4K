@@ -1,0 +1,5 @@
+/* Decor and status labels aren't text-editing surfaces. */
+#cover, #cover *, .import-manager-bar > .muted {
+  -webkit-user-select:none; user-select:none;
+}
+#cover img { -webkit-user-drag:none; }

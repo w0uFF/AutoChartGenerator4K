@@ -1,15 +1,84 @@
 /* Rechargeable HP meter for solo play. */
 .solo-life-field { margin-top:.65rem; padding-top:.7rem; border-top:1px solid #ba977640; }
 .solo-life-lobby-note { color:#bfb0a3; font-size:.78rem; margin:.45rem 0 0; }
-#game .solo-life-hud:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .55rem; margin:.32rem 0 0; font-size:.76rem; line-height:1.2; color:#f3e7d8; }
-#game .solo-life-hud progress { --life-color:#78d8ac; width:clamp(54px,8vw,108px); height:.48rem; border:0; border-radius:999px; overflow:hidden; appearance:none; color:var(--life-color); background:#52423e; }
-#game .solo-life-hud progress::-webkit-progress-bar { background:#52423e; }
-#game .solo-life-hud progress::-webkit-progress-value { background:var(--life-color); }
-#game .solo-life-hud progress::-moz-progress-bar { background:var(--life-color); }
-#game .solo-life-hud[data-low] progress { --life-color:#ff8c94; }
-#game .solo-life-hud output { font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+#game > .solo-life-hud:not([hidden]) {
+  --hp-text:#fff0d9;
+  --hp-fill:linear-gradient(180deg,#fbd29b,#de974e 55%,#a7592f);
+  --hp-end:clamp(23px,3vw,34px);
+  position:fixed;
+  z-index:11;
+  pointer-events:none;
+  inset-block-start:max(8px,calc(env(safe-area-inset-top) + 3px));
+  inset-inline-start:50vw;
+  transform:translateX(-50%);
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) 4ch;
+  align-items:center;
+  gap:clamp(4px,.75vw,10px);
+  inline-size:min(clamp(132px,47vw,410px),calc(100vw - 172px));
+  box-sizing:border-box;
+  min-block-size:clamp(32px,5vw,39px);
+  padding:0 clamp(3px,.7vw,10px);
+  border-style:solid;
+  border-color:transparent;
+  border-width:0 var(--hp-end);
+  border-image:url("hp-bezel-690.webp") 0 174 fill / 0 var(--hp-end) stretch;
+  filter:drop-shadow(0 3px 4px #0804038f);
+  color:var(--hp-text);
+  font-size:clamp(.65rem,1.2vw,.77rem);
+  font-weight:800;
+  line-height:1;
+}
+#game > .solo-life-hud[data-low] {
+  --hp-text:#ffdedd;
+  --hp-fill:linear-gradient(180deg,#ffb5a7,#db625f 55%,#a43443);
+}
+#game .solo-hp-label { letter-spacing:.14em; }
+#game .solo-life-hud progress {
+  appearance:none;
+  display:block;
+  inline-size:100%;
+  block-size:9px;
+  border:1px solid #875e4666;
+  border-radius:999px;
+  overflow:hidden;
+  background:#120e0d;
+  color:var(--hp-text);
+  box-shadow:inset 0 1px 2px #090605;
+}
+#game .solo-life-hud progress::-webkit-progress-bar { background:#120e0d; }
+#game .solo-life-hud progress::-webkit-progress-value {
+  background:var(--hp-fill);
+  border-radius:inherit;
+}
+#game .solo-life-hud progress::-moz-progress-bar {
+  background:var(--hp-fill);
+  border-radius:inherit;
+}
+#game .solo-life-hud output {
+  text-align:end;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+@media (max-width:760px),(max-height:520px) and (orientation:landscape) {
+  #game:not([data-replay]):has(> #soloLifeHud:not([hidden])) > #mobilePerfReadout:not([hidden]) {
+    inset-block-start:auto;
+    inset-block-end:max(8px,env(safe-area-inset-bottom));
+  }
+}
+@media (forced-colors:active) {
+  #game > .solo-life-hud:not([hidden]) { color:CanvasText;border-color:CanvasText;border-image:none;border-width:1px;background:Canvas;filter:none; }
+  #game .solo-life-hud progress { appearance:auto;border:0; }
+}
 .replay-capture-mirror .solo-life-hud { display:none!important; }
 .gameplay-modifier-solo .gameplay-modifier-field[hidden] { display:none!important; }
-
 .solo-hp-fall { width:5.25rem; aspect-ratio:192/242; margin:.1rem auto .3rem; background-repeat:no-repeat; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .solo-hp-fall { display:none; } }
+#game > .solo-hp-damage {
+  position:fixed; inset:0; z-index:8; pointer-events:none; opacity:0;
+  background:linear-gradient(90deg,rgba(170,38,47,.82),transparent min(12vw,140px),transparent max(88vw,calc(100% - 140px)),rgba(170,38,47,.82));
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  #game > .solo-hp-damage { display:none; }
+}
