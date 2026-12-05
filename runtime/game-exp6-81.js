@@ -1897,8 +1897,10 @@ function normalizeDogManifest(manifest) {
     return { ...track, chapter: DOG_CHAPTER, requires, subtitle: track.subtitle || "w0uFF", route: `Album track ${index + 1} / ${manifest.length}` };
   });
 }
+var contentRevision = new URL(import.meta.url).searchParams.get("content");
 async function loadChapter(url2, normalize3, fetcher, optional) {
-  const response = await fetcher(url2);
+  const manifestUrl = contentRevision ? url2 + "?content=" + encodeURIComponent(contentRevision) : url2;
+  const response = await fetcher(manifestUrl, { cache: "no-cache" });
   if (optional && (response.status === 404 || response.status === 410)) return [];
   if (!response.ok) throw Error("Campaign manifest could not be loaded: " + url2);
   const records = normalize3(await response.json());
