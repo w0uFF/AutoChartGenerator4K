@@ -979,8 +979,8 @@ var RAW_MAX = 1e6;
 var make = (id, label2, description, windowScale, scorePercent) => Object.freeze({ id, label: label2, description, windowScale, scorePercent });
 var GAMEPLAY_MODIFIERS = Object.freeze({
   standard: make("standard", "Standard", "Normal timing windows and scoring.", 1, 0),
-  "strict-timing": make("strict-timing", "Strict timing", "25% narrower timing windows. Earn a 3% score bonus.", 0.75, 3),
-  "lenient-timing": make("lenient-timing", "Lenient timing", "25% wider timing windows. Take a 3% score penalty.", 1.25, -3)
+  "strict-timing": make("strict-timing", "Strict timing", "Every hit window is 25% narrower (Marvelous: ±18.75 ms instead of ±25 ms). Adds 3% of your base score.", 0.75, 3),
+  "lenient-timing": make("lenient-timing", "Lenient timing", "Every hit window is 25% wider (Marvelous: ±31.25 ms instead of ±25 ms). Subtracts 3% of your base score.", 1.25, -3)
 });
 function gameplayModifier(id) {
   return typeof id === "string" && Object.hasOwn(GAMEPLAY_MODIFIERS, id) ? id : "standard";
@@ -31744,6 +31744,7 @@ var CALIBRATION = Object.freeze({
   window: 0.295,
   maxOffset: 250
 });
+var VISUAL_CALIBRATION = Object.freeze({ ...CALIBRATION, window: 0.31, minSamples: 5, inlierShare: 0.67, minCutoff: 50, maxCutoff: 140, maxJitter: 42, maxSpread: 140 });
 var CALIBRATION_KEYS = /^(Space|Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down))$/;
 var median = (sorted2) => {
   const m = sorted2.length >>> 1;
@@ -31768,20 +31769,20 @@ function calibrationTapTime(audioTime, eventStamp, performanceNow) {
   if (dispatchAge > 120) return null;
   return audioTime - Math.max(0, dispatchAge) / 1e3;
 }
-function suggestTimingOffset(tapDeltasMs) {
-  const data = Array.from(tapDeltasMs ?? []).filter((n) => Number.isFinite(n) && Math.abs(n) <= CALIBRATION.window * 1e3).sort((a, b) => a - b);
-  if (data.length < CALIBRATION.minSamples) return { ok: false, reason: "samples", count: data.length };
+function suggestTimingOffset(tapDeltasMs, profile = CALIBRATION) {
+  const data = Array.from(tapDeltasMs ?? []).filter((n) => Number.isFinite(n) && Math.abs(n) <= profile.window * 1e3).sort((a, b) => a - b);
+  if (data.length < profile.minSamples) return { ok: false, reason: "samples", count: data.length };
   const rawMedian = median(data);
   const mad = median(data.map((x) => Math.abs(x - rawMedian)).sort((a, b) => a - b));
-  const cutoff = Math.min(100, Math.max(31, 3 * 1.4826 * mad));
+  const cutoff = Math.min(profile.maxCutoff ?? 100, Math.max(profile.minCutoff ?? 31, 3 * 1.4826 * mad));
   const inliers = data.filter((x) => Math.abs(x - rawMedian) <= cutoff);
-  if (inliers.length < CALIBRATION.minSamples || inliers.length / data.length < 0.75)
+  if (inliers.length < profile.minSamples || inliers.length / data.length < (profile.inlierShare ?? 0.75))
     return { ok: false, reason: "unstable", count: inliers.length };
   const center = median(inliers), spread = percentile(inliers, 0.9) - percentile(inliers, 0.1);
   const jitter = median(inliers.map((x) => Math.abs(x - center)).sort((a, b) => a - b));
-  if (jitter > 27 || spread > 93) return { ok: false, reason: "unstable", count: inliers.length };
+  if (jitter > (profile.maxJitter ?? 27) || spread > (profile.maxSpread ?? 93)) return { ok: false, reason: "unstable", count: inliers.length };
   const requested = -Math.round(center);
-  const offsetMs = Math.max(-CALIBRATION.maxOffset, Math.min(CALIBRATION.maxOffset, requested)) || 0;
+  const offsetMs = Math.max(-profile.maxOffset, Math.min(profile.maxOffset, requested)) || 0;
   return {
     ok: true,
     offsetMs,
@@ -31792,7 +31793,7 @@ function suggestTimingOffset(tapDeltasMs) {
   };
 }
 function suggestVisualOffset(tapDeltasMs) {
-  const result = suggestTimingOffset(tapDeltasMs);
+  const result = suggestTimingOffset(tapDeltasMs, VISUAL_CALIBRATION);
   return result.ok ? { ...result, offsetMs: -result.offsetMs || 0 } : result;
 }
 var timingCalibrationMarkup = `
@@ -31853,7 +31854,7 @@ function mountTimingCalibration(root, { onApply = () => {
   const startBtn = el("start"), tapBtn = el("tap"), cancelBtn = el("cancel"), useBtn = el("use"), progress = el("progress"), status = el("status");
   const meter = el("meter"), phase = el("phase"), caption = el("caption"), bead = el("bead");
   const steps = [...root.querySelectorAll(".timing-calibration-steps i")];
-  let active = null, recommendation = null, destroyed = false, pulseAlt = false;
+  let active = null, recommendation = null, visualRetryAudio = null, destroyed = false, pulseAlt = false;
   if (persistImmediately) useBtn.textContent = "Save offsets";
   const view3 = doc.defaultView, instruction = el("instruction"), initialInstruction = instruction.innerHTML;
   const rail = el("rail"), marker = el("marker");
@@ -31905,6 +31906,8 @@ function mountTimingCalibration(root, { onApply = () => {
     progress.value = 0;
     instruction.innerHTML = initialInstruction;
     recommendation = null;
+    visualRetryAudio = null;
+    startBtn.textContent = "Start calibration";
     useBtn.hidden = true;
     if (run || message2) {
       recommendation = null;
@@ -31931,7 +31934,8 @@ function mountTimingCalibration(root, { onApply = () => {
     clean4(run);
     setRunning(false);
     instruction.innerHTML = initialInstruction;
-    startBtn.textContent = "Try again";
+    visualRetryAudio = audio.ok && !visual.ok ? audio : null;
+    startBtn.textContent = visualRetryAudio ? "Retry visual step" : "Try again";
     useBtn.hidden = !recommendation;
     if (recommendation) {
       showMeter("complete", "Calibration complete", `Audio ${signed(audio.offsetMs)} ms \xB7 Visual ${signed(visual.offsetMs)} ms`, visual.count);
@@ -31941,14 +31945,19 @@ function mountTimingCalibration(root, { onApply = () => {
     } else {
       const failed = [!audio.ok ? "audio" : "", !visual.ok ? "visual" : ""].filter(Boolean).join(" and ");
       showMeter("retry", "Try another pass", "Your timing offsets have not changed.", visual.count);
-      status.textContent = `Not enough steady ${failed} taps. Try again and tap once on each cue.`;
+      const retryMessage = visualRetryAudio ? "Audio is ready. Retry just the visual step." : "Try again and tap once on each cue.";
+      const explanation = visualRetryAudio && visual.reason === "unstable"
+        ? "The visual taps varied too much for a reliable offset."
+        : `Not enough steady ${failed} taps.`;
+      status.textContent = `${explanation} ${retryMessage}`;
       if (focused === tapBtn || focused === cancelBtn) startBtn.focus({ preventScroll: true });
     }
   }
   function startVisual(audio) {
-    const run = { mode: "visual", audio, firstBeat: view3.performance.now() / 1e3 + 1.15, sources: [], taps: /* @__PURE__ */ new Map(), pulses: /* @__PURE__ */ new Map(), next: 0, until: 0 };
+    const run = { mode: "visual", audio, firstBeat: view3.performance.now() / 1e3 + 1.15, sources: [], taps: /* @__PURE__ */ new Map(), pulses: /* @__PURE__ */ new Map(), earlyTaps: /* @__PURE__ */ new Map(), next: 0, until: 0 };
     active = run;
     setRunning(true, true);
+    tapBtn.focus({ preventScroll: true });
     rail.hidden = false;
     const reducedMotion = view3.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     showMeter("ready", "Step 2 of 2 \xB7 visual", "Tap at the center line. The first three pulses are practice.");
@@ -31964,6 +31973,11 @@ function mountTimingCalibration(root, { onApply = () => {
       if (run.next < total && now >= run.firstBeat + run.next * CALIBRATION.interval) {
         const index = run.next++;
         run.pulses.set(index, now);
+        const early = run.earlyTaps.get(index);
+        if (early != null) {
+          run.earlyTaps.delete(index);
+          recordCalibrationTap(run, index, (early - now) * 1e3, VISUAL_CALIBRATION);
+        }
         run.until = now + 0.115;
         if (index === CALIBRATION.warmup) {
           showMeter("listening", "Step 2 of 2 \xB7 measuring visual", `Taps recorded: ${run.taps.size} / ${CALIBRATION.measured}`, run.taps.size);
@@ -31982,7 +31996,7 @@ function mountTimingCalibration(root, { onApply = () => {
         bead.style.background = lit ? "#fff5dc" : "";
         bead.style.color = lit ? "#241b17" : "";
       }
-      if (run.next === total && now - run.pulses.get(total - 1) > CALIBRATION.window + 0.04) {
+      if (run.next === total && now - run.pulses.get(total - 1) > VISUAL_CALIBRATION.window + 0.04) {
         complete(run);
         return;
       }
@@ -32010,6 +32024,12 @@ function mountTimingCalibration(root, { onApply = () => {
   }
   async function start2() {
     if (active || destroyed) return;
+    if (visualRetryAudio) {
+      const audio = visualRetryAudio;
+      visualRetryAudio = null;
+      startVisual(audio);
+      return;
+    }
     recommendation = null;
     useBtn.hidden = true;
     progress.value = 0;
@@ -32047,25 +32067,33 @@ function mountTimingCalibration(root, { onApply = () => {
       status.textContent = "Calibration audio could not start. Check your sound device and try again.";
     }
   }
+  function recordCalibrationTap(run, index, deltaMs, profile) {
+    if (index < profile.warmup || run.taps.has(index) || Math.abs(deltaMs) > profile.window * 1e3) return;
+    run.taps.set(index, deltaMs);
+    progress.value = run.taps.size;
+    caption.textContent = `Taps recorded: ${run.taps.size} / ${profile.measured}`;
+    steps[run.taps.size - 1]?.setAttribute("data-tapped", "");
+  }
   function tap(event) {
     const run = active;
     if (!run || !Number.isFinite(run.firstBeat)) return;
-    const now = view3.performance.now();
-    if (run.mode === "audio") pulse();
-    const tapTime = calibrationTapTime(run.mode === "visual" ? now / 1e3 : run.context.currentTime, event?.timeStamp, now);
+    const now = view3.performance.now(), visual = run.mode === "visual";
+    if (!visual) pulse();
+    const tapTime = calibrationTapTime(visual ? now / 1e3 : run.context.currentTime, event?.timeStamp, now);
     if (tapTime === null) return;
-    const match = calibrationBeat(tapTime, run.firstBeat);
-    if (run.mode === "visual" && match) {
-      const displayed = run.pulses.get(match.index);
-      if (displayed == null) return;
-      match.deltaMs = (tapTime - displayed) * 1e3;
-      if (Math.abs(match.deltaMs) > CALIBRATION.window * 1e3) return;
-    }
+    const profile = visual ? VISUAL_CALIBRATION : CALIBRATION;
+    const match = calibrationBeat(tapTime, run.firstBeat, profile);
     if (!match?.measured || run.taps.has(match.index)) return;
-    run.taps.set(match.index, match.deltaMs);
-    progress.value = run.taps.size;
-    caption.textContent = `Taps recorded: ${run.taps.size} / ${CALIBRATION.measured}`;
-    steps[run.taps.size - 1]?.setAttribute("data-tapped", "");
+    if (!visual) {
+      recordCalibrationTap(run, match.index, match.deltaMs, profile);
+      return;
+    }
+    const displayed = run.pulses.get(match.index);
+    if (displayed == null) {
+      if (!run.earlyTaps.has(match.index)) run.earlyTaps.set(match.index, tapTime);
+      return;
+    }
+    recordCalibrationTap(run, match.index, (tapTime - displayed) * 1e3, profile);
   }
   function key(e) {
     if (!active || e.isComposing) return;
@@ -35431,7 +35459,13 @@ if (soloModifierSelect) soloModifierSelect.onchange = () => {
 const soloHealthSelect = $("soloLifeLimit");
 if (soloHealthSelect) {
   soloHealthSelect.value = store.settings.soloHealthEnabled ? "on" : "off";
-  const paintHealthSummary = () => set("soloHealthSummary", store.settings.soloHealthEnabled ? "HP On" : "HP Off · 50% score");
+  const paintHealthSummary = () => {
+    const on = soloHealthSelect.value === "on";
+    set("soloHealthSummary", on ? "HP On" : "HP Off · −50% score");
+    set("soloLifeDetail", on
+      ? "Hits restore HP and misses drain it. At 0% HP, the run ends. There is no score penalty for keeping HP On."
+      : "You can finish even with no HP. Your final score is reduced by 50% after timing adjustments, so the highest solo rank is E.");
+  };
   paintHealthSummary();
   soloHealthSelect.addEventListener("change", () => {
     store.settings.soloHealthEnabled = soloHealthSelect.value !== "off";
@@ -35834,7 +35868,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=705", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=706", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
