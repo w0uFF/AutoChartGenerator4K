@@ -9,7 +9,7 @@
   },
   {
     "id": "dog-good-dog",
-    "title": "Good Dog !",
+    "title": "Good Dog",
     "color": "#92d7b1",
     "audio": "assets/audio/dog-good-dog.mp3",
     "chart": "assets/charts/dog-good-dog.json",
@@ -49,7 +49,7 @@
   },
   {
     "id": "dog-goofy-dog",
-    "title": "Goofy Dog !",
+    "title": "Goofy Dog",
     "color": "#9faeea",
     "audio": "assets/audio/dog-goofy-dog.mp3",
     "chart": "assets/charts/dog-goofy-dog.json",
