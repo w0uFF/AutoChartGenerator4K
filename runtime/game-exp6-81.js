@@ -34286,16 +34286,21 @@ function replayPeerCompanion(g) {
 function paintCampaignDogChip(button, slot) {
   const id = campaignDogId(slot), [,name] = STAGE_DOG_CHOICES.find(([dog]) => dog === id);
   button.innerHTML = `<span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true">${id === "random" ? stageDogShuffleIcon : ""}</span><span class="campaign-dog-chip-copy"><small>Companion</small><strong>${name}</strong></span><span class="campaign-dog-change" aria-hidden="true">Change</span>`;
-  button.setAttribute("aria-label", `Change companion for ${playerName(slot.nickname)} (current: ${name})`);
+  button.setAttribute("aria-label", `Change companion for ${slot ? playerName(slot.nickname) : "Free Play"} (current: ${name})`);
 }
 function paintActiveCampaignDog() {
   const button = $("campaignCompanion"), slot = tab === "campaign" ? activeCampaignSave(store) : null;
   button.hidden = !slot;
   if (slot) paintCampaignDogChip(button, slot);
 }
+function paintFreePlayDog() {
+  const button = $("freePlayCompanion");
+  button.hidden = tab !== "free";
+  if (!button.hidden) paintCampaignDogChip(button, null);
+}
 function openCampaignCompanion(slot, done) {
-  if (!slot) return;
   const prev = campaignDogId(slot), g = game;
+  const target = slot ?? store.settings, choiceKey = slot ? "companion" : "stageDog";
   const close = (saved = false) => {
     if (g && game === g && !g.ended) {
       if (g.online) showOnlineGameMenu(g);
@@ -34306,31 +34311,32 @@ function openCampaignCompanion(slot, done) {
       done?.(saved);
     }
   };
-  modalOpen(`<span class="eyebrow">CAMPAIGN PROFILE</span><h2>Change your companion</h2>
+  modalOpen(`<span class="eyebrow">${slot ? "CAMPAIGN PROFILE" : "FREE PLAY"}</span><h2>Change your companion</h2>
     <p id="campaignCompanionProfile"></p>
     <form id="campaignCompanionForm">${campaignDogChoices(prev)}
       <div class="modal-actions"><button type="submit" class="primary">Save companion</button><button type="button" class="secondary" id="cancelCampaignCompanion">Cancel</button></div>
       <p id="campaignCompanionStatus" role="status"></p>
     </form>`, { cancelCampaignCompanion: () => close() });
-  set("campaignCompanionProfile", playerName(slot.nickname) + " · Your Campaign progress stays the same.");
+  set("campaignCompanionProfile", slot ? playerName(slot.nickname) + " · Your Campaign progress stays the same." : "This changes your default Stage Dog. Campaign profiles with their own companion keep their choice.");
   const form = $("campaignCompanionForm");
   form.onsubmit = (e) => {
     e.preventDefault();
-    const next = new FormData(form).get("companion"), before = slot.companion;
+    const next = new FormData(form).get("companion"), before = target[choiceKey];
     if (!validCampaignCompanionChoice(next)) return;
-    if (!(store.campaignSaves?.slots ?? []).includes(slot)) {
+    if (slot && !(store.campaignSaves?.slots ?? []).includes(slot)) {
       set("campaignCompanionStatus", "This profile no longer exists.");
       return;
     }
-    slot.companion = stageDogChoice(next);
+    target[choiceKey] = stageDogChoice(next);
     if (!save()) {
-      if (before === undefined) delete slot.companion;
-      else slot.companion = before;
+      if (before === undefined) delete target[choiceKey];
+      else target[choiceKey] = before;
       set("campaignCompanionStatus", "Could not save your companion. Your previous choice was kept.");
       return;
     }
     if (g && game === g) syncStageDog(g);
     paintActiveCampaignDog();
+    paintFreePlayDog();
     close(true);
     toast("Companion saved.");
   };
@@ -34940,6 +34946,7 @@ var settings = makeSettings({
     soundFx.stop();
     syncMenuTheme();
     syncLandingProfile();
+    if (tab === "free") paintFreePlayDog();
     songPreview.refresh();
     updateBannerPreview();
     syncControlBadges();
@@ -35929,7 +35936,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=709", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=710", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36237,6 +36244,7 @@ function renderMenu() {
   const campaign = tab === "campaign";
   $("campaignSavesButton").hidden = !campaign;
   paintActiveCampaignDog();
+  paintFreePlayDog();
   $("campaignExportSave").hidden = !campaign || !activeCampaignSave(store);
   $("import").hidden = campaign;
   if (tab === "free") renderOfficialFilters();
@@ -39473,6 +39481,9 @@ $("landingProfile").onsubmit = (e) => {
 };
 $("landingCampaign").onclick = requestCampaign;
 $("campaignSavesButton").onclick = openCampaignSaves;
+$("freePlayCompanion").onclick = () => {
+  if (tab === "free" && !game && !busy) openCampaignCompanion(null, () => $("freePlayCompanion").focus({preventScroll:true}));
+};
 $("campaignCompanion").onclick = () => {
   if (tab === "campaign" && !game && !busy) openCampaignCompanion(activeCampaignSave(store), () => $("campaignCompanion").focus({preventScroll:true}));
 };

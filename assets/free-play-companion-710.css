@@ -1,0 +1,11 @@
+#libraryView .sectionhead:has(#freePlayCompanion:not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:7px; }
+#libraryView .sectionhead:has(#freePlayCompanion:not([hidden])) .library-heading { display:contents; }
+.library-mode-companion { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.45rem .7rem; }
+.library-mode-companion:has(#freePlayCompanion:not([hidden])) { grid-column:1/-1; }
+.library-mode-companion:has(#freePlayCompanion:not([hidden])) .library-mode { flex:0 1 min(178px,100%); }
+#freePlayCompanion { min-height:40px; }
+#freePlayCompanion .campaign-dog-art { --companion-art-width:23px; }
+@media (max-width:440px) {
+  .library-mode-companion:has(#freePlayCompanion:not([hidden])) .library-mode { flex-basis:min(154px,100%); }
+  #freePlayCompanion .campaign-dog-change { display:none; }
+}
