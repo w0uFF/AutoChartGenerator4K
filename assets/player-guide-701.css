@@ -1,0 +1,6 @@
+.player-guide .guide-topic-card { position:relative; min-width:0; }
+.player-guide .guide-topic-card summary { padding-inline-end:3.5rem; }
+.player-guide .guide-topic-jump { position:absolute; top:0; right:0; display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; border:0; border-radius:0 10px 0 10px; background:transparent; color:#f3c59c; }
+.player-guide .guide-topic-jump:hover { background:#493225; color:#fff1df; }
+.player-guide .guide-topic-jump:focus-visible { outline-offset:-4px; }
+.player-guide .guide-topic-jump svg { pointer-events:none; }

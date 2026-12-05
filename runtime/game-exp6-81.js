@@ -32855,7 +32855,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
 }
 
 // src/settings-menu.js
-var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, DISPLAY: 4 });
+var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
   ["Audio", "Set the volumes of music, previews and effects.", "M4 10v4h4l5 4V6l-5 4Zm12-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"],
@@ -39701,6 +39701,23 @@ $("landingGuide").onclick = () => {
 $("guideBack").onclick = () => tabTo("home");
 $("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
+const guideTopicActions = new Map([
+  ["free", () => tabTo("free", { restoreFree: true })],
+  ["campaign", requestCampaign],
+  ["multiplayer", () => multiplayerDraft ? tabTo("multiplayer") : toast("Multiplayer is not available on this build.")],
+  ["studio", () => tabTo("studio")],
+  ["controls", () => openSettings({ section: SETTINGS_SECTION.CONTROLS })],
+  ["customization", () => openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION })],
+  ["history", () => tabTo("scores")],
+  ["link", () => { openSongImport(); if (modal.open) $("importYouTube")?.click(); }],
+  ["saves", openCampaignSaves]
+]);
+$("playerGuideView").addEventListener("click", (event) => {
+  const jump = event.target.closest("button[data-guide-jump]");
+  if (!jump || tab !== "guide" || game || busy) return;
+  guideTopicActions.get(jump.dataset.guideJump)?.();
+});
+
 window.addEventListener("popstate", () => {
   if (wantsGuide() && tab !== "guide") tabTo("guide");
   else if (!wantsGuide() && tab === "guide") tabTo("home");
