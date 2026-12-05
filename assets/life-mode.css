@@ -1,4 +1,4 @@
-/* Only mounted for a solo run that opted into a miss limit. */
+/* Rechargeable HP meter for solo play. */
 .solo-life-field { margin-top:.65rem; padding-top:.7rem; border-top:1px solid #ba977640; }
 .solo-life-lobby-note { color:#bfb0a3; font-size:.78rem; margin:.45rem 0 0; }
 #game .solo-life-hud:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .55rem; margin:.32rem 0 0; font-size:.76rem; line-height:1.2; color:#f3e7d8; }
@@ -10,3 +10,6 @@
 #game .solo-life-hud output { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .replay-capture-mirror .solo-life-hud { display:none!important; }
 .gameplay-modifier-solo .gameplay-modifier-field[hidden] { display:none!important; }
+
+.solo-hp-fall { width:5.25rem; aspect-ratio:192/242; margin:.1rem auto .3rem; background-repeat:no-repeat; pointer-events:none; }
+@media (prefers-reduced-motion: reduce) { .solo-hp-fall { display:none; } }

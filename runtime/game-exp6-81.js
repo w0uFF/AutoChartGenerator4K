@@ -28835,7 +28835,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .5 }), stageDogSize: 80, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), inputOverlay: false, showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: .5 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -28855,6 +28855,7 @@ s.stageDog = stageDogId(s.stageDog);
 s.stageDogMotion = stageDogMode(s.stageDogMotion);
 s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
+s.soloHealthEnabled = s.soloHealthEnabled !== false;
 if (typeof s.previewAutoplay !== "boolean") s.previewAutoplay = DEFAULT_SETTINGS.previewAutoplay;
 if (typeof s.inputOverlay !== "boolean") s.inputOverlay = false;
 s.autoRecordRuns = s.autoRecordRuns === true;
@@ -29586,7 +29587,7 @@ function recoverHistoryStats(run, chart, events = run?.events) {
     const engine = new JudgeEngine(chart, { modifier, holdScoring: holdScoring ?? null, emptyPressScoring: emptyPressScoring ?? null });
     createReplayQueue(events, { useRecordedAdvance: run.useRecordedAdvance === true }).advance(engine, Infinity);
     const r = engine.result();
-    if (Math.abs(r.accuracy - run.accuracy) > 1e-6 || r.maxCombo !== run.maxCombo || modifierAdjustedScore(r.score, modifier) !== run.score) return null;
+    if (Math.abs(r.accuracy - run.accuracy) > 1e-6 || r.maxCombo !== run.maxCombo || soloFinalScore(r.score, modifier, run.settings?.noFail) !== run.score) return null;
     if (Number.isFinite(run.rawScore) && r.score !== run.rawScore) return null;
     return normalizeHistoryStats(r);
   } catch {
@@ -29625,7 +29626,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const date = new Date(timestamp).toISOString();
   const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
-  const settings2 = { ...raw.settings?.emptyPressScoring === EMPTY_PRESS_SCORING ? { emptyPressScoring: EMPTY_PRESS_SCORING } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...raw.settings?.emptyPressScoring === EMPTY_PRESS_SCORING ? { emptyPressScoring: EMPTY_PRESS_SCORING } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
   if (keysAreValid(raw.settings?.keys)) {
     const bindings2 = normalizeKeyBindings(raw.settings.keys, raw.settings.altKeys);
     settings2.keys = bindings2.keys;
@@ -33949,6 +33950,28 @@ function fitStageDog(track, left, point, obstacles, size) {
   }
   return null;
 }
+function syncStageDogDensity(sprite, width, animate) {
+  const dog = sprite.dataset.dog;
+  const dense = Boolean(dog && width * (window.devicePixelRatio || 1) > 200);
+  const reaction = dense && animate && !stageDogReducedMotion.matches;
+  const key = dense ? dog + (reaction ? ":animated" : ":still") : "";
+  if (key === sprite.stageDensityKey) return;
+  sprite.stageDensityKey = key;
+  for (const kind of ["Dance", "Miss", "Fall"]) delete sprite.dataset["hi" + kind];
+  if (!dense) return;
+  const assets = [["Dance", dog]];
+  if (reaction) {
+    assets.push(["Miss", "reaction-" + stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog))]);
+    assets.push(["Fall", "tumble-" + stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog))]);
+  }
+  for (const [kind, name] of assets) {
+    const image = new Image();
+    image.onload = () => {
+      if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
+    };
+    image.src = new URL("../assets/side-stage/hd/" + name + ".webp", import.meta.url).href;
+  }
+}
 function placeSoloStageDog(g, sprite) {
   if (sprite.hidden) return;
   const stage = $("stage"), layout = sprite.parentElement;
@@ -33966,6 +33989,7 @@ function placeSoloStageDog(g, sprite) {
       if (!item || item.hidden) return;
       const fit = highway?.width ? fitStageDog(highway, side, point, obstacles, size) : null;
       item.toggleAttribute("data-no-room", !fit);
+      syncStageDogDensity(item, fit && getComputedStyle(item).display !== "none" ? fit.w : 0, g.stageDogMode === "animated");
       if (!fit) return;
       item.style.setProperty("--side-stage-x", fit.x - frame.left + "px");
       item.style.setProperty("--side-stage-y", fit.y - frame.top + "px");
@@ -33992,7 +34016,12 @@ function syncStageDog(g) {
   const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ?? store.settings.stageDogMotion);
   sprite.hidden = !g || Boolean(g.replay || g.editorPreview && !g.dogPlacement || g.videoFormat) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !g?.online?.stageDog;
-  if (sprite.hidden) return;
+  if (sprite.hidden) {
+    syncStageDogDensity(sprite, 0, false);
+    syncStageDogDensity(peer, 0, false);
+    return;
+  }
+  if (peer.hidden) syncStageDogDensity(peer, 0, false);
   g.stageDogSprite = sprite;
   g.peerStageDogSprite = peer;
   g.stageDogMode = mode;
@@ -34013,10 +34042,13 @@ function syncStageDog(g) {
 function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
-  const { col, bar } = g.stageDogMode === "animated" && !stageDogReducedMotion.matches ? stageDogCue(g, time) : { col: 0, bar: -1 };
   const react = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
+  const { col, bar } = react ? stageDogCue(g, time) : { col: 0, bar: -1 };
+  const hp = g.life ? g.life.left / g.life.max : 1;
   const own = g.stageDogReactOwn, peer = g.stageDogReactPeer;
-  paintDancer(sprite, col, bar, g.stageDogAccent, 0, react && own ? time - own.at : Infinity, own?.tier);
+  const moves = hp < .25 ? (col === 1 || col === 2 ? 1 : 0) : hp < .55 ? Math.min(col, 2) : col;
+  const phrase = hp < .55 ? -1 : hp < .75 ? Math.floor(bar / 2) : bar;
+  paintDancer(sprite, moves, phrase, hp >= .75 && g.stageDogAccent, 0, react && own ? time - own.at : Infinity, own?.tier);
   if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDancer(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2, react && peer ? time - peer.at : Infinity, peer?.tier);
 }
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
@@ -34817,6 +34849,21 @@ if (soloModifierSelect) soloModifierSelect.onchange = () => {
   soloGameplayModifier = gameplayModifier(soloModifierSelect.value);
   set("soloGameplayModifierDetail", GAMEPLAY_MODIFIERS[soloGameplayModifier].description);
 };
+const soloHealthSelect = $("soloLifeLimit");
+if (soloHealthSelect) {
+  soloHealthSelect.value = store.settings.soloHealthEnabled ? "on" : "off";
+  const paintHealthSummary = () => set("soloHealthSummary", store.settings.soloHealthEnabled ? "HP On" : "HP Off · 50% score");
+  paintHealthSummary();
+  soloHealthSelect.addEventListener("change", () => {
+    store.settings.soloHealthEnabled = soloHealthSelect.value !== "off";
+    paintHealthSummary();
+    save();
+  });
+}
+function soloFinalScore(raw, modifier, noFail) {
+  const score = modifierAdjustedScore(raw, modifier);
+  return noFail === true ? Math.round(score / 2) : score;
+}
 function versusPoints(raw, difficulty, modifier) {
   const base2 = Math.min(1e6, Math.max(0, Math.round(raw) || 0));
   return partyDuelScore(base2, difficulty) + modifierAdjustedScore(base2, modifier) - base2;
@@ -35208,7 +35255,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=687", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=688", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37101,9 +37148,10 @@ function setGameplayBackground(art, root = $("game")) {
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
   const online = options2.online ?? null;
-  const requestedLife = Number($("soloLifeLimit")?.value);
-  const lifeLimit = !online && !partyInfo && !replay && !studioReturn && !editorPreview && !videoFormat &&
-    ["free", "campaign"].includes(mode) && [5, 10, 20].includes(requestedLife) ? requestedLife : 0;
+  const soloHealthRun = !online && !partyInfo && !replay && !studioReturn && !editorPreview && !videoFormat &&
+    ["free", "campaign"].includes(mode);
+  const healthOn = soloHealthRun && store.settings.soloHealthEnabled;
+  const noFail = replay ? replay.settings?.noFail === true : soloHealthRun && !healthOn;
   if (busy || game || !t || !replay && !online && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
   if (partyInfo && !online && !replay && !studioReturn && !editorPreview) {
     toast("Leave the party to play solo.");
@@ -37116,6 +37164,7 @@ async function start(options2 = {}) {
   const modifier = gameplayModifier(replay?.settings?.modifier ?? online?.modifier ?? (mode === "free" ? soloGameplayModifier : "standard"));
   const chart = t.charts[d], prefs = {
     modifier,
+    ...noFail ? { noFail: true } : {},
     emptyPressScoring: replay ? replay.settings?.emptyPressScoring ?? null : online ? online.emptyPressScoring ?? null : EMPTY_PRESS_SCORING,
     holdScoring: replay ? replay.settings?.holdScoring ?? null : online ? online.holdScoring ?? null : HOLD_SCORING,
     speed: replay?.settings?.speed ?? store.settings.speed,
@@ -37204,7 +37253,7 @@ async function start(options2 = {}) {
       chart,
       prefs,
       liveScrollSpeed: prefs.speed,
-      life: lifeLimit ? { max: lifeLimit, left: lifeLimit } : null,
+      life: healthOn ? { max: 400, left: 400 } : null,
       nickname,
       online,
       studioReturn,
@@ -37566,14 +37615,7 @@ function processEvents(g, t) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length) {
-    if (g.life && g.clock.now() >= 0) {
-      let losses = 0;
-      for (const event of events) if (event.judge === "Miss") losses++;
-      if (losses) {
-        g.life.left = Math.max(0, g.life.left - losses);
-        paintSoloLife(g.life);
-      }
-    }
+    if (g.life && g.clock.now() >= 0) applySoloHealth(g.life, events);
     updateStageMissStreak(g, events, g.clock.now());
     g.stage.onJudgments?.(events, t);
     g.recordingStage?.onJudgments?.(events, t);
@@ -37992,6 +38034,16 @@ async function saveCompletedDuel(g) {
   $("watchDuelReplay").hidden = false;
   $("exportDuelReplay").hidden = false;
 }
+// Quarter-percent units preserve exact recovery and an unambiguous fail at zero.
+const SOLO_HP_DELTA = Object.freeze({ Marvelous: 10, Perfect: 8, Great: 4, Good: 2, Bad: 1, Miss: -40 });
+function applySoloHealth(life, events) {
+  const before = life.left;
+  for (const { judge } of events) {
+    if (life.left === 0) break;
+    life.left = Math.max(0, Math.min(life.max, life.left + (SOLO_HP_DELTA[judge] ?? 0)));
+  }
+  if (life.left !== before) paintSoloLife(life);
+}
 function paintSoloLife(life) {
   const box = $("soloLifeHud");
   box.hidden = !life;
@@ -38000,8 +38052,9 @@ function paintSoloLife(life) {
   const meter = $("soloLifeMeter");
   meter.max = life.max;
   meter.value = life.left;
-  meter.setAttribute("aria-valuetext", `${life.left} of ${life.max} lives remaining`);
-  set("soloLifeValue", `${life.left} / ${life.max}`);
+  const hp = Math.ceil(life.left * 100 / life.max);
+  meter.setAttribute("aria-valuetext", `${hp}% health remaining`);
+  textIfChanged($("soloLifeValue"), `${hp}%`);
 }
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
@@ -38010,20 +38063,47 @@ function failSoloLife(g) {
   g.clock.pause();
   cancelAnimationFrame(g.raf);
   const where = g.mode === "campaign" ? "Campaign progress and scores are unchanged." : "Your best scores are unchanged.";
+  const sprite = g.stageDogSprite;
+  const showFall = sprite && !sprite.hidden && getComputedStyle(sprite).display !== "none" &&
+    g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
   modalOpen(
-    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of lives</h2><p>You used all ${g.life.max} lives. This unfinished run is not saved. ${where}</p>
+    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. This unfinished run is not saved. ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
     <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to songs</button></div>`,
     { soloLifeRetry: restart, soloLifeLeave: leavePlaySession }
   );
+  if (showFall) playSoloHpFall(g, sprite.dataset.dog);
+}
+function playSoloHpFall(g, dog) {
+  const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
+  if (!sprite || i < 0) return;
+  const group = stageDogReactionGroup(i);
+  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp", import.meta.url).href}")`;
+  sprite.style.backgroundSize = group === "c" ? "400% 100%" : "400% 400%";
+  const started = performance.now();
+  function draw(now) {
+    if (game !== g || !modal.open || !sprite.isConnected) return;
+    if (stageDogReducedMotion.matches) { sprite.hidden = true; return; }
+    const age = now - started;
+    // Leave the dog sitting on the failure screen; do not loop or animate recovery.
+    const pose = age < 170 ? 0 : 1;
+    sprite.style.backgroundPosition = (pose * 100 / 3) + "% " + ((i % 4) * 100 / 3) + "%";
+    if (age < 170) requestAnimationFrame(draw);
+  }
+  draw(started);
 }
 function finish() {
   const g = game;
   if (!g || g.ended) return;
-  g.ended = true;
-  g.clock.pause();
   g.queue?.advance(g.engine, Infinity);
   const r = g.engine.result(), cleared = r.accuracy >= 75;
+  if (g.life && g.engine.events.length) {
+    applySoloHealth(g.life, g.engine.events);
+    if (g.life.left === 0) return failSoloLife(g);
+  }
+  g.ended = true;
+  g.clock.pause();
+  const finalScore = soloFinalScore(r.score, g.modifier, g.prefs.noFail);
   if (g.videoFormat && g.video) {
     void finishVideo(g);
     return;
@@ -38112,7 +38192,7 @@ function finish() {
       mode: g.mode,
       date,
       nickname: g.nickname,
-      score: modifierAdjustedScore(r.score, g.modifier),
+      score: finalScore,
       rawScore: r.score,
       accuracy: r.accuracy,
       maxCombo: r.maxCombo,
@@ -38128,7 +38208,7 @@ function finish() {
     completedRun = saved.run;
     freeRankRuns = null;
     if (Array.isArray(entry.events)) completedReplay = { ...entry, id: saved.run?.id };
-    const score = { ...r, score: modifierAdjustedScore(r.score, g.modifier), rawScore: r.score, date, historyId: saved.run?.id, mode: g.mode };
+    const score = { ...r, score: finalScore, rawScore: r.score, date, historyId: saved.run?.id, mode: g.mode };
     if (g.campaignSave) recordCampaignScore(g.campaignSave, g.track.id, g.diff, score);
     else recordSeason(g.track.id, g.diff, score);
   }
@@ -38148,7 +38228,7 @@ function finish() {
   }
   const grade = songRank(r.accuracy);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${modifierAdjustedScore(r.score, g.modifier).toLocaleString()}</div>${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p><div class="modal-actions"><button id="back" class="primary">${g.studioReturn ? "BACK TO STUDIO" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p><button id="downloadRunVideo" class="secondary" type="button" hidden>Download video</button>' : ""}`,
     { back: leavePlaySession, again: restart, ...completedReplay ? { watchRun: () => {
       exitGame();
       watchReplay(completedReplay);
