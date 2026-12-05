@@ -360,11 +360,11 @@
   <section class="guide-score" aria-labelledby="guide-score-title">
     <h2 id="guide-score-title">How to score 1,000,000</h2>
     <p>Hit every note head with <strong>Marvelous</strong> timing (±25 ms), finish every hold, and avoid wrong lanes when a note is due.</p>
-    <p>A perfect 50-note chart and a perfect 500-note chart both score <strong>1,000,000</strong>. Your base score measures how cleanly you played, not how many notes the chart had. A harder chart can still be harder to perfect.</p>
+    <p>A flawless 50-note run and a flawless 500-note run both score <strong>1,000,000</strong>. Your base score measures how cleanly you played, not how many notes the chart had. A harder chart can still be harder to perfect.</p>
     <p class="guide-gap-note"><strong>Taps in empty gaps are free.</strong> If a D note is due and you press D + F together, D gets its judgment. F adds a Miss and breaks your combo.</p>
     <details><summary>Full scoring and timing breakdown</summary>
       <div class="guide-score-detail">
-        <h3>Timing</h3><p>A press matches the closest unhit note in that lane. Early and late presses use the same windows.</p>
+        <h3>Timing</h3><p>A press matches the closest unhit note in that lane. Whether you’re early or late, you get the best judgment whose window you fit. A note you don’t hit before its window closes counts as a Miss.</p>
         <table><caption>Base timing windows and raw points</caption><thead><tr><th scope="col">Judgment</th><th scope="col">Timing error</th><th scope="col">Points</th></tr></thead><tbody>
           <tr><th scope="row">Marvelous</th><td>up to ±25 ms</td><td>1,000</td></tr>
           <tr><th scope="row">Perfect</th><td>up to ±50 ms</td><td>950</td></tr>
@@ -374,8 +374,17 @@
           <tr><th scope="row">Miss</th><td>Missed note or wrong lane while a note is due</td><td>0</td></tr>
         </tbody></table>
         <h3>Long notes</h3><p>Hit the head and keep the key down. There’s no second tap. Releasing in the final 75 ms earns full credit. Releasing sooner keeps the head judgment, accuracy and combo, but earns only 75% of the hold’s points. Missing the head counts as a Miss.</p>
-        <h3>Gaps and combo</h3><p>When no note can be hit, tapping to keep time costs nothing. If a note can be hit in another lane, pressing the wrong lane counts as a Miss. It also counts if you press an extra lane just as you hit the real note. Marvelous through Good build combo; Bad and Miss normally break it. Combo is not a score multiplier.</p>
-        <h3>Score and accuracy</h3><p>The game divides your earned points by the maximum available points, then multiplies by 1,000,000. A Marvelous note earns up to 1,000 raw points. Each penalized wrong-lane press adds a zero-point attempt to that calculation. Accuracy reflects judgments but ignores the hold completion penalty. On a 100-note chart, all Marvelous judgments with one shortened hold give 997,500 and 100% accuracy.</p>
+        <h3>Gaps and combo</h3><p>When no note can be hit, tapping to keep time costs nothing. If a note can be hit in another lane, pressing the wrong lane counts as a Miss. It also counts if you press an extra lane within 8 ms after hitting the real note. A valid chord, where each pressed lane has a note, is not penalized. Marvelous through Good build combo; Bad and Miss normally break it. Combo is not a score multiplier.</p>
+        <h3>From raw points to your final score</h3>
+        <p>A Marvelous tap earns <strong>1,000 raw points</strong>. That’s not a flat 1,000 on the scoreboard. First, the game adds up your raw points. It then divides by the maximum raw points for that chart and scales the result to one million.</p>
+        <p><strong>Base score = raw points earned ÷ maximum raw points × 1,000,000</strong></p>
+        <ul>
+          <li><strong>50 notes:</strong> 50,000 ÷ 50,000 × 1,000,000 = 1,000,000. One Marvelous tap contributes 20,000 to the base score.</li>
+          <li><strong>500 notes:</strong> 500,000 ÷ 500,000 × 1,000,000 = 1,000,000. One Marvelous tap contributes 2,000.</li>
+        </ul>
+        <p>Each chart note is worth up to 1,000 raw points. A missed chart note earns zero of its available points. Each penalized wrong-lane press adds another 1,000 to the maximum but earns zero. Free taps in empty gaps don’t enter the calculation.</p>
+        <h3>Why 100% accuracy can score less than a million</h3>
+        <p>Accuracy tracks judgments, not hold completion. If all 100 heads are Marvelous but you drop one hold early, that hold earns 750 raw points instead of 1,000. You get 99,750 out of 100,000 raw points: <strong>997,500 base score at 100% accuracy</strong>.</p>
         <h3>Ranks and modifiers</h3><p>Rank is based on accuracy: SSS is 100%, SS starts at 99.5%, and S starts at 98%. In solo, HP Off halves the final score. Strict Timing narrows windows by 25% and adds 3% to score. Lenient Timing widens them by 25% and subtracts 3%. Private duels can apply a difficulty bonus.</p>
         <h3>Check your timing</h3><p>History shows your average timing: negative means early, positive means late. If you consistently lean one way, try <strong>Calibrate Timing</strong>.</p>
       </div>
@@ -400,7 +409,7 @@
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v6.99 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.00 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
