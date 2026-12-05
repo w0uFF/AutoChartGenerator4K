@@ -1809,11 +1809,11 @@ var EMPIRE_TRACK_IDS = Object.freeze(Array.from({ length: 14 }, (_, index) => "e
 var DOG_TRACK_IDS = Object.freeze(["dog-doggo-eye-joe", "dog-good-dog", "dog-force", "dog-sweet-home-dogabama", "the-funeral", "dog-goofy-dog", "dog-a-la-meute"]);
 var DOG_TRACK_TITLES = Object.freeze([
   "Doggo Eye Joe",
-  "Good Dog",
+  "Good Dog !",
   "Dog Force - Through the Leash and the Garden",
   "Sweet Home Dogabama",
   "Band Of Dog - The Funeral",
-  "Goofy Dog",
+  "Goofy Dog !",
   "The a la meute"
 ]);
 var SEQUENTIAL_CHAPTER_COPY = "Play tracks in order. Clear each track to unlock the next.";
