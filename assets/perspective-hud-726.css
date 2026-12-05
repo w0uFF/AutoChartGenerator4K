@@ -1,0 +1,69 @@
+/* Only the default HUD slots follow the far edge of the Perspective highway. */
+#game[data-direction=perspective] #stage > .stage-overlay > :is(#combo,#judgment) {
+  position:absolute;grid-area:auto;left:50%;margin:0;
+}
+#game[data-direction=perspective] #stage > .stage-overlay > #judgment {
+  top:var(--perspective-judgment-y,52%);transform:translate(-50%,-50%);
+}
+#game[data-direction=perspective] #stage > .stage-overlay > #combo {
+  top:calc(var(--perspective-judgment-y,52%) - clamp(19px,3.8dvh,33px));transform:translate(-50%,-100%);
+}
+
+/* The removed input overlay no longer needs a third timer column. */
+#game:not([hidden]) :is(.game-top,.hud-widget) .game-time > .game-time-row,
+#game:not([hidden])[data-replay][data-aligned-dock] .game-time > .game-time-row {
+  display:flex;align-items:center;justify-content:space-between;gap:.65rem;
+}
+#game:not([hidden]) .game-time > .game-time-row > :is(#elapsed,#total) {
+  white-space:nowrap;flex:none;
+}
+
+/* A compact player over the scene, not an opaque full-width footer. */
+#game:not([hidden]):not([data-replay]) > .game-top,
+#game:not([hidden])[data-replay][data-aligned-dock] > .game-top {
+  background:transparent;border-color:transparent;box-shadow:none;
+}
+#game:not([hidden]) > .game-bottom {
+  background:transparent;border-color:transparent;
+}
+#game:not([hidden]) > .game-top > .game-time,
+#game:not([hidden])[data-replay][data-aligned-dock] > .game-top > .game-time {
+  box-sizing:border-box;min-width:0;max-width:min(100%,520px);
+  margin-inline:auto;width:100%;padding:7px clamp(8px,1.35vw,16px);
+  display:grid;gap:3px;border-radius:12px;
+  background-color:rgba(22,20,27,.88);
+  border:1px solid rgba(231,213,191,.28);
+  box-shadow:inset 0 1px rgba(248,233,215,.12),0 4px 14px rgba(9,8,12,.36);
+}
+#game:not([hidden])[data-replay-palette=midnight] > .game-top > .game-time {background-color:rgba(18,27,41,.9);}
+#game:not([hidden])[data-replay-palette=noir] > .game-top > .game-time {background-color:rgba(24,25,30,.9);}
+#game:not([hidden]) > .game-top .game-time > #gameTitle {
+  margin:0;color:#f8f2e9;letter-spacing:.015em;font-weight:720;
+}
+#game:not([hidden]) > .game-top .game-time > #gameDifficulty {margin:0;color:#d4c9ba;}
+#game:not([hidden]) .game-time > .game-time-row {
+  min-height:0;line-height:1.15;font-size:clamp(.65rem,.86vw,.75rem);
+}
+#game:not([hidden]) .game-time > .game-time-row .progress {
+  flex:1 1 4rem;min-width:10px;height:5px;margin:0;
+  background-color:rgba(248,233,215,.14);border:none;box-shadow:none;
+}
+#game:not([hidden]) .game-time > .game-time-row > .progress > i {
+  background:linear-gradient(90deg,#ab9bd2,#f4cba3);background-color:#e4bed0;
+}
+#game:not([hidden]) .game-time > .game-time-row > #elapsed {color:#f5dcba;}
+#game:not([hidden]) .game-time > .game-time-row > #total {color:#d7ccbf;}
+#game:not([hidden]) .game-time[role=button]:focus-visible {outline:2px solid #e8c697;outline-offset:3px;}
+@media (max-width:680px),(max-height:520px) {
+  #game:not([hidden]) > .game-top > .game-time,
+  #game:not([hidden])[data-replay][data-aligned-dock] > .game-top > .game-time {
+    padding-block:5px;max-width:min(100%,420px);
+  }
+}
+@media (max-width:680px) {
+  #game[data-aligned-dock]:not([hidden]) > .game-top > .game-time,
+  #game[data-aligned-dock][data-dock-stacked]:not([hidden]) > .game-top > .game-time {
+    grid-column:1 / -1;
+    width:min(calc(100% - 24px),310px);
+  }
+}

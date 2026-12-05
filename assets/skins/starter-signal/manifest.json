@@ -3,7 +3,7 @@
   "id": "starter-signal",
   "name": "Starter Signal",
   "atlas": "atlas.png",
-  "background": "playfield.webp",
+  "background": "playfield-hd.webp",
   "colors": [
     "#bcebd7",
     "#b8c2f6",

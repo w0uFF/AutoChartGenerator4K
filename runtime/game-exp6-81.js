@@ -309,7 +309,7 @@ function placeBeatGuideMeshes(stage, grid, time, lead, width, hitY) {
 // src/appearance-presets.js
 var preset = (id, label2, highway, background = id) => Object.freeze({ id, label: label2, notes: id, hud: id, highway, background });
 var APPEARANCE_PRESETS = Object.freeze([
-  preset("arrow-neon", "Arrow Neon", "graphite-copper", "default"),
+  preset("arrow-neon", "Arrow Neon", "graphite-copper", "quartz-pulse"),
   preset("glass-circuit", "Glass Circuit", "signal-grid"),
   preset("ember-glyph", "Ember Glyph", "velvet-deco"),
   preset("quartz-pulse", "Quartz Pulse", "midnight-slate"),
@@ -2785,10 +2785,12 @@ async function extractTrackArtwork(file) {
 var DEFAULT_BACKGROUND = "default";
 var imageId = /^[a-f0-9]{64}$/;
 var validBackgroundId = (value) => typeof value === "string" && imageId.test(value);
-var normalizeBackgroundSkin = (value) => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,95}$/i.test(value) && !["constructor", "prototype"].includes(value.toLowerCase()) ? value : DEFAULT_BACKGROUND;
+var normalizeBackgroundSkin = (value) => value === "arrow-neon" ? "quartz-pulse" : typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,95}$/i.test(value) && !["constructor", "prototype"].includes(value.toLowerCase()) ? value : DEFAULT_BACKGROUND;
 function normalizeBackgroundOverrides(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter(([id, ref]) => normalizeBackgroundSkin(id) === id && validBackgroundId(ref)).slice(0, 128));
+  const overrides = Object.fromEntries(Object.entries(value).filter(([id, ref]) => normalizeBackgroundSkin(id) === id && validBackgroundId(ref)).slice(0, 128));
+  if (!overrides["quartz-pulse"] && validBackgroundId(value["arrow-neon"])) overrides["quartz-pulse"] = value["arrow-neon"];
+  return overrides;
 }
 var MAX_BACKGROUND_BYTES = 1024 * 1024;
 var MAX_INPUT = 8 * MAX_BACKGROUND_BYTES;
@@ -3520,7 +3522,7 @@ function loadSkin(id) {
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
-    url2.searchParams.set("build", id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : "exp5-2");
+    url2.searchParams.set("build", id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
     const atlas = await image(new URL(m.atlas, url2));
@@ -7896,9 +7898,19 @@ function liveDockPlacement(width, stageLeft, stageWidth) {
   const leading = axis - span / 2;
   return { axis, span, leading, stacked: width <= 680 || leading < 220 };
 }
-function mountLiveDock(root, stage) {
+function mountLiveDock(root, stage, camera = () => null) {
   const dock = root.querySelector(".game-top");
   function update() {
+    if (root.dataset.direction === "perspective") {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (w && h) {
+        const f = projectedPlayfield(w,h,"perspective",camera());
+        const tip = f.project(.5,f.bounds[0],.01)[1];
+        const gap = Math.min(48,Math.max(25,h*.063));
+        const y = Math.max(24,tip-gap).toFixed(2)+"px";
+        if (stage.style.getPropertyValue("--perspective-judgment-y") !== y) stage.style.setProperty("--perspective-judgment-y",y);
+      }
+    }
     if (!root.hasAttribute("data-aligned-dock")) return;
     const panel2 = dock.getBoundingClientRect(), field = stage.getBoundingClientRect();
     if (!panel2.width || !field.width) return;
@@ -27815,7 +27827,7 @@ function normalizeScrollDirection2(value) {
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
-var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 100, depth: 100 });
+var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80 });
 const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525;
 function perspectiveFrame(width,height) {
   const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
@@ -27824,7 +27836,7 @@ function perspectiveFrame(width,height) {
 }
 function normalizePerspectiveCamera(value) {
   const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? clamp6(Math.round(v), -100, 200) : base;
-  return { tilt: num(value?.tilt, 100), depth: num(value?.depth, 100) };
+  return { tilt: num(value?.tilt, DEFAULT_PERSPECTIVE_CAMERA.tilt), depth: num(value?.depth, DEFAULT_PERSPECTIVE_CAMERA.depth) };
 }
 function perspectiveCameraSpec(value) {
   const { tilt, depth } = normalizePerspectiveCamera(value);
@@ -32916,7 +32928,7 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
     populate(items2) {
       select.replaceChildren(
         new Option("Default playfield", DEFAULT_BACKGROUND),
-        ...items2.filter((item) => !item.native).map((item) => new Option(item.name, item.id))
+        ...items2.filter((item) => !item.native && item.id !== "arrow-neon").map((item) => new Option(item.name, item.id))
       );
       choose2(skin);
     },
@@ -33409,7 +33421,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
          <p id="noteStudioStatus" role="status"></p>
         </section>
        <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
-        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>100% is the default for both controls. These settings change the view, not timing.</p></div>
+        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>${DEFAULT_PERSPECTIVE_CAMERA.tilt}% is the default for both controls. These settings change the view, not timing.</p></div>
         <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="-100" max="200" step="1">
         <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="-100" max="200" step="1">
         <div class="perspective-preview-actions"><button id="perspectiveCameraPlay" type="button" class="secondary" aria-pressed="false">Animate preview</button>
@@ -34379,7 +34391,7 @@ var settingsModal = $("settingsModal");
 var settingsContent = $("settingsModalContent");
 var settingsDismiss = $("settingsDismiss");
 var playfieldPosition = mountPlayfieldPosition({ stage: $("stage"), slot: $("stageSlot"), space: $("game").querySelector(".game-layout"), root: $("game") });
-var refreshLiveDock = mountLiveDock($("game"), $("stage"));
+var refreshLiveDock = mountLiveDock($("game"), $("stage"), () => game?.appearance.perspectiveCamera);
 var gameTimeline = $("game").querySelector(".game-top .game-time");
 var settingsNav = null;
 function toast(s2) {
@@ -38887,7 +38899,7 @@ function makeReplayShell(g) {
   if (g.online) shell.setAttribute("data-duel-replay", "");
   document.body.append(shell);
   g.recordingShell = shell;
-  g.refreshReplayDock = mountLiveDock(shell, shell.querySelector("#stage"));
+  g.refreshReplayDock = mountLiveDock(shell, shell.querySelector("#stage"), () => g.appearance.perspectiveCamera);
 }
 function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g.appearance.visibility, playfieldPosition: point = g.appearance.playfieldPosition } = {}) {
   applyGameDirection(g.appearance.direction);
