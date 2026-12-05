@@ -34655,13 +34655,6 @@ function receiveStageDogProgress(g, snapshot) {
 function normalizeStageDogSize(value) {
   return Number.isFinite(value) ? Math.min(100, Math.max(35, Math.round(value))) : 80;
 }
-function stageDogHighway(rect, appearance) {
-  if (appearance?.direction !== "perspective" || rect.height <= 0) return rect;
-  const field = projectedPlayfield(rect.width, rect.height, "perspective", appearance.perspectiveCamera);
-  const top = rect.top + Math.max(0, field.project(0, field.bounds[0])[1]);
-  const bottom = rect.top + Math.min(rect.height, field.project(0, field.bounds[1])[1]);
-  return { left: rect.left, right: rect.right, width: rect.width, top, bottom, height: bottom - top };
-}
 function fitStageDog(track, left, point, obstacles, size) {
   const edge = 8, gap = 14, obstacleGap = 8, aspect = 192 / 242, nameplateHeight = 28;
   const minX = left ? edge : track.right + gap;
@@ -34724,7 +34717,7 @@ function placeSoloStageDog(g, sprite) {
   const stage = $("stage"), layout = sprite.parentElement;
   const opponent = $("opponentStage");
   const place = () => {
-    const frame = layout.getBoundingClientRect(), track = stageDogHighway(stage.getBoundingClientRect(), g.appearance);
+    const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
     const gameScreen = layout.parentElement;
     const size = normalizeStageDogSize(g.dogPlacement?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize);
     const hud = [...gameScreen.querySelectorAll(".game-side > *, .game-top, .game-bottom, #inputOverlay, .dog-hud-placement, [data-hud-item], .hud-live-panel")];
@@ -34732,7 +34725,7 @@ function placeSoloStageDog(g, sprite) {
       .filter((r) => r.width > 0 && r.height > 0 && r.bottom > track.top && r.top < track.bottom);
     const dual = Boolean(g.online || g.replay?.opponent);
     const peerCanvas = dual ? opponent.querySelector("canvas") : null;
-    const peerTrack = peerCanvas ? stageDogHighway(peerCanvas.getBoundingClientRect(), g.appearance) : null;
+    const peerTrack = peerCanvas ? peerCanvas.getBoundingClientRect() : null;
     const move = (item, highway, side, point) => {
       if (!item || item.hidden) return;
       const fit = highway?.width ? fitStageDog(highway, side, point, obstacles, size) : null;
@@ -35376,7 +35369,7 @@ async function openDogPlacement(draft) {
   }
   function onDrag(e) {
     if (drag?.id !== e.pointerId) return;
-    const frame = layout.getBoundingClientRect(), track = stageDogHighway(stage.getBoundingClientRect(), g.appearance);
+    const frame = layout.getBoundingClientRect(), track = stage.getBoundingClientRect();
     const { width, height } = dog.getBoundingClientRect();
     const gap = 14;
     const x = e.clientX - frame.left - drag.dx, y = e.clientY - frame.top - drag.dy;
