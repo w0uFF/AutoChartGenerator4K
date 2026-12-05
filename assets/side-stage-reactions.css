@@ -1,0 +1,7 @@
+/* Separate atlas for hand-drawn miss poses. Only used while the reaction plays. */
+#game > .game-layout > .side-stage[data-reaction],
+#settingsModal .dog-sprite[data-reaction] {background-size:400% 400%}
+#game > .game-layout > .side-stage[data-reaction=a],
+#settingsModal .dog-sprite[data-reaction=a] {background-image:url("side-stage/reaction-a.webp")}
+#game > .game-layout > .side-stage[data-reaction=b],
+#settingsModal .dog-sprite[data-reaction=b] {background-image:url("side-stage/reaction-b.webp")}

@@ -3567,7 +3567,7 @@ function opponentSnapshot(engine, t, pressed2, pulses, indexByNote, appearance, 
     pulses,
     holds: engine.holds.map((note) => note ? indexByNote.get(note) ?? -1 : -1),
     judged,
-    ...dog !== undefined ? { stageDog: stageDogId(dog) } : {},
+    ...dog !== undefined ? { stageDog: stageDogId(dog), stageMisses: engine.counts.Miss } : {},
     ...appearance ? { appearance: publicOpponentAppearance(appearance) } : {}
   };
 }
@@ -3575,13 +3575,13 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
   const playout = replay ? null : createOpponentPlayout(), noHolds = [-1, -1, -1, -1];
-  let guides = null, lastFrame = -Infinity, closed = false, noteSkin = null, shown = null, gone = /* @__PURE__ */ new Set(), size2 = null;
+  let guides = null, lastFrame = -Infinity, closed = false, noteSkin = null, shown = null, gone = /* @__PURE__ */ new Set(), size2 = null, stageMisses = 0;
   const observer = !replay && typeof ResizeObserver === "function" ? new ResizeObserver(([entry]) => {
     size2 = [entry.contentRect.width, entry.contentRect.height];
     lastFrame = -Infinity;
@@ -3685,6 +3685,10 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay } = {}) {
     if (live) {
       if (live.shown !== shown) {
         shown = live.shown;
+        if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
+          if (shown.stageMisses > stageMisses) onStageMiss?.(localTime);
+          stageMisses = shown.stageMisses;
+        }
         gone = new Set(shown.judged);
         write(score, shown.score.toLocaleString());
         write(combo, String(shown.combo));
@@ -33634,7 +33638,7 @@ var stageDogStudioMarkup = `
    </div>
    <div class="dog-demo-controls">
     <div><strong>Dance preview</strong><p id="dogStudioSong" role="status">No track playing</p></div>
-    <div class="dog-demo-buttons"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button><button id="dogStudioShuffle" type="button" class="secondary">Random song</button></div>
+    <div class="dog-demo-buttons"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button><button id="dogStudioShuffle" type="button" class="secondary">Random song</button><button id="dogStudioMiss" type="button" class="secondary">Preview miss</button></div>
     <label class="dog-toggle"><span>Keep dogs still</span><input id="dogStudioStill" type="checkbox" class="settings-switch"></label>
     <fieldset class="dog-position"><legend>Solo placement</legend>
      <label for="dogStudioX">Left / right</label><input id="dogStudioX" type="range" min="0" max="100" step="1">
@@ -33653,15 +33657,17 @@ function mountStageDogStudio(root, dialog) {
   const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
   const sprite = by("dogStudioDancer"), demo = by("dogStudioPlace"), enabled = by("dogStudioEnabled");
   const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
-  const x = by("dogStudioX"), y = by("dogStudioY");
-  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, gesture = null;
+  const x = by("dogStudioX"), y = by("dogStudioY"), miss = by("dogStudioMiss");
+  let dog = "beauceron", raf = 0, active = false, source = null, dance = null, gesture = null, missAt = -Infinity;
   const position = () => normalizeStageDogPosition({ x: Number(x.value) / 100, y: Number(y.value) / 100 });
   function paintChoice() {
     for (const card of cards) card.setAttribute("aria-pressed", String(card.dataset.choice === dog));
     if (sprite.dataset.dog !== dog) delete sprite.dataset.pose;
     sprite.dataset.dog = dog;
+    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) primeStageDogReaction(dog);
     sprite.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
+    miss.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
     const point = position(), px = point.x < .5 ? 13 + point.x / .5 * 18 : 69 + (point.x - .5) / .5 * 18;
     sprite.style.setProperty("--dog-x", px + "%");
     sprite.style.setProperty("--dog-y", (24 + point.y * 45) + "%");
@@ -33695,7 +33701,8 @@ function mountStageDogStudio(root, dialog) {
       }
       ({ col, bar } = stageDogCue(dance, clock.now()));
     }
-    paintDogPose(sprite, col, bar, dance?.stageDogAccent);
+    miss.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
+    paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, miss.disabled ? Infinity : performance.now() / 1000 - missAt);
     raf = requestAnimationFrame(tick);
   }
   function setActive(value) {
@@ -33708,8 +33715,9 @@ function mountStageDogStudio(root, dialog) {
   }
   play.onclick = () => songPreview.state().playing ? songPreview.pause() : randomTrack();
   shuffle.onclick = randomTrack;
-  for (const card of cards) card.onclick = () => { dog = stageDogId(card.dataset.choice); paintChoice(); };
-  for (const input of [x, y, enabled]) input.oninput = paintChoice;
+  miss.onclick = () => { missAt = performance.now() / 1000; };
+  for (const card of cards) card.onclick = () => { dog = stageDogId(card.dataset.choice); missAt = -Infinity; paintChoice(); };
+  for (const input of [x, y, enabled, still]) input.oninput = paintChoice;
   function drag(e) {
     const r = demo.getBoundingClientRect();
     const f = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width));
@@ -33799,9 +33807,11 @@ function syncStageDog(g) {
   g.stageDogMode = mode;
   if (sprite.dataset.dog !== stageDogId(store.settings.stageDog)) delete sprite.dataset.pose;
   sprite.dataset.dog = stageDogId(store.settings.stageDog);
+  primeStageDogReaction(sprite.dataset.dog);
   if (!peer.hidden && peer.dataset.dog !== g.online.stageDog) {
     delete peer.dataset.pose;
     peer.dataset.dog = g.online.stageDog;
+    primeStageDogReaction(peer.dataset.dog);
   }
   placeSoloStageDog(g, sprite);
   drawStageDog(g, g.clock.now());
@@ -33810,8 +33820,47 @@ function drawStageDog(g, time) {
   const sprite = g.stageDogSprite;
   if (!sprite || sprite.hidden) return;
   const { col, bar } = g.stageDogMode === "animated" && !stageDogReducedMotion.matches ? stageDogCue(g, time) : { col: 0, bar: -1 };
-  paintDogPose(sprite, col, bar, g.stageDogAccent);
-  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDogPose(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2);
+  const react = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
+  paintDancer(sprite, col, bar, g.stageDogAccent, 0, react && Number.isFinite(g.stageDogMissOwn) ? time - g.stageDogMissOwn : Infinity);
+  if (g.peerStageDogSprite && !g.peerStageDogSprite.hidden) paintDancer(g.peerStageDogSprite, col, bar, g.stageDogAccent, 2, react && Number.isFinite(g.stageDogMissPeer) ? time - g.stageDogMissPeer : Infinity);
+}
+var STAGE_DOG_MISS_DURATION = .54;
+var STAGE_DOG_MISS_GAP = 2.4;
+var STAGE_DOG_REACTION_ORDER = ["beauceron", "corgi", "collie", "husky", "basset", "swiss", "aussie", "malinois"];
+var stageDogReactionImages = new Map();
+function primeStageDogReaction(dog) {
+  const group = STAGE_DOG_REACTION_ORDER.indexOf(dog) < 4 ? "a" : "b";
+  if (stageDogReactionImages.has(group)) return;
+  const image = new Image();
+  image.src = new URL("../assets/side-stage/reaction-" + group + ".webp", import.meta.url).href;
+  stageDogReactionImages.set(group, image);
+}
+function queueStageMiss(g, who, time) {
+  if (!g?.stageDogSprite || g.stageDogSprite.hidden || g.replay || g.editorPreview || store.settings.stageDogMotion !== "animated" || stageDogReducedMotion.matches || !Number.isFinite(time) || time < 0) return;
+  const key = who === "peer" ? "stageDogMissPeer" : "stageDogMissOwn";
+  if (time - (g[key] ?? -Infinity) >= STAGE_DOG_MISS_GAP) g[key] = time;
+}
+function paintDancer(sprite, col, bar, accent, variation, missTime) {
+  if (missTime >= 0 && missTime < STAGE_DOG_MISS_DURATION) {
+    const index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
+    if (index >= 0) {
+      primeStageDogReaction(sprite.dataset.dog);
+      const group = index < 4 ? "a" : "b";
+      const image = stageDogReactionImages.get(group);
+      const frame = missTime < .10 ? 0 : missTime < .23 ? 1 : missTime < .41 ? 2 : 3;
+      const key = "miss:" + index + ":" + frame;
+      if (image?.complete && image.naturalWidth) {
+        if (sprite.dataset.pose !== key) {
+          sprite.dataset.reaction = group;
+          sprite.style.backgroundPosition = (frame / 3 * 100) + "% " + ((index % 4) / 3 * 100) + "%";
+          sprite.dataset.pose = key;
+        }
+        return;
+      }
+    }
+  }
+  delete sprite.dataset.reaction;
+  paintDogPose(sprite, col, bar, accent, variation);
 }
 function stageDogCue(g, time) {
   let col = 0, bar = -1;
@@ -36826,7 +36875,9 @@ async function start(options2 = {}) {
     $("game").toggleAttribute("data-duel-replay", Boolean(replay?.opponent));
     if (online) {
       online.index = new WeakMap(game.engine.notes.map((note, index) => [note, index]));
-      online.stage = mountOpponentStage($("opponentStage"), online.opponentChart);
+      online.stage = mountOpponentStage($("opponentStage"), online.opponentChart, {
+        onStageMiss: (time) => queueStageMiss(game, "peer", time)
+      });
       online.pulses = 0;
       online.lastReport = -Infinity;
       online.progressBlocked = false;
@@ -37128,6 +37179,7 @@ function processEvents(g, t) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length) {
+    if (events.some((event) => event.judge === "Miss")) queueStageMiss(g, "own", g.clock.now());
     g.stage.onJudgments?.(events, t);
     g.recordingStage?.onJudgments?.(events, t);
     const e = events.at(-1);
