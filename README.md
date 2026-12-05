@@ -5,7 +5,7 @@
   <p>Four keys. Play in your browser and turn your own music into beatmaps.</p>
   <p><strong><a href="https://wuffbeat.org/">Play WuffBeat</a></strong> · <strong><a href="https://wuffbeat.org/?view=patch-notes">Patch Notes</a></strong> · <a href="#player-guides">Player Guides</a></p>
   <p>Free to play · In beta · No installation required</p>
-  <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-gameplay.jpg" width="680" alt="Four colored note lanes and Torro, a Stage Dog, reacting to a Marvelous hit in WuffBeat"></a>
+  <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-brahtan.jpg" width="760" alt="Brahtan dances beside a busy four-lane pattern from Dog Force on Expert in WuffBeat"></a>
 </div>
 
 ## Play, create, and share
