@@ -8296,6 +8296,8 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
   const paintDogs = stageDogs ? makeRecordedStageDogs(root, stageDogs) : null;
   const rules = view3.getComputedStyle(root, "::before");
   await load(urlFrom(rules.backgroundImage));
+  const instrumentSurface = root.querySelector(".game-side:not(.rightside)");
+  if (instrumentSurface) await load(urlFrom(view3.getComputedStyle(instrumentSurface).backgroundImage));
   await Promise.all([...root.querySelectorAll(".opponent-stat-label")].map((element) => load(urlFrom(view3.getComputedStyle(element).backgroundImage))));
   function background(ctx2, width, height) {
     const body = view3.getComputedStyle(root), style = view3.getComputedStyle(root, "::before");
@@ -8341,7 +8343,32 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       return;
     }
     const image2 = images.get(urlFrom(style.backgroundImage));
-    if (image2) containArt(ctx2, image2, box2);
+    if (image2 && element.matches(".game-side:not(.rightside)")) {
+      ctx2.save();
+      ctx2.beginPath();
+      const edge = Math.max(0, number(style.borderTopWidth));
+      const inner = rect(box2.x + edge, box2.y + edge, Math.max(0, box2.width - edge * 2), Math.max(0, box2.height - edge * 2));
+      if (typeof ctx2.roundRect === "function") ctx2.roundRect(inner.x, inner.y, inner.width, inner.height, Math.max(0, Math.min(number(style.borderTopLeftRadius) - edge, inner.height / 2, inner.width / 2)));
+      else ctx2.rect(inner.x, inner.y, inner.width, inner.height);
+      ctx2.clip();
+      ctx2.drawImage(image2, inner.x, inner.y, inner.width, inner.height);
+      ctx2.restore();
+    } else if (image2) containArt(ctx2, image2, box2);
+    if (element.id === "soloLifeMeter" && box2.width > 2 && box2.height > 2) {
+      const meterStyle = view3.getComputedStyle(element, "::-webkit-progress-value");
+      const color = element.closest("[data-low]") ? ["#b44661", "#ff95a4"] : ["#a384cc", "#e5ceff"];
+      const fraction = Math.max(0, Math.min(1, element.position));
+      const w = Math.max(0, (box2.width - 2) * fraction), h = box2.height - 2;
+      if (w > 0) {
+        const g2 = ctx2.createLinearGradient(box2.x, 0, box2.x + w, 0);
+        const stops = meterStyle.backgroundImage?.match(/rgba?\([^)]*\)/g) ?? [];
+        g2.addColorStop(0, stops[0] ?? color[0]); g2.addColorStop(1, stops[1] ?? color[1]);
+        ctx2.fillStyle = g2; ctx2.beginPath();
+        if (typeof ctx2.roundRect === "function") ctx2.roundRect(box2.x + 1, box2.y + 1, w, h, Math.min(w, h) / 2);
+        else ctx2.rect(box2.x + 1, box2.y + 1, w, h);
+        ctx2.fill();
+      }
+    }
     const before = element.id === "score" || element.id === "combo" ? view3.getComputedStyle(element, "::before") : null;
     const sprite2 = images.get(urlFrom(before?.backgroundImage));
     if (sprite2 && visible(before)) {
@@ -8367,7 +8394,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     ctx2.rect(0, 0, sourceWidth, sourceHeight);
     ctx2.clip();
     background(ctx2, sourceWidth, sourceHeight);
-    for (const selector of [".game-layout", ".game-top", ":scope > .input-overlay", ".custom-hud-layer"]) {
+    for (const selector of [".game-layout", ".game-top", ":scope > .input-overlay", ".custom-hud-layer", "#soloLifeHud:not([hidden])"]) {
       const element = root.querySelector(selector);
       if (element) paint(ctx2, element);
     }
@@ -27682,14 +27709,15 @@ function normalizeScrollDirection2(value) {
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
-var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 0, depth: 50 });
+var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 100, depth: 100 });
 function normalizePerspectiveCamera(value) {
-  const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : base;
-  return { tilt: num(value?.tilt, 0), depth: num(value?.depth, 50) };
+  const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? clamp6(Math.round(v), -100, 200) : base;
+  return { tilt: num(value?.tilt, 100), depth: num(value?.depth, 100) };
 }
 function perspectiveCameraSpec(value) {
-  const { tilt, depth } = normalizePerspectiveCamera(value), convergence = 1.5 + 2.1 * depth / 100;
-  const horizon = .14 + .31 * tilt / 100;
+  const { tilt, depth } = normalizePerspectiveCamera(value);
+  const convergence = depth < 0 ? 1.5 + 1.1 * depth / 100 : depth <= 100 ? 1.5 + 2.1 * depth / 100 : 3.6 + 1.05 * (depth - 100) / 100;
+  const horizon = tilt < 0 ? .14 + .11 * tilt / 100 : tilt <= 100 ? .14 + .31 * tilt / 100 : .45 + .17 * (tilt - 100) / 100;
   return { convergence, horizon, spanY: .8 - horizon, farScale: 1 / (1 + convergence), key: tilt + ":" + depth };
 }
 function projectedPlayfield(width, height, direction, camera) {
@@ -27697,7 +27725,7 @@ function projectedPlayfield(width, height, direction, camera) {
   const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
   const travel = horizontal ? width : height, span = horizontal ? height : width;
   const spec = perspectiveCameraSpec(camera);
-  const depthScale = (p) => 1 / (1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
+  const depthScale = (p) => 1 / Math.max(.45, 1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
   const project = (u, p, elevation = 0) => {
     if (perspective) {
       const ratio = depthScale(p);
@@ -29218,7 +29246,9 @@ s.gameplayBackgroundOverrides = normalizeBackgroundOverrides(s.gameplayBackgroun
 s.menuTheme = "calm";
 s.soundFx = normalizeSoundFx(s.soundFx);
 s.direction = normalizeScrollDirection(s.direction);
-s.perspectiveCamera = normalizePerspectiveCamera(s.perspectiveCamera);
+const oldDefaultCamera = s.perspectiveCameraVersion !== 2 && s.perspectiveCamera?.tilt === 0 && s.perspectiveCamera?.depth === 50;
+s.perspectiveCamera = normalizePerspectiveCamera(oldDefaultCamera ? null : s.perspectiveCamera);
+s.perspectiveCameraVersion = 2;
 s.playfieldPosition = normalizePlayfieldPosition(s.playfieldPosition);
 for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]], ["countdown", [1, 3, 5]]]) {
   if (!allowed.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
@@ -32935,7 +32965,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     for (const role of ["notes", "hud"]) {
       const items2 = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)].filter((item) => skinAllowed(item.id, role));
       const select = selectors[role];
-      select.replaceChildren(...items2.map((item) => new Option(item.native ? "Minimal (legacy)" : item.name + (item.local ? " \xB7 local" : ""), item.id)));
+      select.replaceChildren(...items2.map((item) => new Option(item.native ? "Minimal (legacy)" : item.name + (role === "notes" && notesRequirePerspective(item.id) ? " (Highway Perspective Only)" : "") + (item.local ? " \xB7 local" : ""), item.id)));
       select.value = items2.some((item) => item.id === next[role]) ? next[role] : "arrow-neon";
     }
     background.populate([...base2, ...local].filter((item) => skinAllowed(item.id, "background")));
@@ -33152,9 +33182,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
        </div>
        <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
-        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>Change how the track looks. Timing stays the same.</p></div>
-        <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="0" max="100" step="1">
-        <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="0" max="100" step="1">
+        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>100% is the default for both controls. These settings change the view, not timing.</p></div>
+        <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="-100" max="200" step="1">
+        <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="-100" max="200" step="1">
         <button id="perspectiveCameraReset" type="button" class="secondary">Reset camera</button></div>
         <canvas id="perspectiveCameraPreview" width="270" height="174" role="img" aria-label="Perspective highway preview"></canvas>
        </section>
@@ -34044,6 +34074,7 @@ function toast(s2) {
 function message(s2) {
   set("message", s2);
 }
+const pauseWindow = mountMovablePauseMenu(modal);
 function modalOpen(html, handlers) {
   modalContent.innerHTML = html;
   modalContent.scrollTop = 0;
@@ -34058,6 +34089,7 @@ function modalOpen(html, handlers) {
   dismissButton.title = label2;
   dismissButton.disabled = false;
   if (!modal.open) modal.showModal();
+  pauseWindow.refresh();
   enhanceSelectMenus(modal);
 }
 function closeModal() {
@@ -36075,7 +36107,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=710", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=714", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38145,7 +38177,7 @@ async function start(options2 = {}) {
       game.runStageCompanion = starterCompanionSnapshot(game);
     }
     syncPerformanceReadout(game);
-    paintSoloLife(game.life);
+    paintSoloLife(game.life ?? game.replayDogHealth);
     game.controllerBindings = store.settings.gamepadBindings;
     setGameplayBackground(backgroundArt);
     game.gamepad = replay ? null : createGamepadLaneInput(game.controllerBindings, { onPress: gameplayGamepadPress, onRelease: release });
@@ -38387,6 +38419,15 @@ function syncReplayScene(g) {
 function syncReplayFrame(g) {
   const shell = g.recordingShell;
   if (!shell) return;
+  const liveHealth = $("soloLifeHud"), recordHealth = shell.querySelector("#soloLifeHud");
+  recordHealth.hidden = liveHealth.hidden;
+  if (!recordHealth.hidden) {
+    recordHealth.toggleAttribute("data-low", liveHealth.hasAttribute("data-low"));
+    const from = $("soloLifeMeter"), to = recordHealth.querySelector("progress");
+    if (to.max !== from.max) to.max = from.max;
+    if (to.value !== from.value) to.value = from.value;
+    textIfChanged(recordHealth.querySelector("output"), $("soloLifeValue").textContent);
+  }
   for (const id of ["score", "accuracy", "maxCombo", "elapsed", "countdown", "combo", "judgment", "holdStatus", ...JUDGES.map((j) => "judge" + j)]) {
     const element = shell.querySelector("#" + id), source3 = $(id);
     if (element.textContent !== source3.textContent) element.textContent = source3.textContent;
@@ -38430,7 +38471,7 @@ function makeReplayShell(g) {
   shell.querySelector("#inputOverlay").hidden = false;
   placeReplayInputs(shell, true);
   if (g.online) shell.setAttribute("data-duel-replay", "");
-  shell.querySelector("#gameMode").textContent = "WuffBeat \xB7 PulseFour \xB7 " + (g.online ? "MULTIPLAYER REPLAY" : "REPLAY");
+  shell.querySelector("#gameMode").textContent = "WuffBeat \xB7 PulseFour \xB7 " + (g.replay ? (g.online ? "MULTIPLAYER REPLAY" : "REPLAY") : (g.online ? "MULTIPLAYER RUN" : "LIVE RUN"));
   document.body.append(shell);
   g.recordingShell = shell;
   g.refreshReplayDock = mountLiveDock(shell, shell.querySelector("#stage"));
@@ -38473,7 +38514,7 @@ function processEvents(g, t) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length || heads.length) updateStageMissStreak(g, events, g.clock.now(), heads.find((grade) => hitGrades.has(grade)));
-  if (g.replayDogHealth && events.length && g.clock.now() >= 0) applySoloHealth(g.replayDogHealth, events, false);
+  if (g.replayDogHealth && events.length && g.clock.now() >= 0) applySoloHealth(g.replayDogHealth, events);
   if (events.length) {
     if (g.life && g.clock.now() >= 0) {
       applySoloHealth(g.life, events);
@@ -38664,11 +38705,86 @@ function release(l, source2) {
     g.engine.release(l, t);
   }
 }
+function pauseMenuHeader(kicker, title) {
+  return `<header class="pause-window-title" data-pause-drag>
+    <span class="eyebrow">${kicker}</span><h2>${title}</h2>
+    <small class="pause-window-hint" aria-hidden="true">Drag to move</small>
+    <span id="pauseWindowMoveHelp" class="sr-only">Use arrow keys to move this dialog or Home to recenter it.</span>
+  </header>`;
+}
+function mountMovablePauseMenu(dialog) {
+  const desktop = matchMedia("(min-width:720px) and (min-height:460px) and (any-pointer:fine)");
+  let remembered = { x: 0, y: 0 }, offset = { x: 0, y: 0 }, drag = null;
+  const handle = () => dialog.querySelector("[data-pause-drag]");
+  function position(x, y) {
+    const rect = dialog.getBoundingClientRect();
+    const baseX = rect.left - offset.x, baseY = rect.top - offset.y;
+    const viewport = document.documentElement, edge = 8;
+    const maxX = viewport.clientWidth - edge - rect.width, maxY = viewport.clientHeight - edge - rect.height;
+    const x2 = maxX >= edge ? clamp(baseX + x, edge, maxX) - baseX : 0;
+    const y2 = maxY >= edge ? clamp(baseY + y, edge, maxY) - baseY : 0;
+    offset = { x: x2, y: y2 };
+    dialog.style.setProperty("--pause-window-x", x2 + "px");
+    dialog.style.setProperty("--pause-window-y", y2 + "px");
+    return offset;
+  }
+  function stopDrag() {
+    if (!drag) return;
+    const id = drag.id;
+    drag = null;
+    dialog.removeAttribute("data-pause-window-dragging");
+    if (dialog.hasPointerCapture(id)) dialog.releasePointerCapture(id);
+  }
+  function refresh() {
+    stopDrag();
+    const header = handle(), enabled = Boolean(header && dialog.open && desktop.matches);
+    if (header) {
+      header.tabIndex = enabled ? 0 : -1;
+      if (enabled) header.setAttribute("aria-describedby","pauseWindowMoveHelp");
+      else header.removeAttribute("aria-describedby");
+    }
+    if (!enabled) {
+      offset = { x: 0, y: 0 };
+      dialog.removeAttribute("data-pause-window-movable");
+      dialog.style.removeProperty("--pause-window-x");
+      dialog.style.removeProperty("--pause-window-y");
+    } else {
+      dialog.setAttribute("data-pause-window-movable","");
+      position(remembered.x, remembered.y);
+    }
+  }
+  dialog.addEventListener("pointerdown", (e) => {
+    if (!dialog.hasAttribute("data-pause-window-movable") || !e.target.closest("[data-pause-drag]") || e.button !== 0 || !e.isPrimary || e.pointerType === "touch") return;
+    e.preventDefault();
+    drag = { id:e.pointerId, x:e.clientX, y:e.clientY, dx:offset.x, dy:offset.y };
+    dialog.setAttribute("data-pause-window-dragging","");
+    dialog.setPointerCapture(e.pointerId);
+  });
+  dialog.addEventListener("pointermove", e => {
+    if (drag?.id !== e.pointerId) return;
+    remembered = position(drag.dx + e.clientX - drag.x, drag.dy + e.clientY - drag.y);
+  });
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) dialog.addEventListener(type, e => {
+    if(drag?.id === e.pointerId) stopDrag();
+  });
+  dialog.addEventListener("keydown", e => {
+    if (!dialog.hasAttribute("data-pause-window-movable") || e.target !== handle() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const dir = keys[e.key];
+    if (e.key !== "Home" && !dir) return;
+    e.preventDefault(); e.stopPropagation();
+    remembered = e.key === "Home" ? position(0,0) : position(offset.x + dir[0]*16, offset.y + dir[1]*16);
+  });
+  dialog.addEventListener("close",refresh);
+  desktop.addEventListener("change",refresh);
+  window.addEventListener("resize",refresh);
+  return {refresh};
+}
+
 function showOnlineGameMenu(g) {
   if (game !== g || !g.online || !g.started || g.ended) return;
   g.liveMenuOpen = true;
   const companion = campaignSaveForGame(g);
-  modalOpen(`<span class="eyebrow">MULTIPLAYER</span><h2>Match menu</h2><p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">\u2192</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}</div>`, { backToOnlineMatch: () => closeOnlineGameMenu(g), onlineMenuOptions: () => openSettings(), ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
+  modalOpen(`${pauseMenuHeader("MULTIPLAYER", "Match menu")}<p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">\u2192</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}</div>`, { backToOnlineMatch: () => closeOnlineGameMenu(g), onlineMenuOptions: () => openSettings(), ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.liveSkinNotice) {
     const notice = $("pauseSkinNotice");
     notice.hidden = false;
@@ -38682,7 +38798,7 @@ function closeOnlineGameMenu(g) {
 }
 function showPauseMenu(g) {
   const companion = campaignSaveForGame(g);
-  modalOpen(`<span class="eyebrow">${g.replay ? "REPLAY PAUSED" : "SESSION PAUSED"}</span><h2>Take a moment.</h2>
+  modalOpen(`${pauseMenuHeader(g.replay ? "REPLAY PAUSED" : "SESSION PAUSED", "Take a moment.")}
   <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
   ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">Restart track</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);

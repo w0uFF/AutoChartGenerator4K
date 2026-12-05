@@ -1,0 +1,7 @@
+.pause-window-title { position:relative; }
+.pause-window-hint { display:none; }
+#modal[data-pause-window-movable] { translate:var(--pause-window-x,0) var(--pause-window-y,0); }
+#modal[data-pause-window-movable] .pause-window-title { cursor:grab; user-select:none; padding-inline-end:7rem; }
+#modal[data-pause-window-movable] .pause-window-title:focus-visible { outline:2px solid #eac5a5; outline-offset:3px; border-radius:4px; }
+#modal[data-pause-window-movable] .pause-window-hint { display:block; position:absolute; inset-inline-end:0; inset-block-end:.3rem; color:#d5bba2; font-size:.72rem; white-space:nowrap; }
+#modal[data-pause-window-dragging] .pause-window-title { cursor:grabbing; }

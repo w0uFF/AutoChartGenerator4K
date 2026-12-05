@@ -1,0 +1,155 @@
+/* Rhythm Lab instrument panel. Layout geometry and selected skin artwork remain independent. */
+#game {
+  --instrument-shell:#17151e;
+  --instrument-well:#100f18;
+  --instrument-edge:#6f647e;
+  --instrument-rule:#ada0bd45;
+  --instrument-text:#fcf5ee;
+  --instrument-muted:#d1c6db;
+  --instrument-signal:#c2b9ee;
+  --instrument-finish:#f1c99f;
+  --instrument-sheet:url("premium-hud-surface.webp");
+}
+#game[data-replay-palette=midnight] {
+  --instrument-shell:#152131;--instrument-well:#101824;--instrument-edge:#536982;
+  --instrument-muted:#c4d2eb;--instrument-signal:#9dbdea;
+}
+#game[data-replay-palette=noir] {
+  --instrument-shell:#202126;--instrument-well:#141418;--instrument-edge:#686a75;
+  --instrument-muted:#d1d1db;--instrument-signal:#e0e0ec;
+}
+#game:not([data-replay]):not([hidden]) > .game-top,
+#game[data-replay][data-aligned-dock]:not([hidden]) > .game-top,
+#game[data-replay][data-aligned-dock][data-replay-palette]:not([hidden]) > .game-top {
+  background:linear-gradient(100deg,#18141e,#272035,#18141e);
+  background-color:var(--instrument-shell);border-top-color:var(--instrument-edge);
+  box-shadow:inset 0 1px var(--instrument-rule);
+}
+#game[data-replay][data-aligned-dock][data-replay-palette=midnight] > .game-top,
+#game[data-replay][data-aligned-dock][data-replay-palette=noir] > .game-top {
+  background:var(--instrument-shell);
+}
+#game > .game-bottom {
+  color:var(--instrument-muted);background:var(--instrument-well);border-color:var(--instrument-rule);
+}
+#game:not([data-online]):not([data-replay]):not([hidden]) > .game-layout > .game-side:not(.rightside),
+#game[data-replay][data-aligned-dock]:not([hidden]) > .game-layout > .game-side:not(.rightside),
+#game[data-online]:not([data-replay]):not([hidden]) > .game-layout > .game-side:not(.rightside),
+#game:not([hidden]) .custom-hud-layer .hud-widget:has(>small,>#judges),
+#game:not([hidden]) .custom-hud-layer .hud-widget>.game-time {
+  background:var(--instrument-shell);
+  border:1px solid var(--instrument-edge);border-radius:11px;
+  box-shadow:inset 0 1px var(--instrument-rule),0 6px 15px #0006;
+}
+#game:not([data-online]):not([data-replay]):not([hidden]) > .game-layout > .game-side:not(.rightside),
+#game[data-replay][data-aligned-dock]:not([data-online]):not([hidden]) > .game-layout > .game-side:not(.rightside) {
+  background-image:var(--instrument-sheet);background-size:100% 100%;background-position:center;
+}
+#game[data-online]:not([hidden]) #opponentStage > .duel-opponent-head {
+  background:var(--instrument-shell);border-radius:7px;
+}
+#game[data-online]:not([hidden]) .opponent-stage {
+  border-color:var(--instrument-edge);
+}
+#game:not([hidden]) .game-top :is(#gameMode,#gameDifficulty),
+#game:not([hidden]) :is(.game-side,.hud-widget) > small,
+#game:not([hidden]) :is(.game-side,.hud-widget) > :is(#controlsLabel,#performanceLabel),
+#game:not([hidden]) .opponent-stat-label,
+#game:not([hidden]) .replay-live-combo > small,
+#game:not([hidden]) .game-time-row {
+  color:var(--instrument-muted);font-variant-numeric:tabular-nums;
+}
+#game:not([hidden]) .game-top .game-heading #gameMode,
+#game:not([hidden]) .game-side #performanceLabel {
+  color:var(--instrument-signal);letter-spacing:.11em;
+}
+#game:not([hidden]) .game-top .game-heading #gameTitle {
+  color:var(--instrument-text);font-weight:770;
+}
+#game:not([hidden]) :is(.game-side,.opponent-stage,.hud-widget) :is(#accuracy,#maxCombo,#replayLiveComboValue,[data-opponent-score],[data-opponent-accuracy],[data-opponent-combo]),
+#game:not(.themed):not([hidden]) :is(.game-side,.hud-widget) > #score {
+  color:var(--instrument-text);font-variant-numeric:tabular-nums lining-nums;
+}
+#game:not([hidden]) :is(#judges,.replay-live-combo) {border-color:var(--instrument-rule);}
+#game:not([hidden]) #judges .judge-row {border-color:var(--instrument-rule);}
+#game:not([data-replay]):not([hidden]) :is(.game-time,.hud-widget>.game-time) .progress,
+#game[data-replay][data-aligned-dock]:not([hidden]) .game-time .progress {
+  background:var(--instrument-well);border:1px solid var(--instrument-rule);border-radius:99px;box-shadow:none;
+}
+#game:not([data-replay]):not([hidden]) :is(.game-time,.hud-widget>.game-time) .progress i,
+#game[data-replay][data-aligned-dock]:not([hidden]) .game-time .progress i {
+  background:linear-gradient(90deg,#8170ad,#d1c8f2);border-radius:inherit;box-shadow:none;
+}
+#game:not([data-replay]):not([hidden]) > .game-top > #pause:not([hidden]),
+#game:not([hidden]) :is(#pause,#backToSongs):not([hidden]) {
+  color:var(--instrument-text);background:var(--instrument-shell);border:1px solid var(--instrument-edge);
+  border-radius:9px;box-shadow:inset 0 1px var(--instrument-rule),0 2px 6px #0005;
+}
+#game:not([hidden]) :is(#pause,#backToSongs):enabled:is(:hover,:focus-visible) {
+  border-color:var(--instrument-signal);outline-color:var(--instrument-signal);
+}
+#game:not([hidden]) :is(.input-overlay,.keylegend) kbd:not(.is-held) {
+  background:var(--instrument-well);border-color:var(--instrument-edge);color:var(--instrument-text);
+}
+#game:not([hidden]) .hud-live-panel {
+  background:var(--instrument-shell);border-color:var(--instrument-edge);
+  --ink:var(--instrument-text);--muted:var(--instrument-muted);--line:var(--instrument-edge);--hue:var(--instrument-signal);
+}
+#game:not([hidden]) .hud-live-panel>header {
+  background:var(--instrument-well);border-color:var(--instrument-edge);
+}
+#game:not([hidden]) .hud-live-panel :is(.hud-live-select,.hud-live-close) {
+  background:var(--instrument-well);border-color:var(--instrument-rule);
+}
+#game:not([hidden]) .hud-live-panel .hud-live-select[aria-pressed=true],
+#game:not([hidden]) .hud-live-panel [data-live-save] {
+  background:var(--instrument-signal);border-color:var(--instrument-edge);color:var(--instrument-well);
+}
+
+/* No change to Perspective. The grid belongs to #stage, following the highway itself,
+   not the viewport; only non-customized items remain children of the grid. */
+#game[data-direction]:not([data-direction=perspective]) #stage > .stage-overlay {
+  padding:0;align-content:center;justify-content:stretch;
+  grid-template-rows:clamp(34px,6dvh,56px) clamp(20px,4.2dvh,38px);
+  row-gap:4px;
+}
+#game[data-direction]:not([data-direction=perspective]) .stage-overlay > :is(#combo,#judgment) {
+  align-self:center;
+}
+#game[data-direction]:not([data-direction=perspective]) .stage-overlay > #combo {
+  font-size:clamp(25px,5.8dvh,51px);
+  line-height:1;font-variant-numeric:tabular-nums lining-nums;
+}
+#game:not(.themed):not([hidden]) #combo:not(:empty) {
+  color:var(--instrument-text);text-shadow:0 1px 5px #090711,0 1px 11px #090711;
+}
+#game:not(.themed):not([hidden]) #judgment:not(:empty) {
+  color:var(--instrument-text);background:var(--instrument-well);
+  border:1px solid var(--instrument-edge);border-radius:6px;padding:.2em .56em;
+  font-weight:850;letter-spacing:.095em;text-shadow:none;
+}
+#game:not([hidden]) #countdown:not(:empty) {
+  color:var(--instrument-finish);text-shadow:0 2px 9px #11101b;
+}
+#game:not([hidden]):not(.replay-capture-mirror) > .solo-life-hud:not([hidden]),
+#game.replay-capture-mirror:not([hidden]) > .solo-life-hud:not([hidden]) {
+  display:grid!important;
+  background:var(--instrument-shell);border:1px solid var(--instrument-edge);border-image:none;border-radius:8px;
+  box-shadow:inset 0 1px var(--instrument-rule),0 3px 8px #0005;filter:none;padding:0 clamp(7px,1vw,13px);
+  --hp-text:var(--instrument-text);--hp-fill:linear-gradient(90deg,#a384cc,#e5ceff);
+  inline-size:min(clamp(132px,39vw,398px),calc(100vw - 130px));
+}
+#game:not([hidden]) > .solo-life-hud:not([hidden])[data-low] {
+  --hp-text:#ffe4e7;--hp-fill:linear-gradient(90deg,#b44661,#ff95a4);
+}
+#game:not([hidden]) .solo-life-hud progress {background:var(--instrument-well);border-color:var(--instrument-rule);box-shadow:none;}
+#game:not([hidden]) .solo-life-hud progress::-webkit-progress-bar {background:var(--instrument-well);}
+#game:not([hidden]) .video-export-banner:not([hidden]),
+#game[data-replay][data-aligned-dock]:not([hidden]) > .input-overlay:not([hidden]) {
+  background:var(--instrument-shell);border-color:var(--instrument-edge);color:var(--instrument-text);
+}
+#game:not([hidden]) .video-export-banner:not([hidden]) strong {color:var(--instrument-signal);}
+@media (forced-colors:active) {
+  #game {--instrument-sheet:none;--instrument-shell:Canvas;--instrument-well:Canvas;--instrument-edge:CanvasText;--instrument-text:CanvasText;--instrument-muted:CanvasText;--instrument-signal:Highlight;}
+  #game:not([hidden]) > .solo-life-hud:not([hidden]) progress {appearance:auto;}
+}
