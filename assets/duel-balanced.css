@@ -1,0 +1,108 @@
+/* Live matches only. Replays and their recording mirrors retain their framing. */
+#game[data-online]:not([data-replay]) > .game-layout {
+ --duel-label-h:66px;
+ --duel-board-h:clamp(195px,calc(100dvh - 245px),760px);
+ --duel-gap:clamp(14px,3vw,52px);
+ position:relative;
+ display:grid;
+ width:min(940px,100%);
+ height:auto;
+ min-height:0;
+ margin-inline:auto;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-template-rows:var(--duel-label-h) var(--duel-board-h);
+ gap:0 var(--duel-gap);
+ padding:0 clamp(5px,1.8vw,22px) 10px;
+}
+#game[data-online]:not([data-replay]) > .game-layout::after {
+ position:absolute;
+ inset:var(--duel-label-h) auto 10px 50%;
+ content:"";
+ width:1px;
+ background:#a6846570;
+ pointer-events:none;
+}
+.duel-player-tag,.duel-opponent-tag{display:none}
+.duel-opponent-head{display:contents}
+#game[data-online]:not([data-replay]) .duel-player-tag,
+#game[data-online]:not([data-replay]) .duel-opponent-tag {
+ display:block;text-transform:uppercase;font-weight:850;font-size:.7rem;letter-spacing:.13em;white-space:nowrap;
+}
+#game[data-online]:not([data-replay]) .duel-player-tag {grid-row:1;grid-column:1/-1;color:#ffca91;}
+#game[data-online]:not([data-replay]) .duel-opponent-tag {color:#bfc7d1;flex:none;}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) {
+ grid-column:1;grid-row:1;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;
+ gap:0 6px;min-width:0;padding:4px 8px;align-self:stretch;
+ border:1px solid #ac7957a0;border-bottom:0;border-radius:8px 8px 0 0;
+ background:#2b211e;line-height:1.15;
+}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(#performanceLabel,#judges,#replayPlayerName) {display:none;}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > small {
+ grid-row:2;margin:0;font:650 clamp(.52rem,1.3vw,.66rem)/1.4 system-ui;
+}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > strong {
+ grid-row:3;margin:0;font:800 clamp(.7rem,2.4vw,1.15rem)/1.2 system-ui;
+ font-variant-numeric:tabular-nums;
+}
+#game[data-online]:not([data-replay]) > .game-layout > .stage-slot {grid-row:2;grid-column:1;}
+#game[data-online]:not([data-replay]) .stage-slot > .stage {
+ inset:0!important;width:auto!important;height:auto!important;
+ border:1px solid #d0935f;border-radius:0 0 8px 8px;
+}
+#game[data-online]:not([data-replay]) > .game-layout > #opponentStage:not([hidden]) {
+ position:relative;grid-column:2;grid-row:1/-1;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:21px 31px;
+ align-self:stretch;align-content:start;min-width:0;gap:0 6px;
+ padding:4px 8px 0;
+ color:#f1ddcf;background:linear-gradient(to bottom,#232327 0 var(--duel-label-h),transparent var(--duel-label-h));
+ border:0;border-radius:8px 8px 0 0;backdrop-filter:none;
+}
+#game[data-online]:not([data-replay]) #opponentStage .duel-opponent-head {
+ grid-column:1/-1;display:flex;align-items:baseline;gap:7px;min-width:0;
+}
+#game[data-online]:not([data-replay]) #opponentStageName {
+ color:#d5c2b5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0;
+}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat {
+ display:flex;flex-direction:column;align-items:start;gap:0;line-height:1.16;
+}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat-label {
+ font:650 clamp(.52rem,1.3vw,.66rem)/1.4 system-ui;
+ background:none;color:#dac0ad;flex-basis:auto;aspect-ratio:auto;
+}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat :is(b,strong) {
+ font:800 clamp(.7rem,2.4vw,1.15rem)/1.2 system-ui;
+}
+#game[data-online]:not([data-replay]) #opponentStage canvas {
+ position:absolute;display:block;
+ top:var(--duel-label-h);left:0;width:100%;height:var(--duel-board-h);
+ min-height:0;max-height:none;aspect-ratio:auto;
+ border:1px solid #8b8589;border-radius:0 0 8px 8px;background:#1a1920;
+}
+#game[data-online]:not([data-replay]) #opponentStage [data-opponent-state] {
+ position:absolute;inset:auto 6px 5px auto;padding:1px 5px;
+ border-radius:4px;background:#111014cc;
+}
+#game[data-online]:not([data-replay]) .custom-hud-layer > [data-hud-item="opponent"] {display:none;}
+@media (max-width:520px) {
+ #game[data-online]:not([data-replay]) > .game-layout {--duel-label-h:60px;}
+}
+@media (max-height:520px) and (orientation:landscape) {
+ #game[data-online]:not([data-replay]) > .game-layout {--duel-label-h:55px;--duel-board-h:clamp(146px,calc(100dvh - 175px),345px);}
+}
+/* Keep each local stat in its own fixed column, independent of HUD skin art. */
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(small,#score,#accuracy,#maxCombo) {
+ position:static;inset:auto;transform:none;width:auto;height:auto;min-width:0;white-space:nowrap;
+ justify-self:start;align-self:start;filter:none;text-shadow:none;background:none;line-height:1.15;
+}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(small:nth-of-type(1),#score) {grid-column:1}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(small:nth-of-type(2),#accuracy) {grid-column:2}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(small:nth-of-type(3),#maxCombo) {grid-column:3}
+#game[data-online]:not([data-replay]) #score::before {display:none!important}
+#game[data-online]:not([data-replay]) #opponentStage .opponent-stat {
+ flex-direction:column;align-items:start;gap:0;
+}
+#game[data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > small {
+ display:block!important;color:#dac0ad!important;font:650 clamp(.52rem,1.3vw,.66rem)/1.4 system-ui!important;
+}

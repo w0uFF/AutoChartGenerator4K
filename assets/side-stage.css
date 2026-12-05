@@ -1,0 +1,28 @@
+/* The side stage does not take inputs or paint above either playfield. */
+#game > .game-layout > .side-stage {
+  --side-size:clamp(78px,11vw,168px);
+  position:absolute; z-index:0; pointer-events:none; user-select:none;
+  inset-inline-end:clamp(10px,2.5vw,36px); inset-block-end:3%;
+  inline-size:var(--side-size); aspect-ratio:192/242;
+  background-repeat:no-repeat; background-size:400% var(--pose-rows,400%);
+  opacity:.91; contain:strict;
+}
+#game > .game-layout:has(> .side-stage:not([hidden])) {position:relative}
+#game > .game-layout > .side-stage[data-dog="beauceron"]{background-image:url("side-stage/beauceron.webp")}
+#game > .game-layout > .side-stage[data-dog="corgi"]{background-image:url("side-stage/corgi.webp");--pose-rows:200%}
+#game > .game-layout > .side-stage[data-dog="collie"]{background-image:url("side-stage/collie.webp");--pose-rows:200%}
+#game[data-online] > .game-layout > .side-stage {--side-size:clamp(66px,8.5vw,152px)}
+#game[data-mobile-lite] > .game-layout > .side-stage {display:none}
+@media (max-width:1060px) {
+  #game[data-online] > .game-layout > .side-stage {display:none}
+}
+@media (max-width:870px), (max-height:490px) {
+  #game > .game-layout > .side-stage {display:none}
+}
+#game[data-online] > .game-layout > .side-stage{
+ --side-size:min(152px,calc((100vw - 940px)/2 - 38px));
+ inset-inline-start:calc(-1 * var(--side-size) - 14px); inset-inline-end:auto;
+}
+@media (max-width:1160px) {
+  #game[data-online] > .game-layout > .side-stage {display:none}
+}
