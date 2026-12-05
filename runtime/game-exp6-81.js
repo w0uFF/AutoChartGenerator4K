@@ -26489,21 +26489,136 @@ function openChartStudio({ modal: modal2, show, close, title: title2, difficulty
 }
 var EPSILON = 1e-6;
 
+const scrollSpeedLabel = (seconds) => Number((31 / clamp(Number(seconds) || 1.55, .5, 3)).toFixed(2));
+const scrollSpeedSeconds = (value) => clamp(31 / clamp(value, 10.33, 62), .5, 3);
+function scrollSpeedMarkup(id, quick = false) {
+  return `<section class="scroll-speed-control${quick ? " scroll-speed-quick" : ""}" aria-labelledby="${id}Title">
+    <div class="scroll-speed-copy">
+      <label id="${id}Title" for="${id}Number">Note scroll speed</label>
+      <p id="${id}Help">Higher numbers move notes faster. This does not change song tempo or hit timing.</p>
+      <div class="scroll-speed-fields">
+        <input id="${id}Slider" type="range" min="10.33" max="62" step=".01" aria-label="Note scroll speed slider" aria-describedby="${id}Help">
+        <input id="${id}Number" type="number" min="10.33" max="62" step=".01" inputmode="decimal" aria-labelledby="${id}Title" aria-describedby="${id}Help">
+      </div>
+      <div class="scroll-speed-scale" aria-hidden="true"><span>Slower</span><span>Faster</span></div>
+    </div>
+    <div class="scroll-speed-demo">
+      <canvas width="400" height="${quick ? 170 : 256}" aria-hidden="true"></canvas>
+      <div><small>4K speed preview</small><button type="button" class="secondary" data-speed-preview-toggle>Pause</button></div>
+    </div>
+  </section>`;
+}
+function createScrollSpeed(root, { update, commit = () => {} }) {
+  const slider = root.querySelector('[type=range]');
+  const numeric = root.querySelector('[type=number]');
+  const toggle = root.querySelector('[data-speed-preview-toggle]');
+  const canvas = root.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, line = h - 24, travel = line - 5, lane = w / 4;
+  const colors = ['#dcb5ff', '#7edfde', '#8daeff', '#ffbc8f'];
+  const angles = [-Math.PI / 2, Math.PI, 0, Math.PI / 2];
+  const pattern = [[.2,0],[.45,1],[.7,2],[.95,3],[1.45,1,.55],[1.95,3],[2.46,0],[2.71,2],[2.96,1],[3.46,0],[3.46,3],[3.97,2,.48],[4.49,1],[5,0],[5.25,2],[5.5,3]];
+  let seconds = 1.55, phase = 0, last = null, frame = 0, visible = false;
+  let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function arrow(i, y, outline) {
+    ctx.save();
+    ctx.translate(lane * (i + .5), y);
+    ctx.rotate(angles[i]);
+    ctx.beginPath();
+    ctx.moveTo(0,-9); ctx.lineTo(13,2); ctx.lineTo(6,2); ctx.lineTo(6,9);
+    ctx.lineTo(-6,9); ctx.lineTo(-6,2); ctx.lineTo(-13,2); ctx.closePath();
+    ctx.strokeStyle = ctx.fillStyle = colors[i];
+    ctx.lineWidth = 2;
+    if (outline) ctx.stroke(); else ctx.fill();
+    ctx.restore();
+  }
+  function draw() {
+    ctx.fillStyle = '#17131c'; ctx.fillRect(0,0,w,h);
+    for (let i=0;i<4;i++) {
+      ctx.fillStyle = i % 2 ? '#211a28' : '#1c1723';
+      ctx.fillRect(lane*i + 1,0,lane-2,h);
+    }
+    ctx.fillStyle = '#41323f'; ctx.fillRect(0,line-14,w,28);
+    ctx.fillStyle = '#eed3a87a'; ctx.fillRect(0,line,w,1);
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,w,line); ctx.clip();
+    for (const [t,i,hold] of pattern) {
+      const dt = (t + 6 - phase) % 6;
+      const head = dt > 6 - (hold || 0) ? dt - 6 : dt;
+      const y = line - head / seconds * travel;
+      const tail = y - (hold || 0) / seconds * travel;
+      if (tail > line + 12 || y < -12) continue;
+      if (hold) {
+        ctx.globalAlpha = .45; ctx.fillStyle = colors[i];
+        ctx.fillRect(lane*(i+.5)-4,tail,8,y-tail); ctx.globalAlpha = 1;
+        arrow(i,tail,false);
+      }
+      arrow(i,y,false);
+    }
+    ctx.restore();
+    for (let i=0;i<4;i++) arrow(i,line,true);
+  }
+  function tick(time) {
+    frame = 0;
+    if (!visible || !playing || document.hidden) { last = null; return; }
+    if (last !== null) phase = (phase + Math.min(time - last, 80) / 1000) % 6;
+    last = time;
+    draw();
+    frame = requestAnimationFrame(tick);
+  }
+  function refresh() {
+    toggle.textContent = playing ? 'Pause' : 'Play';
+    toggle.setAttribute('aria-label', playing ? 'Pause scroll speed preview' : 'Play scroll speed preview');
+    if (!visible || !playing || document.hidden) { cancelAnimationFrame(frame); frame = 0; last = null; }
+    else if (!frame) frame = requestAnimationFrame(tick);
+  }
+  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); });
+  observer.observe(canvas);
+  document.addEventListener('visibilitychange', refresh);
+  toggle.onclick = () => { playing = !playing; refresh(); };
+  root.addEventListener('click', (event) => { if (event.target === toggle) event.stopPropagation(); });
+  function reflect(value, preserveNumeric = false) {
+    slider.value = String(value);
+    if (!preserveNumeric) numeric.value = String(value);
+    slider.setAttribute('aria-valuetext', String(value));
+    draw();
+  }
+  function adjust(raw, preserveNumeric = false) {
+    const value = Number(clamp(raw, 10.33, 62).toFixed(2));
+    if (value !== scrollSpeedLabel(seconds)) {
+      seconds = scrollSpeedSeconds(value);
+      update(seconds);
+    }
+    reflect(value, preserveNumeric);
+  }
+  slider.oninput = () => adjust(slider.valueAsNumber);
+  slider.onchange = () => { adjust(slider.valueAsNumber); commit(seconds); };
+  numeric.oninput = () => {
+    if (Number.isFinite(numeric.valueAsNumber) && numeric.valueAsNumber >= 10.33 && numeric.valueAsNumber <= 62) adjust(numeric.valueAsNumber, true);
+  };
+  numeric.onchange = () => {
+    if (Number.isFinite(numeric.valueAsNumber)) adjust(numeric.valueAsNumber);
+    else reflect(scrollSpeedLabel(seconds));
+    commit(seconds);
+  };
+  numeric.onblur = () => reflect(scrollSpeedLabel(seconds));
+  numeric.onkeydown = (event) => { if (event.key === 'Enter') { event.preventDefault(); numeric.blur(); } };
+  return {
+    set(value) { seconds = clamp(Number(value) || 1.55, .5, 3); reflect(scrollSpeedLabel(seconds)); },
+    destroy() { observer.disconnect(); document.removeEventListener('visibilitychange', refresh); cancelAnimationFrame(frame); }
+  };
+}
+
 // src/track-options.js
 function createTrackOptions(slot, toggle, panel2, preferences) {
   const supported = typeof panel2.showPopover === "function";
   if (supported) panel2.setAttribute("popover", "manual");
-  const speed = panel2.querySelector("#trackSpeed");
-  const speedValue = panel2.querySelector("#trackSpeedValue");
+  const speedSlot = panel2.querySelector("#trackSpeedControl");
+  speedSlot.outerHTML = scrollSpeedMarkup("trackSpeed", true);
+  const speedControl = createScrollSpeed(panel2.querySelector(".scroll-speed-control"), {
+    update: () => {},
+    commit: (speed) => { if (speed !== preferences.read().speed) void preferences.save({ speed }); }
+  });
   const skin = panel2.querySelector("#trackNoteSkin");
   let track, request3 = 0;
-  function showSpeed() {
-    const value = Number(speed.value).toFixed(2) + " s";
-    speedValue.value = value;
-    speed.setAttribute("aria-valuetext", value);
-  }
-  speed.addEventListener("input", showSpeed);
-  speed.addEventListener("change", () => preferences.save({ speed: Number(speed.value) }));
   skin.addEventListener("change", async () => {
     const id = skin.value;
     skin.disabled = true;
@@ -26516,8 +26631,7 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
   async function syncPreferences() {
     const token = ++request3;
     const settings2 = preferences.read();
-    speed.value = String(settings2.speed);
-    showSpeed();
+    speedControl.set(settings2.speed);
     skin.disabled = true;
     skin.replaceChildren(new Option("Loading skins\u2026", ""));
     const catalog = await preferences.skins();
@@ -32766,7 +32880,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      `)}
      ${settingsPane(2, `
       <div class="settings-group">
-       <label class="settingrow"><span class="settings-label">Scroll lead<small>Lower values make the notes travel faster.</small></span><span class="settings-unit"><input id="optSpeed" type="number" min=".5" max="3" step=".05"><small>s</small></span></label>
+       ${scrollSpeedMarkup("optSpeedView")}
+       <input id="optSpeed" type="number" step="any" hidden>
        <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        ${timingCalibrationMarkup}
@@ -32872,6 +32987,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
+      if (ids3.includes("optSpeed")) scrollSpeedControl.set(p.speed);
     };
     const setGeneral = (p) => {
       el("optNickname").value = p.nickname;
@@ -33168,6 +33284,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       focusSlot(lane, slot);
     }
     document.addEventListener("keydown", capture, true);
+    const scrollSpeedControl = createScrollSpeed(el("optSpeedViewTitle").closest(".scroll-speed-control"), {
+      update: (speed) => { el("optSpeed").value = String(speed); }
+    });
     const tablist = modal2.querySelector(".settings-tabs");
     const tabs = [...tablist.querySelectorAll("[data-settings-section]")], panes = [...modal2.querySelectorAll("[data-settings-pane]")];
     const compact = matchMedia("(max-width: 660px)");
@@ -33177,6 +33296,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     modal2.addEventListener("close", () => {
       document.removeEventListener("keydown", capture, true);
       padEditor.destroy();
+      scrollSpeedControl.destroy();
       compact.removeEventListener("change", orientation);
       if (shell.isConnected && modal2.getAttribute("aria-labelledby") === "settingsTitle") {
         if (previousLabel === null) modal2.removeAttribute("aria-labelledby");
@@ -33365,6 +33485,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         if (control.type === "checkbox") control.checked = value;
         else control.value = value;
       }
+      scrollSpeedControl.set(el("optSpeed").valueAsNumber);
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
       syncAutoRecord();
       refreshSelectMenus(modal2);
@@ -35679,7 +35800,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=695", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=696", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39551,6 +39672,7 @@ $("landingGuide").onclick = () => {
   tabTo("guide");
 };
 $("guideBack").onclick = () => tabTo("home");
+$("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
 window.addEventListener("popstate", () => {
   if (wantsGuide() && tab !== "guide") tabTo("guide");
