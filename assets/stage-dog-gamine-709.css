@@ -1,0 +1,13 @@
+#game > .game-layout > .side-stage[data-dog="husky"]:not([data-reaction]):not([data-idle]),
+#settingsModal .dog-sprite[data-dog="husky"]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/gamine/dance.webp?v=1"); }
+#game > .game-layout > .side-stage[data-dog="husky"][data-hi-dance="husky"]:not([data-reaction]):not([data-idle]) { background-image:url("side-stage/hd/gamine/dance.webp?v=1"); }
+#game > .game-layout > .side-stage[data-dog="husky"][data-idle]:not([data-reaction]),
+#settingsModal .dog-sprite[data-dog="husky"][data-idle]:not([data-reaction]),
+.campaign-dog-art[data-companion-art="husky"] { background-image:url("side-stage/gamine/idle.webp?v=1"); }
+#game > .game-layout > .side-stage[data-dog="husky"][data-hi-idle="husky"][data-idle]:not([data-reaction]) { background-image:url("side-stage/hd/gamine/idle.webp?v=1"); }
+#game > .game-layout > .side-stage[data-dog="husky"][data-reaction="a"],
+#settingsModal .dog-sprite[data-dog="husky"][data-reaction="a"] { background-image:url("side-stage/gamine/miss.webp?v=1"); background-size:400% 100%; }
+#game > .game-layout > .side-stage[data-dog="husky"][data-reaction="a"][data-hi-miss="reaction-a"] { background-image:url("side-stage/hd/gamine/miss.webp?v=1"); }
+#game > .game-layout > .side-stage[data-dog="husky"][data-reaction="fall-a"],
+#settingsModal .dog-sprite[data-dog="husky"][data-reaction="fall-a"] { background-image:url("side-stage/gamine/fall.webp?v=1"); background-size:400% 100%; }
+#game > .game-layout > .side-stage[data-dog="husky"][data-reaction="fall-a"][data-hi-fall="tumble-a"] { background-image:url("side-stage/hd/gamine/fall.webp?v=1"); }

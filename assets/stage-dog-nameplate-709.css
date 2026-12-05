@@ -1,0 +1,11 @@
+#game .side-stage .stage-dog-nameplate {
+ position:absolute; inset-block-start:calc(100% + 2px); inset-inline-start:50%; transform:translateX(-50%);
+ width:min(100%,118px); block-size:24px; display:grid; place-items:center;
+ padding-inline:8px; box-sizing:border-box; pointer-events:none; user-select:none;
+ background:#231912 url("side-stage/nameplate-709.webp") center / 100% 100% no-repeat;
+ border-radius:6px; color:#f6e8d4; font:700 clamp(9px,calc(var(--side-stage-size,80px) * .145),13px)/1 system-ui,sans-serif;
+ white-space:nowrap; letter-spacing:.02em;
+}
+#game .side-stage[data-dog="husky"] .stage-dog-nameplate {color:#d9efe8;}
+#game .stage-dog-nameplate:empty {display:none;}
+#game > .game-layout > .side-stage { contain:size layout style; }

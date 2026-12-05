@@ -8160,6 +8160,11 @@ function paintText(ctx2, node, style, owner) {
 function recordedStageDogFrame(dog, pose) {
   if (!STAGE_DOG_REACTION_ORDER.includes(dog)) return null;
   const [kind, index, col] = (pose || "").split(":");
+  if (dog === "husky") {
+    if (kind === "miss" || kind === "fall") return { stem: "gamine/" + kind, version: 1, columns: 4, rows: 1, row: 0, col: +col };
+    if (/^[0-2]:[0-3]$/.test(pose || "")) return { stem: "gamine/dance", version: 1, columns: 4, rows: 3, row: +kind, col: +index };
+    return { stem: "gamine/idle", version: 1, columns: 3, rows: 1, row: 0, col: kind === "idle" && index === dog ? +col : 0 };
+  }
   if (kind === "idle") return { stem: "idle/" + dog, version: 4, columns: 3, rows: 1, row: 0, col: index === dog ? +col : 0 };
   if (kind === "miss" || kind === "fall") {
     const order = kind === "miss" ? STAGE_DOG_REACTION_ORDER : STAGE_DOG_TUMBLE_ORDER;
@@ -8174,6 +8179,8 @@ function recordedStageDogFrame(dog, pose) {
 }
 function makeRecordedStageDogs(root, actors) {
   const view3 = root.ownerDocument.defaultView, cache = new Map(), aspect = 192 / 242;
+  const nameplate = new view3.Image();
+  nameplate.src = new URL("../assets/side-stage/nameplate-709.webp", import.meta.url).href;
   function asset(frame, hd = false) {
     const url2 = new URL("../assets/side-stage/" + (hd ? "hd/" : "") + frame.stem + ".webp?v=" + frame.version, import.meta.url).href;
     if (!cache.has(url2)) {
@@ -8205,9 +8212,9 @@ function makeRecordedStageDogs(root, actors) {
     if (!ownBox) return;
     const selectors = ".game-layout > .game-side > *, .game-top, #inputOverlay, .custom-hud-layer > *, .solo-life-hud";
     const blocks = [ownBox, peerBox, ...[...root.querySelectorAll(selectors)].map((el) => normalize(el.getBoundingClientRect()))].filter(Boolean);
-    const gap = Math.max(5, 10 * scale);
-    const available = (b) => b && b.w >= 24 && b.x >= 0 && b.y >= 0 && b.x + b.w <= width + .5 && b.y + b.h <= height + .5 &&
-      !blocks.some((ob) => b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h > ob.y);
+    const gap = Math.max(5, 10 * scale), plateRoom = 28 * scale;
+    const available = (b) => b && b.w >= 24 && b.x >= 0 && b.y >= 0 && b.x + b.w <= width + .5 && b.y + b.h + plateRoom <= height + .5 &&
+      !blocks.some((ob) => b.x < ob.x + ob.w && b.x + b.w > ob.x && b.y < ob.y + ob.h && b.y + b.h + plateRoom > ob.y);
     for (const [i, sprite] of sprites.entries()) {
       if (!sprite || sprite.hidden) continue;
       const field = i === 0 ? ownBox : peerBox;
@@ -8222,13 +8229,13 @@ function makeRecordedStageDogs(root, actors) {
       const sameSide = !peerBox || (left ? fromViewport?.x + fromViewport?.w <= field.x : fromViewport?.x >= field.x + field.w);
       let box = sameSide && available(fromViewport) ? fromViewport : null;
       const columnW = left ? field.x - 2 * gap : width - field.x - field.w - 2 * gap;
-      const target = Math.min(field.h * size * aspect, columnW, (height - 2 * gap) * aspect);
+      const target = Math.min(field.h * size * aspect, columnW, (height - 2 * gap - plateRoom) * aspect);
       if (!box) {
         for (let w = target; w >= 24 && !box; w -= Math.max(4, target * .06)) {
           const h = w / aspect;
           const px = left ? field.x - gap - w : field.x + field.w + gap;
-          const preferred = Math.max(gap, Math.min(height - h - gap, field.y + (field.h - h) * (peerBox ? .5 : point.y)));
-          const ys = [preferred, ...blocks.flatMap((ob) => [ob.y - h - gap, ob.y + ob.h + gap])];
+          const preferred = Math.max(gap, Math.min(height - h - gap - plateRoom, field.y + (field.h - h) * (peerBox ? .5 : point.y)));
+          const ys = [preferred, ...blocks.flatMap((ob) => [ob.y - h - gap - plateRoom, ob.y + ob.h + gap])];
           for (const py of ys) {
             const next = { x: px, y: py, w, h };
             if (available(next)) { box = next; break; }
@@ -8242,7 +8249,7 @@ function makeRecordedStageDogs(root, actors) {
         for (let w = Math.min(width * .18, field.h * size * aspect); w >= 24 && !box; w -= 6) {
           const h = w / aspect;
           const px = Math.max(half + gap, Math.min(max - w - gap, field.x + (field.w - w) * .5));
-          for (const py of [field.y - h - gap, field.y + field.h + gap]) {
+          for (const py of [field.y - h - gap - plateRoom, field.y + field.h + gap]) {
             const next = { x: px, y: py, w, h };
             if (available(next)) { box = next; break; }
           }
@@ -8259,7 +8266,19 @@ function makeRecordedStageDogs(root, actors) {
       const iw = image2.naturalWidth / frame.columns, ih = image2.naturalHeight / frame.rows;
       const ratio = Math.min(box.w / iw, box.h / ih), w = iw * ratio, h = ih * ratio;
       ctx2.drawImage(image2, frame.col * iw, frame.row * ih, iw, ih, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
-      blocks.push(box);
+      const plateW = Math.min(box.w, 118 * scale), plateH = 24 * scale;
+      const plateX = box.x + (box.w - plateW) * .5, plateY = box.y + box.h + 2 * scale;
+      if (plateW >= 40 * scale && nameplate.complete && nameplate.naturalWidth) {
+        ctx2.drawImage(nameplate, plateX, plateY, plateW, plateH);
+        ctx2.save();
+        ctx2.textAlign = "center";
+        ctx2.textBaseline = "middle";
+        ctx2.fillStyle = dog === "husky" ? "#d9efe8" : "#f6e8d4";
+        ctx2.font = `700 ${Math.max(9, Math.min(13 * scale, plateW * .145))}px system-ui, sans-serif`;
+        ctx2.fillText(stageDogDisplayName(dog), plateX + plateW / 2, plateY + plateH / 2, plateW * .74);
+        ctx2.restore();
+      }
+      blocks.push({ ...box, h: box.h + plateRoom });
     }
   }
   return paintDogs;
@@ -34218,9 +34237,12 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
-var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Nova", "Husky"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Gamine", "Australian Shepherd"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
 var STAGE_DOG_CHOICES = [...STAGE_DOGS, ["random", "Random", "A new draw each run"]];
 const stageDogShuffleIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c4 0 6-10 10-10h5m-3-3 3 3-3 3"/></svg>';
+function stageDogDisplayName(id) {
+  return STAGE_DOGS.find(([dog]) => dog === id)?.[1] ?? "";
+}
 function stageDogChoice(value) {
   return value === "random" ? value : stageDogId(value);
 }
@@ -34464,17 +34486,17 @@ function stageDogHighway(rect, appearance) {
   return { left: rect.left, right: rect.right, width: rect.width, top, bottom, height: bottom - top };
 }
 function fitStageDog(track, left, point, obstacles, size) {
-  const edge = 8, gap = 14, obstacleGap = 8, aspect = 192 / 242;
+  const edge = 8, gap = 14, obstacleGap = 8, aspect = 192 / 242, nameplateHeight = 28;
   const minX = left ? edge : track.right + gap;
   const maxX = left ? track.left - gap : document.documentElement.clientWidth - edge;
   const minY = Math.max(edge, track.top), maxY = Math.min(innerHeight - edge, track.bottom);
-  const target = Math.min(track.height * size / 100 * aspect, maxX - minX, (maxY - minY) * aspect);
+  const target = Math.min(track.height * size / 100 * aspect, maxX - minX, (maxY - minY - nameplateHeight) * aspect);
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   const outward = Math.abs(.5 - point.x) * 2;
   const blend = Math.max(0, (outward - .24) / .76);
   const slide = point.y;
   for (let w = target; w >= 48; w -= 4) {
-    const h = w / aspect;
+    const h = w / aspect + nameplateHeight;
     const preferredX = minX + (maxX - w - minX) * (left ? 1 - blend : blend);
     const preferredY = minY + (maxY - h - minY) * slide;
     const xs = [preferredX, ...obstacles.flatMap((r) => [r.left - w - obstacleGap, r.right + obstacleGap])];
@@ -34516,7 +34538,8 @@ function syncStageDogDensity(sprite, width, animate) {
     };
     const stem = kind === "Idle" ? "idle/" + name : name;
     const cache = kind === "Idle" || kind === "Dance" || name.endsWith("-a") ? "?v=4" : "?v=3";
-    image.src = new URL("../assets/side-stage/hd/" + stem + ".webp" + cache, import.meta.url).href;
+    const gamine = { Idle: "idle", Dance: "dance", Miss: "miss", Fall: "fall" };
+    image.src = new URL("../assets/side-stage/hd/" + (dog === "husky" ? "gamine/" + gamine[kind] + ".webp?v=1" : stem + ".webp" + cache), import.meta.url).href;
   }
 }
 function placeSoloStageDog(g, sprite) {
@@ -34580,6 +34603,8 @@ function syncStageDog(g) {
   const id = stageDogForGame(g);
   if (sprite.dataset.dog !== id) delete sprite.dataset.pose;
   sprite.dataset.dog = id;
+  const nameplate = sprite.querySelector(".stage-dog-nameplate");
+  if (nameplate) textIfChanged(nameplate, stageDogDisplayName(id));
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
   if (!peer.hidden && peer.dataset.dog !== otherDog) {
@@ -34588,6 +34613,8 @@ function syncStageDog(g) {
     primeStageDogReaction(peer.dataset.dog);
     primeStageDogTumble(peer.dataset.dog);
   }
+  const peerNameplate = peer.querySelector(".stage-dog-nameplate");
+  if (peerNameplate) textIfChanged(peerNameplate, stageDogDisplayName(otherDog));
   placeSoloStageDog(g, sprite);
   drawStageDog(g, g.clock.now());
 }
@@ -34629,6 +34656,13 @@ function stageDogReactionGroup(index) {
   return index < 4 ? "a" : index < 8 ? "b" : "c";
 }
 function primeStageDogReaction(dog) {
+  if (dog === "husky") {
+    if (stageDogReactionImages.has("gamine")) return;
+    const image = new Image();
+    image.src = new URL("../assets/side-stage/gamine/miss.webp?v=1", import.meta.url).href;
+    stageDogReactionImages.set("gamine", image);
+    return;
+  }
   const group = stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog));
   if (stageDogReactionImages.has(group)) return;
   const image = new Image();
@@ -34638,6 +34672,13 @@ function primeStageDogReaction(dog) {
 var STAGE_DOG_TUMBLE_ORDER = ["collie", "beauceron", "corgi", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"];
 var stageDogTumbleImages = new Map();
 function primeStageDogTumble(dog) {
+  if (dog === "husky") {
+    if (stageDogTumbleImages.has("gamine")) return;
+    const image = new Image();
+    image.src = new URL("../assets/side-stage/gamine/fall.webp?v=1", import.meta.url).href;
+    stageDogTumbleImages.set("gamine", image);
+    return;
+  }
   const group = stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog));
   if (stageDogTumbleImages.has(group)) return;
   const image = new Image();
@@ -34694,10 +34735,10 @@ function paintDancer(sprite, col, bar, accent, variation, missTime, tier = 1, po
     let index = STAGE_DOG_REACTION_ORDER.indexOf(sprite.dataset.dog);
     if (index >= 0) {
       primeStageDogReaction(sprite.dataset.dog);
-      let group = stageDogReactionGroup(index), image = stageDogReactionImages.get(group), kind = "miss";
+      let group = stageDogReactionGroup(index), image = stageDogReactionImages.get(sprite.dataset.dog === "husky" ? "gamine" : group), kind = "miss";
       const fall = level === 3;
       if (fall) {
-        const ti = STAGE_DOG_TUMBLE_ORDER.indexOf(sprite.dataset.dog), tg = stageDogReactionGroup(ti), asset = stageDogTumbleImages.get(tg);
+        const ti = STAGE_DOG_TUMBLE_ORDER.indexOf(sprite.dataset.dog), tg = stageDogReactionGroup(ti), asset = stageDogTumbleImages.get(sprite.dataset.dog === "husky" ? "gamine" : tg);
         if (ti >= 0 && asset?.complete && asset.naturalWidth) { index = ti; group = tg; image = asset; kind = "fall"; }
       }
       const u = missTime / duration;
@@ -34794,7 +34835,7 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance") {
   // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
   const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
   if (profile) {
-    if (["husky", "aussie"].includes(id) && col % 2) col--;
+    if (id === "aussie" && col % 2) col--;
     if (["beagle", "staffie"].includes(id) && col === 2) col = 1;
   }
   const key = row + ":" + col;
@@ -35888,7 +35929,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=708", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=709", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38761,8 +38802,9 @@ function playSoloHpFall(g, dog) {
   const sprite = $("soloHpFall"), i = STAGE_DOG_TUMBLE_ORDER.indexOf(dog);
   if (!sprite || i < 0) return;
   const group = stageDogReactionGroup(i);
-  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/tumble-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3"), import.meta.url).href}")`;
-  sprite.style.backgroundSize = group === "c" ? "400% 100%" : "400% 400%";
+  const tumbleAsset = dog === "husky" ? "gamine/fall.webp?v=1" : "tumble-" + group + ".webp" + (group === "a" ? "?v=4" : "?v=3");
+  sprite.style.backgroundImage = `url("${new URL("../assets/side-stage/" + tumbleAsset, import.meta.url).href}")`;
+  sprite.style.backgroundSize = dog === "husky" || group === "c" ? "400% 100%" : "400% 400%";
   const started = performance.now();
   function draw(now) {
     if (game !== g || !modal.open || !sprite.isConnected) return;
