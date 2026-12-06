@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createGroupMatch} from "./group-match.mjs";
+const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
+const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
+function seed(offsets=[0,130,-210,480]){
+ let now=1000, serial=0;
+ const jobs=new Map(),starts=[],results=[],progress=[];
+ const timers={setTimeout(fn,delay){const id=++serial;jobs.set(id,{fn,at:now+delay});return id;},clearTimeout:id=>jobs.delete(id)};
+ const advance=(amount)=>{
+  const end=now+amount;
+  while(true){
+   const next=[...jobs].sort((a,b)=>a[1].at-b[1].at)[0];
+   if(!next||next[1].at>end)break;
+   jobs.delete(next[0]);now=next[1].at;next[1].fn();
+  }
+  now=end;
+ };
+ const players=offsets.map((offset,seat)=>createGroupMatch({seat,clock:()=>now+offset,timers,
+  getTrack:id=>id==="test"?{charts,duration:20}:null,
+  send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
+  onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows})}));
+ const members=roster.slice(0,players.length);
+ players.forEach(p=>p.roster(members));
+ for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
+ advance(100);
+ return {players,starts,results,progress,advance,offsets};
+}
+test("4 just-ready players synchronize one shared start and get the same results",()=>{
+ const {players:p,starts,results,advance,offsets,progress}=seed();
+ assert.equal(p[1].chooseTrack("test"),false);
+ assert.equal(p[0].chooseTrack("test"),true);
+ advance(100);
+ for(let i=0;i<4;i++)assert.equal(p[i].setReady(["easy","normal","hard","expert"][i],true),true);
+ assert.equal(p[0].startRound(),false);
+ advance(100);
+ assert.equal(p[0].startRound(),true);
+ advance(800);
+ assert.equal(starts.length,4);
+ assert.equal(new Set(starts.map(s=>s.deadline-offsets[s.seat])).size,1);
+ assert.deepEqual(starts.find(s=>s.seat===3).roster.map(x=>x.difficulty),["easy","normal","hard","expert"]);
+ const stage={t:30,score:1000,combo:2,pressed:1,pulses:1,holds:[-1,-1,-1,-1],judged:[0],accuracy:100,stageDog:"beauceron"};
+ assert.ok(p[3].reportProgress({score:1000,maxCombo:2,accuracy:100,time:.03,stage}));
+ advance(160);
+ assert.deepEqual(progress.map(p=>p.from),[3,3,3]);assert.equal(progress[2].val.stage.stageDog,"beauceron");
+ advance(4000);
+ assert.equal(p[2].reportResult({score:1000001,accuracy:100,maxCombo:500}),false);
+ for(let i=0;i<4;i++)assert.ok(p[i].reportResult({score:90+i,accuracy:90,maxCombo:10}));
+ advance(300);
+ assert.equal(results.length,4);
+ assert.ok(results.every(r=>r.rows.map(row=>row.seat).join(",")==="3,2,1,0"));
+ assert.equal(p[0].getState().phase,"lobby");
+ assert.ok(p[0].getState().members.every(m=>!m.ready));
+ p.forEach(c=>c.close());
+});
+test("lost guest never hands a running seat to a new joiner",()=>{
+ const {players:p,starts,results,advance}=seed([0,24,49]);
+ p[0].chooseTrack("test");advance(100);p.forEach(x=>x.setReady("hard",true));advance(100);
+ p[0].startRound();advance(800);assert.equal(starts.length,3);advance(4000);
+ p[0].roster([roster[0],roster[1],{...roster[2],id:"replacement"}]);
+ p[0].peerState(2,"open");
+ assert.ok(p[0].reportResult({score:50,accuracy:10,maxCombo:1}));
+ assert.ok(p[1].reportResult({score:10,accuracy:5,maxCombo:0}));
+ advance(500);
+ assert.ok(results[0].rows.some(x=>x.seat===2&&x.id==="player-2"&&x.state==="disconnected"));
+ p.forEach(c=>c.close());
+});
+test("cannot launch when a seat disengages between readiness and countdown",()=>{
+ const {players:p,starts,advance}=seed([0,10]);
+ p[0].chooseTrack("test");advance(100);p.forEach(x=>x.setReady("hard",true));advance(100);
+ p[0].startRound();p[0].peerState(1,"closed");advance(1500);
+ assert.equal(starts.length,0);
+ assert.equal(p[0].getState().phase,"lobby");
+ p.forEach(c=>c.close());
+});

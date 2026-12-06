@@ -1,4 +1,5 @@
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -3761,13 +3762,14 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, view } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, onStageAppearance, groupFeedback = false, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
   const playout = replay ? null : createOpponentPlayout(), noHolds = [-1, -1, -1, -1];
   const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
+  const liveCombo = groupFeedback ? root.querySelector(".wb-group-live-combo") : null;
   const badge = !replay ? root.querySelector(".duel-peer-judgment") : null;
   let liveHud = null, badgeKey = "", highway = DEFAULT_HIGHWAY;
   let drawHolds = noHolds;
@@ -3878,6 +3880,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       const live = playout.frame(stamp, localTime);
       if (live.shown && live.shown !== shown) {
         shown = live.shown;
+        onStageAppearance?.(shown);
         let deltaMisses = 0;
         if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
           deltaMisses = shown.stageMisses - stageMisses;
@@ -3906,6 +3909,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       if (badge) {
         const age = Math.round(live.time * 1e3);
         const j = !live.stale ? publicDuelJudgment(shown?.stageJudgment?.kind, shown?.stageJudgment?.t, age) : null;
+        if(groupFeedback)write(liveCombo, !live.stale && shown?.combo > 0 ? String(shown.combo) : "");
         const key = j ? liveHud?.id + ":" + j.kind : "";
         if (key !== badgeKey) {
           badgeKey = key;
@@ -3918,6 +3922,9 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
               const img = root.ownerDocument.createElement("img");
               img.alt = j.kind;
               img.src = skinSpriteURL(liveHud, art);
+              if (groupFeedback) img.addEventListener("error",()=>{
+                if (badge.contains(img)) badge.textContent=j.kind.toUpperCase();
+              },{once:true});
               badge.append(img);
             } else badge.textContent = j.kind.toUpperCase();
           }
@@ -7368,6 +7375,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   globalThis.addEventListener?.("pagehide", close);
   return {
     close,
+    hasSession: () => Boolean(role || access || connected()),
     returnToLobby,
     isConnected: connected,
     offerFailedCampaignRetry(id) {
@@ -35667,8 +35675,8 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ??
-    g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
+  const mode = g?.group ? (g.group.showDogs ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
+    stageDogMode(g?.dogPlacement?.stageDogMotion ?? g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !otherDog;
@@ -36891,6 +36899,7 @@ $("trackMoreOptions").onclick = () => {
   openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0, returnToTrack });
 };
 var multiplayerDraft = showMultiplayerDraft(window.location);
+const groupRoomEnabled = multiplayerDraft && Boolean($("groupBetaPanel"));
 var soloGameplayModifier = "standard";
 const soloModifiers = mountModifierCards($("soloGameplayModifiers"), { solo: true, change(modifier, noFail) {
   if (selected && !chartHasHolds(selected.charts?.[diff])) {
@@ -37491,7 +37500,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=763", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=764", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39426,17 +39435,17 @@ function setGameplayBackground(art, root = $("game")) {
 }
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
-  const online = options2.online ?? null;
-  const soloHealthRun = !online && !partyInfo && !replay && !studioReturn && !editorPreview && !videoFormat &&
+  const online = options2.online ?? null, group = options2.group ?? null;
+  const soloHealthRun = !online && !group && !partyInfo && !replay && !studioReturn && !editorPreview && !videoFormat &&
     ["free", "campaign"].includes(mode);
   const healthOn = soloHealthRun && store.settings.soloHealthEnabled;
   const noFail = replay ? replay.settings?.noFail === true : soloHealthRun && !healthOn;
-  if (busy || game || !t || !replay && !online && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
+  if (busy || game || !t || !replay && !online && !group && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
   if (partyInfo && !online && !replay && !studioReturn && !editorPreview) {
     toast("Leave the party to play solo.");
     return;
   }
-  const autoVideo = !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
+  const autoVideo = !group && !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
   const nickname = normalizeNickname(replay ? replay.nickname : campaignSave?.nickname ?? store.settings.nickname);
@@ -39542,6 +39551,7 @@ async function start(options2 = {}) {
       life: healthOn ? createSoloHealth(prefs.healthProfile) : null,
       nickname,
       online,
+      group,
       studioReturn,
       editorPreview,
       dogPlacement: dogDraft ? { ...dogDraft.stageDogs } : null,
@@ -39618,6 +39628,7 @@ async function start(options2 = {}) {
       $("game").toggleAttribute("data-beat-guides", Boolean(game.beatGuides));
     }
     syncStageDog(game);
+    group?.mount(game);
     set("opponentStageName", replay?.opponent ? playerName(replay.opponent.nickname) : online && partyInfo?.name ? partyInfo.name : "Opponent");
     if (replay?.opponent) {
       const other2 = replay.opponent, otherChart = other2.chart ?? chart, engine = new JudgeEngine(otherChart, { modifier: other2.modifier, holdScoring: other2.holdScoring ?? null, emptyPressScoring: other2.emptyPressScoring ?? null });
@@ -39773,8 +39784,8 @@ async function start(options2 = {}) {
       return;
     }
     const lead = videoIntroSeconds({ replay: Boolean(replay), recording: Boolean(current.video), preferred: store.settings.countdown });
-    if (online) {
-      const remaining = (online.deadline - performance.now()) / 1e3;
+    if (online || group) {
+      const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
       if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
       clock.start(-remaining);
       frame();
@@ -40023,6 +40034,18 @@ function frame() {
       g.online.pulses = 0;
     }
   }
+  if (g.group) {
+    g.group.board?.draw(now);
+    if (stamp-g.group.lastReport>=125){
+      g.group.lastReport=stamp;
+      const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
+      const shift=Math.round(now*1000)-stage.t;
+      stage.t+=shift;
+      if(stage.stageJudgment)stage.stageJudgment.t+=shift;
+      g.group.progress({score:g.engine.score,accuracy:g.engine.accuracy,maxCombo:g.engine.maxCombo,time:now,stage});
+      g.group.pulses=0;
+    }
+  }
   drawStageDog(g, now);
   if (g.video) {
     try {
@@ -40079,6 +40102,7 @@ function hit(l, source2) {
   const t = g.clock.now() + g.prefs.offset / 1e3;
   if (first) {
     if (g.online) g.online.pulses |= 1 << l;
+    if (g.group) g.group.pulses |= 1 << l;
     g.recorder.record("hit", t, l);
     if (t >= -0.16) {
       const held = g.engine.holds[l];
@@ -40226,6 +40250,14 @@ function clearResumeCountdown(g) {
   set("countdown", "");
 }
 function pause(lostFocus = false, { showMenu = true } = {}) {
+  if (game?.group) {
+    const g=game;
+    if (g.ended)return;
+    for (const lane of g.inputs) lane.clear();
+    g.pressed.fill(false);
+    if (lostFocus!==true&&!modal.open)modalOpen('<h2>Group match</h2><p>The round continues while this menu is open.</p><div class="modal-actions"><button id="keepGroupPlaying" type="button" class="primary">Keep playing</button><button id="quitGroupTest" type="button" class="secondary">Leave room</button></div>',{keepGroupPlaying:closeModal,quitGroupTest:g.group.leave});
+    return;
+  }
   if (game?.online) {
     if (lostFocus === true) stopAutoVideo(game, "Recording stopped because the game tab lost focus. Your match will continue.");
     else if (game.liveMenuOpen) closeOnlineGameMenu(game);
@@ -40326,6 +40358,7 @@ function exitGame() {
   pauseSettingsGame = null;
   if (settingsModal.open) closeSettings();
   if (game) {
+    game.group?.board?.destroy();
     game.disposeDogPlacement?.();
     game.online?.stage?.close();
     game.opponentReplayStage?.close();
@@ -40589,6 +40622,10 @@ function finish() {
   }
   g.ended = true;
   g.clock.pause();
+  if (g.group) {
+    g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo});
+    return;
+  }
   const finalScore = soloFinalScore(r.score, g.modifier, g.prefs.noFail);
   if (g.videoFormat && g.video) {
     void finishVideo(g);
@@ -41738,3 +41775,133 @@ void loadRunSummaryArchive();
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
+
+async function mountFourPlayerBeta() {
+  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
+  const groupRoot = $("game");
+  const listGroupTracks = () => tracks.filter(track=>track.official && canPickRoomTrack(track));
+  const groupTrack = id => listGroupTracks().find(track=>track.id===id) ?? null;
+  const makeBoard = (g,round) => {
+    const scope = g.group;
+    scope.index = new WeakMap(g.engine.notes.map((note,index)=>[note,index]));
+    scope.pulses = 0;
+    scope.lastReport = -Infinity;
+    const board = mountGroupBoard({
+      gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
+      roster:round.roster,seat:round.seat,direction:g.appearance.direction,
+      dogs:scope.showDogs,dogSize:store.settings.stageDogSize,
+      createPeerStage(root,member,dog){
+        return mountOpponentStage(root,g.track.charts[member.difficulty],{
+          groupFeedback:true,
+          onStageAppearance: snapshot=>dog?.appearance(snapshot),
+          onStageHit:(time,grade)=>dog?.hit(time,grade),
+          onStageMiss:(time,streak)=>dog?.miss(time,streak),
+          view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
+        });
+      },
+      createPeerDog(sprite,member){
+        const name=sprite.querySelector(".stage-dog-nameplate");
+        const state={chart:g.track.charts[member.difficulty], beatGuides:g.beatGuides, clock:g.clock};
+        const setDog=raw=>{
+          const id=stageDogId(raw);
+          if(sprite.dataset.dog===id)return;
+          clearStageDogTween(sprite);
+          clearStageDogScale(sprite);
+          delete sprite.dataset.pose;
+          delete sprite.dataset.idle;
+          delete sprite.dataset.reaction;
+          sprite.dataset.dog=id;
+          name.textContent=stageDogDisplayName(id);
+          primeStageDogReaction(id);
+          primeStageDogTumble(id);
+          if(g.stageDogMode==="animated"&&!stageDogReducedMotion.matches){
+            primeStageDogTween(id);primeStageDogScale(id);primeStageDogFlow(id);primeStageDogStance(id);
+          }
+        };
+        setDog("beauceron");
+        return {
+          appearance(snapshot){if(snapshot.stageDog)setDog(snapshot.stageDog);},
+          hit(time,grade){queueStageHit(state,"own",time,grade);},
+          miss(time,streak){queueStageMiss(state,"own",time,streak);},
+          draw(now){
+            if(g.stageDogMode!=="animated"||stageDogReducedMotion.matches){
+              return paintDancer(sprite,0,-1,false,0,Infinity,1,"still");
+            }
+            const reaction=state.stageDogReactOwn;
+            if(reaction?.missed){
+              return paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Math.max(0,now-reaction.at),reaction.tier,"idle",true);
+            }
+            if(paintStageDogRecovery(sprite,reaction?.recovery,now))return;
+            if(now>=0&&now<(reaction?.danceUntil??-Infinity)){
+              const {col,bar}=stageDogCue(state,now,1);
+              return paintDancer(sprite,col,bar,state.stageDogAccent,member.seat,Infinity,1,"dance",false,null,now);
+            }
+            paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Infinity,1,"idle");
+          },
+          close(){clearStageDogTween(sprite);clearStageDogScale(sprite);}
+        };
+      }
+    });
+    scope.board=board;
+    for(const [from,snapshot] of scope.latest())if(snapshot)board.update(from,snapshot);
+  };
+  const relayEndpoint = $("multiplayerView").dataset.signalEndpoint;
+  const signal = makeRoomSignal(relayEndpoint);
+  const createTransport = makeRelayStarFactory({
+    signal,
+    openRelay: link => createEncryptedRoomRelay(relayEndpoint,link),
+    async makeDescription(type,remote){
+      const pc=new RTCPeerConnection({iceServers:[]});
+      try{
+        if(type==="offer")pc.createDataChannel("wuffbeat-room-v1",{ordered:true});
+        else await pc.setRemoteDescription(decodeRoomCode(remote,"offer"));
+        const description=await (type==="offer"?pc.createOffer():pc.createAnswer());
+        return JSON.stringify({v:1,type:description.type,sdp:description.sdp});
+      }finally{pc.close();}
+    }
+  });
+  if(new URLSearchParams(location.hash.slice(1)).has("group"))tabTo("multiplayer",{focus:false});
+  mountGroupBeta({
+    createTransport,
+    listTracks:listGroupTracks,getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
+    nickname:()=>playerName(store.settings.nickname),
+    async prepare(id,slot){
+      const track=groupTrack(id);
+      if(!track?.charts[slot]?.notes?.length)throw Error("This chart is not in your built-in library.");
+      await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
+    },
+    async begin(round, callbacks){
+      if(game||busy||partyInfo)throw Error("Leave the current activity before joining the group test.");
+      const track=groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
+      if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Use the same test build.");
+      if(tab!=="multiplayer")tabTo("multiplayer");
+      await start({track,difficulty,group:{...callbacks,...round,mount:g=>makeBoard(g,round)}});
+      if(!game?.group)throw Error("Could not start the group test.");
+    },
+    update(from,snapshot){game?.group?.board?.update(from,snapshot);},
+    waitForResults(){
+      const g=game;
+      if(!g?.group)return;
+      modalOpen('<span class="eyebrow">FREE FOR ALL · TEST BUILD</span><h2>Round complete</h2><p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>',
+        {groupQuitResult:g.group.leave});
+    },
+    results(rows,seat,number){
+      const g=game;
+      if(!g?.group)return;
+      modalOpen('<span class="eyebrow">FREE FOR ALL · TEST BUILD</span><h2>Group results</h2><ol class="group-results-list" id="groupResultsRows"></ol><div class="modal-actions"><button type="button" class="primary" id="groupBackToLobby">Back to group lobby</button></div>',
+        {groupBackToLobby:()=>{exitGame();tabTo("multiplayer");$("groupBetaReady").focus();}});
+      for(const row of rows){
+        const li=document.createElement("li"), player=document.createElement("strong"), stats=document.createElement("span");
+        player.textContent=row.name+(row.seat===seat?" (you)":"");
+        stats.textContent=row.result ? number.format(row.result.score)+" · "+row.result.accuracy.toFixed(2)+"%" :
+          row.state==="disconnected"?"Disconnected":"No result";
+        li.append(player,stats);$("groupResultsRows").append(li);
+      }
+    },
+    abort(){if(game?.group){exitGame();tabTo("multiplayer");}}
+  });
+}
+if (groupRoomEnabled) {
+  void mountFourPlayerBeta().catch(error=>console.error("The group test panel could not start:", error));
+}

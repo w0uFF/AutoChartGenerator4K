@@ -1,0 +1,25 @@
+#multiplayerView[data-group-room-active] > :is(.lobby-entry,.lobby-workspace:not(.group-live),.lobby-mode-card,.lobby-song-workspace) { display:none!important; }
+#multiplayerView #roomCreateFormat { display:block; min-inline-size:0; max-inline-size:100%; margin:.35rem 0 .7rem; }
+#multiplayerView .group-live :is(#groupBetaRoom,#groupBetaJoin):not([hidden]) { display:grid; gap:1rem; }
+#multiplayerView .group-live #groupBetaRoom .lobby-match-grid { margin:0; }
+#multiplayerView .group-live #groupBetaJoin {max-inline-size:32rem;}
+#multiplayerView .group-live #groupBetaInvite {flex:1; min-inline-size:0;}
+#multiplayerView .group-live #groupBetaRoster {list-style:none;padding:0;display:grid;gap:.45rem;}
+#multiplayerView .group-live #groupBetaRoster li {
+  display:flex;align-items:center;justify-content:space-between;gap:.5rem;
+  padding:.55rem .65rem;background:#1a1519;border:1px solid #6f5446;border-radius:8px;
+}
+#multiplayerView .group-live #groupBetaRoster strong {overflow:hidden;text-overflow:ellipsis;}
+#multiplayerView .group-live [data-player-ready] {
+  flex:none;padding:.2rem .43rem;border:1px solid #8a6652;border-radius:6px;color:#edc39d;font-weight:700;
+}
+#multiplayerView .group-live [data-player-ready][data-state="ready"] {color:#b4edc5;border-color:#629573;}
+#multiplayerView .group-live .group-dogs-toggle {display:flex;align-items:center;gap:.55rem; margin-block-start:1rem;}
+#multiplayerView .group-live .lobby-selected-map > :not([hidden]) { margin-block-end:.72rem; }
+#multiplayerView[data-group-room-active] > .group-live:not([hidden]) {display:grid!important;}
+#multiplayerView > .group-live[hidden] {display:none!important;}
+#multiplayerView[data-group-room-active] .group-live .lobby-match-grid {display:grid!important;}
+#multiplayerView[data-group-room-active] .group-live .lobby-current-maps {display:grid;}
+@media (min-width:721px) {
+  #multiplayerView[data-group-room-active] .group-live .lobby-match-grid {grid-template-columns:minmax(210px,.95fr) minmax(0,2fr);}
+}
