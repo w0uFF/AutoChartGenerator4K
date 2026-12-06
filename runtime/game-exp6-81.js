@@ -24739,7 +24739,7 @@ function normalizeReplayAppearance(value) {
     ...backgroundSkin !== DEFAULT_BACKGROUND ? { backgroundSkin } : {},
     ...validBackgroundId(value.backgroundId) ? { backgroundId: value.backgroundId } : {},
     ...Object.hasOwn(value, "direction") ? { direction: normalizeScrollDirection(value.direction) } : {},
-    ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera(value.perspectiveCamera) } : {},
+    ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera({ ...value.perspectiveCamera, width: value.perspectiveCamera?.width ?? 100 }) } : {},
     ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {}
   };
 }
@@ -27905,29 +27905,31 @@ function normalizeScrollDirection2(value) {
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
-var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80 });
-const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525;
-function perspectiveFrame(width,height) {
+var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80, width: 120 });
+const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525, PERSPECTIVE_PREVIEW_WIDTH = 480;
+function perspectiveFrame(width,height,widthScale = 1) {
   const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
-  const w = PERSPECTIVE_DEMO_WIDTH * scale, h = PERSPECTIVE_DEMO_HEIGHT * scale;
+  const w = Math.min(width * (.97 / .9), PERSPECTIVE_DEMO_WIDTH * scale * widthScale);
+  const h = PERSPECTIVE_DEMO_HEIGHT * scale;
   return { w, h, x:(width-w)*.5, y:(height-h)*.8 };
 }
 function normalizePerspectiveCamera(value) {
   const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? clamp6(Math.round(v), -100, 200) : base;
-  return { tilt: num(value?.tilt, DEFAULT_PERSPECTIVE_CAMERA.tilt), depth: num(value?.depth, DEFAULT_PERSPECTIVE_CAMERA.depth) };
+  const width = typeof value?.width === "number" && Number.isFinite(value.width) ? clamp6(Math.round(value.width), 75, 145) : DEFAULT_PERSPECTIVE_CAMERA.width;
+  return { tilt: num(value?.tilt, DEFAULT_PERSPECTIVE_CAMERA.tilt), depth: num(value?.depth, DEFAULT_PERSPECTIVE_CAMERA.depth), width };
 }
 function perspectiveCameraSpec(value) {
-  const { tilt, depth } = normalizePerspectiveCamera(value);
+  const { tilt, depth, width } = normalizePerspectiveCamera(value);
   const convergence = depth < 0 ? 1.5 + 1.1 * depth / 100 : depth <= 100 ? 1.5 + 2.1 * depth / 100 : 3.6 + 1.05 * (depth - 100) / 100;
   const horizon = tilt < 0 ? .14 + .11 * tilt / 100 : tilt <= 100 ? .14 + .31 * tilt / 100 : .45 + .17 * (tilt - 100) / 100;
-  return { convergence, horizon, spanY: .8 - horizon, farScale: 1 / (1 + convergence), key: tilt + ":" + depth };
+  return { convergence, horizon, spanY: .8 - horizon, farScale: 1 / (1 + convergence), widthScale: width / 100, key: tilt + ":" + depth };
 }
 function projectedPlayfield(width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
   const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
-  const frame = perspective ? perspectiveFrame(width,height) : {x:0,y:0,w:width,h:height};
-  const travel = horizontal ? width : frame.h, span = horizontal ? height : frame.w;
   const spec = perspectiveCameraSpec(camera);
+  const frame = perspective ? perspectiveFrame(width,height,spec.widthScale) : {x:0,y:0,w:width,h:height};
+  const travel = horizontal ? width : frame.h, span = horizontal ? height : frame.w;
   const depthScale = (p) => 1 / Math.max(.45, 1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
   const project = (u, p, elevation = 0) => {
     if (perspective) {
@@ -27948,7 +27950,7 @@ function playfieldLaneAt(x, y, width, height, direction, camera) {
   let across = x / width;
   if (mode === "left" || mode === "right") across = y / height;
   if (mode === "perspective") {
-    const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height);
+    const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height,spec.widthScale);
     const ratio = far + (1 - far) * clamp6(((y-frame.y) / frame.h - spec.horizon) / spec.spanY, 0, 2.1);
     across = 0.5 + ((x-frame.x) / frame.w - 0.5) / (0.9 * ratio);
   }
@@ -27992,7 +27994,7 @@ function perspectiveDeck(source2, doc, camera) {
   dest.height = h;
   const ctx2 = dest.getContext("2d");
   if (!ctx2) return null;
-  const f = projectedPlayfield(w, h, "perspective", camera), [far, near] = f.bounds, spec = f.spec;
+  const f = projectedPlayfield(w, h, "perspective", { ...camera, width: 100 }), [far, near] = f.bounds, spec = f.spec;
   const top = Math.max(0, Math.floor(f.project(0, far)[1])), bottom = Math.min(h, Math.ceil(f.project(0, near)[1]));
   const sourceW = source2.naturalWidth ?? source2.width, sourceH = source2.naturalHeight ?? source2.height;
   if (!sourceW || !sourceH) return null;
@@ -32805,7 +32807,7 @@ const CAMERA_DEMO_NOTES = Array.from({ length: 22 }, (_, i) => ({
 }));
 const CAMERA_DEMO_GRID = { segments: [{ t: 0, period: .5, meter: 4 }], duration: 6, estimated: false };
 function paintCameraDemo(canvas2, id, skin, { camera, time = .16, lead = 1.55, guides = true, keys = [] } = {}) {
-  const w = PERSPECTIVE_DEMO_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, ctx2 = canvas2.getContext("2d");
+  const w = PERSPECTIVE_PREVIEW_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, ctx2 = canvas2.getContext("2d");
   if (!ctx2) return;
   if (canvas2.width !== w || canvas2.height !== h) { canvas2.width = w; canvas2.height = h; }
   ctx2.setTransform(1, 0, 0, 1, 0, 0);
@@ -33372,7 +33374,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
 </section>`;
 function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
-  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, returnToHud = null } = {}) => {
+  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null } = {}) => {
     const s2 = store2.settings;
     const settingsDialog = modal2;
     const html = `<div class="settings-shell">
@@ -33504,12 +33506,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
          <p id="noteStudioStatus" role="status"></p>
         </section>
        <section id="perspectiveCameraOptions" class="perspective-camera-options" aria-labelledby="perspectiveCameraTitle" hidden>
-        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>${DEFAULT_PERSPECTIVE_CAMERA.tilt}% is the default for both controls. These settings change the view, not timing.</p></div>
+        <div class="perspective-camera-controls"><div><h4 id="perspectiveCameraTitle">Perspective camera</h4><p>Tilt and depth default to 80%. Width defaults to 120% (100% is the original width). These settings change the view, not timing.</p></div>
         <label for="optPerspectiveTilt">Camera tilt <output id="perspectiveTiltValue"></output></label><input id="optPerspectiveTilt" type="range" min="-100" max="200" step="1">
         <label for="optPerspectiveDepth">Depth <output id="perspectiveDepthValue"></output></label><input id="optPerspectiveDepth" type="range" min="-100" max="200" step="1">
+        <label for="optPerspectiveWidth">Highway width <output id="perspectiveWidthValue"></output></label><input id="optPerspectiveWidth" type="range" min="75" max="145" step="1">
         <div class="perspective-preview-actions"><button id="perspectiveCameraPlay" type="button" class="secondary" aria-pressed="false">Animate preview</button>
         <button id="perspectiveCameraReset" type="button" class="secondary">Reset camera</button></div></div>
-        <canvas id="perspectiveCameraPreview" width="360" height="525" role="img" aria-label="Perspective preview with your selected highway, notes, and camera"></canvas>
+        <canvas id="perspectiveCameraPreview" width="480" height="525" role="img" aria-label="Perspective preview with your selected highway, notes, and camera"></canvas>
        </section>
        </div>
       </section>
@@ -33674,12 +33677,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     modal2.setAttribute("aria-labelledby", "settingsTitle");
     const perspectiveDialog = el("settingsPerspectiveConfirm"), directionInput = el("optDirection");
     const directionAllowed = (notes) => uses3DNotes(notes, directionInput.value);
-    const tiltInput = el("optPerspectiveTilt"), depthInput = el("optPerspectiveDepth"), cameraPreview = el("perspectiveCameraPreview");
-    const cameraDraft = () => normalizePerspectiveCamera({ tilt: Number(tiltInput.value), depth: Number(depthInput.value) });
+    const tiltInput = el("optPerspectiveTilt"), depthInput = el("optPerspectiveDepth"), widthInput = el("optPerspectiveWidth"), cameraPreview = el("perspectiveCameraPreview");
+    const cameraDraft = () => normalizePerspectiveCamera({ tilt: Number(tiltInput.value), depth: Number(depthInput.value), width: Number(widthInput.value) });
     function setCameraDraft(value) {
       const cam = normalizePerspectiveCamera(value);
       tiltInput.value = String(cam.tilt);
       depthInput.value = String(cam.depth);
+      widthInput.value = String(cam.width);
       refreshCameraPreview();
     }
     function refreshCameraPreview() {
@@ -33689,6 +33693,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const camera = cameraDraft();
       el("perspectiveTiltValue").value = camera.tilt + "%";
       el("perspectiveDepthValue").value = camera.depth + "%";
+      el("perspectiveWidthValue").value = camera.width + "%";
       paintCameraDemo(cameraPreview, cameraHighway, cameraSkin, cameraView());
     }
     let flatDirection = s2.direction === "perspective" ? s2.flatDirection ?? "down" : s2.direction;
@@ -33756,7 +33761,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) startCameraPreview();
     }
     cameraPlay.onclick = () => cameraRaf ? stopCameraPreview() : startCameraPreview();
-    for (const control of [tiltInput, depthInput]) control.addEventListener("input", () => panel2.updateHighway());
+    for (const control of [tiltInput, depthInput, widthInput]) control.addEventListener("input", () => panel2.updateHighway());
     directionInput.addEventListener("change", () => {
       if (directionInput.value !== "perspective") flatDirection = normalizeScrollDirection(directionInput.value);
       syncNoteDirection();
@@ -33861,7 +33866,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth", "optPerspectiveWidth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
@@ -34163,7 +34168,12 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (returnToHud.dogPlacement) customize(3);
       el("settingsScroll").scrollTop = returnToHud.scrollTop;
       el(returnToHud.dogPlacement ? "dogOpenPlacement" : "openHudLiveEditor")?.focus({ preventScroll: true });
-    } else activate(section, true);
+    } else {
+      if (section === SETTINGS_SECTION.CUSTOMIZATION && customization != null) {
+        activate(section);
+        customize(customization, true);
+      } else activate(section, true);
+    }
     syncNoteDirection();
     panel2.selectView();
     for (const id of ["optVolume", "optPreviewVolume"]) el(id).oninput = (e) => {
@@ -35914,7 +35924,7 @@ settingsModal.addEventListener("cancel", (e) => {
   e.preventDefault();
   settingsBack();
 });
-function openSettings({ section = 0, returnToHud = null } = {}) {
+function openSettings({ section = 0, customization = null, returnToHud = null } = {}) {
   if (settingsModal.open || game?.videoFormat) return;
   if (!returnToHud && !game && tab === "home" && !modal.open) saveLandingProfile();
   const activeGame = game;
@@ -35928,7 +35938,7 @@ function openSettings({ section = 0, returnToHud = null } = {}) {
   const label2 = onlineMatch ? "Back to match menu" : fromPause ? "Back to pause" : "Close settings";
   settingsDismiss.setAttribute("aria-label", label2);
   settingsDismiss.title = label2;
-  settingsNav = settings({ fromPause, onlineMatch, section, returnToHud, allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
+  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
 }
 function openPauseSettings(g) {
   if (game === g && g.paused && !g.ended) openSettings();
@@ -36492,6 +36502,10 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
     return true;
   }
 });
+$("trackMoreOptions").onclick = () => {
+  trackOptions.close(true);
+  openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0 });
+};
 var multiplayerDraft = showMultiplayerDraft(window.location);
 var soloGameplayModifier = "standard";
 var soloModifierSelect = $("soloGameplayModifier");
@@ -36937,7 +36951,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=749", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=751", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38934,7 +38948,7 @@ async function start(options2 = {}) {
         direction: notesRequirePerspective(skin.id) ? "perspective" : noteDirection, highwaySkin: dogDraft.highwaySkin,
         backgroundSkin: background.skin, backgroundId: background.overrides?.[background.skin],
         ...(dogDraft.controls.optPerspectiveTilt != null && dogDraft.controls.optPerspectiveDepth != null ?
-          { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth) }) } : {}) });
+          { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth), width: Number(dogDraft.controls.optPerspectiveWidth) }) } : {}) });
     }
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
     if (appearance.backgroundId || appearance.backgroundSkin) {
