@@ -9,10 +9,10 @@ export function loadCountdownVoice(context, choice) {
   const cache = byContext.get(context) ?? new Map();
   byContext.set(context, cache);
   if (!cache.has(voice)) {
-    const loading = fetch(new URL(`../assets/countdown/voice-${voice}.mp3?v=815`, import.meta.url)).then(async response => {
+    const loading = fetch(new URL(`../assets/countdown/voice-${voice}.mp3?v=816`, import.meta.url)).then(async response => {
       if (!response.ok) throw Error("Countdown audio unavailable.");
       const audio = await context.decodeAudioData(await response.arrayBuffer());
-      if (audio.duration < 10.98) throw Error("Countdown audio is incomplete.");
+      if (audio.duration < 9.98) throw Error("Countdown audio is incomplete.");
       return audio;
     }).catch(() => { cache.delete(voice); return null; });
     cache.set(voice, loading);
@@ -20,13 +20,13 @@ export function loadCountdownVoice(context, choice) {
   return cache.get(voice);
 }
 
-export function playCountdownVoice(context, buffer, { at, seconds, volume, go = true }) {
+export function playCountdownVoice(context, buffer, { at, seconds, volume }) {
   if (!buffer || context.state !== "running" || !(volume > 0) || !Number.isFinite(at)) return () => {};
   const output = context.createGain();
   output.gain.value = Math.min(1, volume);
   output.connect(context.destination);
   const sources = new Set();
-  for (let cue = Math.min(10, Math.max(0, Math.ceil(seconds))); cue >= (go ? 0 : 1); cue--) {
+  for (let cue = Math.min(10, Math.max(0, Math.ceil(seconds))); cue >= 1; cue--) {
     const when = at - cue;
     if (when < context.currentTime - .09) continue;
     const source = context.createBufferSource();
@@ -38,7 +38,7 @@ export function playCountdownVoice(context, buffer, { at, seconds, volume, go = 
       source.disconnect();
       if (!sources.size) output.disconnect();
     };
-    source.start(Math.max(context.currentTime, when), 10 - cue, cue === 0 ? .75 : 1);
+    source.start(Math.max(context.currentTime, when), 10 - cue, 1);
   }
   if (!sources.size) output.disconnect();
   return () => {

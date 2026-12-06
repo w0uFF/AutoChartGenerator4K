@@ -1,4 +1,4 @@
-import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice} from "./countdown-815.mjs?v=2";
+import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice} from "./countdown-815.mjs?v=3";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
 // src/options-window.js
@@ -30990,7 +30990,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        ${timingCalibrationMarkup}
        <label class="settingrow"><span class="settings-label">Solo start countdown</span><select id="optCountdown">${Array.from({ length: 10 }, (_, i) => `<option value="${i+1}">${i+1} second${i ? "s" : ""}</option>`).join("")}</select></label>
        <label class="settingrow"><span class="settings-label">Countdown voice</span><select id="optCountdownVoice"><option value="1">Voice 1</option><option value="2">Voice 2</option><option value="3">Voice 3</option><option value="4">Voice 4 (default)</option><option value="off">Off</option></select></label>
-       <button class="secondary" type="button" id="optCountdownListen">Preview 3–2–1</button>
+       <button class="secondary" type="button" id="optCountdownListen">Preview countdown</button>
        <p id="countdownVoiceStatus" class="muted" role="status">Voices use the gameplay effects volume. Multiplayer keeps a shared start.</p>
       </div>
      `)}
@@ -31187,20 +31187,39 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         const ticket = ++countdownPreviewId;
         cancelCountdownPreview?.();
         const choice = countdownVoice(el("optCountdownVoice").value);
+        const seconds = countdownLength(Number(el("optCountdown").value));
         const status = el("countdownVoiceStatus");
         const volume = soundOptions.read().gameVolume;
-        if (choice === "off" || volume === 0) { status.textContent = "The countdown voice or gameplay effects volume is off."; return; }
-        try {
-          const context = await audioContext();
-          const buffer = await loadCountdownVoice(context, choice);
-          if (!status.isConnected || ticket !== countdownPreviewId || !modal2.open) return;
-          status.textContent = buffer ? "Playing the countdown preview…" : "The voice could not be loaded. Try again.";
-          if (!buffer) return;
-          cancelCountdownPreview = playCountdownVoice(context, buffer, { at: context.currentTime + 3.08, seconds: 3, volume });
-          setTimeout(() => {
-            if (status.isConnected && ticket === countdownPreviewId) status.textContent = "Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
-          }, 3800);
-        } catch { if (status.isConnected) status.textContent = "The audio could not be started."; }
+        const help = "Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
+        const current = () => status.isConnected && ticket === countdownPreviewId && modal2.open;
+        const audible = choice !== "off" && volume > 0;
+        let context = null, buffer = null;
+        if (audible) {
+          status.textContent = "Loading the countdown voice…";
+          try {
+            context = await audioContext();
+            buffer = await loadCountdownVoice(context, choice);
+          } catch {}
+        }
+        if (!current()) return;
+        const audio = buffer && context?.state === "running";
+        const at = audio ? context.currentTime + seconds + .06 : null;
+        const stopAudio = audio ? playCountdownVoice(context, buffer, { at, seconds, volume }) : () => {};
+        const end = performance.now() + seconds * 1000;
+        let frameId;
+        const tick = () => {
+          if (!current()) return;
+          const left = Math.min(seconds, Math.ceil(audio ? at - context.currentTime : (end - performance.now()) / 1000));
+          if (left <= 0) {
+            status.textContent = audible && !audio ? "The voice could not be played. Try again." : help;
+            return;
+          }
+          const label = "Preview: " + left;
+          if (status.textContent !== label) status.textContent = label;
+          frameId = requestAnimationFrame(tick);
+        };
+        cancelCountdownPreview = () => { cancelAnimationFrame(frameId); stopAudio(); };
+        tick();
       },
       saveOpts: () => {
         if (!directionAllowed(panel2.selected().notes)) return reportPerspectiveOnly();
@@ -33601,9 +33620,7 @@ function setHudEditorTransport(playing) {
       $("judgment").style.removeProperty("--badge");
     }
     g.paused = false;
-    g.goUntil = g.clock.position + .55;
     g.clock.start(g.clock.position);
-    armCountdown(g, g.clock.ctx.currentTime, 0);
     frame();
   } else {
     g.clock.pause();
@@ -34258,7 +34275,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=815", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=816", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36287,9 +36304,9 @@ function prepareImage(url) {
   image.src = url;
   return image.decode();
 }
-function armCountdown(g, at, seconds, go = true) {
+function armCountdown(g, at, seconds) {
   g.cancelCountdownVoice?.();
-  g.cancelCountdownVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, go, volume: g.countdownVolume });
+  g.cancelCountdownVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume });
 }
 async function warmPlayfield(g, audio, deadline) {
   const keys = g.controllerLabels ?? g.prefs.keys.map(keyName);
@@ -36909,7 +36926,7 @@ function frame() {
   g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const displayTime = g.countdownLead ?? 10;
   const count2 = now < 0 ? -now > displayTime + .025 ? "" : String(Math.min(g.replay ? REPLAY_COUNTDOWN : displayTime, Math.ceil(-now))) :
-    now < (g.goUntil ?? .55) ? "GO" : "";
+    "";
   textIfChanged($("countdown"), count2);
   const refreshHud = !g.mobileRender || g.video || g.hudPaintAt == null || now - g.hudPaintAt >= 0.065;
   if (refreshHud) {
@@ -37214,7 +37231,7 @@ function resume() {
   closeModal();
   const resumeCount = g.replay ? REPLAY_COUNTDOWN : countdownLength(store.settings.countdown);
   g.resumeDeadline = performance.now() + resumeCount * 1e3;
-  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount, false);
+  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount);
   const tick = (now) => {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
