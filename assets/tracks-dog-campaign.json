@@ -60,6 +60,7 @@
   {
     "id": "dog-a-la-meute",
     "title": "The a la meute",
+    "displayTitle": "Thé à la meute",
     "color": "#dfa2c3",
     "audio": "assets/audio/dog-a-la-meute.mp3",
     "chart": "assets/charts/dog-a-la-meute.json",

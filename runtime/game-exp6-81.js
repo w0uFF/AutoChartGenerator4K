@@ -1923,7 +1923,9 @@ function normalizeDogManifest(manifest) {
     if (!validTrack(track) || track.id !== DOG_TRACK_IDS[index] || track.title !== DOG_TRACK_TITLES[index] || !sameRequirements(track.requires, prior)) throw Error("Invalid Dog Campaign stage " + (index + 1) + ".");
     const requires = [...ids3];
     ids3.push(track.id);
-    return { ...track, chapter: DOG_CHAPTER, requires, subtitle: track.subtitle || "w0uFF", route: `Album track ${index + 1} / ${manifest.length}` };
+    // Keep the catalog title compatible with older clients that validate its exact spelling.
+    const title = typeof track.displayTitle === "string" && track.displayTitle.trim() ? track.displayTitle.trim().slice(0, 200) : track.title;
+    return { ...track, title, chapter: DOG_CHAPTER, requires, subtitle: track.subtitle || "w0uFF", route: `Album track ${index + 1} / ${manifest.length}` };
   });
 }
 var contentRevision = new URL(import.meta.url).searchParams.get("content");
@@ -34918,7 +34920,7 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
-var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Border Collie"], ["husky", "Gamine", "Australian Shepherd"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Entlebuch Cattle Dog"], ["husky", "Gamine", "Australian Shepherd"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
 var STAGE_DOG_CHOICES = [...STAGE_DOGS, ["random", "Random", "A new draw each run"]];
 const stageDogShuffleIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c4 0 6-10 10-10h5m-3-3 3 3-3 3"/></svg>';
 function stageDogDisplayName(id) {
