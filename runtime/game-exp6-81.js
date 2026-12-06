@@ -1,4 +1,4 @@
-import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice} from "./countdown-815.mjs?v=3";
+import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=4";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
 // src/options-window.js
@@ -31202,23 +31202,25 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           } catch {}
         }
         if (!current()) return;
-        const audio = buffer && context?.state === "running";
+        const audio = audible && context?.state === "running";
         const at = audio ? context.currentTime + seconds + .06 : null;
         const stopAudio = audio ? playCountdownVoice(context, buffer, { at, seconds, volume }) : () => {};
+        const stopChime = audio ? playStartChime(context, at, volume) : () => {};
         const end = performance.now() + seconds * 1000;
         let frameId;
         const tick = () => {
           if (!current()) return;
           const left = Math.min(seconds, Math.ceil(audio ? at - context.currentTime : (end - performance.now()) / 1000));
-          if (left <= 0) {
-            status.textContent = audible && !audio ? "The voice could not be played. Try again." : help;
+          const sinceStart = audio ? context.currentTime - at : (performance.now() - end) / 1000;
+          if (sinceStart >= .55) {
+            status.textContent = audible && !buffer ? "The voice could not be played. Try again." : help;
             return;
           }
-          const label = "Preview: " + left;
+          const label = left > 0 ? "Preview: " + left : "Preview: GO";
           if (status.textContent !== label) status.textContent = label;
           frameId = requestAnimationFrame(tick);
         };
-        cancelCountdownPreview = () => { cancelAnimationFrame(frameId); stopAudio(); };
+        cancelCountdownPreview = () => { cancelAnimationFrame(frameId); stopAudio(); stopChime(); };
         tick();
       },
       saveOpts: () => {
@@ -36304,9 +36306,11 @@ function prepareImage(url) {
   image.src = url;
   return image.decode();
 }
-function armCountdown(g, at, seconds) {
+function armCountdown(g, at, seconds, chime = true) {
   g.cancelCountdownVoice?.();
-  g.cancelCountdownVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume });
+  const stopVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume });
+  const stopChime = chime && g.countdownSoundOn ? playStartChime(g.clock.ctx, at, g.countdownVolume) : () => {};
+  g.cancelCountdownVoice = () => { stopVoice(); stopChime(); };
 }
 async function warmPlayfield(g, audio, deadline) {
   const keys = g.controllerLabels ?? g.prefs.keys.map(keyName);
@@ -36471,6 +36475,7 @@ async function start(options2 = {}) {
       engine: new JudgeEngine(chart, { modifier, holdScoring: prefs.holdScoring, emptyPressScoring: prefs.emptyPressScoring }),
       clock,
       countdownVoice: null,
+      countdownSoundOn: countdownChoice !== "off",
       countdownVolume: store.settings.soundFx.gameVolume,
       stage,
       stageRenderer,
@@ -36926,7 +36931,7 @@ function frame() {
   g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const displayTime = g.countdownLead ?? 10;
   const count2 = now < 0 ? -now > displayTime + .025 ? "" : String(Math.min(g.replay ? REPLAY_COUNTDOWN : displayTime, Math.ceil(-now))) :
-    "";
+    now < (g.countdownGoUntil ?? .55) ? "GO" : "";
   textIfChanged($("countdown"), count2);
   const refreshHud = !g.mobileRender || g.video || g.hudPaintAt == null || now - g.hudPaintAt >= 0.065;
   if (refreshHud) {
@@ -37231,7 +37236,7 @@ function resume() {
   closeModal();
   const resumeCount = g.replay ? REPLAY_COUNTDOWN : countdownLength(store.settings.countdown);
   g.resumeDeadline = performance.now() + resumeCount * 1e3;
-  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount);
+  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount, false);
   const tick = (now) => {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
@@ -37260,7 +37265,9 @@ function resume() {
     } catch (e) {
       stopAutoVideo(g, e.message);
     }
+    g.countdownGoUntil = g.clock.position + .55;
     g.clock.start(g.clock.position);
+    armCountdown(g, g.clock.ctx.currentTime, 0);
     frame();
   };
   tick(performance.now());
