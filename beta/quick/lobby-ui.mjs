@@ -99,18 +99,24 @@ export function mountGroupBeta(bridge){
     }
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
-  let libraryKey="", scopeKey="";
+  let libraryKey="", scopeKey="", artworkSerial=0;
+  const artworkIds=new WeakMap();
+  function trackArtworkId(track){
+    if(!track)return 0;
+    if(!artworkIds.has(track))artworkIds.set(track,++artworkSerial);
+    return artworkIds.get(track);
+  }
   function artwork(track){
     const art=document.createElement("span");
     art.className="group-song-art miniart";
     art.setAttribute("aria-hidden","true");
-    art.textContent="♪";
+    art.innerHTML='<span class="mini-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>';
     const image=document.createElement("img");
     image.className="mini-cover-image";
     image.alt="";image.hidden=true;image.loading="lazy";image.decoding="async";
     art.append(image);
     if(track){
-      art.style.setProperty("--song-accent",track.color||"#b68e75");
+      art.style.setProperty("--c",track.color||"#b68e75");
       bridge.songArtwork?.(art,image,track);
     }
     return art;
@@ -137,7 +143,8 @@ export function mountGroupBeta(bridge){
     const entries=bridge.sortSongs?.(catalog,query,scope,sort)??catalog.filter(t=>(t.title+" "+(t.subtitle??"")).toLowerCase().includes(query.toLowerCase())).map(track=>({track}));
     const matches=entries.map(({track,stars})=>({track,meta:bridge.songMeta?.(track,stars)??(track.official?"Built-in":"Imported")}));
     const estimating=entries.some(row=>row.pending);
-    const key=JSON.stringify([rows,canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta])]);
+    const queueTracks=rows.map(row=>resolveTrack(row.id));
+    const key=JSON.stringify([rows,queueTracks.map(trackArtworkId),canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta,trackArtworkId(track)])]);
     if(key===libraryKey)return;
     libraryKey=key;
     if(count)count.textContent=estimating?"Estimating difficulty…":matches.length+" of "+catalog.length;
@@ -159,7 +166,7 @@ export function mountGroupBeta(bridge){
       const add=action("+","Add "+t.title+" to playlist",async ()=>{
       if(packing||!canPick)return;
       if(t.official){if(!coordinator?.editQueue("add",t.id))emit("The playlist could not be updated.");return;}
-      if(!window.confirm("Share "+t.title+" with this private room when it plays? Only share music you have permission to share."))return;
+      if(!window.confirm("Share "+t.title+" with this private room when it plays? Its cover will be included if available and small enough. Only share content you have permission to share."))return;
       packing=true;paint();
       const session=epoch;
       try{
@@ -187,7 +194,7 @@ export function mountGroupBeta(bridge){
       if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
       if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
       if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
-      return songRow(row.title,controls,i===0,i===0?"Up next":"",resolveTrack(row.id));
+      return songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i]);
     }));
     el("groupQueueEmpty").hidden=rows.length>0;
   }
@@ -195,6 +202,7 @@ export function mountGroupBeta(bridge){
   if(scopeFilter)scopeFilter.onchange=changeFilters;
   if(sortFilter){
     sortFilter.onchange=changeFilters;
+    sortFilter.addEventListener("catalogupdate",()=>paint());
     sortFilter.addEventListener("ratingsupdate",()=>{if(sortFilter.value==="hardest"||sortFilter.value==="easiest")paint();});
   }
   ffa.onclick=()=>coordinator?.changeMode("ffa");

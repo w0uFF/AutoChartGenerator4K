@@ -41747,6 +41747,7 @@ async function addAlbumChapters() {
   else if (tab === "scores") renderScores();
   else if (tab === CAMPAIGN_PROFILES_TAB) campaignProfilePage.refreshCounts();
   if (partyInfo) renderPartyMode();
+  $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
 }
 void loadThree();
 void loadRunSummaryArchive();
@@ -41782,13 +41783,13 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=769");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=771");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
-    duelAudio:map.audio,color:"#dca780",roomOnly:true,duration:Math.max(...Object.values(map.charts).map(chart=>chart.duration))});
+    duelAudio:map.audio,artworkOverride:map.artwork??null,color:"#dca780",roomOnly:true,duration:Math.max(...Object.values(map.charts).map(chart=>chart.duration))});
   async function unpackGroupTrack(blob,meta){
     const map=await importNativeMapPack(new File([blob],"room-song.pfmap",{type:PACK_TYPE}));
     const [audioKey,setKey]=await Promise.all([roomAudioKey(map.audio),roomChartSetKey(map)]);
@@ -41802,7 +41803,7 @@ async function mountFourPlayerBeta() {
       try{
         const audio=await studioSourceFile(track);
         if(await roomAudioKey(audio)!==meta.audioKey)continue;
-        return roomTrack({...track,artist:track.subtitle,difficulties:track.chartNames,audio},"import:"+meta.key);
+        return roomTrack({...track,artist:track.subtitle,difficulties:track.chartNames,audio,artwork:track.artworkOverride??track.sourceArtwork??track.embeddedArtwork},"import:"+meta.key);
       }catch{}
     }
     return null;
@@ -41920,7 +41921,19 @@ async function mountFourPlayerBeta() {
       const audio=await studioSourceFile(track);
       const levels=roomDifficulties(track);
       const difficulties=Object.fromEntries(levels.map(slot=>[slot,difficultyName(track,slot)]));
-      const {blob,filename}=await createNativeMapPack({title:track.title,artist:track.subtitle,audio,charts:track.charts,difficulties});
+      const args={title:track.title,artist:track.subtitle,audio,charts:track.charts,difficulties};
+      const cover=track.artworkOverride??track.sourceArtwork??track.embeddedArtwork;
+      let packed=null;
+      if(cover&&audio.size<MAX_ROOM_TRACK_BYTES){
+        try{
+          const artwork=await normalizeTrackArtwork(cover);
+          if(artwork.size<=1024*1024){
+            const candidate=await createNativeMapPack({...args,artwork});
+            if(candidate.blob.size<=MAX_ROOM_TRACK_BYTES)packed=candidate;
+          }
+        }catch{}
+      }
+      const {blob,filename}=packed??await createNativeMapPack(args);
       const file=new File([blob],filename,{type:blob.type});
       roomTrackMetadata(file);
       return {file,levels,audioKey:await roomAudioKey(audio),setKey:await roomChartSetKey(track)};
