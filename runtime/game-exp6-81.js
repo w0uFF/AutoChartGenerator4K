@@ -8178,10 +8178,9 @@ function paintText(ctx2, node, style, owner) {
   if (previous) ctx2.fillText(node.substringData(start2, node.length - start2).trim(), previous.x, previous.y + previous.height / 2);
 }
 function recordedStageDogFrame(dog, pose, matched = true) {
-  const turnFit = STAGE_DOG_TURN_FIT[dog]?.poses[pose];
-  if (/^turn:(?:[0-9]|1[0-1])$/.test(pose || "") || Number.isInteger(turnFit) && primeStageDogTurn(dog)?.naturalWidth) {
-    const n = turnFit ?? Number(pose.slice(5)), rows = stageDogTurnRows(dog);
-    if (rows && n < 4 * rows) return { stem: "turns/" + dog, version: 1, columns: 4, rows, row: n >> 2, col: n % 4, singleDensity: true };
+  if (/^stance:(?:[0-9]|1[01])$/.test(pose || "") && STAGE_DOG_REACTION_ORDER.includes(dog)) {
+    const n = Number(pose.slice(7)), rows = stageDogHasFullChoreo(dog) ? 3 : 1;
+    if (n < 4*rows) return { stem: "stance/" + dog, version: 1, columns: 4, rows, row: n >> 2, col: n % 4, singleDensity: true };
   }
   if (/^flow:(?:[0-9]|1[0-5])$/.test(pose || "") && STAGE_DOG_REACTION_ORDER.includes(dog)) {
     const n = Number(pose.slice(5));
@@ -8231,7 +8230,7 @@ function makeRecordedStageDogs(root, actors) {
     if (!idle) return;
     asset(idle);
     if (!sprite.dataset.pose || !sprite.dataset.pose.startsWith("idle:") || actors.motion?.() === "animated") {
-      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0", "flow:0", ...(stageDogTurnRows(dog) ? ["turn:0"] : [])]) asset(recordedStageDogFrame(dog, pose));
+      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0", "flow:0", "stance:0"]) asset(recordedStageDogFrame(dog, pose));
     }
   }
   for (const sprite of actors()) loadActor(sprite);
@@ -34939,7 +34938,7 @@ function mountStageDogStudio(root, dialog) {
     const previewDog = dog === "random" ? randomPreview : dog;
     if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
-    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); primeStageDogTurn(previewDog); }
+    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); primeStageDogStance(previewDog); }
     sprite.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
@@ -34970,14 +34969,14 @@ function mountStageDogStudio(root, dialog) {
     explainDisabledDogControl(play,audioReason,audioHint);
     explainDisabledDogControl(shuffle,audioReason,audioHint);
     paintDogControlReason(audioHint,audioReason);
-    let col = 0, bar = -1, turn = false;
+    let col = 0, bar = -1;
     if (playing && track && enabled.checked && !still.checked && !stageDogReducedMotion.matches && !document.hidden) {
       if (source !== clock || dance?.track !== track) {
         source = clock;
         const chart = g?.chart ?? track.charts?.normal ?? track.charts?.hard ?? Object.values(track.charts ?? {})[0];
         dance = { clock, chart, track, stageDogSprite: sprite };
       }
-      ({ col, bar, turn } = stageDogCue(dance, clock.now()));
+      ({ col, bar } = stageDogCue(dance, clock.now()));
     }
     miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
     const motionReason = !enabled.checked ? "Turn on Show dogs to preview reactions." : still.checked ? "Turn off Keep dogs still to preview reactions." :
@@ -34987,13 +34986,13 @@ function mountStageDogStudio(root, dialog) {
     explainDisabledDogControl(tumble,motionReason,motionHint);
     paintDogControlReason(motionHint,motionReason);
     const wall = performance.now() / 1000;
-    const pose = miss.disabled ? "still" : playing ? turn || "dance" : "idle";
+    const pose = miss.disabled ? "still" : playing ? "dance" : "idle";
     const delay = reactionTier === 3 ? .65 : .40, age = wall - missAt;
     if (pose === "idle") col = stageDogIdleFrame(wall);
     const reacting = !miss.disabled && age >= 0 && age < delay;
     const recovery = Number.isFinite(missAt) && !miss.disabled && !reacting
       && paintStageDogRecovery(sprite, { tier: reactionTier, at:missAt + delay, frame:1 }, wall);
-    if (!recovery) paintDancer(sprite, col, bar, false, 0, reacting ? age : Infinity, reactionTier, pose, reacting, null, wall);
+    if (!recovery) paintDancer(sprite, col, bar, dance?.stageDogAccent, 0, reacting ? age : Infinity, reactionTier, pose, reacting, null, wall);
     raf = requestAnimationFrame(tick);
   }
   function setActive(value) {
@@ -35200,8 +35199,8 @@ function syncStageDog(g) {
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
   if (mode === "animated" && !stageDogReducedMotion.matches) {
-    primeStageDogTween(id); primeStageDogScale(id); primeStageDogFlow(id); primeStageDogTurn(id);
-    if (!peer.hidden) { primeStageDogTween(otherDog); primeStageDogScale(otherDog); primeStageDogFlow(otherDog); primeStageDogTurn(otherDog); }
+    primeStageDogTween(id); primeStageDogScale(id); primeStageDogFlow(id); primeStageDogStance(id);
+    if (!peer.hidden) { primeStageDogTween(otherDog); primeStageDogScale(otherDog); primeStageDogFlow(otherDog); primeStageDogStance(otherDog); }
   }
   if (!peer.hidden && peer.dataset.dog !== otherDog) {
     clearStageDogTween(peer);
@@ -35250,8 +35249,9 @@ function drawStageDog(g, time, countdownTime = null) {
     const dance = time >= 0 && (g.editorPreview || time < (state?.danceUntil ?? -Infinity));
     const idleOrigin = Number.isFinite(state?.danceUntil) ? state.danceUntil : 0;
     if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
-    const { col, bar, turn } = stageDogCue(g, time, strength, target.dataset.dog);
-    paintDancer(target, col, bar, false, variation, Infinity, 1, turn || "dance", false, null, time);
+    const { col, bar } = stageDogCue(g, time, strength);
+    const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
+    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity, 1, "dance", false, null, time);
   };
   draw(sprite, g.stageDogReactOwn, hp, 0);
   draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
@@ -35403,8 +35403,8 @@ const STAGE_DOG_ROUTINES = [
   [0,2,3,2,0,1,2,1],
   [0,1,2,1,0,2,3,2]
 ];
-function stageDogCue(g, time, hp = 1, dog = g.stageDogSprite?.dataset.dog) {
-  let col = 0, bar = -1, turn = false;
+function stageDogCue(g, time, hp = 1) {
+  let col = 0, bar = -1;
   if (time >= 0) {
     if (!g.beatGuides && g.stageDogGrid === undefined) {
       const period = 60 / g.chart?.bpm;
@@ -35439,28 +35439,15 @@ function stageDogCue(g, time, hp = 1, dog = g.stageDogSprite?.dataset.dog) {
         if (hp < .25) col = u < .5 ? 0 : 1;
         else if (hp < .55) col = u < .25 ? 0 : u < .5 ? 1 : u < .75 ? 2 : 1;
         else {
-          const phrase = Math.floor(beat / 4), step = Math.floor((beat % 4) * 2);
-          const currentDog = Math.max(0, STAGE_DOG_REACTION_ORDER.indexOf(dog));
-          const routine = STAGE_DOG_ROUTINES[(phrase + currentDog) % STAGE_DOG_ROUTINES.length];
+          const step = Math.floor((beat % meter) * 2) % 8;
+          const currentDog = STAGE_DOG_REACTION_ORDER.indexOf(g.stageDogSprite?.dataset.dog);
+          const routine = STAGE_DOG_ROUTINES[(bar + Math.max(0, currentDog)) % STAGE_DOG_ROUTINES.length];
           col = routine[step];
-          if (hp >= .55) {
-            const look = STAGE_DOG_TURN_LOOKS[dog];
-            const spin = look && (phrase + currentDog) % 2 === 1;
-            if (spin && step <= 5) {
-              col = 0;
-              if (step === 1) turn = "turn";
-              if (step === 2 || step === 3) turn = "rear";
-              if (step === 4) turn = "turn-exit";
-            } else if (!spin && step >= 1 && step <= 4) {
-              col = 0;
-              if (step === 2 || step === 3) turn = "turn";
-            }
-          }
         }
       }
     }
   }
-  return { col, bar, turn };
+  return { col, bar };
 }
 const STAGE_DOG_SCALE_FRAMES = {"beauceron":[3,2,["0:3","4:3","tween:4","tween:5"]],"corgi":[3,2,["0:3","2:3","tween:4","tween:5"]],"husky":[3,1,["1:3","2:3"]],"beagle":[3,2,["0:3","4:3","tween:4","tween:5"]],"swiss":[3,2,["0:3","2:3","tween:4","tween:5"]],"aussie":[3,2,["0:3","2:3","tween:4","tween:5"]],"malinois":[3,2,["0:3","4:3","tween:4","tween:5"]],"staffie":[3,2,["0:3","4:3","tween:4","tween:5"]]};
 const stageDogScaleImages = new Map();
@@ -35528,27 +35515,23 @@ function primeStageDogFlow(id) {
   }
   return img;
 }
-const STAGE_DOG_TURN_LOOKS = {
-  beauceron:["2:0","3:0"], collie:["3:0","2:0"], beagle:["2:0","3:0"],
-  swiss:["1:3"], aussie:["1:3"], malinois:["2:0","3:0"], staffie:["2:0","3:0"]
-};
-const STAGE_DOG_TURN_FIT = {
-  corgi:{rows:2, start:0, poses:{"1:0":4}},
-  aussie:{rows:3, start:4, poses:{"1:0":8,"1:3":9}}
-};
-function stageDogTurnRows(id) {
-  return STAGE_DOG_TURN_FIT[id]?.rows ?? (STAGE_DOG_TURN_LOOKS[id]?.[1] ? 3 : STAGE_DOG_TURN_LOOKS[id] ? 1 : 0);
+const stageDogStanceImages = new Map(), STAGE_DOG_STANCE_PAIRS = ["01","02","03","12","13","23"];
+function stageDogHasFullChoreo(id) {
+  return ["beauceron","collie","beagle","malinois","staffie"].includes(id);
 }
-const stageDogTurnImages = new Map();
-function primeStageDogTurn(id) {
-  if (!STAGE_DOG_REACTION_ORDER.includes(id) || !stageDogTurnRows(id)) return null;
-  let img = stageDogTurnImages.get(id);
+function primeStageDogStance(id) {
+  if (!STAGE_DOG_REACTION_ORDER.includes(id)) return null;
+  let img = stageDogStanceImages.get(id);
   if (!img) {
     img = new Image();
-    img.src = new URL("../assets/side-stage/turns/" + id + ".webp?v=1", import.meta.url).href;
-    stageDogTurnImages.set(id,img);
+    img.src = new URL("../assets/side-stage/stance/" + id + ".webp?v=1", import.meta.url).href;
+    stageDogStanceImages.set(id,img);
   }
   return img;
+}
+function stageDogStanceRow(id,key) {
+  const row = Number(key[0]);
+  return row < (stageDogHasFullChoreo(id) ? 4 : 2) ? row : 0;
 }
 function paintStageDogFlowFrame(sprite, frame, img, kind = "flow", rows = 4) {
   clearStageDogScale(sprite);
@@ -35562,98 +35545,51 @@ function paintStageDogFlowFrame(sprite, frame, img, kind = "flow", rows = 4) {
   sprite.style.backgroundSize = "400% " + rows*100 + "%";
   sprite.style.backgroundPosition = (frame % 4) * 100 / 3 + "% " + (rows > 1 ? (frame >> 2) * 100 / (rows - 1) : 0) + "%";
 }
-function stageDogTurnPath(id, from, to) {
-  const neutral = "0:0", profile = "1:0", look = STAGE_DOG_TURN_LOOKS[id];
-  const turnReady = primeStageDogTurn(id)?.naturalWidth, fit = turnReady && STAGE_DOG_TURN_FIT[id];
-  const edges = [fit ? [neutral,profile,[0,1,2,3].map(n=>n+fit.start),"turn",fit.rows] : [neutral,profile,[0,14,15,1],"flow",4]];
-  if (look && turnReady) {
-    const [back, exit] = look, rows = stageDogTurnRows(id);
-    edges.push([profile,back,[0,1,2,3],"turn",rows]);
-    if (exit) edges.push([back,exit,[4,5,6,7],"turn",rows], [exit,neutral,[8,9,10,11],"turn",rows]);
-  }
-  if (/^0:[1-3]$/.test(from)) from = neutral;
-  if (/^0:[1-3]$/.test(to)) to = neutral;
-  const direct = (a,b) => {
-    for (const [source,target,frames,kind,rows] of edges) {
-      if (source===a && target===b) return { frames,kind,rows,target };
-      if (source===b && target===a) return { frames:frames.slice().reverse(),kind,rows,target:source };
-    }
-    return null;
-  };
-  const path = direct(from,to);
-  if (path) return path;
-  for (const next of [profile,look?.[1],look?.[0],neutral]) {
-    if (next && direct(next,to)) {
-      const first = direct(from,next);
-      if (first) return first;
-    }
-  }
-  return null;
-}
-function stageDogSolidDanceFrame(sprite,key) {
-  const [row,col] = key.split(":").map(Number);
-  const maxRow = ["beauceron","malinois","beagle","collie","staffie"].includes(sprite.dataset.dog) ? 4 : 2;
-  clearStageDogScale(sprite);
-  const id = sprite.dataset.dog, fit = STAGE_DOG_TURN_FIT[id], tile = fit?.poses[key], img = tile != null && primeStageDogTurn(id);
-  if (img?.naturalWidth) {
-    sprite.dataset.scaleFrame = "true";
-    sprite.style.backgroundImage = 'url("' + img.src + '")';
-    sprite.style.backgroundSize = "400% " + fit.rows*100 + "%";
-    sprite.style.backgroundPosition = (tile % 4)*100/3 + "% " + (tile >> 2)*100/(fit.rows-1) + "%";
-  } else if (!paintStageDogScale(sprite,key)) sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / maxRow * 100) + "%";
-  sprite.dataset.pose = key;
-}
 function drawStageDogTween(sprite,key,time) {
   if (!Number.isFinite(time)) { clearStageDogTween(sprite); return false; }
+  if (sprite.dataset.pose?.startsWith("flow:") && !stageDogTweens.has(sprite)) {
+    clearStageDogTween(sprite);
+    sprite.dataset.pose = "0:0";
+    if (key === "0:0") delete sprite.dataset.pose;
+  }
   let old = sprite.dataset.pose ?? "";
   const id = sprite.dataset.dog;
   let pending = stageDogTweens.get(sprite);
-  if (pending && (pending.id !== id || time < pending.start)) {
+  if (pending && (pending.id !== id || pending.target !== key || time < pending.start || time >= pending.end)) {
+    old = pending.target;
     clearStageDogTween(sprite);
     pending = null;
   }
-  if (pending && time >= pending.end) {
-    clearStageDogTween(sprite);
-    stageDogSolidDanceFrame(sprite,pending.target);
-    return true;
-  }
   if (!pending) {
-    if (old.startsWith("flow:") || old.startsWith("turn:")) {
-      clearStageDogTween(sprite);
-      old = "0:0";
-      stageDogSolidDanceFrame(sprite,old);
-    }
     if (old === key) return false;
-    const frontOld = /^0:[0-3]$/.test(old), frontKey = /^0:[0-3]$/.test(key);
-    // Finish the planted stance before a swivel, even if a hit starts dancing mid-phrase.
-    if (!frontKey && !/^\d:\d$/.test(old)) {
-      stageDogSolidDanceFrame(sprite,"0:0");
-      return true;
-    }
-    if (!frontKey && frontOld && old !== "0:0") key = "0:0";
-    if (!(frontOld && /^0:[0-3]$/.test(key))) {
-      const path = stageDogTurnPath(id,old,key);
-      const img = path && (path.kind === "flow" ? primeStageDogFlow(id) : primeStageDogTurn(id));
-      if (!img?.naturalWidth) return false;
-      pending = { id, ...path, image:img, start:time, end:time + .108 };
-    } else {
-      const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
-      const img = step === 2 ? primeStageDogFlow(id) : primeStageDogTween(id);
-      if (!img?.naturalWidth || step < 0) return false;
-      if (step === 2) {
-        pending = {id, target:key, start:time, end:time+.102, frames:old==="0:0"?[12,13]:[13,12], kind:"flow", rows:4, image:img};
+    const valid = /^[0-4]:[0-3]$/;
+    const from = valid.test(old) ? stageDogStanceRow(id,old) : 0, to = stageDogStanceRow(id,key);
+    if (valid.test(old) && from !== to) {
+      const img = primeStageDogStance(id), rows = stageDogHasFullChoreo(id) ? 3 : 1;
+      const pair = STAGE_DOG_STANCE_PAIRS.indexOf([from,to].sort().join(""));
+      if (pair < 0 || !img?.naturalWidth) return false;
+      const first = pair*2;
+      pending = { id, target:key, start:time, end:time+.058, frames:from < to ? [first,first+1] : [first+1,first], image:img, kind:"stance", rows };
+    } else if (/^0:[0-3]$/.test(old) && /^0:[0-3]$/.test(key)) {
+      if ([old,key].sort().join("/") === "0:0/0:3") {
+        const image = primeStageDogFlow(id);
+        if (!image?.naturalWidth) return false;
+        pending = {id, target:key, start:time, end:time+.04, frames:[old === "0:0" ? 12 : 13], image};
       } else {
-        pending = {id, target:key, start:time, end:time+.086, step, image:img};
-        clearStageDogScale(sprite);
-        sprite.dataset.tween = "true";
-        sprite.dataset.pose = "tween:" + step;
-        if (!paintStageDogScale(sprite,sprite.dataset.pose)) {
-          sprite.style.backgroundImage = 'url("' + img.src + '")';
-          sprite.style.backgroundSize = "300% 200%";
-          sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
-        }
+      const img = primeStageDogTween(id);
+      const step = STAGE_DOG_TWEEN_PAIRS.indexOf([old.at(-1),key.at(-1)].sort().join(""));
+      if (step < 0 || step === 2 || !img?.naturalWidth) return false;
+      pending = { id, target:key, start:time, end:time + .075, step, image:img };
+      clearStageDogScale(sprite);
+      sprite.dataset.tween = "true";
+      sprite.dataset.pose = "tween:" + step;
+      if (!paintStageDogScale(sprite,sprite.dataset.pose)) {
+        sprite.style.backgroundImage = 'url("' + img.src + '")';
+        sprite.style.backgroundSize = "300% 200%";
+        sprite.style.backgroundPosition = (step % 3) * 50 + "% " + Math.floor(step / 3) * 100 + "%";
       }
-    }
+      }
+    } else return false;
     stageDogTweens.set(sprite,pending);
   }
   if (pending.frames) {
@@ -35677,15 +35613,24 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
     return;
   }
   if (sprite.hasAttribute("data-idle")) delete sprite.dataset.idle;
-  const look = STAGE_DOG_TURN_LOOKS[id];
-  const ready = look && primeStageDogTurn(id)?.naturalWidth;
-  const aiming = pose === "turn" || pose === "rear" || pose === "turn-exit";
-  const key = aiming && primeStageDogFlow(id)?.naturalWidth
-    ? pose === "rear" && ready ? look[0] : pose === "turn-exit" && ready ? look[1] || "1:0" : "1:0"
-    : "0:" + col;
+  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id), phrase = bar + variation;
+  const extra = full ? 4 : 2;
+  let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
+  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
+  if (bar >= 0 && (phrase % 8 === 1 || !full && phrase % 8 === 6)) row = extra;
+  // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
+  const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
+  if (profile) {
+    if (id === "aussie" && col % 2) col--;
+    if (["beagle", "staffie"].includes(id) && col === 2) col = 1;
+  }
+  const key = row + ":" + col;
   if (drawStageDogTween(sprite,key,time)) return;
   if (key === sprite.dataset.pose && !sprite.hidden) return;
-  stageDogSolidDanceFrame(sprite,key);
+  clearStageDogScale(sprite);
+  if (paintStageDogScale(sprite,key)) { sprite.dataset.pose=key; return; }
+  sprite.style.backgroundPosition = (col / 3 * 100) + "% " + (row / extra * 100) + "%";
+  sprite.dataset.pose = key;
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function syncBeatGuides(g) {
@@ -35996,6 +35941,8 @@ async function openDogPlacement(draft) {
   controls.className = "dog-hud-placement";
   controls.setAttribute("aria-label", "Solo dog placement");
   controls.innerHTML = `<strong>Place your stage dog</strong><small>Live playfield preview · No score recorded</small>
+    <label>Preview dog <select data-dog-preview-choice aria-describedby="dogPlacementChoiceHelp"></select></label>
+    <small id="dogPlacementChoiceHelp">Trying a dog here won’t change your companion.</small>
     <p role="status">Drag the dog or use the position sliders.</p>
     <label>Left / right <input type="range" min="0" max="100" step="1" data-dog-axis="x"></label>
     <label>Top / bottom <input type="range" min="0" max="100" step="1" data-dog-axis="y"></label>
@@ -36004,6 +35951,9 @@ async function openDogPlacement(draft) {
     <button type="button" class="secondary" data-dog-placement="cancel">Cancel</button>
     <button type="button" class="primary" data-dog-placement="keep">Keep placement</button></div>`;
   root.append(controls);
+  const previewDog = controls.querySelector("[data-dog-preview-choice]");
+  for (const [id,name] of STAGE_DOGS) previewDog.append(new Option(name,id));
+  previewDog.value = stageDogForGame(g);
   const status = controls.querySelector("p"), sliderX = controls.querySelector('[data-dog-axis=x]'), sliderY = controls.querySelector('[data-dog-axis=y]');
   const play = controls.querySelector('[data-dog-placement=play]');
   const sliderSize = controls.querySelector("[data-dog-size]"), sizeValue = controls.querySelector("[data-dog-size-value]");
@@ -36072,6 +36022,13 @@ async function openDogPlacement(draft) {
   const cancel = controls.querySelector('[data-dog-placement=cancel]');
   const keep = controls.querySelector('[data-dog-placement=keep]');
   play.onclick = () => setRunning(!running);
+  previewDog.onchange = () => {
+    g.dogPlacement.stageDog = stageDogId(previewDog.value);
+    g.stageDogGrid = undefined;
+    syncStageDog(g);
+    paint();
+    if (!running) draw(performance.now());
+  };
   cancel.onclick = () => liveDogPlacementClose(false);
   keep.onclick = () => liveDogPlacementClose(true);
   dog.addEventListener("pointerdown", dragDown);
@@ -40692,6 +40649,7 @@ window.addEventListener("keydown", (e) => {
     openSettings();
     return;
   }
+  if (game?.dogPlacement) return;
   if (e.code === "Space" && game && !game.replay && !liveHudEditor && !modal.open && !settingsModal.open && !game.ended && (!game.paused || game.resumeDeadline != null)) {
     e.preventDefault();
     return;
