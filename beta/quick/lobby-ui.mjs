@@ -17,7 +17,7 @@ export function mountGroupBeta(bridge){
     modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
-    trackField=el("groupTrackField"), title=el("groupTrackName"), multiplayer=panel.closest("#multiplayerView");
+    trackField=el("groupTrackField"), title=el("groupTrackName"), selectedArtwork=el("groupSelectedArtwork"), multiplayer=panel.closest("#multiplayerView");
   const menu=panel.closest("main");
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),preferences:()=>bridge.roomVolume?.()??.6}):null;
@@ -186,7 +186,7 @@ export function mountGroupBeta(bridge){
     multiplayer.addEventListener("roomvolumeupdate",()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));});
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
-  let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="";
+  let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="", selectedArtworkId=null;
   const libraryAccess=el("groupReadOnlyLibrary");
   const legacyDifficulty=difficulty.tagName==="SELECT";
   const artworkIds=new WeakMap();
@@ -203,6 +203,10 @@ export function mountGroupBeta(bridge){
     const image=document.createElement("img");
     image.className="mini-cover-image";
     image.alt="";image.hidden=true;image.loading="lazy";image.decoding="async";
+    image.onerror=()=>{
+      image.hidden=true;
+      art.classList.remove("has-cover","has-album-cover");
+    };
     art.append(image);
     if(track){
       art.style.setProperty("--c",track.color||"#b68e75");
@@ -395,6 +399,17 @@ export function mountGroupBeta(bridge){
     const own=rows.find(p=>p.seat===seat);
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
     title.textContent=activeSong()?.title??track?.title??"Nothing selected yet";
+    const artKey=trackArtworkId(track);
+    if(selectedArtwork&&artKey!==selectedArtworkId){
+      selectedArtworkId=artKey;
+      selectedArtwork.toggleAttribute("data-track-art",Boolean(track));
+      if(track)selectedArtwork.replaceChildren(artwork(track));
+      else {
+        const placeholder=document.createElement("span");
+        placeholder.textContent="♪";
+        selectedArtwork.replaceChildren(placeholder);
+      }
+    }
     const options=levels(track), isLobby=view.phase==="lobby";
     const choices=options.length?bridge.difficultyCards?.(track)??{}:{};
     const signature=JSON.stringify(options.map(id=>[id,choices[id]?.name]));
