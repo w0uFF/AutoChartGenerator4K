@@ -1,0 +1,9 @@
+# WuffBeat beta release notes
+
+The public release history lives in [patch-notes.html](../patch-notes.html). The game loads that archive in its Patch Notes screen. Write player-facing copy in English.
+
+1. **Start with what is playable today.** Keep the recap above the version links and accurate for the current public build. Name unfinished features as experimental, and leave out unreleased branches, preview-only features, and unverified promises. The recap is not a version entry; the mascot stays on the newest dated note.
+2. **Version builds independently from notes.** Increment the game version when shipping changes. Do not publish a note for every version or create a note just to fill a gap. Ship a note when a coherent batch gives players something meaningful to try or know. An urgent, player-impacting hotfix can have its own entry.
+3. **Group small changes.** Put related changes in one concise, newest-first entry with a version or a version range. Use a short title, a compact “At a glance,” and optional “Full details” for the instructions or caveats players need. Version buttons show only the version or range, never the title. Do not call a fix an addition, or include trivial polish, internal work, or changes the maintainer asked to omit.
+4. **Preserve links when consolidating.** Keep every previously published `#vX-YY` as a unique ID, using an alias at the start of the merged card when needed. Use one index button for the batch. Do not rewrite version numbers, break old links, or imply later behavior shipped in an earlier build.
+5. **Check the Guide and verify.** If the change affects controls, gameplay rules, or where players find a feature, update the Player Guide as part of the same release. Verify the in-game Patch Notes and text-only archive, old and new deep links, mobile layout, and the latest note’s mascot. After deployment, report the verified player-facing changes in chat.
