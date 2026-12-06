@@ -12,7 +12,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
   return ({onRoster=()=>{},onPeerState=()=>{},onData=()=>{},onError=()=>{}}={})=>{
     const ctrl=new AbortController(), slots=new Map();
     const id=crypto.randomUUID();
-    let seat=null,nickname="",code="",revision=0,peers=[],closed=false;
+    let seat=null,nickname="",nicknameReady=null,code="",revision=0,peers=[],closed=false;
     const wave=() => onRoster({code,seat,revision:++revision,peers:peers.map(p=>({...p}))});
     const control=(link,op,data={})=>sendAt(link,{quickGroup:1,op,...data});
     function sendAt(link,payload){
@@ -29,17 +29,30 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       for(const link of slots.values())if(link.ready)control(link,"roster",{peers});
       wave();
     }
+    function dropHostLink(link,state){
+      if(link.removed)return;
+      link.removed=true;link.ready=false;
+      peers=peers.filter(p=>p.seat!==link.seat);
+      onPeerState(link.seat,state);fanout();
+    }
     function addChannel(link,role){
       if(closed)return;
       const channel=openRelay({code:link.code,token:link.token,role});link.channel=channel;
       channel.addEventListener("open",()=>{
-        if(role==="guest")control(link,"hello",{id,name:nickname});
+        if(role!=="guest")return;
+        if(!nicknameReady){control(link,"hello",{id,name:nickname});return;}
+        onPeerState(0,"prepared");
+        void nicknameReady.then(chosen=>{
+          if(!closed&&chosen!==null)control(link,"hello",{id,name:nameOf(chosen)});
+        });
       });
       channel.addEventListener("message",e=>{
         if(closed||link.removed||typeof e.data!=="string"||e.data.length>8000)return;
         let m;
         try{m=JSON.parse(e.data);}catch{return;}
         if(!m||typeof m!=="object")return;
+        if(role==="guest"&&m.quickGroup===1&&m.op==="room-closed"){onPeerState(0,"closed");return;}
+        if(role==="host"&&m.quickGroup===1&&m.op==="leaving"&&link.ready){dropHostLink(link,"closed");return;}
         if(role==="host"&&m.quickGroup===1&&m.op==="hello"&&!link.ready&&ID.test(m.id)&&!peers.some(p=>p.id===m.id)){
           link.ready=true;link.id=m.id;
           peers=[...peers,{seat:link.seat,id:m.id,name:nameOf(m.name)}].sort((a,b)=>a.seat-b.seat);
@@ -56,11 +69,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       channel.addEventListener("close",()=>{
         if(closed||link.removed)return;
         if(role==="guest"){link.ready=false;onPeerState(0,"closed");onError(Error("The host connection closed."));}
-        else {
-          const wasReady=link.ready;link.ready=false;
-          peers=peers.filter(p=>p.seat!==link.seat);
-          onPeerState(link.seat,wasReady?"closed":"failed");fanout();
-        }
+        else dropHostLink(link,link.ready?"closed":"failed");
       },{once:true});
     }
     async function waitToPair(link,role){
@@ -106,11 +115,11 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         for(const link of slots.values())watch(link,"host");
         return {seat,code};
       },
-      async join(input,name){
+      async join(input,name,confirmNickname=null){
         if(closed||seat!==null)throw Error("Close the current room first.");
         const invites=String(input??"").trim().toUpperCase().split(" / ");
         if(invites.length>3||new Set(invites).size!==invites.length||!invites.every(value=>CODE.test(value)))throw Error("This invitation is invalid.");
-        nickname=nameOf(name);
+        nickname=nameOf(name);nicknameReady=confirmNickname;
         for(const invite of invites){
           let response;
           try{response=await signal("join",{code:invite},ctrl.signal);}
@@ -142,6 +151,11 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       async close(){
         if(closed)return;
         closed=true;ctrl.abort();
+        const active=[...slots.values()].filter(link=>link.ready&&control(link,seat===0?"room-closed":"leaving"));
+        // Allow queued encryption and WebSocket frames to leave before closing the relay.
+        if(active.length)for(let step=0;step<12&&active.some(link=>link.channel.bufferedAmount>0);step++){
+          await new Promise(resolve=>setTimeout(resolve,15));
+        }
         for(const link of slots.values())link.channel?.close();
         if(seat===0)await Promise.allSettled([...slots.values()].map(l=>signal("close",{code:l.code,token:l.token})));
       }

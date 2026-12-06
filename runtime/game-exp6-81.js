@@ -1,5 +1,5 @@
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
-import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=766";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=774";
 import { mountDuoLobbyUI, showDuoLobbyDogs } from "../beta/quick/duo-lobby-ui.mjs?v=766";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
@@ -37549,6 +37549,13 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     if (/^#v[0-9]+(?:-[0-9]+)+$/.test(url2.hash)) url2.hash = "";
     if (url2.href !== location.href) history.replaceState(history.state, "", url2);
   }
+  if (pageChanged && tab === "multiplayer") {
+    const roomUrl=new URL(location.href);
+    if(roomUrl.searchParams.get("view")==="multiplayer"){
+      roomUrl.searchParams.delete("view");
+      history.replaceState(history.state,"",roomUrl);
+    }
+  }
   if (pageChanged && tab === "guide") {
     guideCaptureLane = -1;
     const guideUrl = new URL(location.href);
@@ -39473,7 +39480,7 @@ async function start(options2 = {}) {
   let backgroundArt;
   try {
     const buffer = await decode(t);
-    if (token !== loadToken) return;
+    if (token !== loadToken || group?.active?.()===false) return;
     if (options2.campaignHandoff) closeModal();
     const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
     soundFx.stop();
@@ -39499,6 +39506,7 @@ async function start(options2 = {}) {
     const savedModel = replayStudioModel(savedAppearance?.noteShape);
     const replayNotes = savedModel ? loadSkin(STARTER_SIGNAL_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
     const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
+    if(group?.active?.()===false){clock.dispose();exitGame();return;}
     let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay), online?.look);
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
@@ -39546,6 +39554,7 @@ async function start(options2 = {}) {
     stage.mobileReduced = Boolean(frameBudget?.reduced);
     $("game").toggleAttribute("data-mobile-lite", stage.mobileReduced);
     set("rendererStatus", mobileRender ? "Mobile performance \xB7 " + stage.kind : stage.kind);
+    if(group?.active?.()===false){backgroundArt?.revoke();clock.dispose();exitGame();return;}
     game = {
       track: t,
       diff: d,
@@ -41784,7 +41793,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=773");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=774");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41980,7 +41989,7 @@ async function mountFourPlayerBeta() {
       }finally{pc.close();}
     }
   });
-  if(new URLSearchParams(location.hash.slice(1)).has("group"))tabTo("multiplayer",{focus:false});
+  if(new URLSearchParams(location.search).get("view")==="multiplayer"||new URLSearchParams(location.hash.slice(1)).has("group"))tabTo("multiplayer",{focus:false});
   const profileSnapshot=id=>{
     const slot=campaignSlots().slots.find(p=>p.id===id);
     if(!slot)return null;
@@ -41989,6 +41998,7 @@ async function mountFourPlayerBeta() {
   };
   mountGroupBeta({
     createTransport,
+    showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
     chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
@@ -42123,7 +42133,10 @@ async function mountFourPlayerBeta() {
         $("groupResultsRows").append(li);
       }
     },
-    abort(){if(game?.group){exitGame();tabTo("multiplayer");}}
+    abort(){
+      if(game?.group){exitGame();tabTo("multiplayer");}
+      else if(tab==="multiplayer"){if(settingsModal.open)closeSettings();if(modal.open)closeModal();}
+    }
   });
 }
 if (groupRoomEnabled) {
