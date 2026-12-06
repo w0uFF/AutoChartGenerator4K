@@ -35261,7 +35261,7 @@ function campaignDogId(slot) {
 function campaignSaveForGame(g) {
   if (!g || g.replay || g.editorPreview || g.studioReturn) return null;
   if (g.campaignSave) return g.campaignSave;
-  const saveId = g.online && g.track.partyCampaign?.saveId;
+  const saveId = g.group?.campaignProfile?.id ?? (g.online && g.track.partyCampaign?.saveId);
   return saveId ? store.campaignSaves?.slots?.find((slot) => slot.id === saveId) ?? null : null;
 }
 function normalizeReplayCompanion(value) {
@@ -37197,19 +37197,21 @@ function setPartyLobbyMode(mode, { fromPeer = false } = {}) {
   }
   renderPartyMode();
 }
-function openRoomCampaignProfile() {
-  if (!partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
+function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
+  const valid = groupValid ?? (() => Boolean(partyInfo && partyLobbyMode === "coop"));
+  if (!valid() || tab !== "multiplayer" ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
   const { slots, activeId } = campaignSlots();
   const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
   coopProfilePromptPending = false;
   function useProfile(slot) {
-    if (!slot || !partyInfo || partyLobbyMode !== "coop") return;
+    if (!slot || !valid()) return;
     campaignPageChoice.select(slot.id);
     coopStageId = "";
     coopStageKey = "";
     if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
     closeModal();
+    if (onPicked) {onPicked(slot);$("groupCampaignChooseProfile")?.focus({preventScroll:true});return;}
     renderPartyMode();
     $("roomCoopProfile")?.focus({ preventScroll: true });
   }
@@ -37256,7 +37258,7 @@ function openRoomCampaignProfile() {
     };
     create.onsubmit = (event) => {
       event.preventDefault();
-      if (!partyInfo || partyLobbyMode !== "coop") return;
+      if (!valid()) return;
       if (!nickname.value.trim() || !validCampaignCompanionChoice(companion.value)) {
         set("roomCreateProfileError", "Enter a profile name and choose a companion.");
         return;
@@ -37501,7 +37503,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=766", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=767", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40624,6 +40626,7 @@ function finish() {
   g.ended = true;
   g.clock.pause();
   if (g.group) {
+    g.group.campaignResult=r;
     g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo});
     return;
   }
@@ -41778,7 +41781,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=766");
+  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=767");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41883,8 +41886,18 @@ async function mountFourPlayerBeta() {
     }
   });
   if(new URLSearchParams(location.hash.slice(1)).has("group"))tabTo("multiplayer",{focus:false});
+  const profileSnapshot=id=>{
+    const slot=campaignSlots().slots.find(p=>p.id===id);
+    if(!slot)return null;
+    const available=tracks.filter(t=>t.official&&canPickRoomTrack(t)&&campaignPartyAccess(t,slot));
+    return {id:slot.id,name:playerName(slot.nickname),stages:available.map(t=>t.id)};
+  };
   mountGroupBeta({
     createTransport,
+    listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
+    profileSnapshot,
+    chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
+    closeProfile(){if(modal.open&&$("roomChooseProfileTitle"))closeModal();},
     listTracks:listGroupTracks,getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
     nickname:()=>playerName(store.settings.nickname),
     async pack(track){
@@ -41903,7 +41916,9 @@ async function mountFourPlayerBeta() {
       if(track.roomOnly)track.buffer=buffer;
     },
     async begin(round, callbacks){
-      if(game||busy||partyInfo)throw Error("Leave the current activity before joining the group test.");
+      if(game?.group&&game.ended)exitGame();
+      if(game||busy||partyInfo)throw Error("Leave the current activity before starting the room match.");
+      if(round.mode==="coop"&&!profileSnapshot(callbacks.campaignProfile?.id)?.stages.includes(round.track))throw Error("That stage is locked on your Campaign profile.");
       const track=callbacks.roomTrack??groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
       if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Refresh and rejoin the room.");
       if(tab!=="multiplayer")tabTo("multiplayer");
@@ -41914,14 +41929,37 @@ async function mountFourPlayerBeta() {
     waitForResults(){
       const g=game;
       if(!g?.group)return;
-      modalOpen('<span class="eyebrow">FREE FOR ALL · TEST BUILD</span><h2>Round complete</h2><p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>',
+      modalOpen('<span class="eyebrow">WUFFBEAT MULTIPLAYER</span><h2>Round complete</h2><p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>',
         {groupQuitResult:g.group.leave});
     },
-    results(rows,seat,number){
+    results(rows,seat,number,{back}={}){
       const g=game;
       if(!g?.group)return;
-      modalOpen('<span class="eyebrow">FREE FOR ALL · TEST BUILD</span><h2>Group results</h2><ol class="group-results-list" id="groupResultsRows"></ol><div class="modal-actions"><button type="button" class="primary" id="groupBackToLobby">Back to group lobby</button></div>',
-        {groupBackToLobby:()=>{exitGame();tabTo("multiplayer");$("groupBetaReady").focus();}});
+      const isCoop=g.group.mode==="coop";
+      const passed=isCoop&&rows.length>=2&&rows.every(row=>row.state==="finished"&&meetsCoopTarget(row.result));
+      let progressSaved=false;
+      if(passed&&!g.group.progressSaved){
+        const record=g.group.campaignResult, slot=campaignSaveForGame(g);
+        if(slot&&record&&campaignPartyAccess(g.track,slot)){
+          commitCampaignRun(slot,g.track.id,g.diff,g.chart,record);
+          recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
+          updateCampaignRewards(store,tracks);
+          progressSaved=save();
+          g.group.progressSaved=true;
+        }
+      }
+      const retry=isCoop&&!passed;
+      const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
+      const modeLabel=isCoop?"CAMPAIGN CO-OP":"FREE-FOR-ALL";
+      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?"Stage cleared":"Stage not cleared":"Group results"}</h2>
+        ${isCoop?`<p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The room cleared the stage. Check your profile before closing this tab.":"Everyone needs at least 75% accuracy. Keep this stage and choose a difficulty to try again."}</p>`:""}
+        <ol class="group-results-list" id="groupResultsRows"></ol>
+        ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
+        <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
+        {groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
+      if(retry){
+        const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
+      }
       for(const row of rows){
         const li=document.createElement("li"), player=document.createElement("strong"), stats=document.createElement("span");
         player.textContent=row.name+(row.seat===seat?" (you)":"");

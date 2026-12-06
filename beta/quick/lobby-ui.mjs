@@ -1,4 +1,4 @@
-import {createGroupMatch,GROUP_QUEUE_LIMIT} from "../group/match/group-match.mjs?v=766";
+import {createGroupMatch,GROUP_QUEUE_LIMIT} from "../group/match/group-match.mjs?v=767";
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 const el=id=>document.getElementById(id);
@@ -10,9 +10,13 @@ export function mountGroupBeta(bridge){
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
     search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
     share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
+    modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
+    profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
     trackField=el("groupTrackField"), title=el("groupTrackName"), multiplayer=panel.closest("#multiplayerView");
   const originalCreate=create.onclick;
+  const legacyButton=el("legacyCreateRoom");
+  if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
   const shared=new URLSearchParams(location.hash.slice(1)).get("group")??"";
   const sharedCodes=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/.test(shared)?shared.split(".").join(" / "):"";
   if(sharedCodes){
@@ -23,7 +27,7 @@ export function mountGroupBeta(bridge){
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
-  let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null;
+  let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null, selectedProfile=null, shownMode=null;
   const downloaded=new Map(), queuedSources=new Map(), queuedFiles=new Map();
   const resolveTrack=id=>downloaded.get(id)??queuedSources.get(id)??bridge.getTrack(id);
   const localLibrary=()=>bridge.listTracks();
@@ -146,6 +150,51 @@ export function mountGroupBeta(bridge){
     el("groupQueueEmpty").hidden=rows.length>0;
   }
   search.oninput=()=>paint();
+  ffa.onclick=()=>coordinator?.changeMode("ffa");
+  coop.onclick=()=>coordinator?.changeMode("coop");
+  const pickProfile=()=>bridge.chooseProfile?.(profile=>{
+    if(lastView?.mode!=="coop"||lastView?.phase!=="lobby")return;
+    selectedProfile=profile;
+    coordinator?.setCampaignAccess(profile.stages);
+    paint();
+  },()=>lastView?.mode==="coop"&&lastView.phase==="lobby");
+  profileButton.onclick=pickProfile;
+  stagePicker.onchange=()=>{
+    if(stagePicker.value&&!coordinator?.editQueue("add",stagePicker.value))emit("Choose a stage unlocked by everyone.");
+  };
+  function paintCampaign(view,own,isHost){
+    const isCoop=view.mode==="coop", activeRoom=view.phase==="lobby";
+    modeBar.dataset.mode=isCoop?"coop":"ffa";
+    ffa.setAttribute("aria-pressed",String(!isCoop));coop.setAttribute("aria-pressed",String(isCoop));
+    for(const button of [ffa,coop])button.disabled=!isHost||!activeRoom;
+    el("groupModeHint").textContent=isHost?"Choose how the room plays. The invite link stays the same.":"The host chooses how the room plays.";
+    profilePanel.hidden=!isCoop;
+    el("groupPlaylistPicker").hidden=isCoop;
+    if(shownMode!==view.mode){
+      shownMode=view.mode;
+      selectedProfile=null;
+      if(isCoop)queueMicrotask(()=>{if(lastView?.mode==="coop"&&!selectedProfile)pickProfile();});
+      else bridge.closeProfile?.();
+    }
+    if(!isCoop)return;
+    const available=view.members.filter(p=>p.connected);
+    const allProfiles=available.every(p=>Array.isArray(p.unlockedStages));
+    const stages=allProfiles?bridge.listStages().filter(t=>available.every(p=>p.unlockedStages.includes(t.id))):[];
+    const key=stages.map(t=>t.id).join("|");
+    if(stagePicker.dataset.key!==key){
+      stagePicker.dataset.key=key;
+      stagePicker.replaceChildren(new Option("Choose a stage",""),...stages.map(t=>new Option(t.title,t.id)));
+    }
+    stagePicker.value=stages.some(t=>t.id===view.track)?view.track:"";
+    stagePicker.disabled=!isHost||!activeRoom||!stages.length;
+    stagePicker.parentElement.hidden=!isHost;
+    profileButton.disabled=!activeRoom;
+    profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
+    el("groupCampaignProfileName").textContent=selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
+    el("groupCampaignHelp").textContent=!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile.":
+      !stages.length?"No stages are unlocked by everyone. Try an earlier profile.":view.track&&!stages.some(t=>t.id===view.track)?"That stage is locked for someone. The host can choose another stage.":
+      isHost?"Only stages unlocked by everyone are listed.":"The host chooses a stage you all have unlocked.";
+  }
   const number=new Intl.NumberFormat();
   const dogs=el("groupBetaShowDogs");
   const dogsKey="wuffbeat-group-show-dogs";
@@ -175,14 +224,16 @@ export function mountGroupBeta(bridge){
     const isLobby=view.phase==="lobby";
     const isHost=(view.hostSeat??0)===seat;
     trackField.hidden=!own?.canPickSong;
-    paintSongs(view,own,isHost);
+    paintCampaign(view,own,isHost);
+    if(view.mode!=="coop")paintSongs(view,own,isHost);
+    inviteRow.hidden=!isHost;
     start.hidden=!isHost;
     start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
     difficulty.disabled=!isLobby||!options.length||!own?.connected||Boolean(own?.ready);
-    ready.disabled=!isLobby||!options.length||!own?.connected||opening;
+    ready.disabled=!isLobby||!options.length||!own?.connected||opening||(view.mode==="coop"&&(!selectedProfile||!own?.unlockedStages?.includes(view.track)));
     ready.textContent=own?.ready?"Cancel ready":"Ready up";
-    waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?(activeSong()?"Accept the song download to ready up.":"Add a song to the playlist."):"Each player chooses their difficulty and readies up.";
-    const rosterKey=JSON.stringify([view.hostSeat,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong})=>[seat,id,name,connected,ready,canPickSong])]);
+    waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?(view.mode==="coop"?"The host chooses a Campaign stage.":activeSong()?"Accept the song download to ready up.":"Add a song to the playlist."):"Each player chooses their difficulty and readies up.";
+    const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong,unlockedStages})=>[seat,id,name,connected,ready,canPickSong,Boolean(unlockedStages)])]);
     if(rosterKey===rosterPaint)return;
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
@@ -200,7 +251,7 @@ export function mountGroupBeta(bridge){
         label.append(icon,hostLabel);
       }
       label.append(p.name+(p.seat===seat?" (you)":""));
-      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":"Not ready";
+      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
       badge.dataset.playerReady="";
       badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
       li.append(label,badge);
@@ -221,7 +272,7 @@ export function mountGroupBeta(bridge){
           menu.append(button);
         };
         add("transfer","Transfer host");
-        add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
+        if(view.mode!=="coop")add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
         if(p.seat!==0)add("kick","Kick from lobby");
         detail.append(summary,menu);li.append(detail);
         detail.addEventListener("toggle",()=>{
@@ -279,6 +330,7 @@ export function mountGroupBeta(bridge){
               try{
                 await bridge.begin(round,{
                   roomTrack:resolveTrack(round.track),
+                  campaignProfile:round.mode==="coop"?selectedProfile:null,
                   showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
                   result(value){bridge.waitForResults();coordinator?.reportResult(value);},
@@ -288,16 +340,33 @@ export function mountGroupBeta(bridge){
               }catch(e){emit(e.message);await disconnect();}
             },
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
-            onResults(rows){latestResults=rows;bridge.results(rows,seat,number);}
+            onResults(rows){
+              latestResults=rows;
+              bridge.results(rows,seat,number,{
+                back:chosen=>{
+                  if(chosen&&lastView?.mode==="coop"){
+                    localPick=chosen;paint();
+                    void ready.onclick();
+                    return;
+                  }
+                  if(lastView?.mode==="coop"&&selectedProfile){
+                    const latest=bridge.profileSnapshot?.(selectedProfile.id);
+                    if(latest&&latest.stages.join()!==selectedProfile.stages.join()){
+                      selectedProfile=latest;
+                      coordinator?.setCampaignAccess(latest.stages);
+                    }
+                  }
+                  paint();
+                }
+              });
+            }
           });
           room.hidden=false;form.hidden=true;inviteRow.hidden=seat!==0;
-          if(seat===0){
-            const url=new URL(location.pathname,location.origin);
-            url.hash=new URLSearchParams({group:codeValue.split(" / ").join(".")}).toString();
-            link.value=url.href;
-          }
+          const url=new URL(location.pathname,location.origin);
+          url.hash=new URLSearchParams({group:seat===0?codeValue.split(" / ").join("."):shared}).toString();
+          link.value=url.href;
           trackField.hidden=seat!==0;
-          emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a song.");
+          emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a mode or song.");
         }
         coordinator.roster(roster);
         for(const [remote,phase] of connections)coordinator.peerState(remote,phase);
@@ -334,7 +403,7 @@ export function mountGroupBeta(bridge){
     coordinator?.close();coordinator=null;
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";trackNotice("");
-    localPick="";localRevision=null;rosterPaint="";openPlayer=null;seat=null;roster=[];lastView=null;opening=false;latestResults=null;
+    localPick="";localRevision=null;rosterPaint="";openPlayer=null;shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=false;multiplayer.removeAttribute("data-group-room-active");
     const url=new URL(location.href);
@@ -344,7 +413,7 @@ export function mountGroupBeta(bridge){
     }
     try{await old?.close();}catch{}
   }
-  create.onclick=event=>format.value==="group"?void connect("create"):originalCreate?.call(create,event);
+  create.onclick=event=>!format||format.value==="group"?void connect("create"):originalCreate?.call(create,event);
   el("groupLobbyCancel").onclick=()=>void disconnect();
   const back=el("roomJoin");
   back.addEventListener("click",()=>{if(!panel.hidden)void disconnect();}, {capture:true});

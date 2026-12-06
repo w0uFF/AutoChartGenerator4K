@@ -118,3 +118,25 @@ test("the first queue entry is authoritative; owners can remove their own entrie
  assert.deepEqual(p[0].getState().queue.map(x=>x.id),["test"]);
  p.forEach(c=>c.close());
 });
+test("campaign mode is host-selected, requires a common unlocked stage, and retains the Free-for-All queue",()=>{
+ const {players:p,advance,starts,results}=seed([0,24,49,82]);
+ p[0].chooseTrack("test");advance(100);
+ assert.equal(p[1].changeMode("coop"),false);
+ assert.equal(p[0].changeMode("coop"),true);advance(100);
+ assert.equal(p[0].getState().mode,"coop");
+ assert.equal(p[0].getState().track,null);
+ assert.equal(p[0].chooseTrack("test"),false);
+ p.forEach(x=>assert.equal(x.setCampaignAccess(["test"]),true));advance(100);
+ assert.equal(p[0].chooseTrack("test"),true);advance(100);
+ p.forEach(x=>x.setReady("normal",true));advance(100);
+ assert.equal(p[0].startRound(),true);advance(800);
+ assert.ok(starts.length===4&&starts.every(event=>event.mode==="coop"));
+ advance(4000);
+ p.forEach(x=>x.reportResult({score:800000,accuracy:81,maxCombo:4}));advance(300);
+ assert.equal(results.length,4);
+ assert.equal(p[0].getState().track,"test");
+ assert.equal(p[0].changeMode("ffa"),true);advance(100);
+ assert.equal(p[1].getState().track,"test");
+ assert.equal(p[1].getState().mode,"ffa");
+ p.forEach(c=>c.close());
+});
