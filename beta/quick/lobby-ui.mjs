@@ -4,7 +4,7 @@ import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/m
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=812";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=802";
 
 const el=id=>document.getElementById(id);
@@ -515,6 +515,7 @@ export function mountGroupBeta(bridge){
       const title=li.querySelector("strong"), moving=document.createElement("span");
       moving.textContent=title.textContent;moving.dataset.repeat=title.textContent;
       title.className="group-song-title";title.replaceChildren(moving);
+      if(removable)title.title=row.title+"\nDouble-click to remove from playlist";
       li.dataset.queueId=row.id;
       if(canPick&&(rows.length>1||removable)){
         const grip=action("⠿",rows.length>1?"Reorder "+row.title+" (drag or use arrow keys)":"Drag "+row.title+" back to the library",null);
