@@ -36810,7 +36810,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=740", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=744", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39498,14 +39498,31 @@ function closeOnlineGameMenu(g) {
   g.liveMenuOpen = false;
   closeModal();
 }
+function pauseDifficultySlots(g) {
+  if (g.online || g.replay || g.editorPreview || g.studioReturn || !["free","campaign"].includes(g.mode)) return [];
+  return DIFF.filter(level => g.track.charts[level]?.notes?.length);
+}
 function showPauseMenu(g) {
-  const companion = campaignSaveForGame(g);
+  const companion = campaignSaveForGame(g), levels = pauseDifficultySlots(g);
+  const difficultyControl = levels.length > 1 ? `<div class="pause-difficulty">
+    <label for="pauseDifficulty">Difficulty</label>
+    <select id="pauseDifficulty" data-native-select aria-describedby="pauseDifficultyHint"></select>
+    <small id="pauseDifficultyHint">Restart to apply the selected difficulty.</small>
+  </div>` : "";
   modalOpen(`${pauseMenuHeader(g.replay ? "REPLAY PAUSED" : "SESSION PAUSED", "Take a moment.")}
   <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
-  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: restart, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
+  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p>${difficultyControl}<div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: () => restart($("pauseDifficulty")?.value), quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);
   $("pauseSkinNotice").hidden = !g.liveSkinNotice;
   set("pauseSkinNotice", g.liveSkinNotice ?? "");
+  if (levels.length > 1) {
+    const picker = $("pauseDifficulty");
+    picker.replaceChildren(...levels.map(level => new Option(difficultyName(g.track,level),level)));
+    picker.value = g.diff;
+    picker.onchange = () => {
+      $("retry").textContent = picker.value === g.diff ? "Restart Track" : "Restart with new difficulty";
+    };
+  }
 }
 function clearResumeCountdown(g) {
   if (g.resumeRaf) cancelAnimationFrame(g.resumeRaf);
@@ -39592,9 +39609,10 @@ function resume() {
   };
   tick(performance.now());
 }
-function restart() {
+function restart(nextDifficulty) {
   if (!game || game.online) return;
   const g = game;
+  const difficulty = typeof nextDifficulty === "string" && pauseDifficultySlots(g).includes(nextDifficulty) ? nextDifficulty : g.diff;
   exitGame();
   if (g.studioReturn) {
     void start({ track: g.track, difficulty: g.diff, studioReturn: g.studioReturn });
@@ -39605,7 +39623,7 @@ function restart() {
     return;
   }
   selected = g.track;
-  diff = g.diff;
+  diff = difficulty;
   void start();
 }
 function exitGame() {
@@ -40723,7 +40741,7 @@ window.addEventListener("keydown", (e) => {
     openSettings();
     return;
   }
-  if (game?.dogPlacement) return;
+  if (game?.dogPlacement || game?.paused && modal.open && e.target.closest?.("#pauseDifficulty")) return;
   if (e.code === "Space" && game && !game.replay && !liveHudEditor && !modal.open && !settingsModal.open && !game.ended && (!game.paused || game.resumeDeadline != null)) {
     e.preventDefault();
     return;
