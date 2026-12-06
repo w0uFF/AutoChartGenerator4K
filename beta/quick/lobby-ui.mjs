@@ -22,6 +22,41 @@ export function mountGroupBeta(bridge){
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"), copyInvite=el("groupBetaCopy"), refreshInvite=el("groupBetaRefresh"), inviteHint=el("groupBetaInviteHint"),
     trackField=el("groupTrackField"), title=el("groupTrackName"), selectedArtwork=el("groupSelectedArtwork"), multiplayer=panel.closest("#multiplayerView");
   const menu=panel.closest("main");
+  const decisionDialog=el("groupRoomDecision");
+  let settleDecision=null;
+  function finishDecision(accepted){
+    const settle=settleDecision;
+    if(!settle)return;
+    settleDecision=null;
+    if(decisionDialog.open)decisionDialog.close();
+    settle(accepted);
+  }
+  function askRoomDecision({heading,body,button,subject=""}){
+    if(!decisionDialog||settleDecision||document.querySelector("dialog:modal"))return Promise.resolve(false);
+    el("groupDecisionTitle").textContent=heading;
+    el("groupDecisionBody").textContent=body;
+    const name=el("groupDecisionSubject");
+    name.textContent=subject;
+    name.hidden=!subject;
+    el("groupDecisionAccept").textContent=button;
+    return new Promise(resolve=>{
+      settleDecision=resolve;
+      try{
+        decisionDialog.showModal();
+        el("groupDecisionCancel").focus({preventScroll:true});
+      }catch{finishDecision(false);}
+    });
+  }
+  if(decisionDialog){
+    el("groupDecisionAccept").onclick=()=>finishDecision(true);
+    el("groupDecisionCancel").onclick=()=>finishDecision(false);
+    decisionDialog.addEventListener("cancel",event=>{event.preventDefault();finishDecision(false);});
+    decisionDialog.addEventListener("keydown",event=>{
+      if(event.key!=="Escape"||event.isComposing)return;
+      event.preventDefault();event.stopPropagation();finishDecision(false);
+    });
+    decisionDialog.addEventListener("close",()=>{if(!decisionDialog.open)finishDecision(false);});
+  }
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.6}):null;
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
@@ -100,7 +135,9 @@ export function mountGroupBeta(bridge){
   }
   if(updateButton)updateButton.onclick=async()=>{
     if(lastView?.phase!=="lobby")return;
-    if(!window.confirm("Leave this room and load the latest version? The host may need to send a new invite."))return;
+    const session=epoch;
+    if(!await askRoomDecision({heading:"Update WuffBeat?",body:"You’ll leave this room to load the latest version. You may need a new invite to rejoin.",button:"Leave and update"}))return;
+    if(epoch!==session||lastView?.phase!=="lobby")return;
     await disconnect();
     const url=new URL(location.href);
     url.searchParams.set("wbReload",String(Date.now()));
@@ -321,7 +358,8 @@ export function mountGroupBeta(bridge){
       if(!coordinator?.editQueue("add",track.id,before?{before}:null))throw Error("The playlist could not be updated.");
       return true;
     }
-    if(ask&&!window.confirm("Share "+track.title+" with this private room when it plays? Its cover will be included if available and small enough. Only share content you have permission to share."))return false;
+    if(ask&&!await askRoomDecision({heading:"Share a song with the room?",subject:track.title,body:"Players can download the audio, charts, and cover when the song plays. Only share content you have permission to share.",button:"Share and add"}))return false;
+    if(!mayAdd()||packing)return false;
     packing=true;paint();
     try{
       const {file,audioKey,setKey,levels}=await bridge.pack(track);
@@ -714,10 +752,13 @@ export function mountGroupBeta(bridge){
         const add=(action,text)=>{
           const button=document.createElement("button");
           button.type="button";button.textContent=text;button.dataset.action=action;
-          button.onclick=()=>{
+          button.onclick=async()=>{
             detail.open=false;summary.focus();
-            if(action==="kick"&&!window.confirm("Remove "+p.name+" from the room?"))return;
-            if(action==="transfer"&&!window.confirm("Transfer host controls to "+p.name+"? The room creator must stay connected."))return;
+            const session=epoch;
+            if(action==="kick"&&!await askRoomDecision({heading:"Remove player?",subject:p.name,body:"This player will leave the room. They can still rejoin using a valid invite.",button:"Remove player"}))return;
+            if(action==="transfer"&&!await askRoomDecision({heading:"Transfer host controls?",subject:p.name,body:"This player will manage the lobby. The room creator must stay connected.",button:"Transfer host"}))return;
+            if(epoch!==session||lastView?.phase!=="lobby"||(lastView.hostSeat??0)!==seat||
+               !lastView.members.some(member=>member.seat===p.seat&&member.id===p.id&&member.connected))return;
             if(!coordinator?.manage(action,p.seat))emit("That change is no longer available.");
           };
           menu.append(button);
@@ -938,7 +979,7 @@ export function mountGroupBeta(bridge){
   }
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false){
-    ++epoch;timersOff();clearTimeout(versionTimer);versionTimer=null;
+    ++epoch;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
     const old=transport;
     transport=null;
