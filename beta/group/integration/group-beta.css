@@ -11,3 +11,4 @@
 #groupBetaRoster li :is(strong,small),.group-results-list li :is(strong,span) {margin-inline-end:1rem}
 #groupBetaRoster small[data-ready=true]{color:#a9dfb6}
 #multiplayerView[data-group-room-active] .lobby-entry{display:none!important}
+body[data-group-beta-only] #multiplayerView :is(.lobby-entry,.lobby-workspace,.lobby-mode-card,.lobby-song-workspace){display:none!important}

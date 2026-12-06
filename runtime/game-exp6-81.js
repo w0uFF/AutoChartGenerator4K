@@ -36844,7 +36844,11 @@ $("trackMoreOptions").onclick = () => {
   const returnToTrack = trackOptions.suspend();
   openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0, returnToTrack });
 };
-var multiplayerDraft = showMultiplayerDraft(window.location);
+const groupBetaOnly = location.protocol === "https:" &&
+  /^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname) &&
+  new URLSearchParams(location.search).get("group-beta") === "1";
+if (groupBetaOnly) document.body.setAttribute("data-group-beta-only", "");
+var multiplayerDraft = groupBetaOnly || showMultiplayerDraft(window.location);
 var soloGameplayModifier = "standard";
 const soloModifiers = mountModifierCards($("soloGameplayModifiers"), { solo: true, change(modifier, noFail) {
   if (selected && !chartHasHolds(selected.charts?.[diff])) {
@@ -37285,7 +37289,7 @@ function getLobbyTrackCover(track) {
   lobbyCoverCache.set(track, { key: cacheKey, task });
   return task;
 }
-var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView"), {
+var multiplayerRoom = multiplayerDraft && !groupBetaOnly ? mountMultiplayerRoom($("multiplayerView"), {
   getNickname: () => store.settings.nickname,
   onPartyChange: updateParty,
   onPartyNotice: notifyParty,

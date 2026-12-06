@@ -6,7 +6,12 @@ const CONNECT_WAIT=12_000;
 function endpointForPage(){
   const local=["localhost","127.0.0.1"].includes(location.hostname);
   const target=new URL(location.href).searchParams.get("group-room-server");
-  if(!target) return local ? "http://127.0.0.1:8789/v2/room" : null;
+  if(!target) {
+    if(local) return new URL("/v2/room",location.origin).href;
+    if(location.protocol==="https:"&&/^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname))
+      return new URL("/v2/room",location.origin).href;
+    return null;
+  }
   try{
     const url=new URL(target), valid=(url.protocol==="https:" || local&&url.protocol==="http:"&&["localhost","127.0.0.1"].includes(url.hostname));
     return valid&&!url.username&&!url.password&&url.pathname==="/v2/room" ? url.href : null;
@@ -21,6 +26,10 @@ export function mountGroupBeta(bridge){
     choose=el("groupBetaTrack"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom");
   trigger.hidden=false;
+  if (document.body.hasAttribute("data-group-beta-only")) {
+    panel.hidden=false;
+    trigger.hidden=true;
+  }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null;
   const emit=(msg)=>status.textContent=msg;
   const number=new Intl.NumberFormat();
@@ -64,7 +73,7 @@ export function mountGroupBeta(bridge){
     const pick=name.value.trim()||bridge.nickname();
     opening=true;create.disabled=join.disabled=true;panel.closest("#multiplayerView")?.setAttribute("data-group-room-active","");emit("Connecting…");
     const connections=new Map();
-    transport=createGroupTransport({endpoint,iceServers:[{urls:"stun:stun.cloudflare.com:3478"}],
+    transport=createGroupTransport({endpoint,fetch:(url,opts)=>fetch(url,{...opts,credentials:new URL(url).origin===location.origin?"same-origin":"omit"}),iceServers:[{urls:"stun:stun.cloudflare.com:3478"}],
       onRoster(view){
         if(token!==epoch)return;
         codeValue=view.code;seat=view.seat;roster=view.peers;
