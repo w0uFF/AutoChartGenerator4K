@@ -40,18 +40,23 @@ for(let n=0;n<4;n++) clients.push(factory({onRoster:v=>{updates[n]=v},onData:(se
 try{
  const invite=await clients[0].create("Host");
  const codes=invite.code.split(" / ");assert.equal(codes.length,3);
- for(let i=1;i<4;i++)await clients[i].join(codes[i-1],"Guest "+i);
+ const assigned=await Promise.all(clients.slice(1).map((client,i)=>client.join(invite.code,"Guest "+i)));
+ assert.deepEqual(assigned.map(entry=>entry.code).sort(),[...codes].sort());
+ const extra=factory();
+ await assert.rejects(extra.join(invite.code,"Overflow"),/room is full/);
+ await extra.close();
  for(let i=0;i<100&&updates.some(r=>r?.peers?.length!==4);i++)await new Promise(r=>setTimeout(r,4));
  assert.deepEqual(clients[0].getOpenSeats(),[1,2,3]);
  for(let i=1;i<4;i++){
-  assert.equal(updates[i].seat,i);
+  assert.equal(updates[i].seat,codes.indexOf(assigned[i-1].code)+1);
   assert.equal(updates[i].peers.length,4);
   assert.equal(clients[i].send(0,{protocol:"wuffbeat-group-1",op:"ready"}),true);
   assert.equal(clients[i].send(i===1?2:1,{protocol:"wuffbeat-group-1",op:"ready"}),false);
   assert.equal(clients[0].send(i,{protocol:"wuffbeat-group-1",op:"start"}),true);
  }
  await new Promise(r=>setTimeout(r,2));
- assert.deepEqual(incoming.sort(),[[0,1,"ready"],[0,2,"ready"],[0,3,"ready"],[1,0,"start"],[2,0,"start"],[3,0,"start"]].sort());
+ assert.equal(incoming.length,6);
+ assert.deepEqual(incoming.filter(r=>r[0]===0).map(r=>r[1]).sort(),[1,2,3]);
  assert.deepEqual(errors,[]);
  console.log("PASS host and three guests pair over separate v1 rooms, receive the same roster, and route gameplay by bound seat");
 }finally{

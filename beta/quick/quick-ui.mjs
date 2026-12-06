@@ -15,6 +15,11 @@ export function mountGroupBeta(bridge){
     panel.hidden=false;
     trigger.hidden=true;
   }
+  const codesPattern=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+  const shared=new URLSearchParams(location.hash.slice(1)).get("join")??"";
+  const sharedCodes=codesPattern.test(shared)?shared.split(".").join(" / "):"";
+  const inviteRow=el("groupBetaInviteRow"), incoming=el("groupBetaIncoming"), manual=el("groupBetaManual");
+  if(sharedCodes){create.hidden=manual.hidden=true;incoming.hidden=false;join.className="primary";}
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null;
   const emit=(msg)=>status.textContent=msg;
   const number=new Intl.NumberFormat();
@@ -84,11 +89,15 @@ export function mountGroupBeta(bridge){
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
             onResults(rows){latestResults=rows;bridge.results(rows,seat,number);}
           });
-          room.hidden=false;form.hidden=true;link.value=codeValue;
+          room.hidden=false;form.hidden=true;inviteRow.hidden=seat!==0;
+          if(seat===0){
+            const url=new URL(location.pathname,location.origin);
+            url.hash=new URLSearchParams({join:codeValue.split(" / ").join(".")}).toString();
+            link.value=url.href;
+          }
           choose.hidden=seat!==0;
-          if(seat===0)link.setAttribute("aria-label","Invite codes; give one different code to each friend");
           choose.replaceChildren(new Option("Choose a song",""),...bridge.listTracks().map(t=>new Option(t.title,t.id)));
-          emit(seat===0?"Give each friend a different invite code.":"Waiting for the host to choose a song.");
+          emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a song.");
         }
         coordinator.roster(roster);
         for(const [remote,phase] of connections)coordinator.peerState(remote,phase);
@@ -99,14 +108,14 @@ export function mountGroupBeta(bridge){
         if(phase==="open"){
           timersOff();
           emit("");
-        }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite code.");
+        }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
       onData(remote,data){if(token===epoch)coordinator?.receive(remote,data);},
       onError(error){if(token===epoch)emit(error?.message??"The test room connection failed.")}
     });
     try{
       if(kind==="create")await transport.create(pick);
-      else await transport.join(code.value.trim().toUpperCase(),pick);
+      else await transport.join(sharedCodes||code.value.trim().toUpperCase(),pick);
       if(token!==epoch)return;
       if(seat!==0&&!transport.getOpenSeats().length)syncTimer=setTimeout(()=>emit("Still connecting to the host. Check that they left their test tab open."),CONNECT_WAIT);
     }catch(error){if(token===epoch){await disconnect();emit(error.message);}}
@@ -126,7 +135,7 @@ export function mountGroupBeta(bridge){
   create.onclick=()=>void connect("create");
   form.onsubmit=e=>{e.preventDefault();void connect("join");};
   leave.onclick=()=>void disconnect();
-  el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(codeValue);emit("Room code copied.");}catch{link.focus();link.select();}};
+  el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
   choose.onchange=()=>{if(choose.value)coordinator?.chooseTrack(choose.value);};
   difficulty.onchange=()=>{localPick=difficulty.value;coordinator?.setReady(localPick,false);};
   start.onclick=()=>{if(!coordinator?.startRound())emit("All connected players must be ready.");};

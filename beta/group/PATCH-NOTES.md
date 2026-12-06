@@ -1,3 +1,7 @@
+# Group Test 3 · One link for the room
+
+Create a test room on `/beta`, then share **Copy invite link** with everyone. Guests use the same link and choose **Join test room** without entering a code. The regular WuffBeat multiplayer is unchanged.
+
 # Group Test 2 · Private free-for-all
 
 - Centered local highway, slightly larger than the other highways. Narrow screens put opposing highways below.

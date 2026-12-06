@@ -107,13 +107,22 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       },
       async join(input,name){
         if(closed||seat!==null)throw Error("Close the current room first.");
-        const invite=String(input??"").trim().toUpperCase();
-        if(!CODE.test(invite))throw Error("Enter one six-character invite code.");
-        nickname=nameOf(name);code=invite;
-        const r=await signal("join",{code:invite},ctrl.signal);
-        if(typeof r.guest!=="string")throw Error("The invitation is unavailable.");
-        const link={seat:0,code:invite,token:r.guest};slots.set(0,link);watch(link,"guest");
-        return {code:invite};
+        const invites=String(input??"").trim().toUpperCase().split(" / ");
+        if(invites.length>3||new Set(invites).size!==invites.length||!invites.every(value=>CODE.test(value)))throw Error("This invitation is invalid.");
+        nickname=nameOf(name);
+        for(const invite of invites){
+          let response;
+          try{response=await signal("join",{code:invite},ctrl.signal);}
+          catch(error){
+            if(closed||invites.length===1||error?.name!=="Error"||error.message==="Cannot reach the room service.")throw error;
+            continue;
+          }
+          if(typeof response.guest!=="string")throw Error("The room service did not return a seat.");
+          code=invite;
+          const link={seat:0,code:invite,token:response.guest};slots.set(0,link);watch(link,"guest");
+          return {code:invite};
+        }
+        throw Error("This room is full or the invite has expired. Ask the host for a new link.");
       },
       getOpenSeats(){return [...slots.values()].filter(l=>l.ready).map(l=>l.seat);},
       send(to,payload){const link=slots.get(to);return Boolean(link?.ready&&sendAt(link,payload));},
