@@ -1,9 +1,33 @@
-export function createLobbyAudio({root, button, status, preferences}){
+export function createLobbyAudio({root, button, status, volumeInput, volumeValue, preferences}){
   const audio=new Audio();
   audio.preload="none";audio.loop=true;
   const key="wuffbeat-lobby-music-muted";
+  const volumeKey="wuffbeat-lobby-music-volume";
+  const clampVolume=value=>Math.min(1,Math.max(0,value));
+  const initial=Number(preferences());
+  let volume=Number.isFinite(initial)?clampVolume(initial):.6;
   let muted=false, source=null, url="", revision=0, blocked=false;
-  try{muted=localStorage.getItem(key)==="true";}catch{}
+  try{
+    muted=localStorage.getItem(key)==="true";
+    const saved=localStorage.getItem(volumeKey);
+    if(saved!==null&&saved!==""&&Number.isFinite(Number(saved)))volume=clampVolume(Number(saved));
+  }catch{}
+  function applyVolume(value){
+    const percent=Math.round(clampVolume(value)*100);
+    volume=percent/100;
+    audio.volume=volume;
+    if(volumeInput){
+      volumeInput.value=String(percent);
+      volumeInput.setAttribute("aria-valuetext",percent+"%");
+    }
+    if(volumeValue)volumeValue.textContent=percent+"%";
+  }
+  applyVolume(volume);
+  if(volumeInput)volumeInput.addEventListener("input",()=>{
+    if(!Number.isFinite(volumeInput.valueAsNumber))return;
+    applyVolume(volumeInput.valueAsNumber/100);
+    try{localStorage.setItem(volumeKey,String(volume));}catch{}
+  });
   const label=()=>{
     button.setAttribute("aria-pressed",String(muted));
     button.textContent=muted?"Unmute lobby music":blocked?"Play lobby music":"Mute lobby music";
@@ -27,8 +51,6 @@ export function createLobbyAudio({root, button, status, preferences}){
   }
   function update(track){
     const value=track?.duelAudio instanceof Blob?track.duelAudio:track?.audio??null;
-    const volume=Number(preferences());
-    audio.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):.6;
     if(value===source){label();return;}
     stop();
     if(!value)return;

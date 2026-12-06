@@ -5,7 +5,7 @@ export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=794";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=801";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -23,7 +23,7 @@ export function mountGroupBeta(bridge){
     trackField=el("groupTrackField"), title=el("groupTrackName"), selectedArtwork=el("groupSelectedArtwork"), multiplayer=panel.closest("#multiplayerView");
   const menu=panel.closest("main");
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
-  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),preferences:()=>bridge.roomVolume?.()??.6}):null;
+  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.6}):null;
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
   let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");

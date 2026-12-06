@@ -25407,12 +25407,14 @@ function normalizeScrollDirection2(value) {
 }
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
+var PERSPECTIVE_HIT = 0.875;
+var PERSPECTIVE_LANE_SPAN = 0.94;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
 var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80, width: 120 });
 const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525, PERSPECTIVE_PREVIEW_WIDTH = 480;
 function perspectiveFrame(width,height,widthScale = 1) {
   const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
-  const w = Math.min(width * (.97 / .9), PERSPECTIVE_DEMO_WIDTH * scale * widthScale);
+  const w = Math.min(width * (.97 / PERSPECTIVE_LANE_SPAN), PERSPECTIVE_DEMO_WIDTH * scale * widthScale);
   const h = PERSPECTIVE_DEMO_HEIGHT * scale;
   return { w, h, x:(width-w)*.5, y:(height-h)*.8 };
 }
@@ -25424,8 +25426,8 @@ function normalizePerspectiveCamera(value) {
 function perspectiveCameraSpec(value) {
   const { tilt, depth, width } = normalizePerspectiveCamera(value);
   const convergence = depth < 0 ? 1.5 + 1.1 * depth / 100 : depth <= 100 ? 1.5 + 2.1 * depth / 100 : 3.6 + 1.05 * (depth - 100) / 100;
-  const horizon = tilt < 0 ? .14 + .11 * tilt / 100 : tilt <= 100 ? .14 + .31 * tilt / 100 : .45 + .17 * (tilt - 100) / 100;
-  return { convergence, horizon, spanY: .8 - horizon, farScale: 1 / (1 + convergence), widthScale: width / 100, key: tilt + ":" + depth };
+  const horizon = tilt < 0 ? .17 + .11 * tilt / 100 : tilt <= 100 ? .17 + .33 * tilt / 100 : .5 + .17 * (tilt - 100) / 100;
+  return { convergence, horizon, spanY: PERSPECTIVE_HIT - horizon, farScale: 1 / (1 + convergence), widthScale: width / 100, key: tilt + ":" + depth };
 }
 function projectedPlayfield(width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
@@ -25438,7 +25440,7 @@ function projectedPlayfield(width, height, direction, camera) {
     if (perspective) {
       const ratio = depthScale(p);
       const into = (ratio - spec.farScale) / (1 - spec.farScale);
-      return [frame.x + frame.w * 0.5 + (u - 0.5) * frame.w * 0.9 * ratio, frame.y + frame.h * (spec.horizon + spec.spanY * into - elevation * ratio)];
+      return [frame.x + frame.w * 0.5 + (u - 0.5) * frame.w * PERSPECTIVE_LANE_SPAN * ratio, frame.y + frame.h * (spec.horizon + spec.spanY * into - elevation * ratio)];
     }
     if (mode === "up") return [u * width, height * (1 - HIT * p)];
     if (mode === "left") return [width * (1 - HIT * p), u * height];
@@ -25458,7 +25460,7 @@ function playfieldLaneAt(x, y, width, height, direction, camera) {
   if (mode === "perspective") {
     const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height,spec.widthScale);
     const ratio = far + (1 - far) * clamp6(((y-frame.y) / frame.h - spec.horizon) / spec.spanY, 0, 2.1);
-    across = 0.5 + ((x-frame.x) / frame.w - 0.5) / (0.9 * ratio);
+    across = 0.5 + ((x-frame.x) / frame.w - 0.5) / (PERSPECTIVE_LANE_SPAN * ratio);
   }
   return clamp6(Math.floor(across * 4), 0, 3);
 }
@@ -25528,7 +25530,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   const starterDeck = f.perspective && highwaySkin === "starter-signal";
   const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY, { bridge, beam } = surface;
   const deck = !starterDeck && painter.textureQuad ? highwayDeckArt(highwaySkin, doc, f.perspective) : null;
-  const lw = f.span / 4 * (f.perspective ? 0.9 : 1);
+  const lw = f.span / 4 * (f.perspective ? PERSPECTIVE_LANE_SPAN : 1);
   const [noteW, noteH] = skin ? spriteSize(skin, lw) : [Math.max(14, lw - 16), 14];
   const noteAlong = Math.min(noteH, f.travel * 0.13);
   const travelAngle = direction === "up" ? Math.PI : direction === "left" ? Math.PI / 2 : direction === "right" ? -Math.PI / 2 : 0;
@@ -25606,8 +25608,8 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
       marker(u, 1, null, colors[i], 1.22, pressed2[i] ? 0.9 : 0.66);
       marker(u, 1, null, pressed2[i] ? colors[i] : "#26354b", 1, 0.98);
     } else marker(u, 1, sprite2, colors[i], 1, 1, f.horizontal ? travelAngle : 0);
-    const [x, y] = f.project(u, f.perspective ? 1.045 : 1.115);
-    if (keys3[i]) painter.label(String(keys3[i]), x, y, Math.round(clamp6(lw * 0.22, 10, 17)), "#d7e3f7");
+    const [x, y] = f.project(u, f.perspective ? 1.035 : 1.115);
+    if (keys3[i]) painter.label(String(keys3[i]), x, f.perspective ? Math.min(y, height - 11) : y, Math.round(clamp6(lw * 0.22, 10, 17)), "#d7e3f7");
   }
   const list2 = visible4(notes, time, lead, active), prepared = [];
   for (const n of list2) {
@@ -38431,7 +38433,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=795");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=801");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
