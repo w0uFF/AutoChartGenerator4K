@@ -1,0 +1,69 @@
+#groupGenerateTrack:not([hidden]) {
+  display:grid;
+  place-items:center start;
+  inline-size:100%;
+  min-block-size:50px;
+  padding:6px 12px;
+  border:1px solid #81624e;
+  border-radius:7px;
+  background:#302924;
+  color:#f2d8be;
+  box-shadow:none;
+  transition:background-color 120ms ease,border-color 120ms ease;
+}
+#groupGenerateTrack img {display:block;inline-size:min(100%,360px);block-size:auto}
+#groupGenerateTrack:not(:disabled):hover {
+  background:#3a312a;
+  border-color:#b38261;
+  box-shadow:none;
+}
+#groupGenerateTrack:not(:disabled):active {background:#29211d}
+#groupGenerateTrack:focus-visible {
+  outline:2px solid #e1b581;
+  outline-offset:3px;
+}
+#groupGenerateTrack[hidden],#roomMapAudioRow[hidden] {display:none!important}
+#roomMapAudioRow:not([hidden]) {display:grid;gap:.3rem}
+[data-song-file-drag="multiplayer"] #groupGenerateTrack:not([hidden]) {
+  outline:2px dashed #e1b581;
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #groupGenerateTrack {transition:none!important}
+}
+#roomGenerateDialog .room-generate-drop {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.65rem;
+  padding:.65rem .7rem;
+  border:1px dashed #876c58;
+  border-radius:8px;
+  background:#251f1c;
+}
+#roomGenerateDialog .room-generate-drop[data-file-hover] {
+  border-color:#edc796;
+  background:#3a312a;
+}
+.room-generate-drop-copy {display:grid;gap:.2rem}
+.room-generate-drop-copy small,.room-generate-link small {color:#cdb6a4;font-weight:450}
+#roomGenerateDialog .room-generate-browse {
+  display:inline-flex;align-items:center;justify-content:center;gap:.43rem;
+  min-height:2.5rem;padding:.45rem .7rem;
+  border:1px solid #81624e;border-radius:6px;background:#302924;color:#f2d8be;
+  font-weight:750;
+}
+#roomGenerateDialog .room-generate-browse:hover {background:#3a312a;border-color:#b38261}
+#roomGenerateDialog .room-generate-browse svg {color:#d6ae81}
+#roomGenerateDialog #roomGenerateFile[hidden] {display:none!important}
+.room-generate-link {display:grid;gap:.35rem}
+.room-generate-link > div {display:flex;flex-wrap:wrap;gap:.4rem}
+.room-generate-link input {flex:1 1 12rem;min-width:0}
+.room-generate-link button {white-space:nowrap}
+#roomGenerateDialog #roomGenerateSource {overflow-wrap:anywhere}
+#roomGenerateDialog #roomGenerateSource:not([hidden]) {
+  padding:.42rem .6rem;border-inline-start:2px solid #ba9471;
+  background:#302924;color:#eedbc8;
+}
+#roomGenerateSource strong {margin-inline-end:.4rem;color:#f5dbc0}

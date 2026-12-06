@@ -38649,34 +38649,61 @@ async function mountFourPlayerBeta() {
   }
   function openRoomGenerator({valid,onTrack,droppedFile=null,droppedAudio=null}){
     if(game||busy||modal.open||settingsModal.open||!valid())return;
-    let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", generated=null;
+    let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", draftLink="", generated=null;
     const permitted=()=>!game&&!busy&&tab==="multiplayer"&&valid();
     const showSources=()=>{
       if(!permitted()){closeModal();return;}
-      modalOpen(`<section class="group-generate-dialog">
+      modalOpen(`<section class="group-generate-dialog" id="roomGenerateDialog">
         <span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2 id="roomGenerateTitle">Generate a map</h2>
-        <p>Generate four 4-key difficulties from audio or add an existing 4K map. Songs are saved to your library and added to the room playlist.</p>
-        <label for="roomGenerateFile">Audio or map file</label>
-        <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm,.osu,.osz,.pfmap">
+        <p>Generate four 4-key difficulties from audio or add an existing 4K map.</p>
+        <div class="room-generate-drop" id="roomGenerateDrop">
+          <div class="room-generate-drop-copy"><strong>Drop an audio file or map here</strong><small>Audio, .osz, .osu or .pfmap</small></div>
+          <button class="secondary room-generate-browse" type="button" id="roomGenerateBrowse">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v2M3 19h16l3-9H6z"/></svg>Browse files
+          </button>
+          <input id="roomGenerateFile" aria-label="Audio or map file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm,.osu,.osz,.pfmap" hidden>
+        </div>
+        <p id="roomGenerateSource" class="song-work-note" role="status" hidden><strong>Selected file</strong> <span id="roomGenerateSourceName"></span></p>
         <div id="roomMapAudioRow" hidden><label for="roomMapAudio">Original audio for this .osu map</label><input id="roomMapAudio" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm"></div>
-        <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · WuffBridge</button>
-        <p id="roomGenerateSource" class="song-work-note" hidden></p>
+        <div class="room-generate-link">
+          <label for="roomGenerateUrl">YouTube or SoundCloud <small>· Requires WuffBridge</small></label>
+          <div><input id="roomGenerateUrl" type="url" inputmode="url" placeholder="Paste a YouTube or SoundCloud link" autocomplete="off" spellcheck="false"><button class="secondary" type="button" id="roomGenerateLink" disabled>Import link</button></div>
+        </div>
         <label for="roomGenerateName">Song title <small>(optional)</small></label>
         <input id="roomGenerateName" type="text" maxlength="120" placeholder="Use the audio title">
-        <p class="song-work-note">Only share audio and artwork you have permission to share. Players missing the song get a download prompt when it’s up next. Room packages must fit within 32 MiB.</p>
+        <p class="song-work-note">Songs are saved locally and added to the playlist. Only share content you have permission to share. Room packages must fit within 32 MiB.</p>
         <p id="roomGenerateError" class="pf-media-error" role="alert" hidden></p>
         <div class="modal-actions"><button type="button" class="primary" id="roomGenerateSubmit" disabled>Generate &amp; add</button><button type="button" class="secondary" id="roomGenerateCancel">Cancel</button></div>
       </section>`,{
-        roomGenerateLink:()=>openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack:showSources,
-          importFile:async(file,cover,kind)=>{
-            if(!permitted())return;
-            inputFile=file;mapAudio=null;thumbnail=cover;source=kind;generated=null;showSources();
-          }}),
+        roomGenerateBrowse:()=>$("roomGenerateFile").click(),
+        roomGenerateLink:()=>importRoomLink(),
         roomGenerateCancel:closeModal,
         roomGenerateSubmit:()=>void run()
       });
       const field=$("roomGenerateFile"), titleField=$("roomGenerateName"), submit=$("roomGenerateSubmit"), info=$("roomGenerateSource"), error=$("roomGenerateError");
+      const url=$("roomGenerateUrl"), importLink=$("roomGenerateLink"), dropSection=$("roomGenerateDialog"), dropArea=$("roomGenerateDrop");
       titleField.value=draftTitle;
+      url.value=draftLink;
+      importLink.disabled=!draftLink.trim();
+      url.oninput=()=>{draftLink=url.value;importLink.disabled=!draftLink.trim();error.hidden=true;};
+      url.onkeydown=event=>{if(event.key==="Enter"&&!event.isComposing){event.preventDefault();if(!importLink.disabled)importRoomLink();}};
+      const showError=message=>{error.hidden=false;error.textContent=message;};
+      function importRoomLink(){
+        if(!permitted()){showError("The room is no longer accepting songs.");return;}
+        try{
+          const link=mediaLink(draftLink);
+          if(!["youtube","soundcloud"].includes(link.platform))throw Error();
+        }catch{
+          showError("Paste a public YouTube or SoundCloud track link.");
+          url.focus({preventScroll:true});
+          return;
+        }
+        openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack:showSources,initialState:{url:draftLink,authorized:false},
+          importFile:async(file,cover,kind)=>{
+            if(!permitted())return;
+            inputFile=file;mapAudio=null;thumbnail=cover;source=kind;generated=null;draftLink="";showSources();
+          }});
+      }
       const syncSource=()=>{
         const needsAudio=Boolean(inputFile && /\.osu$/i.test(inputFile.name));
         const hasMap=Boolean(inputFile && isDroppedMap(inputFile));
@@ -38684,10 +38711,37 @@ async function mountFourPlayerBeta() {
         submit.disabled=!inputFile||(needsAudio&&!mapAudio);
         submit.textContent=hasMap?"Import & add":"Generate & add";
         info.hidden=!inputFile;
-        if(inputFile)info.textContent=inputFile.name+(needsAudio&&mapAudio?" · "+mapAudio.name:"");
+        if(inputFile)$("roomGenerateSourceName").textContent=inputFile.name+(needsAudio&&mapAudio?" · "+mapAudio.name:"");
       };
-      field.onchange=()=>{if(!field.files[0])return;inputFile=field.files[0];mapAudio=null;$("roomMapAudio").value="";thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();};
+      function chooseRoomFile(file, accompanyingAudio=null){
+        if(!file)return;
+        if(!permitted()){showError("The room is no longer accepting songs.");return;}
+        if(!isDroppedMap(file)&&!isDroppedAudio(file)){showError("Choose an audio file or a supported 4K map.");return;}
+        inputFile=file;mapAudio=accompanyingAudio;$("roomMapAudio").value="";thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();
+      }
+      field.onchange=()=>{const file=field.files[0];field.value="";chooseRoomFile(file);};
       $("roomMapAudio").onchange=event=>{mapAudio=event.currentTarget.files[0]??mapAudio;generated=null;error.hidden=true;syncSource();};
+      dropSection.addEventListener("dragover",event=>{
+        if(!songFileDrag(event)||event.target.closest?.('input[type="file"]'))return;
+        event.preventDefault();event.stopPropagation();clearSongDrag();
+        event.dataTransfer.dropEffect=permitted()?"copy":"none";
+        dropArea.toggleAttribute("data-file-hover",permitted());
+      });
+      dropSection.addEventListener("dragleave",event=>{
+        if(!dropSection.contains(event.relatedTarget))dropArea.removeAttribute("data-file-hover");
+      });
+      dropSection.addEventListener("drop",event=>{
+        if(!songFileDrag(event)||event.target.closest?.('input[type="file"]'))return;
+        event.preventDefault();event.stopPropagation();clearSongDrag();dropArea.removeAttribute("data-file-hover");
+        if(!permitted()){showError("The room is no longer accepting songs.");return;}
+        const files=Array.from(event.dataTransfer.files), maps=files.filter(isDroppedMap), audio=files.filter(isDroppedAudio);
+        if(files.length===2&&maps.length===1&&audio.length===1&&/\.osu$/i.test(maps[0].name)){
+          chooseRoomFile(maps[0],audio[0]);return;
+        }
+        if(files.length!==1){showError("Drop one file, or one .osu map with its original audio.");return;}
+        if(inputFile&&/\.osu$/i.test(inputFile.name)&&!mapAudio&&audio.length===1){chooseRoomFile(inputFile,audio[0]);return;}
+        chooseRoomFile(files[0]);
+      });
       titleField.oninput=()=>{draftTitle=titleField.value;generated=null;};
       syncSource();
       async function run(){
