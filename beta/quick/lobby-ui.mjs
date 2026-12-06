@@ -575,7 +575,7 @@ export function mountGroupBeta(bridge){
         icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.classList.add("group-host-crown");
         crown.setAttribute("d","m2 6 5 4 5-6 5 6 5-4-3 12H5z");icon.append(crown);
         const hostLabel=document.createElement("span");hostLabel.className="group-sr-only";hostLabel.textContent="Host: ";
-        label.append(icon,hostLabel);
+        li.append(icon);label.append(hostLabel);
       }
       label.append(p.name+(p.seat===seat?" (you)":""));
       badge.textContent=!p.connected?"Connecting":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
