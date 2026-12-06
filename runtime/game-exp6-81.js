@@ -26811,7 +26811,7 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
     preferences.save({ skinId: skin.value });
     skin.value = preferences.read().skinId;
   });
-  async function syncPreferences() {
+  async function syncPreferences(scrollTop = null) {
     const token = ++request3;
     speedControl.set(preferences.read().speed);
     catalog = null;
@@ -26823,6 +26823,7 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
     catalog = entries;
     paintView();
     position();
+    if (scrollTop != null && !panel2.hidden) panel2.scrollTop = scrollTop;
   }
   function position() {
     const trigger = toggle.getBoundingClientRect();
@@ -26850,15 +26851,19 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
     if (restore2 && !toggle.disabled && !slot.hidden) toggle.focus({ preventScroll: true });
     return true;
   }
-  toggle.addEventListener("click", () => {
-    if (close()) return;
+  function open(scrollTop = null) {
+    if (!panel2.hidden || !track || toggle.disabled || slot.hidden) return false;
     panel2.hidden = false;
     if (supported) panel2.showPopover();
     position();
-    if (!panel2.hidden) {
-      toggle.setAttribute("aria-expanded", "true");
-      void syncPreferences();
-    }
+    if (panel2.hidden) return false;
+    toggle.setAttribute("aria-expanded", "true");
+    if (scrollTop != null) panel2.scrollTop = scrollTop;
+    void syncPreferences(scrollTop);
+    return true;
+  }
+  toggle.addEventListener("click", () => {
+    if (!close()) open();
   });
   panel2.addEventListener("click", (e) => {
     if (e.target.closest("button:not(:disabled):not([data-track-view])")) {
@@ -26879,6 +26884,17 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
   }, true);
   return {
     close,
+    suspend() {
+      if (panel2.hidden || !track) return null;
+      const snapshot = { track, scrollTop: panel2.scrollTop, pageX: window.scrollX, pageY: window.scrollY };
+      close(true);
+      return snapshot;
+    },
+    restore(snapshot) {
+      if (!snapshot || snapshot.track !== track || toggle.disabled || slot.hidden || !panel2.hidden) return;
+      window.scrollTo({ left: snapshot.pageX, top: snapshot.pageY, behavior: "instant" });
+      if (open(snapshot.scrollTop)) panel2.querySelector("#trackMoreOptions")?.focus({ preventScroll: true });
+    },
     update(free2, selected2, busy2) {
       if (!free2 || !selected2 || selected2 !== track || busy2) close();
       track = selected2;
@@ -33407,7 +33423,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
 </section>`;
 function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
-  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null } = {}) => {
+  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false } = {}) => {
     const s2 = store2.settings;
     const settingsDialog = modal2;
     const html = `<div class="settings-shell">
@@ -34007,7 +34023,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         else modal2.setAttribute("aria-labelledby", previousLabel);
       }
     }, { once: true });
-    let sectionPath = [0];
+    let sectionPath = [directSection ? section : 0];
     let active = 0, activeCustomization = 0;
     const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization"];
     let resetScope = null;
@@ -35929,7 +35945,10 @@ var settings = makeSettings({
     if (game && !game.ended && (game.paused || game.online)) void updateLiveSkins(game, { notes: store.settings.skinId, hud: store.settings.hudId });
   }
 });
-function closeSettings() {
+let settingsTrackReturn = null;
+function closeSettings({ retainTrackContext = false } = {}) {
+  const trackReturn = retainTrackContext ? null : settingsTrackReturn;
+  if (!retainTrackContext) settingsTrackReturn = null;
   const g = pauseSettingsGame;
   pauseSettingsGame = null;
   settingsNav = null;
@@ -35942,6 +35961,8 @@ function closeSettings() {
     const button = $("pauseOptions");
     if (!button || !modal.open || g.videoNotice) showPauseMenu(g);
     $("pauseOptions")?.focus({ preventScroll: true });
+  } else if (trackReturn && tab === "free" && !game && !busy && !modal.open) {
+    trackOptions.restore(trackReturn);
   }
 }
 function settingsBack() {
@@ -35973,8 +35994,9 @@ settingsModal.addEventListener("cancel", (e) => {
   e.preventDefault();
   settingsBack();
 });
-function openSettings({ section = 0, customization = null, returnToHud = null } = {}) {
+function openSettings({ section = 0, customization = null, returnToHud = null, returnToTrack = null } = {}) {
   if (settingsModal.open || game?.videoFormat) return;
+  if (!returnToHud) settingsTrackReturn = returnToTrack;
   if (!returnToHud && !game && tab === "home" && !modal.open) saveLandingProfile();
   const activeGame = game;
   if (activeGame?.online && !activeGame.ended) {
@@ -35987,7 +36009,7 @@ function openSettings({ section = 0, customization = null, returnToHud = null } 
   const label2 = onlineMatch ? "Back to match menu" : fromPause ? "Back to pause" : "Close settings";
   settingsDismiss.setAttribute("aria-label", label2);
   settingsDismiss.title = label2;
-  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
+  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, directSection: Boolean(settingsTrackReturn), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
 }
 function openPauseSettings(g) {
   if (game === g && g.paused && !g.ended) openSettings();
@@ -36103,7 +36125,7 @@ async function openDogPlacement(draft) {
   if (!track) { toast("Choose a playable song to preview dog placement."); return; }
   const difficulty = track.charts[diff]?.notes?.length ? diff : DIFF.find(level => track.charts[level]?.notes?.length);
   const back = { ...draft, dogPlacement: true };
-  closeSettings();
+  closeSettings({ retainTrackContext: true });
   await start({ track, difficulty, editorPreview: true, dogDraft: draft });
   const g = game;
   if (!g?.dogPlacement) { openSettings({ section: 6, returnToHud: back }); return; }
@@ -36300,7 +36322,7 @@ async function openLiveHudEdit({ fromPause, settingsReturn = null } = {}) {
     return;
   }
   const difficulty = track.charts[diff]?.notes?.length ? diff : DIFF.find((level) => track.charts[level]?.notes?.length);
-  closeSettings();
+  closeSettings({ retainTrackContext: true });
   await start({ track, difficulty, editorPreview: true });
   if (game?.editorPreview) attachLiveHudEditor(game, settingsReturn);
   else if (settingsReturn) openSettings({ section: SETTINGS_SECTION.DISPLAY, returnToHud: settingsReturn });
@@ -36555,8 +36577,9 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
   }
 });
 $("trackMoreOptions").onclick = () => {
-  trackOptions.close(true);
-  openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0 });
+  if (settingsModal.open || game || busy || tab !== "free") return;
+  const returnToTrack = trackOptions.suspend();
+  openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0, returnToTrack });
 };
 var multiplayerDraft = showMultiplayerDraft(window.location);
 var soloGameplayModifier = "standard";
@@ -37003,7 +37026,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=751", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=754", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
