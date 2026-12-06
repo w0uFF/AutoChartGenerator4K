@@ -38772,7 +38772,8 @@ async function mountFourPlayerBeta() {
         }
         const stop=new AbortController();
         const abort=()=>stop.abort();
-        modal.addEventListener("close",abort,{once:true});
+        const abortClosed=()=>{if(!modal.open)abort();};
+        modal.addEventListener("close",abortClosed);
         modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>${isMap?"Importing a map":"Generating a map"}</h2><p id="roomGenerateProgressName" class="song-work-note"></p><p id="roomGenerateProgress" role="status">${isMap?"Reading map files…":"Decoding audio…"}</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
           {roomGenerateStop:()=>{abort();closeModal();}});
         const progress=$("roomGenerateProgress");
@@ -38824,7 +38825,7 @@ async function mountFourPlayerBeta() {
           const notice=$("roomGenerateError");
           if(notice){notice.hidden=false;notice.textContent=error2?.message||"This audio could not be used.";}
         }finally{
-          modal.removeEventListener("close",abort);
+          modal.removeEventListener("close",abortClosed);
         }
       }
     };
