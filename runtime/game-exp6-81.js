@@ -34910,7 +34910,8 @@ var stageDogStudioMarkup = `
     <div class="dog-demo-buttons"><span class="dog-option-target"><button id="dogStudioPlay" type="button" class="secondary">Play preview</button></span><span class="dog-option-target"><button id="dogStudioShuffle" type="button" class="secondary">Random song</button></span><span class="dog-option-target"><button id="dogStudioMiss" type="button" class="secondary">Preview miss</button></span><span class="dog-option-target"><button id="dogStudioTumble" type="button" class="secondary">Preview tumble</button></span></div>
     <p id="dogAudioReason" class="dog-studio-help dog-disabled-reason" hidden></p>
     <p id="dogMotionReason" class="dog-studio-help dog-disabled-reason" hidden></p>
-    <label class="dog-toggle"><span>Keep dogs still</span><input id="dogStudioStill" type="checkbox" class="settings-switch"></label>
+    <label class="dog-toggle"><span>Keep dogs still during gameplay</span><input id="dogStudioStill" type="checkbox" class="settings-switch" aria-describedby="dogStudioStillHelp"></label>
+    <p id="dogStudioStillHelp" class="dog-studio-help">Dogs stay visible but don’t dance or react during play.</p>
     <label class="dog-size-control">Dog size <input id="dogStudioSize" type="range" min="35" max="100" step="1"><output id="dogStudioSizeValue" for="dogStudioSize"></output></label><button id="dogStudioResetSize" class="secondary dog-size-reset" type="button">Reset size</button><div class="dog-placement-entry"><span class="dog-option-target"><button id="dogOpenPlacement" type="button" class="secondary">Place dog in game</button></span><p id="dogPlacementReason" class="dog-studio-help dog-disabled-reason" hidden></p><p class="dog-studio-help">Preview and move your dog on the solo playfield.</p></div>
    </div>
   </div>
@@ -34991,7 +34992,7 @@ function mountStageDogStudio(root, dialog) {
     }
     miss.disabled = tumble.disabled = !canAnimatePreview();
     const motionReason = stageDogReducedMotion.matches ? "Your device’s reduced-motion preference disables animated reactions." :
-      enabled.checked && still.checked ? "Turn off Keep dogs still to preview reactions." : "";
+      enabled.checked && still.checked ? "To preview reactions, turn off Keep dogs still during gameplay." : "";
     const motionHint = by("dogMotionReason");
     explainDisabledDogControl(miss,motionReason,motionHint);
     explainDisabledDogControl(tumble,motionReason,motionHint);
