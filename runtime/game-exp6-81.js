@@ -4174,7 +4174,7 @@ function openSetlistRound(state2, id, options2 = {}) {
   if (!validRound(id) || id <= state2.lastRoundId || !options2 || typeof options2 !== "object") return state2;
   const coop = Object.hasOwn(options2, "nextStage");
   const track = coop ? normalizeSetlistTrack(options2.nextStage) : state2.queue[0];
-  const round = track ? Object.freeze({ id, kind: coop ? "coop" : "duel", track, ready: Object.freeze({ host: false, guest: false }) }) : null;
+  const round = track ? Object.freeze({ id, kind: coop ? "coop" : "duel", retry: coop && options2.retry === true, track, ready: Object.freeze({ host: false, guest: false }) }) : null;
   return Object.freeze({ ...state2, lastRoundId: id, round });
 }
 function readySetlistNext(state2, id, actor) {
@@ -5797,6 +5797,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   let setlist = createMultiplayerSetlist(), setlistPeer = false, guestRemovePeer = false, queueToolsPeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
   const setlistPacks = new Map(), promotedIds = new Set();
   let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null, nextLocalChoice = null;
+  let coopRetryPeer = false, roundRetryEligible = false;
   const otherRole = () => role === "host" ? "guest" : "host";
   const controller = () => leaderRole === "host" ? role : otherRole();
   const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && !continuation && (leaderRole === "host" || lobbyPolicy === "both");
@@ -5921,7 +5922,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       slots: valid && accessible ? round.track.slots ?? normalizeNextSlots(null,round.track.slot) : null,
       selected: valid && accessible ? nextLocalChoice?.round === round.id ? nextLocalChoice.slot :
         chooseNextSlot(round.track,currentRound.difficulty,round.track.slots ?? normalizeNextSlots(null,round.track.slot)) : null,
-      ready: valid && round.ready[role],
+      ready: valid && (round.ready[role] || round.retry && nextLocalChoice?.round === round.id),
+      retry: Boolean(round?.retry || continuation?.retry),
       waiting: Boolean(continuation?.fromRound),
       message: message2 || (!accessible ? "This stage is not unlocked on your Campaign profile." : "")
     });
@@ -5930,6 +5932,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     if (currentRound) setlist = closeSetlistRound(setlist, currentRound.id);
     continuation = null;
     continuationCandidate = null;
+    roundRetryEligible = false;
     nextLocalChoice = null;
     resultsNext(message2);
     repaint();
@@ -5944,14 +5947,24 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     const next = continuation;
     return Boolean(next && meta.choice?.key === next.track.key && meta.choice.kind === next.kind && meta.choice.slot === next.track.slot && (next.kind !== "coop" || meta.choice.trackId === next.track.trackId));
   }
+  function retryTrack(id, preferred) {
+    if (!map || map.kind !== "coop" || !map.trackId || !selectedKey || !peerHasMap) return null;
+    const slot = chooseNextSlot(null, preferred, map.charts);
+    if (!slot) return null;
+    return normalizeSetlistTrack({
+      id: "retry-" + id, title: map.title, trackId: map.trackId, key: selectedKey, slot, owner: controller(),
+      slots: map.difficulties ?? setlistTrackSlots(map)
+    });
+  }
   function announceNext() {
     if (leaderRole !== "host" || !setlistPeer || !roundVerified || !currentRound || setlist.lastRoundId >= currentRound.id) return;
     const { id, kind } = currentRound;
     if (kind === "coop" && !continuationCandidate) return;
-    const next = openSetlistRound(setlist, id, kind === "coop" ? { nextStage: continuationCandidate } : {});
+    const retry = kind === "coop" && roundRetryEligible;
+    const next = openSetlistRound(setlist, id, kind === "coop" ? { nextStage: continuationCandidate, retry } : {});
     if (!next.round) return;
     setlist = next;
-    sendLobby("next-plan", { id: "round-" + id, round: id, mode: kind, track: next.round.track });
+    sendLobby("next-plan", { id: "round-" + id, round: id, mode: kind, track: next.round.track, ...retry && { retry: true } });
     resultsNext();
   }
   async function startQueuedTrack(next) {
@@ -5975,20 +5988,30 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   }
   function advanceNext() {
     const round = setlist.round;
-    if (leaderRole !== "host" || !roundVerified || !round || continuation || !canSetlistAdvance(setlist, round.id) || sendingReplay || !gotOpponentReplay) return;
+    if (leaderRole !== "host" || !roundVerified || !round || continuation || !canSetlistAdvance(setlist, round.id) || sendingReplay || (!round.retry && !gotOpponentReplay)) return;
     const advanced = advanceSetlistRound(setlist, round.id, { actor: role, leader: controller() });
     if (!advanced || !match?.end()) return;
     setlist = advanced.state;
-    const next = continuation = { track: advanced.track, kind: advanced.kind, fromRound: round.id, starting: false,
+    const next = continuation = { track: advanced.track, kind: advanced.kind, fromRound: round.id, starting: false, retry: round.retry,
       localSlot: nextLocalChoice?.round === round.id ? nextLocalChoice.slot : currentRound?.difficulty };
     sendLobby("next-commit", { id: "round-" + round.id, round: round.id, trackId: next.track.id });
-    resultsNext("Loading the next song\u2026");
+    resultsNext(next.retry ? "Preparing the retry…" : "Loading the next song…");
     repaint();
-    void startQueuedTrack(next);
+    if (next.retry) prepareQueuedRound();
+    else void startQueuedTrack(next);
+  }
+  function sendNextReady() {
+    const round = setlist.round;
+    if (!round || nextLocalChoice?.round !== round.id || continuation || round.ready[role] || round.retry && sendingReplay) return;
+    setlist = readySetlistNext(setlist, round.id, role);
+    sendLobby("next-ready", { id: "round-" + round.id, round: round.id, trackId: round.track.id });
+    resultsNext();
+    advanceNext();
   }
   function prepareQueuedRound() {
     const next = continuation;
     if (!next?.fromRound || next.starting || !map || !peerHasMap || awaitingGuest || receiveBusy || roomState.running) return;
+    if (next.retry && (map.trackId !== next.track.trackId || selectedKey !== next.track.key)) return failNext("The same stage is no longer loaded.");
     next.starting = true;
     const current = map, level = chooseNextSlot(next.track,next.localSlot ?? currentRound?.difficulty,current.charts), token = epoch;
     void (async () => {
@@ -6010,7 +6033,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       setlistPeer = true;
       guestRemovePeer ||= m.guestRemove === true;
       queueToolsPeer ||= m.queueTools === true;
-      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true, queueTools: true });
+      coopRetryPeer ||= m.coopRetry === true;
+      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true, queueTools: true, coopRetry: true });
       if (changed) repaint();
       return true;
     }
@@ -6056,22 +6080,31 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       forgetQueuedSong(m.id);
       repaint();
     } else if (op === "next-plan" && leaderRole === "guest" && m.round === currentRound?.id && m.id === "round-" + m.round && m.mode === currentRound.kind) {
-      const track = normalizeSetlistTrack(m.track);
+      let track = normalizeSetlistTrack(m.track);
       if (!track?.key || m.mode === "coop" && (!track.trackId || track.owner !== controller()) || m.mode === "duel" && (setlist.queue[0]?.id !== track.id || setlist.queue[0].key !== track.key)) return true;
-      setlist = openSetlistRound(setlist, m.round, m.mode === "coop" ? { nextStage: track } : {});
+      const retry = m.retry === true;
+      if (retry) {
+        const localTrack = retryTrack(m.round, track.slot);
+        if (!coopRetryPeer || !roundRetryEligible || m.mode !== "coop" || !localTrack ||
+            track.id !== localTrack.id || track.key !== localTrack.key || track.trackId !== localTrack.trackId) return true;
+        track = localTrack;
+      }
+      setlist = openSetlistRound(setlist, m.round, m.mode === "coop" ? { nextStage: track, retry } : {});
       resultsNext();
     } else if (op === "next-ready" && m.round === currentRound?.id && m.id === "round-" + m.round && m.trackId === setlist.round?.track.id) {
       setlist = readySetlistNext(setlist, m.round, otherRole());
       resultsNext();
       advanceNext();
     } else if (op === "next-commit" && leaderRole === "guest" && m.round === currentRound?.id && m.id === "round-" + m.round && m.trackId === setlist.round?.track.id && canSetlistAdvance(setlist, m.round)) {
+      const retry = setlist.round.retry;
       const advanced = advanceSetlistRound(setlist, m.round, { actor: controller(), leader: controller() });
       if (advanced) {
         setlist = advanced.state;
-        continuation = { track: advanced.track, kind: advanced.kind, fromRound: m.round, starting: false,
+        continuation = { track: advanced.track, kind: advanced.kind, fromRound: m.round, starting: false, retry,
           localSlot: nextLocalChoice?.round === m.round ? nextLocalChoice.slot : currentRound?.difficulty };
-        resultsNext("Loading the next song\u2026");
+        resultsNext(retry ? "Preparing the retry…" : "Loading the next song…");
         repaint();
+        if (retry) prepareQueuedRound();
       }
     } else if (op === "queue-grant" && leaderRole === "guest") {
       const supplied = normalizeSetlistTrack(m.track), track = m.round ? continuation?.track : setlist.queue[0];
@@ -6106,7 +6139,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       return true;
     }
     if (op === "play-mode") {
-      if (["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
+      if (leaderRole === "guest" && !handoff && ["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
       return true;
     }
     if (handleQueue(op, m)) return true;
@@ -6365,6 +6398,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     roundVerified = false;
     continuation = null;
     continuationCandidate = null;
+    coopRetryPeer = false;
+    roundRetryEligible = false;
     root.removeAttribute("data-room-connected");
     for (const id of ["roomHost", "roomGuest", "roomTrackShare", "roomTrackOffer", "roomMatch"]) q(id).hidden = true;
     for (const id of ["roomCodeDisplay", "roomCodeInput", "roomTrackFile"]) q(id).value = "";
@@ -6521,6 +6556,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         continuation = null;
         continuationCandidate = null;
         roundVerified = false;
+        roundRetryEligible = false;
         currentRound = { id, kind: map?.kind, difficulty };
         if (map) map.queueEligible = false;
         const playingEntry = setlist.queue.find(entry => promotedIds.has(entry.id) && entry.key === selectedKey);
@@ -6560,6 +6596,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
                 if (stillCurrent()) {
                   sendingReplay = false;
                   settleLobby();
+                  sendNextReady();
                   advanceNext();
                 }
               });
@@ -6785,7 +6822,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     availableSongs = listTracks();
     renderRoomSongs();
     updateControls();
-    sendLobby("setlist-hello", { guestRemove: true, queueTools: true });
+    sendLobby("setlist-hello", { guestRemove: true, queueTools: true, coopRetry: true });
     sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
     if (!downloadPeer) downloadPeerTimer = setTimeout(() => {
       if (token === epoch && connected() && !downloadPeer) status("Both players need the latest WuffBeat version to share songs. Refresh the game, then reconnect.");
@@ -7333,6 +7370,17 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     close,
     returnToLobby,
     isConnected: connected,
+    offerFailedCampaignRetry(id) {
+      if (!coopRetryPeer || !setlistPeer || id !== currentRound?.id || currentRound.kind !== "coop" || waitingLobby || continuation || roundRetryEligible) return;
+      const track = retryTrack(id, currentRound.difficulty);
+      if (!track || !canContinueCampaign(track.trackId)) return;
+      roundRetryEligible = roundVerified = true;
+      if (leaderRole === "host") {
+        continuationCandidate = track;
+        announceNext();
+      }
+      resultsNext();
+    },
     finishRound(id, { nextStage } = {}) {
       if (!setlistPeer || id !== currentRound?.id) return;
       roundVerified = true;
@@ -7361,18 +7409,16 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     },
     nextSong(id, requestedSlot) {
       const round = setlist.round;
-      if (!roundVerified || round?.id !== id || continuation || round.ready[role] || round.kind === "coop" && !canContinueCampaign(round.track.trackId)) return;
+      if (!roundVerified || round?.id !== id || continuation || round.ready[role] || nextLocalChoice?.round === id || round.kind === "coop" && !canContinueCampaign(round.track.trackId)) return;
       const slot = chooseNextSlot(round.track,requestedSlot,round.track.slots ?? normalizeNextSlots(null,round.track.slot));
       if (!slot) return;
       nextLocalChoice = {round:id,slot};
-      setlist = readySetlistNext(setlist, id, role);
-      sendLobby("next-ready", { id: "round-" + id, round: id, trackId: round.track.id });
+      sendNextReady();
       resultsNext();
-      advanceNext();
     },
     acceptPartyNotice: () => reviewDownload(),
     shareLobbyMode(mode) {
-      if (!connected() || roomState.running || !["duel", "coop"].includes(mode)) return;
+      if (!connected() || leaderRole !== "host" || handoff || roomState.running || !["duel", "coop"].includes(mode)) return;
       try {
         sendLobby("play-mode", { mode });
       } catch {
@@ -35621,8 +35667,8 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const mode = stageDogMode(g?.dogPlacement?.stageDogMotion ??
-    g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
+  const mode = g?.group ? (g.group.showDogs ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
+    stageDogMode(g?.dogPlacement?.stageDogMotion ?? g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
   peer.hidden = sprite.hidden || !otherDog;
@@ -36845,7 +36891,7 @@ $("trackMoreOptions").onclick = () => {
   openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION, customization: store.settings.direction === "perspective" ? 4 : 0, returnToTrack });
 };
 const groupBetaOnly = location.protocol === "https:" &&
-  /^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname) &&
+  (location.hostname === "beta.wuffbeat.org" || /^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname)) &&
   new URLSearchParams(location.search).get("group-beta") === "1";
 if (groupBetaOnly) document.body.setAttribute("data-group-beta-only", "");
 var multiplayerDraft = groupBetaOnly || showMultiplayerDraft(window.location);
@@ -36925,7 +36971,6 @@ function notifyParty(event) {
       actionLabel: "Review download",
       action: () => {
         if (game || busy || modal.open || settingsModal.open) return false;
-        setPartyLobbyMode(event.mode);
         tabTo("multiplayer");
         return Boolean(multiplayerRoom?.acceptPartyNotice());
       }
@@ -36948,8 +36993,10 @@ var partyIndicator = mountPartyIndicator($("partyIndicatorHost"), {
   }
 });
 function updateParty(info) {
-  const wasConnected = Boolean(partyInfo);
+  const wasConnected = Boolean(partyInfo), wasHost = partyInfo?.role === "host";
   partyInfo = info;
+  if (info?.role === "host" && !wasHost && partyLobbyMode === "coop") coopStagePickerPending = true;
+  if (info?.role !== "host") coopStagePickerPending = false;
   if (wasConnected !== Boolean(info)) {
     if (info) void refreshRoomSkinOptions();
     else {
@@ -36962,6 +37009,7 @@ function updateParty(info) {
   if (!info) {
     partyLobbyMode = "duel";
     coopProfilePromptPending = false;
+    coopStagePickerPending = false;
     if (modal.open && $("roomChooseProfileTitle")) closeModal();
     lastPartyOffer = null;
     mapPickerOpen = false;
@@ -36969,9 +37017,8 @@ function updateParty(info) {
     coopStageKey = "";
   }
   const offer = info?.offeredTitle && info?.kind ? info.kind + "|" + info.offeredTitle : null;
-  if (offer && offer !== lastPartyOffer) {
+  if (offer && offer !== lastPartyOffer && info.role === "guest") {
     setPartyLobbyMode(info.kind, { fromPeer: true });
-    mapPickerOpen = false;
   }
   lastPartyOffer = offer;
   renderPartyMode();
@@ -37070,7 +37117,7 @@ function campaignNextStage(g) {
   return { id: next.id, slot: levels3.includes(g.diff) ? g.diff : levels3.includes("hard") ? "hard" : levels3[0] };
 }
 const nextTrackResultsMarkup = (multiplayer = false) => `<section class="next-track-results" id="resultsNextTrack" aria-labelledby="resultsNextTrackName" hidden>
-  <span class="eyebrow">UP NEXT</span><strong id="resultsNextTrackName"></strong>
+  <span class="eyebrow" id="resultsNextTrackKicker">UP NEXT</span><strong id="resultsNextTrackName"></strong>
   <label for="resultsNextDifficulty">Your difficulty</label><select id="resultsNextDifficulty"></select>
   <button id="${multiplayer?"nextPartySong":"nextCampaignTrack"}" type="button" class="primary">${multiplayer?"Ready for next track":"Next Track"} <span aria-hidden="true">→</span></button>
 </section>`;
@@ -37097,7 +37144,8 @@ function renderResultsNext(view3) {
   const waiting = Boolean(view3.ready || view3.waiting);
   showNextTrackResults(view3.track,view3.slots,view3.selected,{waiting});
   button.disabled = waiting;
-  button.textContent = waiting ? "Ready" : "Ready for next track";
+  set("resultsNextTrackKicker", view3.retry ? "RETRY STAGE" : "UP NEXT");
+  button.textContent = waiting ? "Ready" : view3.retry ? "Ready to retry" : "Ready for next track";
   message2.textContent = view3.message || (view3.ready ? "Waiting for the other player…" : "");
 }
 function setMapPicker(open2, { focus = false } = {}) {
@@ -37109,24 +37157,35 @@ function setMapPicker(open2, { focus = false } = {}) {
   }
 }
 var coopProfilePromptPending = false;
+var coopStagePickerPending = false;
 var coopProfilePromptQueued = false;
 function queueCoopProfilePrompt() {
-  if (!coopProfilePromptPending || coopProfilePromptQueued) return;
+  if ((!coopProfilePromptPending && !coopStagePickerPending) || coopProfilePromptQueued) return;
   coopProfilePromptQueued = true;
   queueMicrotask(() => {
     coopProfilePromptQueued = false;
-    if (!coopProfilePromptPending || !partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
+    if (!partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
         game || busy || partyInfo.busy || !tracks.length || document.querySelector("dialog[open]")) return;
-    openRoomCampaignProfile();
+    if (coopProfilePromptPending) {
+      openRoomCampaignProfile();
+      return;
+    }
+    if (coopStagePickerPending && partyInfo.role === "host") {
+      coopStagePickerPending = false;
+      setMapPicker(true, { focus: true });
+    }
   });
 }
 document.addEventListener("close", queueCoopProfilePrompt, true);
 function setPartyLobbyMode(mode, { fromPeer = false } = {}) {
+  if (!partyInfo || (fromPeer ? partyInfo.role !== "guest" : partyInfo.role !== "host" || partyInfo.busy)) return false;
   const next = mode === "coop" ? "coop" : "duel";
   if (partyLobbyMode !== next) {
     mapPickerOpen = false;
     partyLobbyMode = next;
-    coopProfilePromptPending = Boolean(partyInfo && next === "coop");
+    const hostCoop = partyInfo.role === "host" && next === "coop";
+    coopStagePickerPending = hostCoop;
+    coopProfilePromptPending = next === "coop" && (!hostCoop || !activeCampaignSave(store));
     if (next === "duel" && modal.open && $("roomChooseProfileTitle")) closeModal();
     if (!fromPeer && partyInfo) multiplayerRoom?.shareLobbyMode(next);
   }
@@ -37211,8 +37270,14 @@ function renderPartyMode() {
   const lead = partyInfo?.role === "host", canPick = Boolean(partyInfo && (lead || coop || partyInfo.canSuggest));
   if (!canPick) mapPickerOpen = false;
   root.dataset.lobbyMode = coop ? "coop" : "duel";
-  $("roomModeDuel").setAttribute("aria-pressed", String(!coop));
-  $("roomModeCoop").setAttribute("aria-pressed", String(coop));
+  const modeDuel = $("roomModeDuel"), modeCoop = $("roomModeCoop");
+  modeDuel.setAttribute("aria-pressed", String(!coop));
+  modeCoop.setAttribute("aria-pressed", String(coop));
+  for (const button of [modeDuel, modeCoop]) {
+    button.disabled = !lead || Boolean(partyInfo?.busy);
+    button.title = partyInfo && !lead ? "Only the host can change the lobby mode." : "";
+  }
+  $("roomModeAuthority").textContent = partyInfo && !lead ? "The host chooses the lobby mode." : "Choose the mode for your party.";
   plus.hidden = !canPick;
   plus.disabled = Boolean(partyInfo?.busy) && !mapPickerOpen;
   plus.setAttribute("aria-expanded", String(mapPickerOpen));
@@ -37264,6 +37329,7 @@ function playWithParty() {
   if (!selected || !isUnlocked(selected) || busy || game) return;
   const track = selected, level = diff;
   setPartyLobbyMode("coop");
+  coopStagePickerPending = false;
   tabTo("multiplayer");
   void multiplayerRoom?.offerCampaignTrack(track.id, level).catch((error2) => toast(error2.message));
 }
@@ -37376,7 +37442,10 @@ var multiplayerRoom = multiplayerDraft && !groupBetaOnly ? mountMultiplayerRoom(
   onPeerResult(result) {
     const g = game?.online ? game : pendingPartyRun;
     if (g?.ended) {
-      if (game === g) showOnlineOpponent(result);
+      if (game === g) {
+        showOnlineOpponent(result);
+        offerFailedCampaignRetry(g);
+      }
       void saveCompletedDuel(g);
     }
   },
@@ -37426,7 +37495,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=group-test-1", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=group-test-2", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40322,6 +40391,11 @@ function exitGame() {
   if (tab === "scores") renderScores();
   else renderMenu();
 }
+function offerFailedCampaignRetry(g) {
+  const online = g.online, other = online?.getOpponent();
+  if (game === g && online?.kind === "coop" && online.result && other && !partyCoopCleared(online.result, other))
+    multiplayerRoom?.offerFailedCampaignRetry(online.roundId);
+}
 async function saveCompletedDuel(g) {
   const online = g.online;
   if (!g.ended || !online.result || !online.peerReplay || !online.getOpponent() || online.saving || online.run) return;
@@ -40622,6 +40696,7 @@ function finish() {
       } catch {
       }
     }
+    offerFailedCampaignRetry(g);
     void saveCompletedDuel(g);
     return;
   }
@@ -41707,7 +41782,7 @@ async function mountFourPlayerBeta() {
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,
-      dogs:stageDogMode(store.settings.stageDogMotion)!=="off",dogSize:store.settings.stageDogSize,
+      dogs:scope.showDogs,dogSize:store.settings.stageDogSize,
       createPeerStage(root,member){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
           view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
@@ -41740,7 +41815,7 @@ async function mountFourPlayerBeta() {
             }
           },
           draw(now){
-            if(stageDogMode(store.settings.stageDogMotion)!=="animated"||stageDogReducedMotion.matches){
+            if(g.stageDogMode!=="animated"||stageDogReducedMotion.matches){
               paintDancer(sprite,0,-1,false,0,Infinity,1,"still");
             } else if(tier&&now-missAt<STAGE_DOG_MISS_DURATIONS[tier-1]){
               paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Math.max(0,now-missAt),tier,"idle",true);

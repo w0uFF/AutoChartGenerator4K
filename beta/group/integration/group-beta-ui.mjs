@@ -8,7 +8,7 @@ function endpointForPage(){
   const target=new URL(location.href).searchParams.get("group-room-server");
   if(!target) {
     if(local) return new URL("/v2/room",location.origin).href;
-    if(location.protocol==="https:"&&/^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname))
+    if(location.protocol==="https:"&&(location.hostname==="beta.wuffbeat.org"||/^[a-z0-9][a-z0-9-]*\.trycloudflare\.com$/i.test(location.hostname)))
       return new URL("/v2/room",location.origin).href;
     return null;
   }
@@ -33,6 +33,10 @@ export function mountGroupBeta(bridge){
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null;
   const emit=(msg)=>status.textContent=msg;
   const number=new Intl.NumberFormat();
+  const dogs=el("groupBetaShowDogs");
+  const dogsKey="wuffbeat-group-show-dogs";
+  try{dogs.checked=localStorage.getItem(dogsKey)!=="off";}catch{dogs.checked=true;}
+  dogs.onchange=()=>{try{localStorage.setItem(dogsKey,dogs.checked?"on":"off");}catch{}};
   const levels=track=>["easy","normal","hard","expert"].filter(id=>track?.charts?.[id]?.notes?.length);
   function paint(view=lastView){
     lastView=view;
@@ -84,6 +88,7 @@ export function mountGroupBeta(bridge){
               latestProgress.clear();latestResults=null;
               try{
                 await bridge.begin(round,{
+                  showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
                   result(value){bridge.waitForResults();coordinator?.reportResult(value);},
                   latest:()=>latestProgress,

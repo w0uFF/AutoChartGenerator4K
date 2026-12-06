@@ -1,0 +1,25 @@
+name = "wuffbeat-private-group-beta"
+main = "hosted.mjs"
+compatibility_date = "2026-03-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "beta.wuffbeat.org"
+custom_domain = true
+
+[assets]
+directory = "./.beta-output"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+ALLOWED_ORIGINS = "https://beta.wuffbeat.org"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "WuffRoomV2"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WuffRoomV2"]

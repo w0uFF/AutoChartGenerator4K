@@ -152,3 +152,17 @@
 @media (max-width:780px) {
   #game#game[data-group-board] .wb-group-stat small { display:none; }
 }
+
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] {
+  outline:1px solid #d5a477;
+  box-shadow:0 0 17px #e2a16720;
+}
+#game#game[data-group-board][data-group-arrangement=tiers] .wb-group-rail[data-group-local=false] .wb-group-track-id {
+  gap:3px;
+}
+@media (max-width:415px) {
+  #game#game[data-group-board][data-group-arrangement=tiers] .wb-group-rail[data-group-local=false] .wb-group-track-head {
+    padding-inline:4px;
+    gap:2px;
+  }
+}

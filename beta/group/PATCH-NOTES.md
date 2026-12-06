@@ -1,3 +1,10 @@
+# Group Test 2 · Private free-for-all
+
+- Centered local highway, slightly larger than the other highways. Narrow screens put opposing highways below.
+- Dogs are on by default and use their own space. **Show dogs on my screen** in the lobby changes only the current player’s view.
+- Includes the public 7.63 controls and Campaign Co-op retry on regular two-player rooms. Hosted group beta stays separate.
+- Added the owner-only deployment launcher for the isolated, invite-gated `beta.wuffbeat.org` Worker. That hostname is not live until the Cloudflare account authorizes deployment.
+
 # Group Test 1 · Private free-for-all
 
 This is a separate test branch based on WuffBeat 7.61 Beta. Nothing from this group test is enabled in the public build.

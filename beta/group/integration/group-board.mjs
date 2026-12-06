@@ -125,13 +125,15 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const availableWidth = Math.floor(Math.min(rect.width || win.innerWidth, win.innerWidth));
     const total = [...gameRoot.children].filter(el=>el.matches(".game-top,.game-bottom")).reduce((h,el)=>h+el.getBoundingClientRect().height,0);
     const availableHeight = Math.floor(Math.max(212, win.innerHeight-total));
-    const inputs = {width:availableWidth,height:availableHeight,count:members.length,direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size)};
+    const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
+      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size)};
     const serialized = JSON.stringify(inputs);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;
     const geometry = partyBoardGeometry(inputs);
     layout.style.setProperty("--wb-group-height", geometry.height + "px");
     gameRoot.dataset.groupDirection = inputs.direction;
+    gameRoot.dataset.groupArrangement = geometry.arrangement;
     strip.hidden = !geometry.companions.length;
     if (geometry.dogStrip) place(strip,{x:8,y:geometry.dogStrip.y,width:geometry.width-16,height:geometry.dogStrip.height});
     for (const box of geometry.boards) {
@@ -199,7 +201,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     }
     strip.remove();
     layout.style.removeProperty("--wb-group-height");
-    for (const attr of ["data-group-board","data-group-players","data-group-direction"]) gameRoot.removeAttribute(attr);
+    for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement"]) gameRoot.removeAttribute(attr);
     aliases.clear();
     rails.clear();
   }

@@ -60,6 +60,8 @@ try{
  await host.locator("#groupBetaTrack").selectOption("test-chart");
  for(const [i,p] of pages.entries()){
   await p.locator("#groupBetaDifficulty").selectOption(["easy","normal","hard","expert"][i]);
+  assert.ok(await p.locator("#groupBetaShowDogs").isChecked());
+  if(i===1)await p.locator("#groupBetaShowDogs").uncheck();
   await p.locator("#groupBetaReady").click();
   await p.waitForFunction(()=>document.querySelector("#groupBetaReady").textContent==="Cancel ready");
  }
@@ -68,7 +70,7 @@ try{
   try{await p.waitForFunction(()=>groupTestScope()===4,null,{timeout:10000});}
   catch(e){console.error({log,errors,state:await p.locator("#groupBetaStatus").textContent()});throw e;}
   assert.equal(await p.locator("#game .wb-group-rail").count(),4);
-  assert.equal(await p.locator("#game .wb-group-dog").count(),4);
+  assert.equal(await p.locator("#game .wb-group-dog:visible").count(),p===pages[1]?0:4);
  }
  await pages[3].locator("#game").screenshot({path:require("node:path").join(require("node:os").tmpdir(),"wuff-four-group-game-mobile.png")});
  await host.waitForFunction(()=>groupTestClock()>=.8,null,{timeout:10000});
