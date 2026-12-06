@@ -3,7 +3,7 @@ import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/m
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=780";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=783";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);
@@ -475,8 +475,8 @@ export function mountGroupBeta(bridge){
       difficultyHelp.hidden=options.length>0;
       difficultyHelp.textContent=difficultyPrompt;
     }
-    trackField.hidden=false;
-    if(libraryAccess)libraryAccess.hidden=Boolean(own?.canPickSong);
+    trackField.hidden=!own?.canPickSong;
+    if(libraryAccess)libraryAccess.hidden=true;
     if(difficultyLegend)difficultyLegend.hidden=!Object.values(choices).some(choice=>choice.stars);
     if(difficultyNote){
       difficultyNote.textContent=selectedDifficulty?(choices[selectedDifficulty]?.hint??{easy:"Core rhythm",normal:"Balanced",hard:"Fast patterns",expert:"Dense patterns"}[selectedDifficulty]??""):"";

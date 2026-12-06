@@ -19,7 +19,9 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
     const valid=hit&&(kind==="library"?canAdd():hit.row?.dataset.queueId!==id);
     zone.toggleAttribute("data-drag-target",Boolean(valid));
     mark(valid?hit.row:null,hit?.after?"after":"before");
-    ghost.style.transform="translate3d("+(x+12)+"px,"+(y+12)+"px,0)";
+    const left=Math.max(0,Math.min(innerWidth-drag.width,x-drag.grabX));
+    const top=Math.max(0,Math.min(innerHeight-drag.height,y-drag.grabY));
+    ghost.style.transform="translate3d("+left+"px,"+top+"px,0)";
     let delta=0;
     const bounds=playlist.getBoundingClientRect();
     if(hit&&playlist.scrollHeight>playlist.clientHeight){
@@ -36,10 +38,13 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
     const row=event.target.closest("[data-queue-id],[data-library-song]");
     if(!row||!picker.contains(row))return;
     const kind=row.dataset.queueId?"queue":"library";
-    if(kind==="queue"&&!event.target.closest("[data-queue-grip]"))return;
+    if(kind==="queue"&&(!row.querySelector("[data-queue-grip]")||event.target.closest("button:not([data-queue-grip])")||event.pointerType==="touch"&&!event.target.closest("[data-queue-grip],.group-song-art")))return;
     if(kind==="library"&&(!canAdd()||event.target.closest("button")||event.pointerType==="touch"&&!event.target.closest(".group-song-art")))return;
-    const id=row.dataset.queueId??row.dataset.librarySong, title=row.querySelector("strong")?.textContent??"Song";
-    drag={pointer:event.pointerId,kind,id,title,originX:event.clientX,originY:event.clientY,x:event.clientX,y:event.clientY,moved:false};
+    const id=row.dataset.queueId??row.dataset.librarySong;
+    const rect=row.getBoundingClientRect();
+    drag={pointer:event.pointerId,kind,id,row,width:rect.width,height:rect.height,
+      grabX:event.clientX-rect.left,grabY:event.clientY-rect.top,
+      originX:event.clientX,originY:event.clientY,x:event.clientX,y:event.clientY,moved:false};
   });
   window.addEventListener("pointermove",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
@@ -48,16 +53,23 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
       if(Math.hypot(drag.x-drag.originX,drag.y-drag.originY)<7)return;
       drag.moved=true;
       try{picker.setPointerCapture(event.pointerId);}catch{}
-      ghost=document.createElement("span");ghost.className="group-drag-ghost";ghost.textContent=drag.title;
-      ghost.setAttribute("aria-hidden","true");document.body.append(ghost);
+      ghost=document.createElement("ul");ghost.className="group-drag-ghost";
+      ghost.setAttribute("aria-hidden","true");ghost.inert=true;
+      ghost.style.inlineSize=drag.width+"px";
+      const card=drag.row.cloneNode(true);
+      delete card.dataset.queueId;delete card.dataset.librarySong;delete card.dataset.dragOver;
+      for(const img of card.querySelectorAll("img"))img.loading="eager";
+      ghost.append(card);
+      drag.row.toggleAttribute("data-drag-source",true);
+      document.body.append(ghost);
       picker.dataset.dragging="";
-      frame=requestAnimationFrame(paintDrag);
+      paintDrag();
     }
     event.preventDefault();
   });
   function clear(){
     cancelAnimationFrame(frame);frame=0;
-    ghost?.remove();ghost=null;drag=null;mark(null);delete zone.dataset.dragTarget;delete picker.dataset.dragging;
+    ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;mark(null);delete zone.dataset.dragTarget;delete picker.dataset.dragging;
   }
   window.addEventListener("pointerup",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
