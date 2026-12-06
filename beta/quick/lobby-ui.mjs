@@ -13,7 +13,7 @@ export function mountGroupBeta(bridge){
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
     search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
     share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
-    difficultyHelp=el("groupDifficultyHelp"), readyHelp=el("groupReadyHelp"),
+    difficultyHelp=el("groupDifficultyHelp"), difficultyLegend=el("groupDifficultyLegend"), difficultyNote=el("groupDifficultyNote"), readyHelp=el("groupReadyHelp"),
     modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
@@ -187,6 +187,7 @@ export function mountGroupBeta(bridge){
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
   let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="";
+  const libraryAccess=el("groupReadOnlyLibrary");
   const legacyDifficulty=difficulty.tagName==="SELECT";
   const artworkIds=new WeakMap();
   function trackArtworkId(track){
@@ -268,20 +269,30 @@ export function mountGroupBeta(bridge){
     const localSourceIds=new Set([...queuedSources.entries()].filter(([id])=>inQueue.has(id)).map(([,track])=>track.sourceId));
     const catalog=localLibrary().filter(t=>!inQueue.has(t.id)&&!localSourceIds.has(t.id));
     const entries=bridge.sortSongs?.(catalog,query,scope,sort)??catalog.filter(t=>(t.title+" "+(t.subtitle??"")).toLowerCase().includes(query.toLowerCase())).map(track=>({track}));
-    const matches=entries.map(({track,stars})=>({track,meta:bridge.songMeta?.(track,stars)??(track.official?"Built-in":"Imported")}));
+    const matches=entries.map(({track,stars})=>({track,grade:bridge.personalSongGrade?.(track),meta:bridge.songMeta?.(track,stars)??(track.official?"Built-in":"Imported")}));
+
     const estimating=entries.some(row=>row.pending);
     const queueTracks=rows.map(row=>resolveTrack(row.id));
-    const key=JSON.stringify([rows,view.previewTrack,queueTracks.map(trackArtworkId),canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta,trackArtworkId(track)])]);
+    const queueGrades=rows.map((row,i)=>bridge.personalSongGrade?.(queueTracks[i]??row.id));
+    const key=JSON.stringify([rows,view.previewTrack,queueTracks.map(trackArtworkId),queueGrades,canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta,grade})=>[track.id,track.title,meta,trackArtworkId(track),grade])]);
     if(key===libraryKey)return;
     libraryKey=key;
     if(count)count.textContent=estimating?"Estimating difficulty…":matches.length+" of "+catalog.length;
-    function songRow(name,actionNodes,highlight=false,sub="",leading=false,track=null){
+    function songRow(name,actionNodes,highlight=false,sub="",leading=false,track=null,grade=null){
       const li=document.createElement("li"), copy=document.createElement("div"), strong=document.createElement("strong");
       strong.textContent=name;strong.title=name;copy.append(strong);
       if(sub){const tag=document.createElement("small");tag.textContent=sub;copy.append(tag);}
-      if(leading)li.append(...actionNodes,artwork(track),copy);
+      const badge=grade&&bridge.songGradeBadge?.(grade), gradeNode=badge?document.createElement("span"):null;
+      if(gradeNode){
+        const label=document.createElement("small");
+        gradeNode.className="group-song-grade";
+        label.textContent=grade.label;label.setAttribute("aria-hidden","true");
+        gradeNode.append(badge,label);
+      }
+      const grades=gradeNode?[gradeNode]:[];
+      if(leading)li.append(...actionNodes,artwork(track),copy,...grades);
       else {
-        li.append(artwork(track),copy,...actionNodes);
+        li.append(artwork(track),copy,...grades,...actionNodes);
         if(highlight)li.dataset.nextSong="";
       }
       return li;
@@ -289,10 +300,10 @@ export function mountGroupBeta(bridge){
     function action(text,label,onClick,disabled=false){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.title=label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=onClick;return b;
     }
-    library.replaceChildren(...matches.map(({track:t,meta})=>{
+    library.replaceChildren(...matches.map(({track:t,meta,grade})=>{
       const add=action("+","Add "+t.title+" to playlist",()=>void enqueueSong(t).catch(error=>emit(error.message)),!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
-      const li=songRow(t.title,[add],false,meta,true,t);
-      li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
+      const li=songRow(t.title,canPick?[add]:[],false,meta,true,t,grade);
+      if(canPick)li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
       return li;
     }));
     el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
@@ -309,7 +320,7 @@ export function mountGroupBeta(bridge){
       if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
       if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
       if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
-      return songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i]);
+      return songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i],queueGrades[i]);
     }));
     el("groupQueueEmpty").hidden=rows.length>0;
     el("groupQueueEmpty").textContent=canPick?"Use + to add a song, or generate a map.":"Waiting for the host to add a song.";
@@ -423,9 +434,14 @@ export function mountGroupBeta(bridge){
       difficultyHelp.hidden=options.length>0;
       difficultyHelp.textContent=difficultyPrompt;
     }
-    trackField.hidden=!own?.canPickSong;
+    trackField.hidden=false;
+    if(libraryAccess)libraryAccess.hidden=Boolean(own?.canPickSong);
+    if(difficultyLegend)difficultyLegend.hidden=!Object.values(choices).some(choice=>choice.stars);
+    if(difficultyNote){
+      difficultyNote.textContent=selectedDifficulty?(choices[selectedDifficulty]?.hint??{easy:"Core rhythm",normal:"Balanced",hard:"Fast patterns",expert:"Dense patterns"}[selectedDifficulty]??""):"";
+    }
     if(generator){
-      generator.hidden=!bridge.openGenerator;
+      generator.hidden=!bridge.openGenerator||!own?.canPickSong;
       generator.disabled=!canGenerate()||packing;
       generator.title=own?.ready?"Cancel ready before generating a map.":!hasSpace()?"Remove a song to make room in the playlist.":"Generate charts from an audio file or link without leaving this room.";
     }

@@ -37504,7 +37504,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=775", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=776", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -41794,7 +41794,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=775");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=776");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41814,7 +41814,7 @@ async function mountFourPlayerBeta() {
       try{
         const audio=await studioSourceFile(track);
         if(await roomAudioKey(audio)!==meta.audioKey)continue;
-        return roomTrack({...track,artist:track.subtitle,difficulties:track.chartNames,audio,artwork:track.artworkOverride??track.sourceArtwork??track.embeddedArtwork},"import:"+meta.key);
+        return {...roomTrack({...track,artist:track.subtitle,difficulties:track.chartNames,audio,artwork:track.artworkOverride??track.sourceArtwork??track.embeddedArtwork},"import:"+meta.key),sourceId:track.id};
       }catch{}
     }
     return null;
@@ -41910,6 +41910,29 @@ async function mountFourPlayerBeta() {
       }
     };
     showSources();
+  }
+  let onlineGrades=null;
+  function bestOnlineGrades(){
+    if(onlineGrades)return onlineGrades;
+    onlineGrades=new Map();
+    for(const run of readRunHistory()){
+      if(run.mode!=="multiplayer"||run.failed)continue;
+      const previous=onlineGrades.get(run.trackId);
+      if(!previous||run.accuracy>previous.accuracy||run.accuracy===previous.accuracy&&run.score>previous.score)onlineGrades.set(run.trackId,run);
+    }
+    return onlineGrades;
+  }
+  window.addEventListener("storage",event=>{if(event.key===RUN_HISTORY_KEY||event.key===null)onlineGrades=null;});
+  void loadRunSummaryArchive().then(()=>{onlineGrades=null;$("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));});
+  function personalSongGrade(track){
+    const id=typeof track==="string"?track:track?.sourceId??track?.id;
+    const source=typeof track==="object"&&!track.sourceId?track:listGroupTracks().find(song=>song.id===id)??(typeof track==="object"?track:null);
+    const solo=source?.charts?rankedLibraryResult(source,null):null;
+    const multiplayer=bestOnlineGrades().get(id);
+    const rank=multiplayer?songRank(multiplayer.accuracy):null;
+    const order=grade=>RANK_THRESHOLDS.findIndex(([,name])=>name===grade);
+    if(rank&&(!solo||order(rank)<order(solo.rank)))return {rank,label:multiplayer.difficultyLabel??difficultyName(source,multiplayer.difficulty),mode:"Multiplayer"};
+    return solo?{rank:solo.rank,label:difficultyName(source,solo.difficulty),mode:"Solo"}:null;
   }
   const makeBoard = (g,round) => {
     const scope = g.group;
@@ -42021,9 +42044,11 @@ async function mountFourPlayerBeta() {
       const estimates=ratings.get(track)?.ratings??[];
       return Object.fromEntries(roomDifficulties(track).map(id=>{
         const entry=estimates.find(row=>row.slot===id);
-        return [id,{name:difficultyName(track,id),stars:entry?starFormat.format(entry.stars)+" ★":""}];
+        return [id,{name:difficultyName(track,id),stars:entry?starFormat.format(entry.stars)+" ★":"",hint:importedMaps(track)?"Original map names":null}];
       }));
     },
+    personalSongGrade,
+    songGradeBadge:grade=>rankBadge(document,grade.rank,{label:"Your best rank "+grade.rank+" · "+grade.label+" · "+grade.mode}),
     openGenerator:openRoomGenerator,
     songArtwork:drawArtwork,
     songMeta(track,stars){
@@ -42079,6 +42104,15 @@ async function mountFourPlayerBeta() {
     results(rows,seat,number,{back}={}){
       const g=game;
       if(!g?.group)return;
+      const mine=rows.find(row=>row.seat===seat&&row.state==="finished"&&row.result);
+      if(mine&&!g.group.personalRunSaved){
+        g.group.personalRunSaved=true;
+        const id=g.track.sourceId??g.track.id;
+        saveRun({trackId:id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),nickname:mine.name,
+          mode:"multiplayer",score:mine.result.score,accuracy:mine.result.accuracy,stats:g.group.campaignResult,chartVersion:g.chart.version,
+          fingerprint:chartFingerprint(g.chart),settings:g.prefs});
+        onlineGrades=null;
+      }
       const isCoop=g.group.mode==="coop";
       const team=isCoop?campaignTeamResults(rows):null;
       const passed=team?.passed===true;
