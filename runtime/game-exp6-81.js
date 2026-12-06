@@ -41794,7 +41794,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=780");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=781");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -42047,6 +42047,7 @@ async function mountFourPlayerBeta() {
         return [id,{name:difficultyName(track,id),stars:entry?starFormat.format(entry.stars)+" ★":"",hint:importedMaps(track)?"Original map names":null}];
       }));
     },
+    recentDifficulties:()=>readRunHistory().filter(run=>!run.failed&&DIFF.includes(run.difficulty)).slice(0,5).map(run=>run.difficulty),
     personalSongGrade,
     songGradeBadge:grade=>rankBadge(document,grade.rank,{label:"Your best rank "+grade.rank+" · "+grade.label+" · "+grade.mode}),
     openGenerator:openRoomGenerator,

@@ -1,3 +1,4 @@
+import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
 import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=780";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
@@ -430,7 +431,7 @@ export function mountGroupBeta(bridge){
     const options=levels(track), isLobby=view.phase==="lobby";
     const choices=options.length?bridge.difficultyCards?.(track)??{}:{};
     const signature=JSON.stringify(options.map(id=>[id,choices[id]?.name]));
-    selectedDifficulty=[localPick,own?.difficulty,"normal",options[0]].find(p=>options.includes(p))??"";
+    selectedDifficulty=[localPick,own?.difficulty,preferredLobbyDifficulty(bridge.recentDifficulties?.()??[],options)].find(p=>options.includes(p))??"";
     const canChoose=isLobby&&Boolean(own?.connected)&&!own?.ready&&!opening;
     if(difficulty.dataset.options!==signature){
       difficulty.dataset.options=signature;
