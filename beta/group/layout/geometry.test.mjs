@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { partyBoardGeometry, DOG_ASPECT } from "./geometry.mjs";
 
-const viewports = [[1440,810],[820,660],[390,711],[740,325],[360,630],[320,460],[320,248]];
+const viewports = [[1920,970],[1440,810],[820,660],[390,711],[740,325],[360,630],[320,460],[320,248]];
 const directions = ["down","up","left","right","perspective"];
 function overlap(a,b) { return a.x < b.x+b.width && a.x+a.width > b.x && a.y < b.y+b.height && a.y+a.height > b.y; }
 
@@ -24,7 +24,10 @@ for (const [width,height] of viewports) for (const direction of directions) {
       assert.deepEqual(sorted.map(board=>board.seat),peers.map(board=>board.seat));
       if (layout.arrangement==="sides") {
         assert.ok(peers.every(board=>local.y<=board.y && (board.x < local.x || board.x > local.x+local.width)),note);
-        assert.ok(local.width/peers[0].width <= 1.64 && local.width/peers[0].width >= 1.59,note);
+        const focus = direction === "perspective" ? 2.08 : 1.76;
+        assert.ok(local.width/peers[0].width <= focus && local.width/peers[0].width >= focus-.025,note);
+        const remoteFraction = direction === "perspective" ? (width < 520 || height < 410 ? .8 : .72) : (width < 520 || height < 410 ? .87 : .81);
+        assert.equal(peers[0].height, Math.floor(local.height * remoteFraction), note);
       } else {
         assert.ok(peers.every(board=>board.y>=local.y+local.labelHeight+local.height),note);
         assert.ok(local.width/peers[0].width >= 1.3, note);

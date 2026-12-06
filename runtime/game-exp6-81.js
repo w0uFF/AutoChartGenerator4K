@@ -34861,7 +34861,7 @@ async function startStoredReplay(run, videoFormat) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, groupPlayback:{...playback, mountGroupBoard}});
     }
@@ -38433,8 +38433,8 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=801");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=802");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;

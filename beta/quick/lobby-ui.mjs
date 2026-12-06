@@ -5,7 +5,7 @@ export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=794";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=801";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=802";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;

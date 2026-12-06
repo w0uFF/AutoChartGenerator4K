@@ -30,7 +30,10 @@ export function createLobbyAudio({root, button, status, volumeInput, volumeValue
   });
   const label=()=>{
     button.setAttribute("aria-pressed",String(muted));
-    button.textContent=muted?"Unmute lobby music":blocked?"Play lobby music":"Mute lobby music";
+    const action=muted?"Unmute lobby music":blocked?"Play lobby music":"Mute lobby music";
+    button.dataset.lobbySound=muted?"muted":blocked?"blocked":"playing";
+    button.setAttribute("aria-label",action);
+    button.title=action;
     status.hidden=!blocked||muted;
   };
   function stop(){

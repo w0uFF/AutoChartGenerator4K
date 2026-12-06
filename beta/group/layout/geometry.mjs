@@ -9,9 +9,10 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   width = Math.max(240, Math.floor(width));
   height = Math.max(212, Math.floor(height));
   const horizontal = direction === "left" || direction === "right";
+  const perspective = direction === "perspective";
   const gutter = width < 550 ? 9 : 14;
   const outer = width < 550 ? 8 : 13;
-  const limit = Math.min(1150, width - outer * 2);
+  const limit = Math.min(perspective && count > 1 ? 1280 : 1150, width - outer * 2);
   const labelHeight = height < 410 ? 28 : width < 520 ? 35 : 40;
   const compact = width < 520 || height < 410;
   const minBoardHeight = horizontal ? 44 : 68;
@@ -30,14 +31,14 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   if (sideBySide) {
     // Use equally sized side zones so the controlling board stays physically centered.
     const sideCount = Math.ceil(peers.length / 2);
-    const focusBoost = count === 1 ? 1 : 1.62;
+    const focusBoost = count === 1 ? 1 : perspective ? 2.08 : 1.76;
     const gaps = sideCount * 2 * gutter;
     trackWidth = Math.floor((limit - gaps) / (sideCount * 2 + focusBoost));
     const localWidth = Math.floor(trackWidth * focusBoost);
     trackHeight = freeHeight - labelHeight;
     const focusX = Math.floor((width - localWidth) / 2);
     const y = boardY;
-    const peerHeight = Math.floor(trackHeight * (compact ? .9 : .84));
+    const peerHeight = Math.max(minBoardHeight, Math.floor(trackHeight * (perspective ? (compact ? .8 : .72) : (compact ? .87 : .81))));
     boards.push({seat:localIndex, x:focusX, y, width:localWidth, height:trackHeight, labelHeight});
     peers.forEach((seat,index) => {
       const col = index < sideCount ? index - sideCount : index - sideCount + 1;
@@ -50,7 +51,8 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     trackWidth = peerWidth;
     const localWidth = Math.floor(Math.min(limit, peerWidth * (horizontal && width >= 520 ? 1.62 : 2)));
     const playHeight = freeHeight - rows * labelHeight;
-    const idealLocal = Math.floor(playHeight * ((horizontal ? 1.28 : 1.34) / (remoteRows + (horizontal ? 1.28 : 1.34))));
+    const tierFocus = perspective ? 1.66 : horizontal ? 1.35 : 1.42;
+    const idealLocal = Math.floor(playHeight * (tierFocus / (remoteRows + tierFocus)));
     const localHeight = Math.min(playHeight - remoteRows * minBoardHeight, Math.max(minBoardHeight, idealLocal));
     trackHeight = Math.floor((playHeight - localHeight) / remoteRows);
     const peersY = boardY + labelHeight + localHeight + gutter;

@@ -1,4 +1,4 @@
-import { partyBoardGeometry } from "../layout/geometry.mjs";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=802";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
