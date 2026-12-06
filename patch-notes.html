@@ -32,6 +32,7 @@
     </div>
 
     <nav class="patch-index" aria-label="Versions">
+      <a href="#v7-61-1">Group Test 1</a>
       <a href="#v7-57">7.57 Beta</a>
       <a href="#v7-51">7.50–7.54 Beta</a>
       <a href="#v7-48">7.45–7.49 Beta</a>
@@ -62,6 +63,19 @@
     </nav>
 
     <!-- Add a link and an article for each meaningful batch of player-facing changes, newest first. Keep existing version anchors. -->
+    <article class="patch-entry" id="v7-61-1" aria-labelledby="patch-group-test-1">
+      <div class="patch-meta"><span class="patch-version">Group Test 1</span><time datetime="2026-12-06">6 December 2026</time></div>
+      <h2 id="patch-group-test-1">Private free-for-all for up to four</h2>
+      <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
+       <li><span class="patch-tag patch-tag-added">Added</span><span>Invite-code rooms for 2–4 players, with a shared song and countdown, individual difficulty, and results.</span></li>
+       <li><span class="patch-tag patch-tag-changed">Changed</span><span>Companions scale down at three and four players to leave room for the playfields.</span></li>
+      </ul></div>
+      <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
+       <p>Separate test branch only. Choose a built-in song, ready up and compare scores after the round. The existing public Duel and Campaign Co-op are not part of this test. Group replays, custom song transfers, and a gameplay traffic relay are not included yet.</p>
+       <p>Companion sizes are 80% of your regular setting at three players and 65% at four, subject to the space around the lanes. The existing solo and two-player public sizes are unchanged.</p>
+       <p>Four-player gameplay passed with simulated data channels. Native WebRTC and cross-network joins still need validation.</p>
+      </div></details>
+    </article>
     <article class="patch-entry" id="v7-57" aria-labelledby="patch-v757">
       <div class="patch-meta"><span class="patch-version">7.57 Beta</span><time datetime="2026-12-06">6 December 2026</time></div>
       <h2 id="patch-v757">Multiplayer playfields and gameplay modifiers</h2>

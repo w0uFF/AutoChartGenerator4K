@@ -1,0 +1,248 @@
+export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
+const LIMIT = 1_000_000;
+const finite = value => typeof value === "number" && Number.isFinite(value);
+const seatOk = seat => Number.isInteger(seat) && seat >= 0 && seat < 4;
+const mapIdOk = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(id);
+const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.score <= LIMIT &&
+  finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT;
+const progressOk = v => v && resultOk(v) && finite(v.time) && v.time >= -10 && v.time < 36_000;
+const rosterOk = roster => Array.isArray(roster) && roster.length >= 1 && roster.length <= 4 && roster.every(item =>
+  item && seatOk(item.seat) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
+  typeof item.name === "string" && item.name.length <= 64
+) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && roster.some(item=>item.seat===0);
+const snap = result => ({score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo});
+const boundedInt = (v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+function stageSnapshot(p){
+  if(!p||!boundedInt(p.t,-10000,1810000)||!boundedInt(p.score,0,LIMIT)||!boundedInt(p.combo,0,LIMIT)||
+    !boundedInt(p.pressed,0,15)||!boundedInt(p.pulses,0,15)||!Array.isArray(p.holds)||p.holds.length!==4||
+    !p.holds.every(i=>boundedInt(i,-1,LIMIT))||!Array.isArray(p.judged)||p.judged.length>48||
+    !p.judged.every(i=>boundedInt(i,0,LIMIT)))return null;
+  const {t,score,combo,pressed,pulses,holds,judged,accuracy,appearance,stageDog,stageJudgment:judgment,stageMisses,stageMissStreak:missStreak}=p;
+  const ids = appearance && Object.fromEntries(["notes","hud","highway"].flatMap(key=>mapIdOk(appearance[key])?[[key,appearance[key]]]:[]));
+  const effect = judgment && ["Marvelous","Perfect","Great","Good","Bad","Miss"].includes(judgment.kind) &&
+    boundedInt(judgment.t,-10000,t) ? {kind:judgment.kind,t:judgment.t} : null;
+  return {t,score,combo,pressed,pulses,holds:[...holds],judged:[...judged],
+    ...(finite(accuracy)&&accuracy>=0&&accuracy<=100?{accuracy}:{}),...(ids&&{appearance:ids}),
+    ...(mapIdOk(stageDog)?{stageDog}:{}),...(effect&&{stageJudgment:effect}),...(boundedInt(missStreak,0,100)?{stageMissStreak:missStreak}:{}),...(boundedInt(stageMisses,0,LIMIT)?{stageMisses}:{})};
+}
+function sanitizedProgress(value) {
+  const stage = stageSnapshot(value.stage);
+  return {...snap(value),time:value.time,...(stage&&{stage})};
+}
+
+export function createGroupMatch({seat, send, getTrack, clock = () => performance.now(), timers = globalThis, onState = () => {},
+  onStart = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
+  if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
+  const host = seat === 0;
+  let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
+  let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
+  let view = null;
+  const wire = (to, op, data = {}) => !closed && send(to, { protocol:"wuffbeat-group-1",op,...data });
+  const publish = () => {
+    if (host) {
+      view = { version:++lobbyVersion, revision, track:track?.id ?? null,
+        members:members.map(p=>({ ...p, connected:p.seat===0||channels.has(p.seat),
+          difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
+        phase:pending?"syncing":round?"playing":"lobby" };
+      for(let to of channels) wire(to, "lobby", { view });
+    }
+    onState(view);
+  };
+  function localTrack(id) {
+    if(!mapIdOk(id)) return null;
+    const available=getTrack(id), levels=DIFFICULTIES.filter(level=>available?.charts?.[level]?.notes?.length);
+    return levels.length ? { ...available,id,levels } : null;
+  }
+  function stopSync(message) {
+    if(!pending)return;
+    timers.clearTimeout(pending.timer);
+    pending=null;
+    publish();
+    if(message) onError(message);
+  }
+  function chooseTrack(id){
+    if (!host || pending || round || closed) return false;
+    const chosen=localTrack(id);
+    if(!chosen)return false;
+    track=chosen;
+    revision++;
+    players.clear();
+    publish();
+    return true;
+  }
+  function installReady(from, difficulty, ready, against){
+    if (!host || !track || pending || round || revision!==against || !track.levels.includes(difficulty) ||
+      !members.some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean") return false;
+    players.set(from,{difficulty,ready});
+    publish();
+    return true;
+  }
+  function setReady(difficulty, ready) {
+    if(closed || typeof ready!=="boolean")return false;
+    if(host)return installReady(seat,difficulty,ready,revision);
+    if(!channels.has(0)||view?.phase!=="lobby"||!localTrack(view.track)?.levels.includes(difficulty))return false;
+    return wire(0,"ready",{revision:view.revision,difficulty,ready});
+  }
+  function launch(sync){
+    if(pending!==sync)return;
+    const deadline=clock()+3500;
+    const roster=sync.roster.map(p=>({...p,difficulty:players.get(p.seat).difficulty}));
+    for(const entry of roster){
+      if(entry.seat===0)continue;
+      const best=[...sync.guests.get(entry.seat).samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
+      const offset=best[Math.floor(best.length/2)].offset;
+      wire(entry.seat,"start",{id:sync.id,revision,track:track.id,roster,deadline:deadline+offset});
+    }
+    timers.clearTimeout(sync.timer);
+    pending=null;
+    beginRound(sync.id,track.id,roster,deadline);
+    publish();
+  }
+  function startRound(){
+    if(!host || closed || pending || round || !track || members.length<2 ||
+       !members.every(p=>(p.seat===0||channels.has(p.seat)) && players.get(p.seat)?.ready))return false;
+    const current={id:++roundSerial,roster:members.map(p=>({...p})),guests:new Map(),timer:null};
+    pending=current;
+    current.timer=timers.setTimeout(()=>stopSync("Could not sync every player. Try starting again."),3000);
+    for(const member of current.roster.slice(1)) current.guests.set(member.seat,{sent:new Map(),samples:new Map()});
+    publish();
+    for(let i=0;i<5;i++)timers.setTimeout(()=>{
+      if(pending!==current)return;
+      for(const [to,guest] of current.guests){guest.sent.set(i,clock());wire(to,"ping",{id:current.id,i});}
+    },i*40);
+    return true;
+  }
+  function beginRound(id, song, roster, deadline){
+    round={id,song,roster,deadline,results:new Map(),lastProgress:new Map(),positions:new Map(),disconnected:new Set()};
+    lastSent=-Infinity;
+    if(host){
+      const seconds=Number(localTrack(song)?.duration);
+      const timeout=Math.min(3_600_000,Math.max(30_000,Number.isFinite(seconds)?seconds*1000+25_000:900_000));
+      finishTimer=timers.setTimeout(()=>endRound(),Math.max(0,deadline-clock())+timeout);
+    }
+    onStart({id,track:song,roster,deadline,seat});
+  }
+  function acceptStart(m){
+    if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster) ||
+      !m.roster.some(p=>p.seat===seat)||m.roster.length!==view.members.length || !m.roster.every(p=>view.members.some(v=>v.seat===p.seat&&v.id===p.id)))return;
+    const choice=localTrack(m.track), left=m.deadline-clock();
+    if(!choice || !m.roster.every(p=>choice.levels.includes(p.difficulty))||!finite(left)||left<600||left>8000){
+      onError("Missed the synced start. Return to the group lobby and try again.");
+      return;
+    }
+    guestRound=m.id;
+    beginRound(m.id,m.track,m.roster,m.deadline);
+  }
+  function relayProgress(from, value, id) {
+    if (!host||id!==round?.id||!round.roster.some(p=>p.seat===from)||round.results.has(from)||round.disconnected.has(from)||!progressOk(value))return false;
+    const now=clock();
+    if (now<(round.lastProgress.get(from)??-Infinity)+32 || value.time<(round.positions.get(from)??-Infinity))return false;
+    round.lastProgress.set(from,now);
+    round.positions.set(from,value.time);
+    const progress=sanitizedProgress(value);
+    for(const player of round.roster)if(player.seat!==0&&player.seat!==from&&channels.has(player.seat))wire(player.seat,"progress",{id,seat:from,progress});
+    if(from!==0)onProgress(from,progress);
+    return true;
+  }
+  function reportProgress(value){
+    if (!round||!progressOk(value)||clock()<lastSent+40)return false;
+    lastSent=clock();
+    return host?relayProgress(seat,value,round.id):wire(0,"progress",{id:round.id,progress:sanitizedProgress(value)});
+  }
+  function receiveResult(from, value, id) {
+    if(!host||id!==round?.id||!round.roster.some(p=>p.seat===from)||round.results.has(from)||round.disconnected.has(from)||
+       clock()<round.deadline-200||!resultOk(value))return false;
+    round.results.set(from,snap(value));
+    checkFinish();
+    return true;
+  }
+  function checkFinish() {
+    if(round?.roster.every(p=>round.results.has(p.seat)||round.disconnected.has(p.seat)))endRound();
+  }
+  function endRound(){
+    if(!host||!round)return;
+    timers.clearTimeout(finishTimer);
+    finishTimer=null;
+    const rows=round.roster.map(p=>({...p,result:round.results.get(p.seat)??null,
+      state:round.results.has(p.seat)?"finished":round.disconnected.has(p.seat)?"disconnected":"unfinished"})).sort((a,b)=>
+      (b.result?.score??-1)-(a.result?.score??-1)||(b.result?.accuracy??-1)-(a.result?.accuracy??-1)||a.seat-b.seat);
+    for(const to of channels)wire(to,"results",{id:round.id,rows});
+    round=null;
+    for(const [key,p] of players)players.set(key,{...p,ready:false});
+    onResults(rows);
+    publish();
+  }
+  function reportResult(value){
+    if(!round||!resultOk(value))return false;
+    return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:snap(value)});
+  }
+  function roster(next){
+    if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
+    const list=next.map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
+    for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
+      channels.delete(old.seat);
+      players.delete(old.seat);
+      if(host && round?.roster.some(p=>p.seat===old.seat&&p.id===old.id)) round.disconnected.add(old.seat);
+    }
+    const changed=JSON.stringify(list)!==JSON.stringify(members);
+    members=list;
+    if(host&&changed){
+      if(pending)stopSync("The room changed. Ready up again.");
+      if(round)checkFinish();
+      publish();
+    }
+    return true;
+  }
+  function peerState(remote, state){
+    if(closed||!seatOk(remote)||remote===seat||(!host&&remote!==0))return;
+    if(state==="open"){
+      if(channels.has(remote))return;
+      channels.add(remote);
+      if(!host)wire(0,"hello");
+    }
+    else if(state==="closed"||state==="failed"){
+      if(!channels.delete(remote))return;
+      players.delete(remote);
+      if(host&&pending)stopSync("A player lost connection. Ready up again.");
+      if(host&&round?.roster.some(p=>p.seat===remote)){
+        round.disconnected.add(remote);
+        checkFinish();
+      }
+      if(!host&&round){round=null;onError("The host disconnected.");}
+    }
+    if(host)publish();
+  }
+  function receive(from,m){
+    if(closed||!channels.has(from)||m?.protocol!=="wuffbeat-group-1")return;
+    if(host){
+      if(m.op==="hello")publish();
+      else if(m.op==="ready")installReady(from,m.difficulty,m.ready,m.revision);
+      else if(m.op==="pong"&&pending&&m.id===pending.id){
+        const guest=pending.guests.get(from), sent=guest?.sent.get(m.i), now=clock();
+        if (sent===undefined||guest.samples.has(m.i)||!finite(m.stamp)||now<sent||now-sent>2500)return;
+        guest.samples.set(m.i,{offset:m.stamp-(sent+now)/2,rtt:now-sent});
+        if([...pending.guests.values()].every(g=>g.samples.size>=5))launch(pending);
+      }else if(m.op==="progress")relayProgress(from,m.progress,m.id);
+      else if(m.op==="result")receiveResult(from,m.result,m.id);
+      return;
+    }
+    if(from!==0)return;
+    if(m.op==="lobby"&&Number.isSafeInteger(m.view?.version)&&m.view.version>(view?.version??0)&&rosterOk(m.view.members)&&m.view.members.some(p=>p.seat===seat)){
+      view=m.view;
+      publish();
+    }
+    else if(m.op==="ping"&&Number.isSafeInteger(m.id)&&m.id>guestRound&&Number.isInteger(m.i)&&m.i>=0&&m.i<5)wire(0,"pong",{id:m.id,i:m.i,stamp:clock()});
+    else if(m.op==="start")acceptStart(m);
+    else if(m.op==="progress"&&round&&m.id===round.id&&m.seat!==seat&&round.roster.some(p=>p.seat===m.seat)&&progressOk(m.progress))onProgress(m.seat,sanitizedProgress(m.progress));
+    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows)&&m.rows.every(p=>round.roster.some(r=>r.seat===p.seat&&r.id===p.id)&&(p.result===null||resultOk(p.result)))){
+      round=null;onResults(m.rows);
+    }
+  }
+  function close(){
+    if(closed)return;
+    stopSync();
+    timers.clearTimeout(finishTimer);
+    closed=true;round=null;channels.clear();players.clear();
+  }
+  return {chooseTrack, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+}

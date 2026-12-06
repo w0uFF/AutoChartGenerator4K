@@ -1,0 +1,13 @@
+#openGroupBeta {margin:.8rem 0;}
+.group-beta-panel {margin:0 0 1rem;padding:1rem;border:1px solid #97745a70;border-radius:12px;background:#282021;color:#f1ddcf;}
+.group-beta-panel p {color:#d8bca7}
+.group-beta-panel :is(form,#groupBetaRoom):not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;align-items:end}
+.group-beta-panel :is(input,select) {width:100%;min-width:0}
+.group-beta-panel :is(#groupBetaRoster,#groupBetaWaiting,.group-actions,.group-code) {grid-column:1/-1}
+.group-beta-panel :is(.group-actions,.group-code) {display:flex;flex-wrap:wrap;gap:8px}
+.group-beta-panel .group-code input {width:11ch}
+#groupBetaRoster,.group-results-list {padding-inline-start:1.6rem}
+#groupBetaRoster li,.group-results-list li {padding:.4rem;border-bottom:1px solid #97745a55}
+#groupBetaRoster li :is(strong,small),.group-results-list li :is(strong,span) {margin-inline-end:1rem}
+#groupBetaRoster small[data-ready=true]{color:#a9dfb6}
+#multiplayerView[data-group-room-active] .lobby-entry{display:none!important}

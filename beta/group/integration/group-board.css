@@ -1,0 +1,154 @@
+/* Explicit scope: solo, v2 live duel and v2 replays keep their existing layout. */
+#game#game[data-group-board] > .game-layout {
+  display:block!important;
+  position:relative;
+  margin:0 auto;
+  padding:0!important;
+  gap:0;
+  inline-size:100%!important;
+  max-inline-size:none!important;
+  block-size:var(--wb-group-height,calc(100dvh - 94px))!important;
+  min-block-size:0!important;
+  overflow:clip;
+}
+#game#game[data-group-board] > .game-layout::after { display:none!important; }
+#game#game[data-group-board] > .game-layout > :is(.game-side,#opponentStage,#peerStageDog) { display:none!important; }
+#game#game[data-group-board] > .game-layout > :is(.wb-group-rail,.wb-group-dog-strip,.wb-group-dog) {
+  position:absolute;
+  inset:var(--wb-group-y,0px) auto auto var(--wb-group-x,0px);
+  inline-size:var(--wb-group-w,0px);
+  block-size:var(--wb-group-h,0px);
+}
+#game#game[data-group-board] .wb-group-rail {
+  display:grid;
+  grid-template-rows:var(--wb-group-label-h,38px) minmax(0,1fr);
+  border-radius:8px;
+  min-inline-size:0;
+  background:#1b1921cc;
+}
+#game#game[data-group-board] .wb-group-track-head {
+  min-inline-size:0;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-rows:auto auto;
+  align-content:center;
+  gap:1px 5px;
+  padding:2px 6px;
+  background:#282328;
+  border:1px solid #6f5c53;
+  border-block-end:0;
+  border-radius:8px 8px 0 0;
+  color:#efdccd;
+  font:650 clamp(8px,1.35vw,11px)/1.1 system-ui,sans-serif;
+}
+#game#game[data-group-board] .wb-group-track-id {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-inline-size:0;
+}
+#game#game[data-group-board] .wb-group-name {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-inline-size:0;
+}
+#game#game[data-group-board] .wb-group-seat {
+  white-space:nowrap;
+  font-weight:800;
+  color:#c6a890;
+}
+#game#game[data-group-board] .wb-group-stat {
+  display:flex;
+  align-items:baseline;
+  gap:3px;
+  min-inline-size:0;
+  overflow:hidden;
+}
+#game#game[data-group-board] .wb-group-stat small {color:#bda797;font:inherit;}
+#game#game[data-group-board] .wb-group-stat strong {
+  white-space:nowrap;
+  font-weight:760;
+  font-variant-numeric:tabular-nums;
+}
+#game#game[data-group-board] :is(.wb-group-canvas,.wb-group-rail > #stageSlot) {
+  position:relative!important;
+  grid-row:2;
+  grid-column:1;
+  display:block;
+  inline-size:100%!important;
+  block-size:100%!important;
+  max-inline-size:none!important;
+  max-block-size:none!important;
+  min-inline-size:0!important;
+  min-block-size:0!important;
+  margin:0!important;
+  padding:0!important;
+  border-radius:0 0 7px 7px;
+  overflow:hidden;
+}
+#game#game[data-group-board] .wb-group-rail > #stageSlot > #stage {
+  position:absolute!important;
+  inset:0!important;
+  inline-size:auto!important;
+  block-size:auto!important;
+  min-inline-size:0!important;
+  min-block-size:0!important;
+  max-inline-size:none!important;
+  max-block-size:none!important;
+  aspect-ratio:auto!important;
+  margin:0!important;
+  box-shadow:none;
+  border:1px solid #b8845d;
+  border-radius:0 0 7px 7px;
+}
+#game#game[data-group-board] .wb-group-canvas {
+  border:1px solid #807176;
+  background:#16141a;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] .wb-group-track-head {
+  background:#312520;
+  border-color:#b8845d;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] .wb-group-seat { color:#f0bb83; }
+#game#game[data-group-board] .wb-group-state {
+  position:absolute;
+  inset:auto 5px 5px auto;
+  padding:1px 4px;
+  max-inline-size:calc(100% - 10px);
+  color:#e7d5c7;
+  background:#151218dd;
+  border-radius:4px;
+  font:630 clamp(.52rem,1.2vw,.68rem)/1.3 system-ui,sans-serif;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-disconnected] canvas { opacity:.48; }
+#game#game[data-group-board] .wb-group-dog-strip {
+  background:linear-gradient(90deg,transparent,#45302550,transparent);
+  border-block:1px solid #825f4927;
+  pointer-events:none;
+}
+#game#game[data-group-board] > .game-layout > .wb-group-dog {
+  display:block;
+  aspect-ratio:192/242;
+  inset:var(--wb-group-y,0px) auto auto var(--wb-group-x,0px)!important;
+  inline-size:var(--wb-group-w,0px)!important;
+  block-size:var(--wb-group-h,0px)!important;
+  max-inline-size:none;
+  margin:0;
+  overflow:visible;
+  pointer-events:none;
+}
+#game#game[data-group-board] > .game-layout > .wb-group-dog[data-no-room]:not([data-group-no-space]):not([hidden]) { display:block!important; }
+#game#game[data-group-board] > .game-layout > .wb-group-dog:is([data-group-no-space],[hidden]),
+#game#game[data-group-board] > .game-layout > .wb-group-dog-strip[hidden],
+#game#game[data-group-board][data-mobile-lite] > .game-layout > .wb-group-dog { display:none!important; }
+#game#game[data-group-board] .wb-group-dog .stage-dog-nameplate {
+  max-inline-size:100%;
+  font-size:clamp(.51rem,1.15vw,.72rem);
+  line-height:1.04;
+  padding:.12em .2em;
+}
+@media (max-width:780px) {
+  #game#game[data-group-board] .wb-group-stat small { display:none; }
+}
