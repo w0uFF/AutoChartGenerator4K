@@ -1,0 +1,57 @@
+#multiplayerView .lobby-match-grid #roomPlayers[data-duo-roster]:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;
+  list-style:none;padding:0;
+}
+#multiplayerView .lobby-party-card:has(#roomPlayers[data-duo-roster]) {overflow:visible;}
+#multiplayerView #roomPlayers[data-duo-roster] > li {
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) max-content;gap:0 .45rem;
+  min-width:0;padding:.55rem .65rem;background:#1a1519;border:1px solid #6f5446;border-radius:8px;
+}
+#multiplayerView #roomPlayers[data-duo-roster] > li:has(.duo-player-actions:not([hidden])) {
+  grid-template-columns:minmax(0,1fr) max-content max-content;
+}
+#multiplayerView #roomPlayers[data-duo-roster] :is([data-player-ready],[data-player-caption]) {
+  display:none;
+}
+#multiplayerView #roomPlayers[data-duo-roster] > li > div:not(.group-player-menu) {
+  grid-column:1;grid-row:1;display:flex;align-items:center;gap:.22rem;min-width:0;
+}
+#multiplayerView #roomPlayers[data-duo-roster] [data-player-name] {
+  flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-you {
+  flex:none;font-size:.7rem;color:#cdb5a8;
+}
+#multiplayerView #roomPlayers[data-duo-roster] .group-host-crown {
+  flex:0 0 .9rem;margin:0;
+}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-ready {
+  grid-column:2;grid-row:1;display:flex;align-items:center;gap:.34rem;
+  margin:0;padding:.2rem .43rem;border:1px solid #8a6652;border-radius:6px;color:#edc39d;font-weight:700;white-space:nowrap;
+}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-ready::before {content:"";width:.47rem;height:.47rem;border-radius:50%;background:currentColor;}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-ready[data-state="ready"] {color:#b4edc5;border-color:#629573;}
+#multiplayerView #roomPlayers[data-duo-roster] :is(#partyNicknameForm,#partyNicknameStatus) {grid-column:1/-1;grid-row:auto;}
+#multiplayerView #roomPlayers[data-duo-roster] #partyNicknameForm:not([hidden]) {display:grid;}
+#multiplayerView #roomPlayers[data-duo-roster] #partyNicknameEdit {inline-size:1.55rem;block-size:1.55rem;}
+#multiplayerView #roomPlayers[data-duo-roster] [data-platform-icon] {flex:none;inline-size:1.4rem;block-size:1.4rem;}
+#multiplayerView #roomPlayers[data-duo-roster] [data-platform-icon] svg {inline-size:.85rem;block-size:.85rem;}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-player-actions {grid-column:3;grid-row:1;}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-player-actions:not([open]) .group-player-menu {display:none;}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-player-actions button {
+  min-height:1.85rem;display:block;padding:.36rem .55rem;text-align:left;border:0;border-radius:5px;
+  background:none;color:#f0dbca;font-size:.8rem;white-space:normal;
+}
+#multiplayerView #roomPlayers[data-duo-roster] .duo-player-actions button:enabled:hover {background:#463329;}
+#multiplayerView #roomLobbyControls.duo-legacy-controls {display:none!important;}
+#multiplayerView .duo-dogs-toggle {
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:.65rem;
+  margin:.7rem 0 0;padding:.48rem .6rem;border:1px solid #6f5446;border-radius:8px;
+  color:#e7d8ca;cursor:pointer;line-height:1.25;font-size:.81rem;
+}
+#multiplayerView .duo-dogs-toggle:hover {border-color:#b38261;}
+#multiplayerView .duo-dogs-toggle:has(input:focus-visible) {outline:2px solid #c8b3a5;outline-offset:3px;}
+#multiplayerView .duo-dogs-toggle input {
+  position:absolute;inline-size:1px;block-size:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+#multiplayerView #roomPlayers[data-duo-roster] [hidden],#multiplayerView .duo-dogs-toggle[hidden] {display:none!important;}

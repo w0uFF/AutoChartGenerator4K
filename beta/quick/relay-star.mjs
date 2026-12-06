@@ -19,7 +19,8 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       if(link?.channel?.readyState!=="open")return false;
       try{
         const message=JSON.stringify(payload);
-        if(message.length>8000||link.channel.bufferedAmount>24000)return false;
+        const queueLimit=payload.op==="track-packet"?128000:24000;
+        if(message.length>8000||link.channel.bufferedAmount>queueLimit)return false;
         link.channel.send(message);
         return true;
       }catch{return false;}

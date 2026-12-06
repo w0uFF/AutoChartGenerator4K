@@ -1,4 +1,5 @@
-import {createGroupMatch} from "../group/match/group-match.mjs?v=765";
+import {createGroupMatch,GROUP_QUEUE_LIMIT} from "../group/match/group-match.mjs?v=766";
+import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -7,7 +8,8 @@ export function mountGroupBeta(bridge){
   if(!panel||!bridge.createTransport)return;
   const form=el("groupBetaJoin"), create=el("roomCreate"), format=el("roomCreateFormat"), join=el("groupBetaJoinButton"),
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
-    choose=el("groupBetaTrack"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
+    search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
+    share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
     trackField=el("groupTrackField"), title=el("groupTrackName"), multiplayer=panel.closest("#multiplayerView");
   const originalCreate=create.onclick;
@@ -21,6 +23,129 @@ export function mountGroupBeta(bridge){
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
+  let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null;
+  const downloaded=new Map(), queuedSources=new Map(), queuedFiles=new Map();
+  const resolveTrack=id=>downloaded.get(id)??queuedSources.get(id)??bridge.getTrack(id);
+  const localLibrary=()=>bridge.listTracks();
+  const importId=key=>"import:"+key;
+  const activeSong=()=>lastView?.queue?.[0];
+  const trackNotice=(message,canRetry=false)=>{share.textContent=message;retry.hidden=!canRetry;};
+  function showOffer(offer){
+    pendingDownload=offer;
+    el("groupDownloadTitle").textContent=offer.meta.title;
+    el("groupDownloadSize").textContent=(offer.meta.size/(1024*1024)).toFixed(1)+" MiB";
+    if(!dialog.open)dialog.showModal();
+  }
+  function finishOffer(accepted){
+    const value=pendingDownload;pendingDownload=null;
+    if(dialog.open)dialog.close();
+    if(accepted)value?.accept();
+    else {value?.decline();trackNotice("Download declined. You can try again before readying up.",true);}
+  }
+  dialog.addEventListener("cancel",e=>{e.preventDefault();finishOffer(false);});
+  el("groupDownloadAccept").onclick=()=>finishOffer(true);
+  el("groupDownloadDecline").onclick=()=>finishOffer(false);
+  function routePacket(to,packet){
+    if(!transport||seat===null||seat===to)return false;
+    return transport.send(seat===0?to:0,{protocol:"wuffbeat-group-1",op:"track-packet",via:seat,to,packet});
+  }
+  function receiveTransfer(from,m){
+    const row=activeSong();
+    if(!row?.import||lastView?.phase!=="lobby"||!Number.isInteger(m.to)||m.to<0||m.to>3||!m.packet||
+       (m.packet.key??m.packet.meta?.key)!==row.import.key)return;
+    const source=seat===0?from:m.via;
+    const linked=lastView.members?.filter(p=>p.connected).map(p=>p.seat)??[];
+    if(!linked.includes(source)||!linked.includes(m.to)||source===m.to||
+       (row.owner!==source&&row.owner!==m.to))return;
+    if(m.to!==seat){
+      if(seat===0)transport?.send(m.to,{...m,via:source});
+      return;
+    }
+    if(m.packet.protocol==="wuffbeat-group-request-1"&&row.owner===seat)transfer?.offer(source,row.import.key);
+    else transfer?.receive(source,m.packet);
+  }
+  retry.onclick=()=>{
+    const row=activeSong();
+    if(row?.import&&routePacket(row.owner,{protocol:"wuffbeat-group-request-1",key:row.import.key})){
+      trackNotice("Asking the player to send the song…",true);
+    }
+  };
+  function updateTransfers(view){
+    const row=activeSong(), identity=row?.import?.key??null;
+    if(activeKey!==identity){
+      if(pendingDownload){pendingDownload.decline();pendingDownload=null;if(dialog.open)dialog.close();}
+      if(activeKey)for(const p of view.members??[])if(p.seat!==seat)transfer?.cancelPeer(p.seat);
+      activeKey=identity;offered.clear();
+      for(const [id,t] of downloaded)if(t?.buffer&&id!==row?.id)delete t.buffer;
+      trackNotice(identity&&row.owner!==seat&&!resolveTrack(row.id)?"Waiting for the song offer…":"");
+    }
+    if(!identity||row.owner!==seat||view.phase!=="lobby")return;
+    for(const p of view.members??[]){
+      if(p.seat===seat||!p.connected||offered.has(p.id))continue;
+      if(transfer?.offer(p.seat,identity)){offered.add(p.id);continue;}
+      const saved=queuedFiles.get(row.id);
+      if(!saved||restoring===identity)continue;
+      const session=epoch;restoring=identity;
+      void transfer.register(saved,row.import).then(()=>{
+        if(session!==epoch||activeKey!==identity)return;
+        for(const peer of lastView.members)if(peer.seat!==seat&&peer.connected&&!offered.has(peer.id)&&transfer.offer(peer.seat,identity))offered.add(peer.id);
+      }).catch(error=>{if(session===epoch)emit(error.message);}).finally(()=>{if(session===epoch&&restoring===identity)restoring=null;});
+    }
+  }
+  let libraryKey="";
+  function paintSongs(view,own,isHost){
+    const rows=view.queue??[], canPick=view.phase==="lobby"&&own?.canPickSong;
+    const query=search.value.trim().normalize("NFC").toLocaleLowerCase();
+    const catalog=localLibrary();
+    const key=JSON.stringify([rows,canPick,isHost,packing,query,catalog.map(({id,title})=>[id,title])]);
+    if(key===libraryKey)return;
+    libraryKey=key;
+    const inQueue=new Set(rows.map(row=>row.id));
+    const localSourceIds=new Set([...queuedSources.entries()].filter(([id])=>inQueue.has(id)).map(([,track])=>track.sourceId));
+    const matches=catalog.filter(t=>!inQueue.has(t.id)&&!localSourceIds.has(t.id)&&
+       (t.title+" "+(t.subtitle??"")).normalize("NFC").toLocaleLowerCase().includes(query));
+    function songRow(name,actionNodes,highlight=false,sub="",leading=false){
+      const li=document.createElement("li"), copy=document.createElement("div"), strong=document.createElement("strong");
+      strong.textContent=name;strong.title=name;copy.append(strong);
+      if(sub){const tag=document.createElement("small");tag.textContent=sub;copy.append(tag);}
+      if(leading)li.append(...actionNodes,copy);else li.append(copy,...actionNodes);if(highlight)li.dataset.nextSong="";
+      return li;
+    }
+    function action(text,label,onClick,disabled=false){
+      const b=document.createElement("button");b.type="button";b.textContent=text;b.title=label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=onClick;return b;
+    }
+    library.replaceChildren(...matches.map(t=>songRow(t.title,[action("+","Add "+t.title+" to playlist",async ()=>{
+      if(packing||!canPick)return;
+      if(t.official){if(!coordinator?.editQueue("add",t.id))emit("The playlist could not be updated.");return;}
+      if(!window.confirm("Share "+t.title+" with this private room when it plays? Only share music you have permission to share."))return;
+      packing=true;paint();
+      const session=epoch;
+      try{
+        const {file,audioKey,setKey,levels}=await bridge.pack(t);
+        if(session!==epoch)return;
+        const savedBytes=[...queuedFiles.values()].reduce((sum,blob)=>sum+blob.size,0);
+        if(savedBytes+file.size>64*1024*1024)throw Error("Remove an imported song before adding another large song.");
+        const meta=await transfer.register(file,{title:t.title.slice(0,120),audioKey,setKey,levels}), id=importId(meta.key);
+        const packaged=await bridge.unpack(file,meta);
+        if(session!==epoch)return;
+        queuedSources.set(id,{...packaged,sourceId:t.id});
+        queuedFiles.set(id,file);
+        if(!coordinator?.editQueue("add",id,meta)){queuedSources.delete(id);queuedFiles.delete(id);emit("The playlist could not be updated.");}
+      }catch(error){if(session===epoch)emit(error.message);}
+      finally{if(session===epoch){packing=false;paint();}}
+    },!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT)],false,t.official?"":"Imported",true)));
+    el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
+    el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query?"No matching songs.":"No more songs to add.";
+    playlist.replaceChildren(...rows.map((row,i)=>{
+      const controls=[];
+      if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
+      if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
+      if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
+      return songRow(row.title,controls,i===0,i===0?"Up next":"");
+    }));
+    el("groupQueueEmpty").hidden=rows.length>0;
+  }
+  search.oninput=()=>paint();
   const number=new Intl.NumberFormat();
   const dogs=el("groupBetaShowDogs");
   const dogsKey="wuffbeat-group-show-dogs";
@@ -30,11 +155,15 @@ export function mountGroupBeta(bridge){
   function paint(view=lastView){
     lastView=view;
     if(!view||seat===null)return;
-    const track=bridge.getTrack(view.track), rows=view.members??roster;
+    updateTransfers(view);
+    for(const id of queuedFiles.keys())if(queuedSources.get(id)?.seen&&!view.queue?.some(row=>row.id===id)){
+      queuedFiles.delete(id);queuedSources.delete(id);
+    }
+    for(const row of view.queue??[])if(queuedSources.has(row.id))queuedSources.get(row.id).seen=true;
+    const track=resolveTrack(view.track), rows=view.members??roster;
     const own=rows.find(p=>p.seat===seat);
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
-    choose.value=view.track??"";
-    title.textContent=track?.title??"Nothing selected yet";
+    title.textContent=activeSong()?.title??track?.title??"Nothing selected yet";
     const options=levels(track);
     const signature=JSON.stringify(options);
     if(difficulty.dataset.options!==signature){
@@ -46,13 +175,13 @@ export function mountGroupBeta(bridge){
     const isLobby=view.phase==="lobby";
     const isHost=(view.hostSeat??0)===seat;
     trackField.hidden=!own?.canPickSong;
-    choose.disabled=!isLobby||!own?.canPickSong;
+    paintSongs(view,own,isHost);
     start.hidden=!isHost;
     start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
     difficulty.disabled=!isLobby||!options.length||!own?.connected||Boolean(own?.ready);
     ready.disabled=!isLobby||!options.length||!own?.connected||opening;
     ready.textContent=own?.ready?"Cancel ready":"Ready up";
-    waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?"The host chooses a built-in song.":"Each player chooses their difficulty and readies up.";
+    waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?(activeSong()?"Accept the song download to ready up.":"Add a song to the playlist."):"Each player chooses their difficulty and readies up.";
     const rosterKey=JSON.stringify([view.hostSeat,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong})=>[seat,id,name,connected,ready,canPickSong])]);
     if(rosterKey===rosterPaint)return;
     const reopen=openPlayer?.dataset.playerId;
@@ -60,17 +189,20 @@ export function mountGroupBeta(bridge){
     rosterPaint=rosterKey;openPlayer=null;
     rosterList.replaceChildren(...rows.map(p=>{
       const li=document.createElement("li"), label=document.createElement("strong"), badge=document.createElement("small");
-      label.textContent=p.name+(p.seat===seat?" (you)":"");
-      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":"Not ready";
-      badge.dataset.playerReady="";
-      badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
       const host=(view.hostSeat??0)===p.seat;
       label.title=p.name;
       if(host){
-        const tag=document.createElement("span");
-        tag.className="group-host-tag";tag.textContent="Host";
-        label.append(" ",tag);
+        const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        const crown=document.createElementNS("http://www.w3.org/2000/svg","path");
+        icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.classList.add("group-host-crown");
+        crown.setAttribute("d","m2 6 5 4 5-6 5 6 5-4-3 12H5z");icon.append(crown);
+        const hostLabel=document.createElement("span");hostLabel.className="group-sr-only";hostLabel.textContent="Host: ";
+        label.append(icon,hostLabel);
       }
+      label.append(p.name+(p.seat===seat?" (you)":""));
+      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":"Not ready";
+      badge.dataset.playerReady="";
+      badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
       li.append(label,badge);
       if(isHost&&isLobby&&p.connected&&p.seat!==seat){
         const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
@@ -121,12 +253,24 @@ export function mountGroupBeta(bridge){
     form.hidden=kind==="create";
     emit("Connecting…");
     const connections=new Map();
+    transfer=createGroupTrackTransfer({
+      send:routePacket,
+      authorize(from,meta){const row=activeSong();return row?.owner===from&&row.import?.key===meta.key&&row.import?.audioKey===meta.audioKey&&row.import?.setKey===meta.setKey;},
+      inspect:(blob,meta)=>bridge.unpack(blob,meta),
+      resolveLocal:meta=>bridge.findLocal(meta),
+      onOffer:showOffer,
+      onReady({meta,track}){if(downloaded.size>=2)downloaded.delete(downloaded.keys().next().value);downloaded.set(importId(meta.key),track);if(activeKey===meta.key){trackNotice("");paint();}},
+      onStatus({meta,state,received=0,total=0}) {
+        if(activeKey===meta?.key&&activeSong()?.owner!==seat&&["receiving","accepting","downloading"].includes(state))trackNotice(total>0?"Downloading song… "+Math.floor(received*100/total)+"%":"Downloading song…");
+      },
+      onError({meta,error}){if(activeKey===meta?.key&&activeSong()?.owner!==seat)trackNotice(error?.message??"Could not download the song.",true);}
+    });
     transport=bridge.createTransport({
       onRoster(view){
         if(token!==epoch)return;
         codeValue=view.code;seat=view.seat;roster=view.peers;
         if(!coordinator){
-          coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:id=>bridge.getTrack(id),
+          coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>{void disconnect().then(()=>{el("roomStatus").textContent="The host removed you from the room.";});},
@@ -134,6 +278,7 @@ export function mountGroupBeta(bridge){
               latestProgress.clear();latestResults=null;
               try{
                 await bridge.begin(round,{
+                  roomTrack:resolveTrack(round.track),
                   showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
                   result(value){bridge.waitForResults();coordinator?.reportResult(value);},
@@ -152,7 +297,6 @@ export function mountGroupBeta(bridge){
             link.value=url.href;
           }
           trackField.hidden=seat!==0;
-          choose.replaceChildren(new Option("Choose a song",""),...bridge.listTracks().map(t=>new Option(t.title,t.id)));
           emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a song.");
         }
         coordinator.roster(roster);
@@ -161,12 +305,13 @@ export function mountGroupBeta(bridge){
       onPeerState(remote,phase){
         if(token!==epoch)return;
         connections.set(remote,phase);coordinator?.peerState(remote,phase);
+        if(phase==="closed"||phase==="failed")transfer?.cancelPeer(remote);
         if(phase==="open"){
           timersOff();
           emit("");
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
-      onData(remote,data){if(token===epoch)coordinator?.receive(remote,data);},
+      onData(remote,data){if(token!==epoch)return;if(data.op==="track-packet")receiveTransfer(remote,data);else coordinator?.receive(remote,data);},
       onError(error){if(token===epoch)emit(error?.message??"The test room connection failed.")}
     });
     try{
@@ -187,6 +332,8 @@ export function mountGroupBeta(bridge){
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
+    transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
+    pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";trackNotice("");
     localPick="";localRevision=null;rosterPaint="";openPlayer=null;seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=false;multiplayer.removeAttribute("data-group-room-active");
@@ -204,7 +351,6 @@ export function mountGroupBeta(bridge){
   form.onsubmit=e=>{e.preventDefault();void connect("join");};
   leave.onclick=()=>void disconnect();
   el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
-  choose.onchange=()=>{if(choose.value)coordinator?.chooseTrack(choose.value);};
   difficulty.onchange=()=>{localPick=difficulty.value;coordinator?.setReady(localPick,false);};
   start.onclick=()=>{if(!coordinator?.startRound())emit("All connected players must be ready.");};
   ready.onclick=async()=>{
@@ -214,7 +360,7 @@ export function mountGroupBeta(bridge){
     if(!view?.track)return;
     opening=true;paint();
     try{
-      await bridge.prepare(view.track,selected);
+      await bridge.prepare(resolveTrack(view.track),selected);
       if(token===epoch&&lastView?.revision===view.revision)coordinator.setReady(selected,true);
     }catch(error){if(token===epoch)emit(error.message);}
     finally{if(token===epoch){opening=false;paint();}}

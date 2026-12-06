@@ -98,3 +98,23 @@ test("room host controls are delegated, removable, and distinct from the origina
  assert.equal(starts.length,3);
  p.forEach(c=>c.close());
 });
+test("the first queue entry is authoritative; owners can remove their own entries",()=>{
+ const {players:p,advance}=seed([0,24,49]);
+ const key="a".repeat(64), id="import:"+key, meta={key,title:"Shared WAV",levels:["normal"],size:5000,audioKey:"b".repeat(64),setKey:"c".repeat(64)};
+ assert.equal(p[0].manage("grant",1),true);
+ advance(120);
+ assert.equal(p[1].editQueue("add",id,meta),true);
+ advance(120);
+ assert.equal(p[0].getState().track,id);
+ assert.equal(p[0].chooseTrack("test"),true);
+ assert.equal(p[0].getState().queue.length,2);
+ assert.equal(p[0].chooseTrack("test"),false);
+ assert.equal(p[2].editQueue("remove",id),false);
+ assert.equal(p[0].editQueue("up","test"),true);
+ advance(120);
+ assert.equal(p[2].getState().track,"test");
+ assert.equal(p[1].editQueue("remove",id),true);
+ advance(120);
+ assert.deepEqual(p[0].getState().queue.map(x=>x.id),["test"]);
+ p.forEach(c=>c.close());
+});

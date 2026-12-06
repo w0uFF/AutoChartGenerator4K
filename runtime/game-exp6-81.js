@@ -1,5 +1,6 @@
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
-import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=765";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=766";
+import { mountDuoLobbyUI, showDuoLobbyDogs } from "../beta/quick/duo-lobby-ui.mjs?v=766";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -1863,7 +1864,7 @@ var BUFFER_SECONDS = 0.22;
 var MAX_PENDING = 24;
 var STALE_MS = 1e3;
 var PULSE_SECONDS = 0.18;
-function createOpponentPlayout() {
+function createOpponentPlayout(bufferSeconds = BUFFER_SECONDS) {
   const pending = [], flashes = [-Infinity, -Infinity, -Infinity, -Infinity];
   let newest = -Infinity, arrived = -Infinity, time = -Infinity, shown = null;
   return {
@@ -1876,7 +1877,7 @@ function createOpponentPlayout() {
       return true;
     },
     frame(stamp, songTime) {
-      time = Math.max(time, songTime - BUFFER_SECONDS);
+      time = Math.max(time, songTime - bufferSeconds);
       while (pending.length && pending[0].t <= time * 1e3) {
         shown = pending.shift();
         for (let i = 0; i < 4; i++) if (shown.pulses & 1 << i) flashes[i] = shown.t / 1e3 + PULSE_SECONDS;
@@ -3767,7 +3768,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
-  const playout = replay ? null : createOpponentPlayout(), noHolds = [-1, -1, -1, -1];
+  const playout = replay ? null : createOpponentPlayout(groupFeedback ? 0 : BUFFER_SECONDS), noHolds = [-1, -1, -1, -1];
   const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
   const liveCombo = groupFeedback ? root.querySelector(".wb-group-live-combo") : null;
   const badge = !replay ? root.querySelector(".duel-peer-judgment") : null;
@@ -3938,7 +3939,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       drawHolds = live.holds ?? noHolds;
       drawProjectedField(painter, {
         width, height, direction, camera: specific.camera,
-        notes, time: live.time + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
+        notes, time: (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
         pressed: [Boolean(live.lit & 1), Boolean(live.lit & 2), Boolean(live.lit & 4), Boolean(live.lit & 8)],
         keys: [], active: [], visible: liveVisible, skin: noteSkin?.sprites ? noteSkin : null,
         highwaySkin: highway, doc: root.ownerDocument, guides
@@ -35675,7 +35676,7 @@ function placeSoloStageDog(g, sprite) {
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
-  const mode = g?.group ? (g.group.showDogs ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
+  const mode = g?.group || g?.online ? ((g.group?.showDogs ?? showDuoLobbyDogs()) ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
     stageDogMode(g?.dogPlacement?.stageDogMotion ?? g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
@@ -37500,7 +37501,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=765", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=766", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -41777,11 +41778,31 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=765");
+  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=766");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
-  const listGroupTracks = () => tracks.filter(track=>track.official && canPickRoomTrack(track));
-  const groupTrack = id => listGroupTracks().find(track=>track.id===id) ?? null;
+  const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
+  const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
+  const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
+    duelAudio:map.audio,color:"#dca780",roomOnly:true,duration:Math.max(...Object.values(map.charts).map(chart=>chart.duration))});
+  async function unpackGroupTrack(blob,meta){
+    const map=await importNativeMapPack(new File([blob],"room-song.pfmap",{type:PACK_TYPE}));
+    const [audioKey,setKey]=await Promise.all([roomAudioKey(map.audio),roomChartSetKey(map)]);
+    if(audioKey!==meta.audioKey||setKey!==meta.setKey||roomDifficulties(map).join()!==meta.levels.join())throw Error("The audio or charts do not match the song offer.");
+    return roomTrack(map,"import:"+meta.key);
+  }
+  async function findLocalGroupTrack(meta){
+    const options=listGroupTracks().sort((a,b)=>Number(b.title===meta.title)-Number(a.title===meta.title));
+    for(const track of options){
+      if(roomDifficulties(track).join()!==meta.levels.join()||await roomChartSetKey(track)!==meta.setKey)continue;
+      try{
+        const audio=await studioSourceFile(track);
+        if(await roomAudioKey(audio)!==meta.audioKey)continue;
+        return roomTrack({...track,artist:track.subtitle,difficulties:track.chartNames,audio},"import:"+meta.key);
+      }catch{}
+    }
+    return null;
+  }
   const makeBoard = (g,round) => {
     const scope = g.group;
     scope.index = new WeakMap(g.engine.notes.map((note,index)=>[note,index]));
@@ -41797,7 +41818,7 @@ async function mountFourPlayerBeta() {
           onStageAppearance: snapshot=>dog?.appearance(snapshot),
           onStageHit:(time,grade)=>dog?.hit(time,grade),
           onStageMiss:(time,streak)=>dog?.miss(time,streak),
-          view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
+          view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,inputOffset:g.prefs.offset,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
         });
       },
       createPeerDog(sprite,member){
@@ -41866,15 +41887,25 @@ async function mountFourPlayerBeta() {
     createTransport,
     listTracks:listGroupTracks,getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
     nickname:()=>playerName(store.settings.nickname),
-    async prepare(id,slot){
-      const track=groupTrack(id);
-      if(!track?.charts[slot]?.notes?.length)throw Error("This chart is not in your built-in library.");
-      await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
+    async pack(track){
+      const audio=await studioSourceFile(track);
+      const levels=roomDifficulties(track);
+      const difficulties=Object.fromEntries(levels.map(slot=>[slot,difficultyName(track,slot)]));
+      const {blob,filename}=await createNativeMapPack({title:track.title,artist:track.subtitle,audio,charts:track.charts,difficulties});
+      const file=new File([blob],filename,{type:blob.type});
+      roomTrackMetadata(file);
+      return {file,levels,audioKey:await roomAudioKey(audio),setKey:await roomChartSetKey(track)};
+    },
+    unpack:unpackGroupTrack,findLocal:findLocalGroupTrack,
+    async prepare(track,slot){
+      if(!track?.charts[slot]?.notes?.length)throw Error("Download the song and select an available difficulty.");
+      const [,buffer]=await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
+      if(track.roomOnly)track.buffer=buffer;
     },
     async begin(round, callbacks){
       if(game||busy||partyInfo)throw Error("Leave the current activity before joining the group test.");
-      const track=groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
-      if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Use the same test build.");
+      const track=callbacks.roomTrack??groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
+      if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Refresh and rejoin the room.");
       if(tab!=="multiplayer")tabTo("multiplayer");
       await start({track,difficulty,group:{...callbacks,...round,mount:g=>makeBoard(g,round)}});
       if(!game?.group)throw Error("Could not start the group test.");
@@ -41903,5 +41934,6 @@ async function mountFourPlayerBeta() {
   });
 }
 if (groupRoomEnabled) {
+  mountDuoLobbyUI($("multiplayerView"));
   void mountFourPlayerBeta().catch(error=>console.error("The group test panel could not start:", error));
 }
