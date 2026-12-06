@@ -171,6 +171,14 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
       return true;
     }
     const at=queue.findIndex(p=>p.id===id);
+    if(action==="move"){
+      if(at<0||!mapIdOk(meta?.target)||typeof meta.after!=="boolean"||meta.target===id||!queue.some(row=>row.id===meta.target))return false;
+      const [moved]=queue.splice(at,1);
+      const destination=queue.findIndex(row=>row.id===meta.target)+(meta.after?1:0);
+      queue.splice(destination,0,moved);
+      applyQueue();
+      return true;
+    }
     if(action==="add"){
       const imported=groupImportMeta(meta), official=!imported&&localTrack(id);
       if(at>=0||queue.length>=GROUP_QUEUE_LIMIT||(!official&&!imported)||(imported&&id!=="import:"+imported.key))return false;

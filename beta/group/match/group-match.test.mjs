@@ -192,3 +192,20 @@ test("only permitted room members can change the preview; it does not change the
  assert.ok(p.every(player=>player.getState().previewTrack===null));
  p.forEach(c=>c.close());
 });
+
+test("authorized players can move any playlist row atomically while guests without access cannot",()=>{
+ const {players:p,advance}=seed([0,24,49]);
+ const imported={title:"Guest import",key:"f".repeat(64),audioKey:"a".repeat(64),setKey:"b".repeat(64),size:1024,levels:["normal"]};
+ const id="import:"+imported.key;
+ p[0].chooseTrack("test");
+ p[0].editQueue("add",id,imported);advance(100);
+ assert.equal(p[1].editQueue("move",id,{target:"test",after:false}),false);
+ p[0].manage("grant",1);advance(100);
+ assert.equal(p[1].editQueue("move",id,{target:"test",after:false}),true);advance(100);
+ assert.deepEqual(p[2].getState().queue.map(row=>row.id),[id,"test"]);
+ assert.equal(p[0].editQueue("move",id,{target:id,after:true}),false);
+ assert.equal(p[0].editQueue("move",id,{target:"missing",after:true}),false);
+ assert.equal(p[0].editQueue("move",id,{target:"test",after:true}),true);advance(100);
+ assert.equal(p[2].getState().track,"test");
+ p.forEach(c=>c.close());
+});

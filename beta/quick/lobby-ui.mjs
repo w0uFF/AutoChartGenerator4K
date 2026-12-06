@@ -1,7 +1,8 @@
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=775";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=780";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=780";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);
@@ -202,7 +203,7 @@ export function mountGroupBeta(bridge){
     art.innerHTML='<span class="mini-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>';
     const image=document.createElement("img");
     image.className="mini-cover-image";
-    image.alt="";image.hidden=true;image.loading="lazy";image.decoding="async";
+    image.alt="";image.hidden=true;image.draggable=false;image.loading="lazy";image.decoding="async";
     image.onerror=()=>{
       image.hidden=true;
       art.classList.remove("has-cover","has-album-cover");
@@ -257,6 +258,14 @@ export function mountGroupBeta(bridge){
     const valid=()=>session===epoch&&canGenerate();
     bridge.openGenerator?.({valid,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
   };
+  const picker=el("groupPlaylistPicker");
+  function reorderSong(id,target,after){
+    if(!coordinator?.editQueue("move",id,{target,after}))emit("The playlist order could not be updated.");
+  }
+  if(picker)mountPlaylistDrag({picker,playlist,enabled:isSongPicker,canAdd:()=>!packing&&hasSpace(),
+    onAdd:id=>{const track=localLibrary().find(song=>song.id===id);if(track)void enqueueSong(track).catch(error=>emit(error.message));},
+    onMove:reorderSong
+  });
   function paintSongs(view,own,isHost){
     const rows=view.queue??[], canPick=view.phase==="lobby"&&own?.canPickSong;
     const query=search.value.trim();
@@ -307,11 +316,13 @@ export function mountGroupBeta(bridge){
     library.replaceChildren(...matches.map(({track:t,meta,grade})=>{
       const add=action("+","Add "+t.title+" to playlist",()=>void enqueueSong(t).catch(error=>emit(error.message)),!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
       const li=songRow(t.title,canPick?[add]:[],false,meta,true,t,grade);
+      if(canPick&&!add.disabled)li.dataset.librarySong=t.id;
       if(canPick)li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
       return li;
     }));
     el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
     el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query||scope!=="all"?"No matching songs.":"No more songs to add.";
+    const focusedGrip=playlist.contains(document.activeElement)?document.activeElement?.closest("[data-queue-grip]")?.closest("li")?.dataset.queueId:null;
     playlist.replaceChildren(...rows.map((row,i)=>{
       const controls=[];
       if(canPick&&lobbyAudio&&coordinator?.choosePreview) {
@@ -321,13 +332,19 @@ export function mountGroupBeta(bridge){
         listen.setAttribute("aria-pressed",String(active));
         controls.push(listen);
       }
-      if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
-      if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
       if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
-      return songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i],queueGrades[i]);
+      const li=songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i],queueGrades[i]);
+      li.dataset.queueId=row.id;
+      if(canPick&&rows.length>1){
+        const grip=action("⠿","Reorder "+row.title+" (drag or use arrow keys)",null);
+        grip.dataset.queueGrip="";grip.className="group-queue-grip";
+        li.prepend(grip);
+      }
+      return li;
     }));
+    if(focusedGrip)Array.from(playlist.children).find(row=>row.dataset.queueId===focusedGrip)?.querySelector("[data-queue-grip]")?.focus({preventScroll:true});
     el("groupQueueEmpty").hidden=rows.length>0;
-    el("groupQueueEmpty").textContent=canPick?"Use + to add a song, or generate a map.":"Waiting for the host to add a song.";
+    el("groupQueueEmpty").textContent=canPick?"Use +, double-click, or drag a song here.":"Waiting for the host to add a song.";
   }
   search.oninput=changeFilters;
   if(scopeFilter)scopeFilter.onchange=changeFilters;

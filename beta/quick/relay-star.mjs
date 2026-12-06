@@ -36,9 +36,11 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
     }
     function dropHostLink(link,state){
       if(link.removed)return;
+      const hadPeer=link.ready||link.handshake;
       link.removed=true;link.ready=false;
       peers=peers.filter(p=>p.seat!==link.seat);
-      onPeerState(link.seat,state);fanout();scheduleRepair();
+      if(hadPeer)onPeerState(link.seat,state);
+      fanout();scheduleRepair();
     }
     function addChannel(link,role){
       if(closed)return;
