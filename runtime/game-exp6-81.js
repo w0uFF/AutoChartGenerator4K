@@ -1,5 +1,5 @@
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
-import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=765";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -37500,7 +37500,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=764", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=765", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -41777,7 +41777,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs");
+  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=765");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => tracks.filter(track=>track.official && canPickRoomTrack(track));

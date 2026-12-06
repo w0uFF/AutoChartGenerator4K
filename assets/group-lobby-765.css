@@ -1,0 +1,59 @@
+#multiplayerView[data-group-room-active] > :is(.lobby-entry,.lobby-workspace:not(.group-live),.lobby-mode-card,.lobby-song-workspace) { display:none!important; }
+#multiplayerView #roomCreateFormat { display:block; min-inline-size:0; max-inline-size:100%; margin:.35rem 0 .7rem; }
+#multiplayerView .group-live :is(#groupBetaRoom,#groupBetaJoin):not([hidden]) { display:grid; gap:1rem; }
+#multiplayerView .group-live #groupBetaRoom .lobby-match-grid { margin:0; }
+#multiplayerView .group-live #groupBetaJoin {max-inline-size:32rem;}
+#multiplayerView .group-live #groupBetaInvite {flex:1; min-inline-size:0;}
+#multiplayerView .group-live #groupBetaRoster {list-style:none;padding:0;display:grid;gap:.45rem;}
+#multiplayerView .group-live #groupBetaRoster li {
+  display:flex;align-items:center;justify-content:space-between;gap:.5rem;
+  padding:.55rem .65rem;background:#1a1519;border:1px solid #6f5446;border-radius:8px;
+}
+#multiplayerView .group-live #groupBetaRoster strong {overflow:hidden;text-overflow:ellipsis;}
+#multiplayerView .group-live [data-player-ready] {
+  flex:none;padding:.2rem .43rem;border:1px solid #8a6652;border-radius:6px;color:#edc39d;font-weight:700;
+}
+#multiplayerView .group-live [data-player-ready][data-state="ready"] {color:#b4edc5;border-color:#629573;}
+#multiplayerView .group-live .lobby-selected-map > :not([hidden]) { margin-block-end:.72rem; }
+#multiplayerView[data-group-room-active] > .group-live:not([hidden]) {display:grid!important;}
+#multiplayerView > .group-live[hidden] {display:none!important;}
+#multiplayerView[data-group-room-active] .group-live .lobby-match-grid {display:grid!important;}
+#multiplayerView[data-group-room-active] .group-live .lobby-current-maps {display:grid;}
+@media (min-width:721px) {
+  #multiplayerView[data-group-room-active] .group-live .lobby-match-grid {grid-template-columns:minmax(210px,.95fr) minmax(0,2fr);}
+}
+#multiplayerView .group-live .lobby-party-card { overflow:visible; }
+#multiplayerView .group-live .group-dogs-toggle {
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:.65rem;
+  margin:.7rem 0 0;padding:.48rem .6rem;border:1px solid #6f5446;border-radius:8px;
+  color:#e7d8ca;cursor:pointer;line-height:1.25;font-size:.81rem;
+}
+#multiplayerView .group-live .group-dogs-toggle:hover {border-color:#b38261;}
+#multiplayerView .group-live .group-dogs-toggle input {
+  position:absolute;inline-size:1px;block-size:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+#multiplayerView .group-live .group-dogs-toggle:focus-within {outline:2px solid #9de1be;outline-offset:3px;}
+.group-dogs-knob {display:block;position:relative;flex:0 0 2.15rem;height:1.15rem;border-radius:1rem;background:#504039;border:1px solid #8a6652;}
+.group-dogs-knob::before {content:"";position:absolute;top:.12rem;left:.12rem;height:.80rem;width:.80rem;border-radius:50%;background:#dfc5af;}
+.group-dogs-toggle input:checked + .group-dogs-knob {background:#46745c;border-color:#96cfb3;}
+.group-dogs-toggle input:checked + .group-dogs-knob::before {left:1.1rem;background:#e4faea;}
+#multiplayerView .group-live #groupBetaRoster strong {flex:1;min-width:0;white-space:nowrap;}
+.group-host-tag {color:#b4edc5;font-size:.68rem;}
+.group-player-actions {position:relative;flex:none;}
+.group-player-actions > summary {
+  display:grid;place-items:center;list-style:none;padding:0;width:1.8rem;height:1.65rem;cursor:pointer;
+  border:1px solid #6f5446;border-radius:6px;color:#edc39d;font-weight:700;
+}
+.group-player-actions > summary::-webkit-details-marker {display:none;}
+.group-player-actions > summary:hover,.group-player-actions[open] > summary {border-color:#b38261;background:#3b2b23;}
+.group-player-menu {
+  z-index:12;position:absolute;top:calc(100% + .26rem);right:0;width:max-content;max-width:calc(100vw - 3rem);
+  display:grid;gap:.12rem;padding:.28rem;background:#251c1b;border:1px solid #8a6652;border-radius:8px;
+  box-shadow:0 8px 20px #0008;
+}
+#multiplayerView .group-live .group-player-menu button {
+  min-height:1.85rem;display:block;padding:.36rem .55rem;text-align:left;border:0;border-radius:5px;
+  background:none;color:#f0dbca;font-size:.8rem;white-space:normal;
+}
+#multiplayerView .group-live .group-player-menu button:hover {background:#463329;}
+#multiplayerView .group-live .group-player-menu [data-action="kick"] {color:#ffb1ad;border-top:1px solid #644740;}

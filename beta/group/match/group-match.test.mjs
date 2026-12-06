@@ -73,3 +73,28 @@ test("cannot launch when a seat disengages between readiness and countdown",()=>
  assert.equal(p[0].getState().phase,"lobby");
  p.forEach(c=>c.close());
 });
+test("room host controls are delegated, removable, and distinct from the original connection owner",()=>{
+ const {players:p,advance,starts}=seed();
+ assert.equal(p[1].manage("grant",2),false);
+ assert.equal(p[0].manage("grant",1),true);
+ advance(100);
+ assert.equal(p[1].chooseTrack("test"),true);
+ advance(100);
+ assert.equal(p[3].getState().track,"test");
+ assert.equal(p[0].manage("revoke",1),true);
+ assert.equal(p[0].manage("transfer",2),true);
+ advance(100);
+ assert.equal(p[1].chooseTrack("test"),false);
+ assert.equal(p[0].chooseTrack("test"),false);
+ assert.equal(p[0].manage("grant",1),false);
+ assert.equal(p[2].manage("kick",3),true);
+ advance(100);
+ assert.deepEqual(p[0].getState().members.map(v=>v.seat),[0,1,2]);
+ assert.equal(p[0].roster(roster),true);
+ assert.deepEqual(p[0].getState().members.map(v=>v.seat),[0,1,2]);
+ p.slice(0,3).forEach(x=>x.setReady("normal",true));advance(100);
+ assert.equal(p[0].startRound(),false);
+ assert.equal(p[2].startRound(),true);advance(800);
+ assert.equal(starts.length,3);
+ p.forEach(c=>c.close());
+});

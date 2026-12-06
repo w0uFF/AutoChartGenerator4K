@@ -35,7 +35,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         if(role==="guest")control(link,"hello",{id,name:nickname});
       });
       channel.addEventListener("message",e=>{
-        if(closed||typeof e.data!=="string"||e.data.length>8000)return;
+        if(closed||link.removed||typeof e.data!=="string"||e.data.length>8000)return;
         let m;
         try{m=JSON.parse(e.data);}catch{return;}
         if(!m||typeof m!=="object")return;
@@ -53,7 +53,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         }else if(link.ready&&m.protocol==="wuffbeat-group-1")onData(role==="host"?link.seat:0,m);
       });
       channel.addEventListener("close",()=>{
-        if(closed)return;
+        if(closed||link.removed)return;
         if(role==="guest"){link.ready=false;onPeerState(0,"closed");onError(Error("The host connection closed."));}
         else {
           const wasReady=link.ready;link.ready=false;
@@ -123,6 +123,18 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
           return {code:invite};
         }
         throw Error("This room is full or the invite has expired. Ask the host for a new link.");
+      },
+      remove(remote){
+        const link=slots.get(remote);
+        if(closed||seat!==0||!link?.ready)return false;
+        link.ready=false;link.removed=true;
+        peers=peers.filter(p=>p.seat!==remote);
+        fanout();
+        setTimeout(()=>{
+          link.channel?.close();
+          if(!closed)void signal("close",{code:link.code,token:link.token}).catch(()=>{});
+        },350);
+        return true;
       },
       getOpenSeats(){return [...slots.values()].filter(l=>l.ready).map(l=>l.seat);},
       send(to,payload){const link=slots.get(to);return Boolean(link?.ready&&sendAt(link,payload));},

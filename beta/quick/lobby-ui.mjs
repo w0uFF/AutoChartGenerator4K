@@ -1,4 +1,4 @@
-import {createGroupMatch} from "../group/match/group-match.mjs";
+import {createGroupMatch} from "../group/match/group-match.mjs?v=765";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -19,7 +19,7 @@ export function mountGroupBeta(bridge){
     form.hidden=false;
     name.value=bridge.nickname();
   }
-  let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null;
+  let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
   const number=new Intl.NumberFormat();
   const dogs=el("groupBetaShowDogs");
@@ -33,7 +33,7 @@ export function mountGroupBeta(bridge){
     const track=bridge.getTrack(view.track), rows=view.members??roster;
     const own=rows.find(p=>p.seat===seat);
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
-    if(seat===0&&view.track)choose.value=view.track;
+    choose.value=view.track??"";
     title.textContent=track?.title??"Nothing selected yet";
     const options=levels(track);
     const signature=JSON.stringify(options);
@@ -44,23 +44,68 @@ export function mountGroupBeta(bridge){
     const selected=[localPick,own?.difficulty,"normal",options[0]].find(p=>options.includes(p));
     if(selected)difficulty.value=selected;
     const isLobby=view.phase==="lobby";
-    choose.disabled=!isLobby||seat!==0;
-    start.hidden=seat!==0;
+    const isHost=(view.hostSeat??0)===seat;
+    trackField.hidden=!own?.canPickSong;
+    choose.disabled=!isLobby||!own?.canPickSong;
+    start.hidden=!isHost;
     start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
     difficulty.disabled=!isLobby||!options.length||!own?.connected||Boolean(own?.ready);
     ready.disabled=!isLobby||!options.length||!own?.connected||opening;
     ready.textContent=own?.ready?"Cancel ready":"Ready up";
     waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?"The host chooses a built-in song.":"Each player chooses their difficulty and readies up.";
+    const rosterKey=JSON.stringify([view.hostSeat,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong})=>[seat,id,name,connected,ready,canPickSong])]);
+    if(rosterKey===rosterPaint)return;
+    const reopen=openPlayer?.dataset.playerId;
+    const focusedMenu=openPlayer?.contains(document.activeElement);
+    rosterPaint=rosterKey;openPlayer=null;
     rosterList.replaceChildren(...rows.map(p=>{
       const li=document.createElement("li"), label=document.createElement("strong"), badge=document.createElement("small");
       label.textContent=p.name+(p.seat===seat?" (you)":"");
       badge.textContent=!p.connected?"Connecting":p.ready?"Ready":"Not ready";
       badge.dataset.playerReady="";
       badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
+      const host=(view.hostSeat??0)===p.seat;
+      label.title=p.name;
+      if(host){
+        const tag=document.createElement("span");
+        tag.className="group-host-tag";tag.textContent="Host";
+        label.append(" ",tag);
+      }
       li.append(label,badge);
+      if(isHost&&isLobby&&p.connected&&p.seat!==seat){
+        const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
+        detail.className="group-player-actions";detail.dataset.playerId=p.id;
+        summary.textContent="⋯";summary.setAttribute("aria-label","Manage "+p.name);summary.title="Manage "+p.name;
+        menu.className="group-player-menu";
+        const add=(action,text)=>{
+          const button=document.createElement("button");
+          button.type="button";button.textContent=text;button.dataset.action=action;
+          button.onclick=()=>{
+            detail.open=false;summary.focus();
+            if(action==="kick"&&!window.confirm("Remove "+p.name+" from the room?"))return;
+            if(action==="transfer"&&!window.confirm("Transfer host controls to "+p.name+"? The room creator must stay connected."))return;
+            if(!coordinator?.manage(action,p.seat))emit("That change is no longer available.");
+          };
+          menu.append(button);
+        };
+        add("transfer","Transfer host");
+        add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
+        if(p.seat!==0)add("kick","Kick from lobby");
+        detail.append(summary,menu);li.append(detail);
+        detail.addEventListener("toggle",()=>{
+          if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
+          else if(openPlayer===detail)openPlayer=null;
+        });
+        if(reopen===p.id){detail.open=true;openPlayer=detail;}
+      }
       return li;
     }));
+    if(focusedMenu)openPlayer?.querySelector("summary")?.focus();
   }
+  document.addEventListener("click",event=>{if(openPlayer&&!openPlayer.contains(event.target))openPlayer.open=false;});
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&openPlayer){event.preventDefault();openPlayer.querySelector("summary").focus();openPlayer.open=false;}
+  });
   async function connect(kind){
     if(opening||transport)return;
     if(!bridge.canEnter()){
@@ -83,6 +128,8 @@ export function mountGroupBeta(bridge){
         if(!coordinator){
           coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:id=>bridge.getTrack(id),
             onState:paint,onError:emit,
+            onKick:remote=>transport?.remove(remote),
+            onRemoved:()=>{void disconnect().then(()=>{el("roomStatus").textContent="The host removed you from the room.";});},
             async onStart(round){
               latestProgress.clear();latestResults=null;
               try{
@@ -140,7 +187,7 @@ export function mountGroupBeta(bridge){
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
-    localPick="";localRevision=null;seat=null;roster=[];lastView=null;opening=false;latestResults=null;
+    localPick="";localRevision=null;rosterPaint="";openPlayer=null;seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=false;multiplayer.removeAttribute("data-group-room-active");
     const url=new URL(location.href);
