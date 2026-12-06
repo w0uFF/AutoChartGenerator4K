@@ -27713,7 +27713,7 @@ function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style
   const [shell, flank, satin, light, ink] = perspectiveNoteFinish(style, lane);
   const receptor = role === "receptor", halo = role === "splash", tail = role === "tail", held = role === "head", dark = receptor && !pressed;
   const scale = tail ? .54 : halo ? 1.10 : 1;
-  const width = (fret ? .164 : paw ? .179 : .213) * scale, depth = (fret ? .045 : paw ? .048 : .036) * scale / Math.sqrt(field.depthScale(p));
+  const width = (fret ? .164 : paw ? .179 : .213) * scale * (field.noteWidthScale ?? 1), depth = (fret ? .045 : paw ? .048 : .036) * scale / Math.sqrt(field.depthScale(p));
   const z = (receptor ? .011 : .027) * scale;
   const model = fret ? FRET_RING : paw ? PAW_RING : BACKSTAGE_SHAPE;
   const ring = (outline, cx, cy, sw, sh, lift) => outline.map(([x,y]) => field.project(u + (cx + x * sw) * width, p + (cy + y * sh) * depth, lift));
@@ -27754,7 +27754,7 @@ function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style
 function drawExtrudedNote(painter,f,u,p,lane,role,alpha,pressed,model) {
   const [shell,flank,satin,light,ink] = finishes[lane];
   const receptor=role==="receptor", halo=role==="splash", dark=receptor&&!pressed;
-  const scale=(role==="tail"?.55:halo?1.12:1), width=.22*model.width/100*scale;
+  const scale=(role==="tail"?.55:halo?1.12:1), width=.22*model.width/100*scale*(f.noteWidthScale ?? 1);
   const depth=.065*model.depth/100*scale/Math.sqrt(f.depthScale(p));
   const z=(.008+model.lift/3900)*scale*(receptor?.55:1);
   const project=(x,y,z2)=>f.project(u+x*width,p+y*depth,z2);
@@ -27796,7 +27796,7 @@ function draw3DNote(painter, field, u, p, lane, color, role, alpha, pressed, sty
 function drawStarterSignalMarker(painter, field, u, p, lane, color2, role, alpha, pressed2 = false) {
   const receptor = role === "receptor", tail = role === "tail", splash = role === "splash";
   const [shell, flank, satin, light, ink] = finishes[lane];
-  const width = splash ? 0.202 : receptor ? 0.185 : tail ? 0.101 : 0.177;
+  const width = (splash ? 0.202 : receptor ? 0.185 : tail ? 0.101 : 0.177) * (field.noteWidthScale ?? 1);
   const depth = (receptor ? 0.029 : tail ? 0.016 : 0.024) / Math.sqrt(field.depthScale(p));
   const lift = splash ? 0.012 : receptor ? 9e-3 : tail ? 0.011 : 0.019;
   const local = (x, z, h) => field.project(u + x * width, p + z * depth, h);
@@ -27840,14 +27840,14 @@ function drawStarterSignalMarker(painter, field, u, p, lane, color2, role, alpha
 }
 function drawStarterSignalHold(painter, field, u, p0, p1, lane, color2, held) {
   const [shell, flank, satin, light, ink] = finishes[lane];
-  const half = 0.036, alpha = held ? 1 : 0.9;
+  const k = field.noteWidthScale, half = 0.036 * k, alpha = held ? 1 : 0.9;
   const face = [field.project(u - half, p1), field.project(u + half, p1), field.project(u + half, p1, 8e-3), field.project(u - half, p1, 8e-3)];
   painter.poly(face, shell, alpha);
   const side = u > 0.5 ? -half : half;
   painter.poly([field.project(u + side, p1), field.project(u + side, p1, 8e-3), field.project(u + side, p0, 8e-3), field.project(u + side, p0)], shell, alpha);
   painter.poly(slab(field, u - half, p0, u + half, p1, 8e-3), flank, alpha);
-  shade(painter, slab(field, u - 0.026, p0, u + 0.026, p1, 9e-3), held ? light : satin, flank, alpha);
-  painter.poly(slab(field, u - 9e-3, p0, u + 9e-3, p1, 0.01), held ? ink : light, held ? 0.64 : 0.52);
+  shade(painter, slab(field, u - 0.026 * k, p0, u + 0.026 * k, p1, 9e-3), held ? light : satin, flank, alpha);
+  painter.poly(slab(field, u - 9e-3 * k, p0, u + 9e-3 * k, p1, 0.01), held ? ink : light, held ? 0.64 : 0.52);
 }
 function drawStarterSignalDeck(painter, field, pressed2, noteStyle) {
   const [far, near] = field.bounds;
@@ -27943,7 +27943,10 @@ function projectedPlayfield(width, height, direction, camera) {
     return [u * width, height * HIT * p];
   };
   const bounds = perspective ? [-0.03, 1.105] : [0, 1 / HIT];
-  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec, frame };
+  // Damp the horizontal growth of notes while leaving their lane centers and depth unchanged.
+  const neutralWidth = perspective ? perspectiveFrame(width,height,DEFAULT_PERSPECTIVE_CAMERA.width / 100).w : 0;
+  const noteWidthScale = frame.w > 0 && neutralWidth > 0 ? clamp6(Math.pow(neutralWidth / frame.w, .6), .87, 1.08) : 1;
+  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec, frame, noteWidthScale };
 }
 function playfieldLaneAt(x, y, width, height, direction, camera) {
   const mode = normalizeScrollDirection2(direction);
@@ -28115,7 +28118,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
         if (starterSignal && noteStyle === DEFAULT_3D_NOTES && !model) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
         else if (starterSignal) {
           const [shell,flank,satin,light] = perspectiveNoteFinish(noteStyle, n.lane);
-          const w = noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021;
+          const w = (noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021) * f.noteWidthScale;
           prism(painter, f, u-w, p0, u+w, p1, 0, .014, {front:shell,side:flank,top:isHeld?light:satin}, isHeld?.99:.86);
           painter.poly(quad(f,u-w*.3,p0,u+w*.3,p1,.015),light,isHeld?.92:.65);
         }
