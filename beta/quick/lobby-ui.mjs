@@ -30,13 +30,15 @@ export function mountGroupBeta(bridge){
     const target=entryNotice??el("groupInviteError");
     if(target){target.textContent=message;target.hidden=!message;}
   }
+  const cleanInviteHost=value=>[...String(value??"").replace(/[\p{Cc}\p{Cf}]/gu,"").trim()].slice(0,24).join("");
+  const inviteCaption=form.querySelector("[data-invite-caption]");
   function consumeInvite(){
     const url=new URL(location.href), params=new URLSearchParams(url.hash.slice(1));
-    if(params.has("group")){params.delete("group");url.hash=params.toString();}
+    if(params.has("group")){params.delete("group");params.delete("host");url.hash=params.toString();}
     url.searchParams.set("view","multiplayer");
     if(url.href!==location.href)history.replaceState(history.state,"",url);
   }
-  function showInvitation(value){
+  function showInvitation(value,host){
     consumeInvite();
     if(opening||transport){emit("Leave your current room before opening another invite.");return;}
     bridge.showMultiplayer?.();
@@ -44,6 +46,8 @@ export function mountGroupBeta(bridge){
       tellEntry("This invite link is invalid. Ask the host for a new one.");
       return;
     }
+    const inviter=cleanInviteHost(host);
+    if(inviteCaption)inviteCaption.textContent=inviter?"You’ve been invited to join "+inviter+"’s lobby.":"You’ve been invited to a WuffBeat multiplayer room.";
     shared=value;sharedCodes=shared.split(".").join(" / ");
     name.value=bridge.nickname();
     void connect("join",true);
@@ -621,8 +625,17 @@ export function mountGroupBeta(bridge){
     const codes=freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
     const host=(view.hostSeat??0)===seat;
     inviteRow.hidden=!host;
-    const url=new URL(location.pathname,location.origin);
-    if(codes.length)url.hash=new URLSearchParams({group:codes.join(".")}).toString();
+    const sharePath=location.hostname==="wuffbeat.org"&&["/","/index.html"].includes(location.pathname)?"/invite/":location.pathname;
+    const url=new URL(sharePath,location.origin);
+    if(codes.length){
+      const params=new URLSearchParams({group:codes.join(".")});
+      const inviter=cleanInviteHost(view.members.find(member=>member.seat===(view.hostSeat??0))?.name);
+      if(inviter&&sharePath==="/invite/"){
+        params.set("host",inviter);
+        if(multiplayer.dataset.invitePreview==="personalized")url.searchParams.set("host",inviter);
+      }
+      url.hash=params.toString();
+    }
     link.value=codes.length?url.href:"";
     link.placeholder=view.members.length>=4?"Room full (4/4)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
@@ -832,7 +845,8 @@ export function mountGroupBeta(bridge){
       const value=inviteInput.value.trim();
       let target;
       try{target=new URL(value);}catch{}
-      const targetGroup=target?.origin===location.origin?new URLSearchParams(target.hash.slice(1)).get("group")??"":"";
+      const params=target?.origin===location.origin?new URLSearchParams(target.hash.slice(1)):null;
+      const targetGroup=params?.get("group")??"";
       if(!groupCode.test(targetGroup)){
         tellInvite("Paste the full WuffBeat invite link from your friend.");
         inviteInput.focus();
@@ -840,7 +854,7 @@ export function mountGroupBeta(bridge){
       }
       if(!bridge.canEnter()){tellInvite("Leave your current room before joining another.");return;}
       tellInvite("");
-      showInvitation(targetGroup);
+      showInvitation(targetGroup,params?.get("host"));
     };
   }
   form.onsubmit=event=>{
@@ -887,7 +901,7 @@ export function mountGroupBeta(bridge){
   };
   function checkInviteAddress(){
     const raw=new URLSearchParams(location.hash.slice(1)).get("group");
-    if(raw!==null)showInvitation(raw);
+    if(raw!==null)showInvitation(raw,new URLSearchParams(location.hash.slice(1)).get("host"));
   }
   window.addEventListener("hashchange",checkInviteAddress);
   window.addEventListener("pagehide",()=>void disconnect("",true));
