@@ -1,0 +1,24 @@
+#spectatorStatus { display:none; }
+#game[data-group-spectator] #spectatorStatus {
+  display:block;position:absolute;z-index:5;inset:1rem auto auto 50%;transform:translateX(-50%);
+  color:var(--text);background:var(--panel);padding:.35rem .7rem;border-radius:.5rem;
+  font-weight:600;letter-spacing:.03em;pointer-events:none;
+}
+#game[data-group-spectator] > .game-layout > :is(#stageSlot,#stageDog,.game-side) { display:none!important; }
+#groupSpectatorsCount:not([hidden]) { display:block;margin-top:.25rem;opacity:.8; }
+#groupJoinRole:not([hidden]) { display:grid;gap:.35rem; }
+#groupBetaRoster [data-state="spectating"] { opacity:.8; }
+#multiplayerView .group-role-picker[hidden],
+#multiplayerView .group-spectators[hidden],
+#multiplayerView #groupSpectatorsEmpty[hidden] {display:none!important;}
+#multiplayerView .group-role-picker {display:grid;gap:.45rem;margin-block:.6rem;padding-block:.65rem;border-block-start:1px solid #624b41;}
+#multiplayerView .group-role-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;}
+#multiplayerView .group-role-actions button {inline-size:100%;min-block-size:36px;margin:0;}
+#multiplayerView .group-role-actions button[aria-pressed=true] {border-color:#b8845d;background:#3a2a23;color:#f8dfc7;}
+#multiplayerView #groupRoleHelp, #multiplayerView #groupSpectatorsEmpty {margin:0;color:#d9c6b7;font-size:.78rem;}
+#multiplayerView .group-spectators {padding:.6rem .7rem;margin-block:.55rem;border:1px solid #624b41;border-radius:.5rem;background:#231b1c;}
+#multiplayerView .group-spectators h3 {margin:0 0 .35rem;font-size:.88rem;color:#ecd1b7;}
+#multiplayerView #groupSpectatorsList {display:grid;gap:.35rem;list-style:none;padding:0;margin:0;}
+#multiplayerView #groupSpectatorsList li {display:flex;align-items:center;gap:.4rem;min-inline-size:0;}
+#multiplayerView #groupSpectatorsList strong {flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem;}
+#multiplayerView .group-spectator-status {font-size:.72rem;color:#d5b9a2;}

@@ -1,0 +1,8 @@
+.room-reconnect-panel:not([hidden]) {
+ position:fixed;z-index:10001;inset:auto 0 1rem;margin-inline:auto;max-inline-size:min(calc(100% - 1.5rem),34rem);
+ box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem;
+ padding:.8rem;background:#231b1c;color:#fff0db;border:1px solid #e8ba82;border-radius:.75rem;
+ box-shadow:0 .6rem 2rem #0008;
+}
+.room-reconnect-panel p {margin:0;flex:1 1 11rem;}
+.room-reconnect-panel button {inline-size:auto;min-block-size:2.5rem;}
