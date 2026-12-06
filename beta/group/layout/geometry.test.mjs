@@ -14,7 +14,7 @@ for (const [width,height] of viewports) for (const direction of directions) {
       const layout=partyBoardGeometry({...input,localIndex});
       const local=layout.boards[localIndex], peers=layout.boards.filter(board=>board!==local);
       assert.equal(layout.boards.length,count);
-      assert.equal(layout.dogScale,count===2?1:count===3?.8:.65);
+      assert.equal(layout.dogScale,count===2?1:count===3?.91:.83);
       const note=JSON.stringify({...input,localIndex,layout});
       assert.ok(Math.abs((local.x + local.width/2) - width/2)<=.5,note);
       assert.ok(peers.every(board => board.width < local.width && board.height <= local.height+1),note);
@@ -23,8 +23,8 @@ for (const [width,height] of viewports) for (const direction of directions) {
       const sorted = [...peers].sort((a,b)=>a.y-b.y||a.x-b.x);
       assert.deepEqual(sorted.map(board=>board.seat),peers.map(board=>board.seat));
       if (layout.arrangement==="sides") {
-        assert.ok(peers.every(board=>local.y===board.y && (board.x < local.x || board.x > local.x+local.width)),note);
-        assert.ok(local.width/peers[0].width <= 1.24 && local.width/peers[0].width >= 1.2,note);
+        assert.ok(peers.every(board=>local.y<=board.y && (board.x < local.x || board.x > local.x+local.width)),note);
+        assert.ok(local.width/peers[0].width <= 1.64 && local.width/peers[0].width >= 1.59,note);
       } else {
         assert.ok(peers.every(board=>board.y>=local.y+local.labelHeight+local.height),note);
         assert.ok(local.width/peers[0].width >= 1.3, note);

@@ -3762,13 +3762,14 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, view } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, onStageAppearance, groupFeedback = false, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
   const playout = replay ? null : createOpponentPlayout(), noHolds = [-1, -1, -1, -1];
   const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
+  const liveCombo = groupFeedback ? root.querySelector(".wb-group-live-combo") : null;
   const badge = !replay ? root.querySelector(".duel-peer-judgment") : null;
   let liveHud = null, badgeKey = "", highway = DEFAULT_HIGHWAY;
   let drawHolds = noHolds;
@@ -3879,6 +3880,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       const live = playout.frame(stamp, localTime);
       if (live.shown && live.shown !== shown) {
         shown = live.shown;
+        onStageAppearance?.(shown);
         let deltaMisses = 0;
         if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
           deltaMisses = shown.stageMisses - stageMisses;
@@ -3907,6 +3909,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       if (badge) {
         const age = Math.round(live.time * 1e3);
         const j = !live.stale ? publicDuelJudgment(shown?.stageJudgment?.kind, shown?.stageJudgment?.t, age) : null;
+        if(groupFeedback)write(liveCombo, !live.stale && shown?.combo > 0 ? String(shown.combo) : "");
         const key = j ? liveHud?.id + ":" + j.kind : "";
         if (key !== badgeKey) {
           badgeKey = key;
@@ -3919,6 +3922,9 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
               const img = root.ownerDocument.createElement("img");
               img.alt = j.kind;
               img.src = skinSpriteURL(liveHud, art);
+              if (groupFeedback) img.addEventListener("error",()=>{
+                if (badge.contains(img)) badge.textContent=j.kind.toUpperCase();
+              },{once:true});
               badge.append(img);
             } else badge.textContent = j.kind.toUpperCase();
           }
@@ -40034,6 +40040,9 @@ function frame() {
     if (stamp-g.group.lastReport>=125){
       g.group.lastReport=stamp;
       const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
+      const shift=Math.round(now*1000)-stage.t;
+      stage.t+=shift;
+      if(stage.stageJudgment)stage.stageJudgment.t+=shift;
       g.group.progress({score:g.engine.score,accuracy:g.engine.accuracy,maxCombo:g.engine.maxCombo,time:now,stage});
       g.group.pulses=0;
     }
@@ -41783,48 +41792,55 @@ async function mountFourPlayerBeta() {
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,
       dogs:scope.showDogs,dogSize:store.settings.stageDogSize,
-      createPeerStage(root,member){
+      createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
+          groupFeedback:true,
+          onStageAppearance: snapshot=>dog?.appearance(snapshot),
+          onStageHit:(time,grade)=>dog?.hit(time,grade),
+          onStageMiss:(time,streak)=>dog?.miss(time,streak),
           view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
         });
       },
-      createPeerDog(root,member){
-        const sprite=root, name=sprite.querySelector(".stage-dog-nameplate");
-        let id="beauceron", hitUntil=-Infinity, lastJudgment=-Infinity, missAt=-Infinity, tier=0;
-        const showName=()=>{
+      createPeerDog(sprite,member){
+        const name=sprite.querySelector(".stage-dog-nameplate");
+        const state={chart:g.track.charts[member.difficulty], beatGuides:g.beatGuides, clock:g.clock};
+        const setDog=raw=>{
+          const id=stageDogId(raw);
+          if(sprite.dataset.dog===id)return;
+          clearStageDogTween(sprite);
+          clearStageDogScale(sprite);
+          delete sprite.dataset.pose;
+          delete sprite.dataset.idle;
+          delete sprite.dataset.reaction;
           sprite.dataset.dog=id;
           name.textContent=stageDogDisplayName(id);
           primeStageDogReaction(id);
           primeStageDogTumble(id);
+          if(g.stageDogMode==="animated"&&!stageDogReducedMotion.matches){
+            primeStageDogTween(id);primeStageDogScale(id);primeStageDogFlow(id);primeStageDogStance(id);
+          }
         };
-        showName();
+        setDog("beauceron");
         return {
-          update(snapshot){
-            const next=stageDogId(snapshot.stageDog);
-            if(next!==id){id=next;showName();}
-            const event=snapshot.stageJudgment;
-            if(event?.t>lastJudgment){
-              lastJudgment=event.t;
-              if(event.kind==="Miss"){
-                tier=Math.max(1,Math.min(3,Number(snapshot.stageMissStreak)||1));
-                missAt=event.t/1000;hitUntil=-Infinity;
-              }else{
-                hitUntil=event.t/1000+stageDogCelebrationSeconds(g,event.kind);
-                tier=0;
-              }
-            }
-          },
+          appearance(snapshot){if(snapshot.stageDog)setDog(snapshot.stageDog);},
+          hit(time,grade){queueStageHit(state,"own",time,grade);},
+          miss(time,streak){queueStageMiss(state,"own",time,streak);},
           draw(now){
             if(g.stageDogMode!=="animated"||stageDogReducedMotion.matches){
-              paintDancer(sprite,0,-1,false,0,Infinity,1,"still");
-            } else if(tier&&now-missAt<STAGE_DOG_MISS_DURATIONS[tier-1]){
-              paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Math.max(0,now-missAt),tier,"idle",true);
-            } else if(now>=0&&now<hitUntil){
-              const {col,bar}=stageDogCue(g,now,1);
-              paintDancer(sprite,col,bar,true,member.seat,Infinity,1,"dance",false,null,now);
-            } else paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Infinity,1,"idle");
+              return paintDancer(sprite,0,-1,false,0,Infinity,1,"still");
+            }
+            const reaction=state.stageDogReactOwn;
+            if(reaction?.missed){
+              return paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Math.max(0,now-reaction.at),reaction.tier,"idle",true);
+            }
+            if(paintStageDogRecovery(sprite,reaction?.recovery,now))return;
+            if(now>=0&&now<(reaction?.danceUntil??-Infinity)){
+              const {col,bar}=stageDogCue(state,now,1);
+              return paintDancer(sprite,col,bar,state.stageDogAccent,member.seat,Infinity,1,"dance",false,null,now);
+            }
+            paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Infinity,1,"idle");
           },
-          close(){clearStageDogTween(sprite);}
+          close(){clearStageDogTween(sprite);clearStageDogScale(sprite);}
         };
       }
     });

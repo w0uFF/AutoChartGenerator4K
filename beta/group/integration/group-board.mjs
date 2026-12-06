@@ -67,9 +67,6 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const nickname = element("span", "wb-group-name", name);
       nickname.title = name;
       identity.append(number, nickname);
-      const feedback = element("span", "duel-peer-judgment");
-      feedback.hidden = true;
-      identity.append(feedback);
       header.append(identity);
       const stats = [statRow(header,"score","Score"),statRow(header,"combo","Combo"),statRow(header,"accuracy","Acc.")];
       const item = {root, member, own};
@@ -87,7 +84,13 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         board.setAttribute("aria-hidden","true");
         const state = element("small", "wb-group-state", "Waiting for player");
         state.setAttribute("data-opponent-state", "");
-        root.append(board,state);
+        const cue = element("div", "wb-group-cue");
+        cue.setAttribute("aria-hidden", "true");
+        const combo = element("strong", "wb-group-live-combo");
+        const grade = element("span", "duel-peer-judgment");
+        grade.hidden = true;
+        cue.append(combo,grade);
+        root.append(board,state,cue);
         item.state = state;
       }
       layout.append(root);
@@ -103,7 +106,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         layout.append(item.dogRoot);
         item.dog = createPeerDog(item.dogRoot, member);
       }
-      if (!own && createPeerStage) item.stage = createPeerStage(root, member);
+      if (!own && createPeerStage) item.stage = createPeerStage(root, member, item.dog);
     }
     refresh();
   } catch (error) {
@@ -156,7 +159,6 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   function update(from, snapshot) {
     const item = aliases.get(from);
     if (ended || !item || item.own || item.disconnected || item.stage?.update(snapshot) === false) return false;
-    item.dog?.update?.(snapshot);
     return true;
   }
   function setConnected(from, connected) {
@@ -164,6 +166,11 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if (!item || item.own || ended) return;
     item.disconnected = !connected;
     item.root.toggleAttribute("data-group-disconnected", !connected);
+    if (!connected) item.root.querySelector(".wb-group-live-combo")?.replaceChildren();
+    if (!connected) {
+      const grade = item.root.querySelector(".duel-peer-judgment");
+      if (grade) grade.hidden = true;
+    }
     if (!connected && item.state) item.state.textContent = "Disconnected";
   }
   function draw(now, stamp = win.performance.now()) {
@@ -176,7 +183,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     for (const row of rails.values()) {
       if (row.own || row.disconnected) continue;
       row.stage?.draw?.(stamp, now);
-      row.dog?.draw?.(now);
+      if (!row.dogRoot?.hasAttribute("data-group-no-space")) row.dog?.draw?.(now);
     }
   }
   function destroy() {

@@ -1,6 +1,11 @@
+# Group Test 4 · Clearer multiplayer playfields
+
+- Your track is larger and centered; smaller opponents’ tracks show live judgments and combo.
+- Stage Dogs have more room above the tracks and react to each player’s hits and misses.
+
 # Group Test 3 · One link for the room
 
-Create a test room on `/beta`, then share **Copy invite link** with everyone. Guests use the same link and choose **Join test room** without entering a code. The regular WuffBeat multiplayer is unchanged.
+Share one invite link with everyone.
 
 # Group Test 2 · Private free-for-all
 

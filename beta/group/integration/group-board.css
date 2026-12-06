@@ -141,8 +141,7 @@
 }
 #game#game[data-group-board] > .game-layout > .wb-group-dog[data-no-room]:not([data-group-no-space]):not([hidden]) { display:block!important; }
 #game#game[data-group-board] > .game-layout > .wb-group-dog:is([data-group-no-space],[hidden]),
-#game#game[data-group-board] > .game-layout > .wb-group-dog-strip[hidden],
-#game#game[data-group-board][data-mobile-lite] > .game-layout > .wb-group-dog { display:none!important; }
+#game#game[data-group-board] > .game-layout > .wb-group-dog-strip[hidden] { display:none!important; }
 #game#game[data-group-board] .wb-group-dog .stage-dog-nameplate {
   max-inline-size:100%;
   font-size:clamp(.51rem,1.15vw,.72rem);
@@ -165,4 +164,44 @@
     padding-inline:4px;
     gap:2px;
   }
+}
+
+#game#game[data-group-board] .wb-group-cue {
+  position:absolute;
+  z-index:2;
+  inset:calc(var(--wb-group-label-h) + (100% - var(--wb-group-label-h)) * .39) 0 auto;
+  display:grid;
+  justify-items:center;
+  gap:2px;
+  pointer-events:none;
+  color:#fff9ee;
+  text-shadow:0 1px 3px #100c14,0 0 5px #100c14;
+}
+#game#game[data-group-board] .wb-group-live-combo {
+  min-height:1em;
+  font:800 clamp(12px,1.35vw,22px)/1 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#game#game[data-group-board] .wb-group-live-combo:not(:empty)::after {
+  content:"×";
+  padding-inline-start:.08em;
+  font-size:.72em;
+}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment {
+  min-block-size:1.15em;
+  max-width:96%;
+  margin:0;
+  padding:0 .23em;
+  border-radius:4px;
+  background:#17121ad9;
+  color:#f8e5ce;
+  font:850 clamp(8px,1.06vw,14px)/1.2 system-ui,sans-serif;
+}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment[hidden] {display:none!important;}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment[data-grade="Marvelous"] {color:#81f1cb;}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment[data-grade="Miss"] {color:#ff8795;}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment img {
+  height:clamp(11px,1.65vw,22px);
+  max-width:100%;
+  object-fit:contain;
 }
