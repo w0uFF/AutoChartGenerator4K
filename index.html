@@ -42,7 +42,59 @@
 .pause-difficulty select{min-width:0;width:100%;min-height:40px;padding:.42rem .55rem;border:1px solid #916b50;border-radius:7px;background:#241c1c;color:#ffe8d2;color-scheme:dark;font:inherit}
 .pause-difficulty select:focus-visible{outline:2px solid #eac5a5;outline-offset:2px}
 .pause-difficulty small{grid-column:1/-1;color:#d9bfa9;font-size:.75rem}
-</style><link rel="stylesheet" href="assets/life-mode.css?v=3"><link rel="stylesheet" href="assets/side-stage-tumble.css?v=91"><link rel="stylesheet" href="assets/side-stage-hd.css?v=91"><link rel="stylesheet" href="assets/ingame-hud.css?v=1"><link rel="stylesheet" href="assets/library-ui-690.css"><link rel="stylesheet" href="assets/stage-dog-idle-691.css"><link rel="stylesheet" href="assets/campaign-companion-692.css"><link rel="stylesheet" href="assets/player-guide-694.css"><link rel="stylesheet" href="assets/player-guide-695.css"><link rel="stylesheet" href="assets/scroll-speed-696.css"><link rel="stylesheet" href="assets/player-guide-699.css"><link rel="stylesheet" href="assets/player-guide-703.css"><link rel="stylesheet" href="assets/random-stage-dog-708.css"><link rel="stylesheet" href="assets/stage-dog-gamine-709.css"><link rel="stylesheet" href="assets/stage-dog-nameplate-709.css"><link rel="stylesheet" href="assets/free-play-companion-710.css"><link rel="stylesheet" href="assets/random-stage-dog-711.css"><link rel="stylesheet" href="assets/customization-scroll-712.css"><link rel="stylesheet" href="assets/run-history-pages-713.css"><link rel="stylesheet" href="assets/premium-hud.css?v=1"><link rel="stylesheet" href="assets/camera-pause-714.css"><link rel="stylesheet" href="assets/center-song-dock-716.css"><link rel="stylesheet" href="assets/camera-preview-717.css"><link rel="stylesheet" href="assets/note-studio-718.css"><link rel="stylesheet" href="assets/next-track-results-722.css"><link rel="stylesheet" href="assets/pause-edge-723.css"><link rel="stylesheet" href="assets/live-bg-724.css"><link rel="stylesheet" href="assets/perspective-hud-726.css"></head><body>
+</style><link rel="stylesheet" href="assets/life-mode.css?v=3"><link rel="stylesheet" href="assets/side-stage-tumble.css?v=91"><link rel="stylesheet" href="assets/side-stage-hd.css?v=91"><link rel="stylesheet" href="assets/ingame-hud.css?v=1"><link rel="stylesheet" href="assets/library-ui-690.css"><link rel="stylesheet" href="assets/stage-dog-idle-691.css"><link rel="stylesheet" href="assets/campaign-companion-692.css"><link rel="stylesheet" href="assets/player-guide-694.css"><link rel="stylesheet" href="assets/player-guide-695.css"><link rel="stylesheet" href="assets/scroll-speed-696.css"><link rel="stylesheet" href="assets/player-guide-699.css"><link rel="stylesheet" href="assets/player-guide-703.css"><link rel="stylesheet" href="assets/random-stage-dog-708.css"><link rel="stylesheet" href="assets/stage-dog-gamine-709.css"><link rel="stylesheet" href="assets/stage-dog-nameplate-709.css"><link rel="stylesheet" href="assets/free-play-companion-710.css"><link rel="stylesheet" href="assets/random-stage-dog-711.css"><link rel="stylesheet" href="assets/customization-scroll-712.css"><link rel="stylesheet" href="assets/run-history-pages-713.css"><link rel="stylesheet" href="assets/premium-hud.css?v=1"><link rel="stylesheet" href="assets/camera-pause-714.css"><link rel="stylesheet" href="assets/center-song-dock-716.css"><link rel="stylesheet" href="assets/camera-preview-717.css"><link rel="stylesheet" href="assets/note-studio-718.css"><link rel="stylesheet" href="assets/next-track-results-722.css"><link rel="stylesheet" href="assets/pause-edge-723.css"><link rel="stylesheet" href="assets/live-bg-724.css"><link rel="stylesheet" href="assets/perspective-hud-726.css"><style>/* Sideways gameplay reserves a stage for the companions, separate from the notes. */
+#game[data-scroll-axis=horizontal]:not([data-online]):not([data-replay]) > .game-layout {
+ --side-dog-row:0px;
+ display:grid;width:min(940px,100%);align-content:end;
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:var(--side-dog-row) clamp(92px,28dvh,235px) auto;
+ gap:0;padding:0 clamp(8px,2vw,20px) 8px;
+}
+#game[data-scroll-axis=horizontal]:not([data-online]):not([data-replay]) > .game-layout:has(> #stageDog:not([hidden])) {
+ --side-dog-row:clamp(86px,26dvh,245px);
+}
+#game[data-scroll-axis=horizontal]:not([data-online]):not([data-replay]) > .game-layout > #stageSlot {
+ grid-area:2/1;min-width:0;
+}
+#game[data-scroll-axis=horizontal]:not([data-online]):not([data-replay]) > .game-layout > .game-side:not(.rightside) {
+ grid-area:3/1;min-width:0;
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout {
+ --duel-label-h:47px;
+ --duel-board-h:clamp(59px,calc((100dvh - 255px) * .32),163px);
+ --side-duel-dogs:12px;
+ display:grid;width:min(940px,100%);min-height:0;
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:var(--duel-label-h) var(--duel-board-h) var(--side-duel-dogs) var(--duel-label-h) var(--duel-board-h);
+ align-content:center;gap:0;padding:0 clamp(8px,2vw,20px) 8px;
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout:has(> #stageDog:not([hidden])) {
+ --side-duel-dogs:clamp(71px,17dvh,168px);
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout::after {display:none;}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) {
+ grid-area:1/1;grid-template-rows:12px 12px minmax(0,1fr);padding:3px 8px 0;
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout > #stageSlot {grid-area:2/1;}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout > #opponentStage:not([hidden]) {
+ grid-area:4/1/6/2;grid-template-rows:12px 25px;padding:3px 8px 0;
+}
+#game[data-scroll-axis=horizontal][data-online][data-online-seat=guest]:not([data-replay]) > .game-layout > .game-side:not(.rightside) {grid-area:4/1;}
+#game[data-scroll-axis=horizontal][data-online][data-online-seat=guest]:not([data-replay]) > .game-layout > #stageSlot {grid-area:5/1;}
+#game[data-scroll-axis=horizontal][data-online][data-online-seat=guest]:not([data-replay]) > .game-layout > #opponentStage:not([hidden]) {grid-area:1/1/3/2;}
+#game#game[data-scroll-axis=horizontal]:not([data-replay]) > .game-layout > .side-stage:not([hidden]):not([data-no-room]) {display:block;}
+@media (max-height:520px) {
+ #game[data-scroll-axis=horizontal]:not([data-online]):not([data-replay]) > .game-layout > .game-side:not(.rightside) > .judges {display:none;}
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) > .game-layout > .game-side:not(.rightside) > :is(#score,#accuracy,#maxCombo),
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) #opponentStage .opponent-stat :is(b,strong) {
+ font:800 clamp(.71rem,1.55vw,.98rem)/1.08 system-ui;
+}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) .duel-player-tag::before {content:"P1 · ";}
+#game[data-scroll-axis=horizontal][data-online]:not([data-replay]) .duel-opponent-tag::before {content:"P2 · ";}
+#game[data-scroll-axis=horizontal][data-online][data-online-seat=guest]:not([data-replay]) .duel-player-tag::before {content:"P2 · ";}
+#game[data-scroll-axis=horizontal][data-online][data-online-seat=guest]:not([data-replay]) .duel-opponent-tag::before {content:"P1 · ";}
+</style></head><body>
 <header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><div id="partyIndicatorHost" hidden></div><span id="rendererStatus" hidden></span></header>
 <main id="menu"><section id="landingView" class="pf-landing" aria-labelledby="landingTitle">
  <div class="pf-hero">
@@ -448,7 +500,7 @@
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.47 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.48 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -465,4 +517,4 @@
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=aa0c62e946fd814b"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=bdd1b498f08ffebb"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>

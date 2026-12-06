@@ -6334,7 +6334,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
             (snapshot) => {
               if (stillCurrent()) match.progress(snapshot);
             },
-            { roundId: id, continued, opponentDifficulty, modifier, opponentModifier, holdScoring: peerHoldScoring, emptyPressScoring: peerEmptyPressScoring, kind: selectedMap.kind, trackId: selectedMap.trackId }
+            { roundId: id, continued, seat: role, opponentDifficulty, modifier, opponentModifier, holdScoring: peerHoldScoring, emptyPressScoring: peerEmptyPressScoring, kind: selectedMap.kind, trackId: selectedMap.trackId }
           );
         }).catch((error2) => {
           if (stillCurrent()) {
@@ -35148,6 +35148,25 @@ function centeredDuelDogs(left, right, dock, size, screenHeight) {
   const x=(a+b-2*width-gutter)/2,y=floor-width/aspect-DOG_PLATE_ROOM;
   return [{x,y,w:width},{x:x+width+gutter,y,w:width}];
 }
+function sidewaysDogBounds(layout, track, peer, guest) {
+  const box = layout.getBoundingClientRect();
+  const edge = 8;
+  const labels = guest ? layout.querySelector(".game-side:not(.rightside)") : layout.querySelector("#opponentStage");
+  const labelTop = peer?.width ? labels?.getBoundingClientRect().top : null;
+  return { left: track.left + edge, right: track.right - edge,
+    top: peer?.width ? Math.min(track.bottom, peer.bottom) + 4 : box.top + 4,
+    bottom: (labelTop ?? track.top) - 5 };
+}
+function sidewaysDogBoxes(bounds, size, point, paired) {
+  const span = bounds.right - bounds.left, room = bounds.bottom - bounds.top;
+  const gap = 12, aspect = 192 / 242;
+  const width = Math.min((span - (paired ? gap : 0)) / (paired ? 2 : 1),
+    (room - DOG_PLATE_ROOM) * aspect, room * size / 100 * aspect);
+  if (width < 24) return [];
+  const y = bounds.top + Math.max(0, room - DOG_PLATE_ROOM - width / aspect) * point.y;
+  const x = paired ? bounds.left + (span - width * 2 - gap) / 2 : bounds.left + (span - width) * point.x;
+  return paired ? [{x,y,w:width},{x:x+width+gap,y,w:width}] : [{x,y,w:width}];
+}
 function placeSoloStageDog(g, sprite) {
   if (sprite.hidden) return;
   const stage = $("stage"), layout = sprite.parentElement;
@@ -35173,6 +35192,16 @@ function placeSoloStageDog(g, sprite) {
       item.style.setProperty("--side-stage-y", fit.y - frame.top + "px");
       item.style.setProperty("--side-stage-size", fit.w + "px");
     };
+    if (gameScreen.dataset.scrollAxis === "horizontal" && !g.replay) {
+      const guest = g.online?.seat === "guest";
+      const point = dual ? {x:.5,y:.5} : normalizeStageDogPosition(g.dogPlacement?.stageDogPosition ?? store.settings.stageDogPosition);
+      const paired = dual && Boolean(g.peerStageDogSprite && !g.peerStageDogSprite.hidden);
+      const boxes = sidewaysDogBoxes(sidewaysDogBounds(layout,track,peerTrack,guest),size,point,paired);
+      const own = boxes[guest && paired ? 1 : 0], other = boxes[guest ? 0 : 1];
+      move(sprite, null, false, point, own);
+      if (paired) move(g.peerStageDogSprite, null, false, point, other);
+      return;
+    }
     if (dual) {
       const pair = gameScreen.hasAttribute("data-center-duel-dogs") ? centeredDuelDogs(track,peerTrack,dock,size,innerHeight) : null;
       const a=pair?.[0], b=pair?.[1];
@@ -36052,6 +36081,15 @@ async function openDogPlacement(draft) {
     const { width, height } = dog.getBoundingClientRect();
     const gap = 14;
     const x = e.clientX - frame.left - drag.dx, y = e.clientY - frame.top - drag.dy;
+    if (root.dataset.scrollAxis === "horizontal") {
+      const bounds = sidewaysDogBounds(layout,track);
+      point = normalizeStageDogPosition({
+        x: (x + frame.left - bounds.left) / Math.max(1, bounds.right - bounds.left - width),
+        y: (y + frame.top - bounds.top) / Math.max(1, bounds.bottom - bounds.top - height - DOG_PLATE_ROOM)
+      });
+      paint();
+      return;
+    }
     const left = x + width / 2 < (track.left + track.right) / 2 - frame.left;
     const near = left ? track.left - frame.left - gap - width : track.right - frame.left + gap;
     const far = left ? 8 : document.documentElement.clientWidth - frame.left - width - 8;
@@ -36755,6 +36793,7 @@ var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView
       progress,
       opponentDifficulty,
       roundId: options2.roundId,
+      seat: options2.seat === "guest" ? "guest" : "host",
       holdScoring: options2.holdScoring,
       emptyPressScoring: options2.emptyPressScoring,
       opponentChart: track.charts[opponentDifficulty] ?? track.charts[difficulty],
@@ -38915,13 +38954,15 @@ async function start(options2 = {}) {
     game.gamepad = replay ? null : createGamepadLaneInput(game.controllerBindings, { onPress: gameplayGamepadPress, onRelease: release });
     game.gamepad?.waitForNeutral();
     $("game").toggleAttribute("data-online", Boolean(online || replay?.opponent));
+    if (online) $("game").dataset.onlineSeat = online.seat === "guest" ? "guest" : "host";
+    else delete $("game").dataset.onlineSeat;
     $("game").toggleAttribute("data-duel-replay", Boolean(replay?.opponent));
     if (online) {
       online.index = new WeakMap(game.engine.notes.map((note, index) => [note, index]));
       online.stage = mountOpponentStage($("opponentStage"), online.opponentChart, {
         onStageMiss: (time, streak) => queueStageMiss(game, "peer", time, streak),
         onStageHit: (time, judge) => queueStageHit(game, "peer", time, judge),
-        view: () => ({ direction: game.appearance.direction, speed: game.liveScrollSpeed, visualOffset: game.prefs.visualOffset, camera: store.settings.perspectiveCamera })
+        view: () => ({ direction: game.appearance.direction, speed: game.liveScrollSpeed, visualOffset: game.prefs.visualOffset, camera: game.appearance.perspectiveCamera })
       });
       online.pulses = 0;
       online.lastReport = -Infinity;
@@ -39669,6 +39710,7 @@ function exitGame() {
   $("game").removeAttribute("data-gamepad-active");
   $("game").removeAttribute("data-mobile-lite");
   $("game").removeAttribute("data-online");
+  delete $("game").dataset.onlineSeat;
   $("game").removeAttribute("data-beat-guides");
   $("game").removeAttribute("data-center-duel-dogs");
   $("game").removeAttribute("data-duel-replay");
