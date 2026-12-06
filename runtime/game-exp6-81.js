@@ -1557,12 +1557,17 @@ var AudioClock = class {
     this.captureGain = ctx2.createGain();
     this.captureGain.connect(this.gain);
   }
-  start(position = -3) {
+  start(position = -3, loop = null) {
     this.stopSource();
     this.position = position;
     this.anchor = this.ctx.currentTime - position;
     const source2 = this.ctx.createBufferSource();
     source2.buffer = this.buffer;
+    if (loop) {
+      source2.loop = true;
+      source2.loopStart = loop.start;
+      source2.loopEnd = loop.end;
+    }
     source2.connect(this.captureGain);
     source2.start(Math.max(this.ctx.currentTime, this.anchor), Math.max(0, position));
     this.source = source2;
@@ -33786,6 +33791,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudVisibility,
       playfieldPosition: playfieldPosition2,
       previewVolumeChanged,
+      previewMusic: musicDraft(),
       skin: { ...panel2.selected() },
       flatNoteSkin: panel2.flatNotes(),
       flatDirection,
@@ -35950,6 +35956,7 @@ async function openDogPlacement(draft) {
   controls.innerHTML = `<strong>Place your stage dog</strong><small>Live playfield preview · No score recorded</small>
     <label>Preview dog <select data-dog-preview-choice aria-describedby="dogPlacementChoiceHelp"></select></label>
     <small id="dogPlacementChoiceHelp">Trying a dog here won’t change your companion.</small>
+    <small data-dog-preview-audio role="status"></small>
     <p role="status">Drag the dog or use the position sliders.</p>
     <label>Left / right <input type="range" min="0" max="100" step="1" data-dog-axis="x"></label>
     <label>Top / bottom <input type="range" min="0" max="100" step="1" data-dog-axis="y"></label>
@@ -35966,7 +35973,19 @@ async function openDogPlacement(draft) {
   const sliderSize = controls.querySelector("[data-dog-size]"), sizeValue = controls.querySelector("[data-dog-size-value]");
   let size = normalizeStageDogSize(g.dogPlacement.stageDogSize);
   const initial = Math.max(0, Math.min(g.clock.buffer.duration - .01, g.chart.notes[0].t - .55));
-  let time = initial, last = null, running = false, raf = 0, drag = null;
+  const end = Math.min(g.clock.buffer.duration, initial + 12);
+  const clip = {start:initial, end};
+  const previewMusic = draft.previewMusic ?? store.settings;
+  g.clock.setMonitorVolume(previewMusic.previewVolume);
+  g.clock.setMonitorMuted(previewMusic.previewMuted);
+  const audioLine = controls.querySelector("[data-dog-preview-audio]");
+  let time = initial, running = false, starting = false, raf = 0, drag = null;
+  const previewTime = () => initial + Math.max(0, g.clock.now() - initial) % (end - initial);
+  function paintAudioLine() {
+    audioLine.textContent = running
+      ? g.clock.gain.gain.value > 0 ? "Playing: " + track.title : "Audio muted. Adjust Preview volume in Options."
+      : "Animate preview plays a short loop of the track.";
+  }
   let point = normalizeStageDogPosition(g.dogPlacement.stageDogPosition);
   function paint() {
     sliderX.value = Math.round(point.x * 100);
@@ -35980,22 +35999,41 @@ async function openDogPlacement(draft) {
       ? "There is no room beside the track at this screen size. You can still set a position for a wider screen."
       : draft.stageDogs.stageDogMotion === "off" ? "Dogs are off. Shown here only to preview placement." : "Drag the dog or use the position sliders.";
   }
-  function draw(stamp) {
+  function draw() {
     if (game !== g) return;
-    if (running) {
-      if (last !== null) time += Math.min(.05, (stamp - last) / 1e3);
-      if (time >= Math.min(g.clock.buffer.duration, initial + 12)) time = initial;
-    }
-    last = stamp;
+    if (running) time = previewTime();
     g.stage.draw(g.engine.notes, time + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, g.prefs.keys.map(keyName), [], g.beatGuides);
     drawStageDog(g, time);
     if (running) raf = requestAnimationFrame(draw);
   }
-  function setRunning(value) {
-    running = value; last = null;
+  function freezePreview() {
+    if (!running) return;
+    time = previewTime();
+    running = false;
+    g.clock.pause();
     cancelAnimationFrame(raf);
-    play.textContent = value ? "Freeze preview" : "Animate preview";
-    draw(performance.now());
+    play.textContent = "Animate preview";
+    paintAudioLine();
+    draw();
+  }
+  async function togglePreview() {
+    if (running) { freezePreview(); return; }
+    if (starting) return;
+    starting = play.disabled = true;
+    try {
+      if (g.clock.ctx.state !== "running") await g.clock.ctx.resume();
+      if (game !== g || document.hidden) return;
+      g.clock.start(time,clip);
+      running = true;
+      play.textContent = "Freeze preview";
+      paintAudioLine();
+      draw();
+    } catch {
+      audioLine.textContent = "Could not play this preview. Try Animate preview again.";
+    } finally { starting = play.disabled = false; }
+  }
+  function stopHiddenPreview() {
+    if (document.hidden) freezePreview();
   }
   function onDrag(e) {
     if (drag?.id !== e.pointerId) return;
@@ -36028,13 +36066,13 @@ async function openDogPlacement(draft) {
   sliderSize.oninput = () => { size = normalizeStageDogSize(Number(sliderSize.value)); paint(); };
   const cancel = controls.querySelector('[data-dog-placement=cancel]');
   const keep = controls.querySelector('[data-dog-placement=keep]');
-  play.onclick = () => setRunning(!running);
+  play.onclick = togglePreview;
   previewDog.onchange = () => {
     g.dogPlacement.stageDog = stageDogId(previewDog.value);
     g.stageDogGrid = undefined;
     syncStageDog(g);
     paint();
-    if (!running) draw(performance.now());
+    if (!running) draw();
   };
   cancel.onclick = () => liveDogPlacementClose(false);
   keep.onclick = () => liveDogPlacementClose(true);
@@ -36042,9 +36080,14 @@ async function openDogPlacement(draft) {
   dog.addEventListener("pointermove", onDrag);
   dog.addEventListener("lostpointercapture", dragEnd);
   window.addEventListener("resize", resize);
-  liveDogPlacementClose = (retain) => {
+  document.addEventListener("visibilitychange", stopHiddenPreview);
+  g.disposeDogPlacement = () => {
     liveDogPlacementClose = null;
+    g.disposeDogPlacement = null;
     window.removeEventListener("resize", resize);
+    document.removeEventListener("visibilitychange", stopHiddenPreview);
+    if (running) g.clock.pause();
+    running = false;
     dog.removeEventListener("pointerdown", dragDown);
     dog.removeEventListener("pointermove", onDrag);
     dog.removeEventListener("lostpointercapture", dragEnd);
@@ -36052,13 +36095,16 @@ async function openDogPlacement(draft) {
     cancelAnimationFrame(raf);
     controls.remove();
     delete root.dataset.dogPlacement;
+  };
+  liveDogPlacementClose = (retain) => {
     exitGame();
     if (retain) back.stageDogs = { ...back.stageDogs, stageDogPosition: point, stageDogSize: size };
     openSettings({ section: 6, returnToHud: back });
   };
   if (Number(draft.controls.optSpeed) > 0) g.liveScrollSpeed = Number(draft.controls.optSpeed);
   paint();
-  draw(performance.now());
+  paintAudioLine();
+  draw();
   keep.focus({ preventScroll: true });
 }
 function backFromHudEditor() {
@@ -36763,7 +36809,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=739", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=740", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39554,6 +39600,7 @@ function exitGame() {
   pauseSettingsGame = null;
   if (settingsModal.open) closeSettings();
   if (game) {
+    game.disposeDogPlacement?.();
     game.online?.stage?.close();
     game.opponentReplayStage?.close();
     game.stageDogObserver?.disconnect();
