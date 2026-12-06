@@ -1,16 +1,16 @@
-const windows='downloads/WuffBeat-Local-Bridge-582.exe';
+const windows='downloads/WuffBeat-Local-Bridge-663.exe';
 const linux='downloads/WuffBeat-Local-Bridge-x86_64.flatpak';
 const arm64='downloads/WuffBeat-Local-Bridge-aarch64.flatpak';
 const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
-export const linuxBridgeInstall='Open the .flatpak file with a Flatpak-enabled software center, choose Install, then launch WuffBeat Local Bridge from your Applications menu. The installer may download a runtime.';
-export const steamDeckBridgeInstall='On Steam Deck, switch to Desktop Mode first. Open the x86-64 .flatpak from Downloads using Discover, choose Install, then launch WuffBeat Local Bridge. Installation has not been tested on Steam Deck hardware.';
-export const steamFrameBridgeInstall='On Steam Frame (ARM64), switch to Desktop Mode. Open Dolphin → Downloads, open the .flatpak in Discover and choose Install. Launch WuffBeat Local Bridge from Applications, then return to WuffBeat and choose Check connection.';
+export const linuxBridgeInstall='Open the .flatpak file with a Flatpak-enabled software center, choose Install, then launch WuffBridge from your Applications menu. The installer may download a runtime.';
+export const steamDeckBridgeInstall='On Steam Deck, switch to Desktop Mode first. Open the x86-64 .flatpak from Downloads using Discover, choose Install, then launch WuffBridge. Installation has not been tested on Steam Deck hardware.';
+export const steamFrameBridgeInstall='On Steam Frame (ARM64), switch to Desktop Mode. Open Dolphin → Downloads, open the .flatpak in Discover and choose Install. Launch WuffBridge from Applications, then return to WuffBeat and choose Check connection.';
 const steamFrameFallback='If double-click opens another app or does nothing, right-click the file in Dolphin and choose Open With → Discover. If Discover is not offered for this file, open Konsole and run:';
 export function steamFrameBridgeHelpMarkup(){
  return `<p>${steamFrameBridgeInstall}</p><details class="bridge-frame-fallback"><summary>If Discover does not open</summary><p>${steamFrameFallback}</p><code>flatpak install --user ~/Downloads/WuffBeat-Local-Bridge-aarch64.flatpak</code><p>No administrator access is needed. Verify the checksum before installing. The installer can download a runtime; installation has not been tested on Steam Frame hardware.</p></details>`;
 }
 export const bridgeDownloads=Object.freeze({
- windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-582-source.zip',
+ windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-663-source.zip',
   instructions:'Open the EXE once. While running, the bridge appears near the Windows clock.'}),
  linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64 / amd64 · Steam Deck',file:linux,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
   instructions:linuxBridgeInstall}),
@@ -52,9 +52,18 @@ export function recommendedBridge(nav=globalThis.navigator,clientHints){
 let architectureHints;
 export const browserBridge=()=>recommendedBridge(globalThis.navigator,architectureHints);
 const downloadLabel=(item,device)=>`Download for ${item===bridgeDownloads['linux-arm64']&&device==='frame'?'Steam Frame (ARM64)':item.name}${item.format?' ('+item.format+')':''}`;
+export function bridgeLaunchAvailable(os=browserBridge()){
+ return Boolean(os && Object.hasOwn(bridgeDownloads,os) && new URLSearchParams(location.search).get('preview')==='bridge-launch');
+}
+export function bridgeLaunchMarkup(os=browserBridge()){
+ return bridgeLaunchAvailable(os)?'<a class="primary" data-bridge-launch href="wuffbeat-bridge://launch">Launch WuffBridge</a>':'';
+}
+export function bridgeLaunchHelp(os=browserBridge()){
+ return bridgeLaunchAvailable(os)?'<p class="bridge-launch-help">Requires the WuffBridge launch test build for this platform. Open it once from a folder you will keep, then try this button. Your browser may ask permission. The regular download does not enable this preview.</p>':'';
+}
 export function bridgeDownloadMarkup(os=browserBridge(),device=browserSteamBridgeDevice()){
  const selection=Object.hasOwn(bridgeDownloads,os)?bridgeDownloads[os]:null;
- return selection?`<a class="primary" data-bridge-download href="${selection.file}" download>${downloadLabel(selection,device)} <span aria-hidden="true">↓</span></a>`:
+ return selection?`<a class="${bridgeLaunchAvailable(os)?'secondary':'primary'}" data-bridge-download href="${selection.file}" download>${downloadLabel(selection,device)} <span aria-hidden="true">↓</span></a>`:
   '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
 export function bridgeVersionsButton(){
@@ -66,6 +75,9 @@ export function mountBridgeDownloads(doc=document){
   if(!home)return;
   const {hidden}=home,focused=doc.activeElement===home;
   home.outerHTML=bridgeDownloadMarkup();
+  const launch=doc.querySelector("#landingBridgeLaunch"),help=doc.querySelector("#landingBridgeLaunchHelp");
+  if(launch)launch.innerHTML=bridgeLaunchMarkup();
+  if(help)help.innerHTML=bridgeLaunchHelp();
   const updated=doc.querySelector('#landingBridge [data-bridge-download]');
   updated.hidden=hidden;
   if(focused)updated.focus({preventScroll:true});
@@ -77,10 +89,10 @@ export function mountBridgeDownloads(doc=document){
  dlg.setAttribute('aria-labelledby','bridgeVersionsTitle');
  const render=()=>{
  const choice=browserBridge(),device=browserSteamBridgeDevice();
- dlg.innerHTML=`<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2 id="bridgeVersionsTitle">Local Bridge downloads</h2></div>
+ dlg.innerHTML=`<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL · LINK IMPORT</span><h2 id="bridgeVersionsTitle">WuffBridge downloads</h2></div>
  <button class="wuff-close" type="button" data-bridge-close aria-label="Close versions" title="Close versions" autofocus><span aria-hidden="true">×</span></button></header>
  <div class="bridge-versions-scroll">
- <p>Pick the system you’ll run Local Bridge on. Local audio files and beatmaps don’t need it.</p>
+ <p>Pick the system you’ll run WuffBridge on. Local audio files and beatmaps don’t need it.</p>
  ${!choice?'<p class="bridge-versions-note">No build was detected for this device. You can still download a version for another computer.</p>':''}
  <div class="bridge-versions-list">${Object.entries(bridgeDownloads).map(([id,item])=>`
   <article><h3>${item.name} ${id===choice?'<small>For this device</small>':''}</h3>

@@ -1,4 +1,4 @@
-import {bridgeDownloadMarkup,bridgeVersionsButton,browserBridge,bridgeDownloads,mobilePlatform,linuxBridgeInstall,browserSteamBridgeDevice,steamFrameBridgeHelpMarkup,steamDeckBridgeInstall} from './bridge-downloads.js';
+import {bridgeDownloadMarkup,bridgeLaunchMarkup,bridgeLaunchHelp,bridgeVersionsButton,browserBridge,bridgeDownloads,linuxBridgeInstall,browserSteamBridgeDevice,steamFrameBridgeHelpMarkup,steamDeckBridgeInstall} from './bridge-downloads.js';
 import {normalizeLinkedAAC} from './link-aac.js';
 import {songWorkMarkup,showSongWorkStep,showSongWorkOutcome} from './song-work.js';
 const localEndpoint='http://127.0.0.1:8937/v1/import';
@@ -50,7 +50,7 @@ export function fetchMediaAudio({url,...options}){
 }
 async function fetchLinkedAudio({canonical,endpoint,platform,code,authorized,signal,request=fetch}){
  const key=String(code).trim();
- if(!codePattern.test(key))throw Error('Connect Local Bridge first.');
+ if(!codePattern.test(key))throw Error('Connect WuffBridge first.');
  if(authorized!==true)throw Error('Confirm that you are allowed to download this media.');
  let response;
  try{
@@ -111,7 +111,7 @@ export function helperInformationMarkup(){
  const os=browserBridge(),device=browserSteamBridgeDevice();
  const setup=device==='frame'?steamFrameBridgeHelpMarkup():`<p>${os==='windows'?'Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup.':os?.startsWith('linux')?(device==='deck'?steamDeckBridgeInstall:linuxBridgeInstall):os==='macos'?'Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized.':'Choose an available build for the computer that will run it.'}</p>`;
  return `<div class="pf-helper-info">
-  <p>Local Bridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
+  <p>WuffBridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
   ${setup}
   <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os?bridgeVersionsButton():''}</div>
@@ -137,9 +137,9 @@ export function rememberPairedHelper(storage){
 }
 
 export function openYouTubeImport({modal,show,close,importFile,onBack,initialState}){
- if(mobilePlatform()){
-  show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Import audio on mobile</h2>
-   <p>You can play and import audio files or beatmap packs directly in this browser. Importing from a link requires the desktop Local Bridge for now.</p>
+ if(!browserBridge()){
+  show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Link import unavailable on this device</h2>
+   <p>No compatible WuffBridge build was detected for this device. You can still import audio files and beatmap packs here, or download WuffBridge for another computer under All versions.</p>
    <div class="modal-actions"><button class="primary" type="button" id="mobileImportBack">${onBack?'Back to import choices':'Close'}</button>${bridgeVersionsButton()}</div>`,
    {mobileImportBack:()=>onBack?onBack():close()});
   return;
@@ -158,8 +158,8 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   el('youtubeSetup').hidden=false;
   el('youtubeAbout').hidden=false;
   el('youtubeStatus').textContent=known?
-   'Open your existing Local Bridge, then select “Check connection”. No reinstall needed.':
-   'Link imports need Local Bridge. If you already have it, open it and select “Check connection”. Otherwise, download it below.';
+   'Open your existing WuffBridge, then select “Check connection”. No reinstall needed.':
+   'Link imports need WuffBridge. If you already have it, open it and select “Check connection”. Otherwise, download it below.';
  };
  const update=()=>{
   let isSoundCloud=false;
@@ -235,8 +235,8 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
   endPoll();pollUntil=Date.now()+(installing?240000:8000);
   connection('waiting',installing?'Waiting for setup':'Connecting');
   el('youtubeStatus').textContent=installing?
-   (device==='frame'?'In Steam Frame Desktop Mode, install the ARM64 Flatpak from Dolphin → Downloads with Discover. Launch Local Bridge, then check the connection here.':os?.startsWith('linux')?`${device==='deck'?'In Desktop Mode, open':'Open'} the Flatpak with your software center, install it, then launch WuffBeat Local Bridge. Setup progress will appear here.`:'Open the downloaded companion once. Setup progress will appear here.'):
-   'Looking for Local Bridge on this device. Allow local network access if your browser asks.';
+   (device==='frame'?'In Steam Frame Desktop Mode, install the ARM64 Flatpak from Dolphin → Downloads with Discover. Launch WuffBridge, then check the connection here.':os?.startsWith('linux')?`${device==='deck'?'In Desktop Mode, open':'Open'} the Flatpak with your software center, install it, then launch WuffBridge. Setup progress will appear here.`:'Open the downloaded companion once. Setup progress will appear here.'):
+   'Looking for WuffBridge on this device. Allow local network access if your browser asks.';
   void check();
  };
  const recheckOnFocus=()=>{if(!pending&&!pairedCode&&!pollUntil)void check();};
@@ -244,18 +244,19 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
  show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2 id="youtubeTitle" data-dialog-title>Import from a link</h2>
   <p>Paste a public YouTube or SoundCloud link you have permission to download. Not all tracks can be imported.</p>
   <div class="youtube-connection-row"><span id="youtubeConnection" role="status" data-status="waiting">Checking this device…</span><span class="youtube-local-label">On this device</span><button class="secondary youtube-stop" id="youtubeStop" type="button" hidden>Stop helper</button></div>
-  <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">⌃</span><span>${os==='windows'?'Connection controls are available near the Windows clock, including under hidden icons.':'Keep Local Bridge running while importing. Use Stop helper to close it.'}</span></p>
+  <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">⌃</span><span>${os==='windows'?'Connection controls are available near the Windows clock, including under hidden icons.':'Keep WuffBridge running while importing. Use Stop helper to close it.'}</span></p>
   <label class="youtube-field">Track or video link <input id="youtubeUrl" type="url" placeholder="https://…" autocomplete="off"></label>
   <div class="pf-media-sources"><a class="pf-media-source" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube <span aria-hidden="true">↗</span></a><a class="pf-media-source" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud <span aria-hidden="true">↗</span></a></div>
-  <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the Local Bridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build?`<a href="${build.file}" download>download the updated Local Bridge</a>`:`<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
+  <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the WuffBridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build?`<a href="${build.file}" download>download the updated WuffBridge</a>`:`<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
   <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download this track or video.</label>
   <p id="youtubeStatus" role="status">Checking which sources are available…</p>
   <div class="youtube-setup" id="youtubeSetup" hidden>
-   ${device==='frame'?'<p>Steam Frame · ARM64. Install the Flatpak in Desktop Mode. See About Local Bridge below for the Dolphin and Discover steps.</p>':''}
-   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${build?bridgeVersionsButton():''}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
+   ${device==='frame'?'<p>Steam Frame · ARM64. Install the Flatpak in Desktop Mode. See About WuffBridge below for the Dolphin and Discover steps.</p>':''}
+   <div class="youtube-setup-actions">${bridgeLaunchMarkup(os)}${bridgeDownloadMarkup()}${build?bridgeVersionsButton():''}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
+   ${bridgeLaunchHelp(os)}
   </div>
   <details class="youtube-help youtube-about" id="youtubeAbout" hidden>
-   <summary>About Local Bridge &amp; download</summary>
+   <summary>About WuffBridge &amp; download</summary>
    <div class="youtube-about-inner">${helperInformationMarkup()}</div>
   </details>
   <p class="youtube-source-help">Choose <strong>Import files</strong> to add audio already on your device.</p>
@@ -291,7 +292,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
      finally{clearTimeout(timer);abort.signal.removeEventListener('abort',abortArtwork);}
     }
     if(!status.isConnected||abort.signal.aborted)return;
-    showSongWorkOutcome(progress,'thumbnail',thumbnail?'done':'unavailable',thumbnail?'Cover image received':needsCoverBridge?'Update Local Bridge for SoundCloud covers':'Cover image unavailable');
+    showSongWorkOutcome(progress,'thumbnail',thumbnail?'done':'unavailable',thumbnail?'Cover image received':needsCoverBridge?'Update WuffBridge for SoundCloud covers':'Cover image unavailable');
     remember();destroy();close();
     await importFile(audio,thumbnail,isYouTube?'youtube':'link',()=>retry(state),needsCoverBridge?'update-bridge':undefined);
    }catch(e){if(status.isConnected&&e.name!=='AbortError')issue=e.message||'The import did not complete.';}

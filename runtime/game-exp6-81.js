@@ -636,9 +636,9 @@ var windows = "downloads/WuffBeat-Local-Bridge-663.exe";
 var linux = "downloads/WuffBeat-Local-Bridge-x86_64.flatpak";
 var arm64 = "downloads/WuffBeat-Local-Bridge-aarch64.flatpak";
 var mac = "downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz";
-var linuxBridgeInstall = "Open the .flatpak file with a Flatpak-enabled software center, choose Install, then launch WuffBeat Local Bridge from your Applications menu. The installer may download a runtime.";
-var steamDeckBridgeInstall = "On Steam Deck, switch to Desktop Mode first. Open the x86-64 .flatpak from Downloads using Discover, choose Install, then launch WuffBeat Local Bridge. Installation has not been tested on Steam Deck hardware.";
-var steamFrameBridgeInstall = "On Steam Frame (ARM64), switch to Desktop Mode. Open Dolphin \u2192 Downloads, open the .flatpak in Discover and choose Install. Launch WuffBeat Local Bridge from Applications, then return to WuffBeat and choose Check connection.";
+var linuxBridgeInstall = "Open the .flatpak file with a Flatpak-enabled software center, choose Install, then launch WuffBridge from your Applications menu. The installer may download a runtime.";
+var steamDeckBridgeInstall = "On Steam Deck, switch to Desktop Mode first. Open the x86-64 .flatpak from Downloads using Discover, choose Install, then launch WuffBridge. Installation has not been tested on Steam Deck hardware.";
+var steamFrameBridgeInstall = "On Steam Frame (ARM64), switch to Desktop Mode. Open Dolphin \u2192 Downloads, open the .flatpak in Discover and choose Install. Launch WuffBridge from Applications, then return to WuffBeat and choose Check connection.";
 var steamFrameFallback = "If double-click opens another app or does nothing, right-click the file in Dolphin and choose Open With \u2192 Discover. If Discover is not offered for this file, open Konsole and run:";
 function steamFrameBridgeHelpMarkup() {
   return `<p>${steamFrameBridgeInstall}</p><details class="bridge-frame-fallback"><summary>If Discover does not open</summary><p>${steamFrameFallback}</p><code>flatpak install --user ~/Downloads/WuffBeat-Local-Bridge-aarch64.flatpak</code><p>No administrator access is needed. Verify the checksum before installing. The installer can download a runtime; installation has not been tested on Steam Frame hardware.</p></details>`;
@@ -709,18 +709,18 @@ function recommendedBridge(nav = globalThis.navigator, clientHints) {
 var architectureHints;
 var browserBridge = () => recommendedBridge(globalThis.navigator, architectureHints);
 var downloadLabel = (item, device) => `Download for ${item === bridgeDownloads["linux-arm64"] && device === "frame" ? "Steam Frame (ARM64)" : item.name}${item.format ? " (" + item.format + ")" : ""}`;
-function windowsBridgeLaunchAvailable(os=browserBridge()){
-  return os==="windows"&&(document.documentElement.dataset.windowsBridgeLaunch==="enabled"||new URLSearchParams(location.search).get("preview")==="bridge-launch");
+function bridgeLaunchAvailable(os=browserBridge()){
+  return Boolean(os && Object.hasOwn(bridgeDownloads, os) && new URLSearchParams(location.search).get("preview")==="bridge-launch");
 }
 function bridgeLaunchMarkup(os=browserBridge()){
-  return windowsBridgeLaunchAvailable(os)?'<a class="primary" data-bridge-launch href="wuffbeat-bridge://launch">Launch Bridge</a>':"";
+  return bridgeLaunchAvailable(os)?'<a class="primary" data-bridge-launch href="wuffbeat-bridge://launch">Launch WuffBridge</a>':"";
 }
 function bridgeLaunchHelp(os=browserBridge()){
-  return windowsBridgeLaunchAvailable(os)?'<p class="bridge-launch-help">Requires a compatible Windows Bridge with “Launch from website” enabled in its tray menu. The regular download doesn’t enable this test. If it doesn’t open, launch the Bridge manually and check the connection.</p>':"";
+  return bridgeLaunchAvailable(os)?'<p class="bridge-launch-help">Requires the WuffBridge launch test build for this platform. Open it once from a folder you will keep, then try this button. Your browser may ask permission. The regular download does not enable this preview.</p>':"";
 }
 function bridgeDownloadMarkup(os = browserBridge(), device = browserSteamBridgeDevice()) {
   const selection = Object.hasOwn(bridgeDownloads, os) ? bridgeDownloads[os] : null;
-  return selection ? `<a class="${windowsBridgeLaunchAvailable(os)?"secondary":"primary"}" data-bridge-download href="${selection.file}" download>${downloadLabel(selection, device)} <span aria-hidden="true">\u2193</span></a>` : '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
+  return selection ? `<a class="${bridgeLaunchAvailable(os)?"secondary":"primary"}" data-bridge-download href="${selection.file}" download>${downloadLabel(selection, device)} <span aria-hidden="true">\u2193</span></a>` : '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
 function bridgeVersionsButton() {
   return '<button class="secondary" type="button" data-bridge-versions aria-haspopup="dialog">All versions</button>';
@@ -746,10 +746,10 @@ function mountBridgeDownloads(doc = document) {
   dlg.setAttribute("aria-labelledby", "bridgeVersionsTitle");
   const render = () => {
     const choice = browserBridge(), device = browserSteamBridgeDevice();
-    dlg.innerHTML = `<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL \xB7 LINK IMPORT</span><h2 id="bridgeVersionsTitle">Local Bridge downloads</h2></div>
+    dlg.innerHTML = `<div class="bridge-versions-content"><header><div><span class="eyebrow">OPTIONAL \xB7 LINK IMPORT</span><h2 id="bridgeVersionsTitle">WuffBridge downloads</h2></div>
  <button class="wuff-close" type="button" data-bridge-close aria-label="Close versions" title="Close versions" autofocus><span aria-hidden="true">\xD7</span></button></header>
  <div class="bridge-versions-scroll">
- <p>Pick the system you\u2019ll run Local Bridge on. Local audio files and beatmaps don\u2019t need it.</p>
+ <p>Pick the system you\u2019ll run WuffBridge on. Local audio files and beatmaps don\u2019t need it.</p>
  ${!choice ? '<p class="bridge-versions-note">No build was detected for this device. You can still download a version for another computer.</p>' : ""}
  <div class="bridge-versions-list">${Object.entries(bridgeDownloads).map(([id, item]) => `
   <article><h3>${item.name} ${id === choice ? "<small>For this device</small>" : ""}</h3>
@@ -20950,7 +20950,7 @@ function fetchMediaAudio({ url: url2, ...options2 }) {
 }
 async function fetchLinkedAudio({ canonical, endpoint, platform, code: code2, authorized, signal, request: request3 = fetch }) {
   const key = String(code2).trim();
-  if (!codePattern.test(key)) throw Error("Connect Local Bridge first.");
+  if (!codePattern.test(key)) throw Error("Connect WuffBridge first.");
   if (authorized !== true) throw Error("Confirm that you are allowed to download this media.");
   let response;
   try {
@@ -21032,7 +21032,7 @@ function helperInformationMarkup() {
   const sourceLink = '<a class="secondary" data-bridge-source href="' + source.source + '" download>Download source code · ' + source.name + '</a>';
   const setup = device === "frame" ? steamFrameBridgeHelpMarkup() : `<p>${os === "windows" ? "Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup." : os?.startsWith("linux") ? device === "deck" ? steamDeckBridgeInstall : linuxBridgeInstall : os === "macos" ? "Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized." : "Choose an available build for the computer that will run it."}</p>`;
   return `<div class="pf-helper-info">
-  <p>Local Bridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
+  <p>WuffBridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
   ${setup}
   <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The builds are unsigned. All versions includes source archives and checksums for every platform.</p>
   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${sourceLink}${os ? bridgeVersionsButton() : ""}</div>
@@ -21070,10 +21070,10 @@ function rememberPairedHelper(storage) {
   }
 }
 function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2, onBack, initialState }) {
-  if (mobilePlatform()) {
+  if (!browserBridge()) {
     show(
-      `<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Import audio on mobile</h2>
-   <p>You can play and import audio files or beatmap packs directly in this browser. Importing from a link requires the desktop Local Bridge for now.</p>
+      `<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Link import unavailable on this device</h2>
+   <p>No compatible WuffBridge build was detected for this device. You can still import audio files and beatmap packs here, or download WuffBridge for another computer under All versions.</p>
    <div class="modal-actions"><button class="primary" type="button" id="mobileImportBack">${onBack ? "Back to import choices" : "Close"}</button>${bridgeVersionsButton()}</div>`,
       { mobileImportBack: () => onBack ? onBack() : close() }
     );
@@ -21097,7 +21097,7 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
     connection7("idle", known ? "Helper not running" : "Not connected");
     el("youtubeSetup").hidden = false;
     el("youtubeAbout").hidden = false;
-    el("youtubeStatus").textContent = os === "windows" && globalThis.location?.hostname === "wuffbeat.org" ? "Open the latest Windows Local Bridge and allow local network access if asked. Close any older Bridge before checking again." : known ? "Open your existing Local Bridge, then select \u201CCheck connection\u201D. No reinstall needed." : "Link imports need Local Bridge. If you already have it, open it and select \u201CCheck connection\u201D. Otherwise, download it below.";
+    el("youtubeStatus").textContent = os === "windows" && globalThis.location?.hostname === "wuffbeat.org" ? "Open the latest Windows WuffBridge and allow local network access if asked. Close any older Bridge before checking again." : known ? "Open your existing WuffBridge, then select \u201CCheck connection\u201D. No reinstall needed." : "Link imports need WuffBridge. If you already have it, open it and select \u201CCheck connection\u201D. Otherwise, download it below.";
   };
   const update = () => {
     let isSoundCloud = false;
@@ -21214,7 +21214,7 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
     endPoll();
     pollUntil = Date.now() + (installing ? 24e4 : 8e3);
     connection7("waiting", installing ? "Waiting for setup" : "Connecting");
-    el("youtubeStatus").textContent = installing ? device === "frame" ? "In Steam Frame Desktop Mode, install the ARM64 Flatpak from Dolphin \u2192 Downloads with Discover. Launch Local Bridge, then check the connection here." : os?.startsWith("linux") ? `${device === "deck" ? "In Desktop Mode, open" : "Open"} the Flatpak with your software center, install it, then launch WuffBeat Local Bridge. Setup progress will appear here.` : "Open the downloaded companion once. Setup progress will appear here." : "Looking for Local Bridge on this device. Allow local network access if your browser asks.";
+    el("youtubeStatus").textContent = installing ? device === "frame" ? "In Steam Frame Desktop Mode, install the ARM64 Flatpak from Dolphin \u2192 Downloads with Discover. Launch WuffBridge, then check the connection here." : os?.startsWith("linux") ? `${device === "deck" ? "In Desktop Mode, open" : "Open"} the Flatpak with your software center, install it, then launch WuffBridge. Setup progress will appear here.` : "Open the downloaded companion once. Setup progress will appear here." : "Looking for WuffBridge on this device. Allow local network access if your browser asks.";
     void check();
   };
   const recheckOnFocus = () => {
@@ -21229,19 +21229,19 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
   show(`<span class="eyebrow">LOCAL SONG IMPORT</span><h2 id="youtubeTitle" data-dialog-title>Import from a link</h2>
   <p>Paste a public YouTube or SoundCloud link you have permission to download. Not all tracks can be imported.</p>
   <div class="youtube-connection-row"><span id="youtubeConnection" role="status" data-status="waiting">Checking this device\u2026</span><span class="youtube-local-label">On this device</span><button class="secondary youtube-stop" id="youtubeStop" type="button" hidden>Stop helper</button></div>
-  <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">\u2303</span><span>${os === "windows" ? "Connection controls are available near the Windows clock, including under hidden icons." : "Keep Local Bridge running while importing. Use Stop helper to close it."}</span></p>
+  <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">\u2303</span><span>${os === "windows" ? "Connection controls are available near the Windows clock, including under hidden icons." : "Keep WuffBridge running while importing. Use Stop helper to close it."}</span></p>
   <label class="youtube-field">Track or video link <input id="youtubeUrl" type="url" placeholder="https://\u2026" autocomplete="off"></label>
   <div class="pf-media-sources"><a class="pf-media-source" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube <span aria-hidden="true">\u2197</span></a><a class="pf-media-source" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud <span aria-hidden="true">\u2197</span></a></div>
-  <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the Local Bridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build ? `<a href="${build.file}" download>download the updated Local Bridge</a>` : `<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
+  <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the WuffBridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build ? `<a href="${build.file}" download>download the updated WuffBridge</a>` : `<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
   <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download this track or video.</label>
   <p id="youtubeStatus" role="status">Checking which sources are available\u2026</p>
   <div class="youtube-setup" id="youtubeSetup" hidden>
-   ${device === "frame" ? "<p>Steam Frame \xB7 ARM64. Install the Flatpak in Desktop Mode. See About Local Bridge below for the Dolphin and Discover steps.</p>" : ""}
+   ${device === "frame" ? "<p>Steam Frame \xB7 ARM64. Install the Flatpak in Desktop Mode. See About WuffBridge below for the Dolphin and Discover steps.</p>" : ""}
    <div class="youtube-setup-actions">${bridgeLaunchMarkup(os)}${bridgeDownloadMarkup()}${build ? bridgeVersionsButton() : ""}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
    ${bridgeLaunchHelp(os)}
   </div>
   <details class="youtube-help youtube-about" id="youtubeAbout" hidden>
-   <summary>About Local Bridge &amp; download</summary>
+   <summary>About WuffBridge &amp; download</summary>
    <div class="youtube-about-inner">${helperInformationMarkup()}</div>
   </details>
   <p class="youtube-source-help">Choose <strong>Import files</strong> to add audio already on your device.</p>
@@ -21289,7 +21289,7 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
         }
       }
       if (!status.isConnected || abort.signal.aborted) return;
-      showSongWorkOutcome(progress, "thumbnail", thumbnail ? "done" : "unavailable", thumbnail ? "Cover image received" : needsCoverBridge ? "Update Local Bridge for SoundCloud covers" : "Cover image unavailable");
+      showSongWorkOutcome(progress, "thumbnail", thumbnail ? "done" : "unavailable", thumbnail ? "Cover image received" : needsCoverBridge ? "Update WuffBridge for SoundCloud covers" : "Cover image unavailable");
       remember();
       destroy();
       close();
@@ -21356,9 +21356,9 @@ function mountBridgeHome(root, {
   const get = (name) => root.querySelector("[data-bridge-" + name + "]");
   const heading = get("heading"), status = get("status"), description = get("description"), button = get("check");
   if (!heading || !status || !description || !button) return;
-  if (mobilePlatform(win.navigator)) {
+  if (!browserBridge()) {
     heading.textContent = "Import audio files";
-    description.textContent = "You can play in this browser without an app. Import a local audio file or beatmap pack; link import needs Local Bridge on a desktop computer.";
+    description.textContent = "No compatible WuffBridge build was detected for this device. Local audio and beatmap packs still work. Use All versions to download WuffBridge for another computer.";
     status.textContent = "";
     button.hidden = true;
     const download = get("download");
@@ -21379,7 +21379,7 @@ function mountBridgeHome(root, {
   const render = (next, message2, details) => {
     state2 = next;
     root.dataset.state = next;
-    write(heading, state2 === "connected" ? "Local Bridge connected" : "Import from YouTube or SoundCloud: Download WuffBeat Local Bridge");
+    write(heading, state2 === "connected" ? "WuffBridge connected" : "Import from YouTube or SoundCloud: Download WuffBridge");
     write(status, message2);
     const device = browserSteamBridgeDevice();
     const install = state2 === "connected" ? "" : device === "frame" ? " Steam Frame (ARM64): use Desktop Mode to open the Flatpak from Dolphin \u2192 Downloads with Discover." : device === "deck" ? " On Steam Deck, open the Flatpak in Discover from Desktop Mode." : "";
@@ -21422,19 +21422,19 @@ function mountBridgeHome(root, {
         render("connected", "Running on this device", connectedBridgeDetails(answer.mediaPlatforms));
         if (interval === null) interval = win.setInterval(() => void check(), heartbeat);
       } else if (answer.status === "installing") {
-        render("installing", "Local Bridge is getting ready.", disconnected);
+        render("installing", "WuffBridge is getting ready.", disconnected);
         if (interactive) explicitSuccess = true;
         if (interval === null) interval = win.setInterval(() => void check(), heartbeat);
       } else {
         stopHeartbeat();
-        render("error", "Open Local Bridge to finish setup, then check again.", disconnected);
+        render("error", "Open WuffBridge to finish setup, then check again.", disconnected);
       }
     } catch {
       if (disposed) return;
       stopHeartbeat();
       if (interactive || previous === "connected" || previous === "installing") {
         const newDomain = win.location?.hostname === "wuffbeat.org" && /Windows/i.test(win.navigator?.userAgent ?? "");
-        const hint = newDomain ? "Open the latest Windows Local Bridge, allow local network access if asked, then check again. Close any older Bridge first." : paired() ? "Open your existing Local Bridge, then check again. No reinstall is needed." : "If you already downloaded Local Bridge, open it and check again. Allow local network access if your browser asks.";
+        const hint = newDomain ? "Open the latest Windows WuffBridge, allow local network access if asked, then check again. Close any older Bridge first." : paired() ? "Open your existing WuffBridge, then check again. No reinstall is needed." : "If you already downloaded WuffBridge, open it and check again. Allow local network access if your browser asks.";
         render("offline", hint, disconnected);
       } else idle();
     } finally {
@@ -34197,7 +34197,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=795", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=799", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35269,7 +35269,7 @@ function offerGeneratedActions(track, coverMissing) {
   set("generatedTrackName", track.title);
   if (coverMissing) {
     $("generatedCoverStatus").hidden = false;
-    set("generatedCoverStatus", coverMissing === "update-bridge" ? "The running Local Bridge cannot retrieve SoundCloud covers. Update it and import the link again, or choose a cover in Track options." : "No usable cover was found. You can choose one in Track options.");
+    set("generatedCoverStatus", coverMissing === "update-bridge" ? "The running WuffBridge cannot retrieve SoundCloud covers. Update it and import the link again, or choose a cover in Track options." : "No usable cover was found. You can choose one in Track options.");
   }
   $("continueGenerated").focus({ preventScroll: true });
 }
@@ -35399,7 +35399,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
   const progress = batch ?? openSongWork(linked ? "youtube" : "file");
   try {
     const sourceArtwork = thumbnail ? await normalizeTrackArtwork(thumbnail).catch(() => void 0) : void 0;
-    if (linked) progress.outcome?.("thumbnail", sourceArtwork ? "done" : "unavailable", sourceArtwork ? "Cover image found" : coverHint === "update-bridge" ? "Update Local Bridge for SoundCloud covers" : "Cover image unavailable");
+    if (linked) progress.outcome?.("thumbnail", sourceArtwork ? "done" : "unavailable", sourceArtwork ? "Cover image found" : coverHint === "update-bridge" ? "Update WuffBridge for SoundCloud covers" : "Cover image unavailable");
     if (file.size > 96 * 1024 * 1024) throw Error("Use an audio file smaller than 96 MiB.");
     const ac = await audioContext();
     const bytes3 = await file.arrayBuffer();
@@ -37950,7 +37950,7 @@ $("landingCalibration").onclick = () => {
   }
 };
 $("landingHelper").onclick = () => {
-  if (!busy && !game) modalOpen('<span class="eyebrow">OPTIONAL \xB7 LINK IMPORT</span><h2>Local Bridge</h2>' + helperInformationMarkup(), {});
+  if (!busy && !game) modalOpen('<span class="eyebrow">OPTIONAL \xB7 LINK IMPORT</span><h2>WuffBridge</h2>' + helperInformationMarkup(), {});
 };
 syncLandingProfile();
 $("openChartStudio").onclick = () => {
@@ -38454,7 +38454,7 @@ async function mountFourPlayerBeta() {
         <p>Generate four 4-key difficulties without leaving the room.</p>
         <label for="roomGenerateFile">Audio file</label>
         <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm">
-        <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · Local Bridge</button>
+        <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · WuffBridge</button>
         <p id="roomGenerateSource" class="song-work-note" hidden></p>
         <label for="roomGenerateName">Song title <small>(optional)</small></label>
         <input id="roomGenerateName" type="text" maxlength="120" placeholder="Use the audio title">

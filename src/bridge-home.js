@@ -1,4 +1,4 @@
-import {browserSteamBridgeDevice,mobilePlatform} from './bridge-downloads.js';
+import {browserSteamBridgeDevice,browserBridge} from './bridge-downloads.js';
 import {fetchYouTubeSetup,helperWasPaired,rememberPairedHelper} from './youtube-import.js';
 
 const sourceNames=Object.freeze({
@@ -20,9 +20,9 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
  const get=name=>root.querySelector('[data-bridge-'+name+']');
  const heading=get('heading'),status=get('status'),description=get('description'),button=get('check');
  if(!heading||!status||!description||!button)return;
- if(mobilePlatform(win.navigator)){
+ if(!browserBridge()){
   heading.textContent='Import audio files';
-  description.textContent='You can play in this browser without an app. Import a local audio file or beatmap pack; link import needs Local Bridge on a desktop computer.';
+  description.textContent='No compatible WuffBridge build was detected for this device. Local audio and beatmap packs still work. Use All versions to download WuffBridge for another computer.';
   status.textContent='';
   button.hidden=true;
   const download=get('download');
@@ -40,7 +40,7 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
  const render=(next,message,details)=>{
   state=next;
   root.dataset.state=next;
-  write(heading,state==='connected'?'Local Bridge connected':'Download Local Bridge (Optional)');
+  write(heading,state==='connected'?'WuffBridge connected':'Import from YouTube or SoundCloud: Download WuffBridge');
   write(status,message);
   const device=browserSteamBridgeDevice();
   const install=state==='connected'?'':device==='frame'?' Steam Frame (ARM64): use Desktop Mode to open the Flatpak from Dolphin → Downloads with Discover.':device==='deck'?' On Steam Deck, open the Flatpak in Discover from Desktop Mode.':'';
@@ -76,18 +76,18 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
     render('connected','Running on this device',connectedBridgeDetails(answer.mediaPlatforms));
     if(interval===null)interval=win.setInterval(()=>void check(),heartbeat);
    }else if(answer.status==='installing'){
-    render('installing','Local Bridge is getting ready.',disconnected);
+    render('installing','WuffBridge is getting ready.',disconnected);
     if(interactive)explicitSuccess=true;
     if(interval===null)interval=win.setInterval(()=>void check(),heartbeat);
    }else{
     stopHeartbeat();
-    render('error','Open Local Bridge to finish setup, then check again.',disconnected);
+    render('error','Open WuffBridge to finish setup, then check again.',disconnected);
    }
   }catch{
    if(disposed)return;
    stopHeartbeat();
    if(interactive||previous==='connected'||previous==='installing'){
-    const hint=paired()?'Open your existing Local Bridge, then check again. No reinstall is needed.':'If you already downloaded Local Bridge, open it and check again. Allow local network access if your browser asks.';
+    const hint=paired()?'Open your existing WuffBridge, then check again. No reinstall is needed.':'If you already downloaded WuffBridge, open it and check again. Allow local network access if your browser asks.';
     render('offline',hint,disconnected);
    }else idle();
   }finally{

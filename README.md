@@ -34,10 +34,10 @@
 | [Library and map sharing](PLAYER-LIBRARY.md) | Songs, playlists, and beatmap files |
 | [Skins](SKINS.md) | Customization and compatible skin formats |
 | [Replay video](REPLAY-VIDEO.md) | Watching and exporting runs |
-| [YouTube and SoundCloud imports](YOUTUBE-IMPORT.md) | Optional Local Bridge setup and supported links |
+| [YouTube and SoundCloud imports](YOUTUBE-IMPORT.md) | Optional WuffBridge setup and supported links |
 
 <details>
-<summary>Do I need the Local Bridge?</summary>
+<summary>Do I need the WuffBridge?</summary>
 
 No. You can play, generate charts, and import local audio without it. The optional Bridge is only for importing audio from supported links that you have permission to download. See the [link import guide](YOUTUBE-IMPORT.md) for platform support and limitations.
 
