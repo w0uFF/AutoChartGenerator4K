@@ -1,3 +1,4 @@
+import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=815";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
 import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=795";
@@ -60,13 +61,12 @@ export function mountGroupBeta(bridge){
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.6}):null;
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
-  let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
+  let shared="", sharedCodes="", confirmNickname=null, retryInvite=false, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
   function tellEntry(message){
     const target=entryNotice??el("groupInviteError");
     if(target){target.textContent=message;target.hidden=!message;}
   }
-  const cleanInviteHost=value=>[...String(value??"").replace(/[\p{Cc}\p{Cf}]/gu,"").trim()].slice(0,24).join("");
   const inviteCaption=form.querySelector("[data-invite-caption]");
   const localBuild=readLobbyBuild(document);
   const liveBuildCheck=location.hostname==="wuffbeat.org"&&["/","/index.html"].includes(location.pathname);
@@ -146,21 +146,27 @@ export function mountGroupBeta(bridge){
   function consumeInvite(){
     const url=new URL(location.href), params=new URLSearchParams(url.hash.slice(1));
     if(params.has("group")){params.delete("group");params.delete("host");url.hash=params.toString();}
+    if(url.searchParams.has("group")){url.searchParams.delete("group");url.searchParams.delete("host");}
     url.searchParams.set("view","multiplayer");
     if(url.href!==location.href)history.replaceState(history.state,"",url);
   }
-  function showInvitation(value,host){
-    consumeInvite();
-    if(opening||transport){emit("Leave your current room before opening another invite.");return;}
+  function showInvitation(invite){
+    if(opening||transport||checkingEntry){emit("Leave your current room before opening another invite.");return;}
+    if(!bridge.canEnter()){tellEntry("Leave your current activity before joining a room.");return;}
     bridge.showMultiplayer?.();
-    if(!groupCode.test(value)){
-      tellEntry("This invite link is invalid. Ask the host for a new one.");
+    if(!invite.code){
+      tellEntry("This invite link is invalid. Ask the host for the full link.");
       return;
     }
-    const inviter=cleanInviteHost(host);
+    const {code,host:inviter}=invite;
+    const url=new URL(location.href);
+    url.searchParams.set("view","multiplayer");
+    url.searchParams.delete("group");url.searchParams.delete("host");
+    url.hash=inviteFragment(code,inviter);
+    if(url.href!==location.href)history.replaceState(history.state,"",url);
     sharedInviter=inviter;
     if(inviteCaption)inviteCaption.textContent=inviter?"You’ve been invited to join "+inviter+"’s lobby.":"You’ve been invited to a WuffBeat multiplayer room.";
-    shared=value;sharedCodes=shared.split(".").join(" / ");
+    shared=code;sharedCodes=shared.split(".").join(" / ");
     name.value=bridge.nickname();
     void connect("join",true);
     name.focus({preventScroll:true});
@@ -830,7 +836,7 @@ export function mountGroupBeta(bridge){
     }
   }
   if(refreshInvite)refreshInvite.onclick=()=>void renewInvite();
-  async function connect(kind,backgroundJoin=false){
+  async function connect(kind,backgroundJoin=false,enteredNickname=null){
     if(opening||transport)return;
     if(!bridge.canEnter()){
       const message="Leave your current room before joining a Free-for-All room.";
@@ -840,16 +846,27 @@ export function mountGroupBeta(bridge){
     if(checkingEntry)return;
     const token=++epoch;
     checkingEntry=true;
+    retryInvite=false;
+    if(kind==="join"){
+      panel.hidden=false;room.hidden=true;form.hidden=false;
+      join.textContent="Confirm nickname & join";
+      join.disabled=true;name.disabled=false;
+      emit("Checking the game version…");
+      multiplayer.setAttribute("data-group-room-active","");
+    }
     const upToDate=await checkLobbyEntry(kind);
     checkingEntry=false;
     if(token!==epoch)return;
     create.disabled=false;
-    if(!upToDate)return;
-    const pick=name.value.trim()||bridge.nickname();
+    if(!upToDate){
+      if(kind==="join")emit("Loading the latest WuffBeat build. If this screen stays open, refresh to retry this invite.");
+      return;
+    }
+    const pick=enteredNickname??(name.value.trim()||bridge.nickname());
     const nicknameGate=backgroundJoin?new Promise(resolve=>{confirmNickname=resolve;}):null;
     nicknameAccepted=!backgroundJoin;
     tellEntry("");
-    consumeInvite();
+    if(kind==="create")consumeInvite();
     opening=true;create.disabled=true;join.disabled=!backgroundJoin;name.disabled=false;
     roomMadeAt=performance.now();lastMemberCount=0;
     clearTimeout(versionTimer);versionTimer=setTimeout(()=>{if(token===epoch&&lastView)paint();},2300);
@@ -931,6 +948,7 @@ export function mountGroupBeta(bridge){
               });
             }
           });
+          if(kind==="join")consumeInvite();
           room.hidden=false;form.hidden=true;inviteRow.hidden=seat!==0;join.disabled=false;name.disabled=false;
           trackField.hidden=seat!==0;
           emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a mode or song.");
@@ -941,7 +959,7 @@ export function mountGroupBeta(bridge){
       onPeerState(remote,phase){
         if(token!==epoch)return;
         if(kind==="join"&&(phase==="closed"||phase==="failed")){
-          void disconnect("The host left or the connection closed. Ask the host for a new invite.");
+          void disconnect("The connection closed. Retry if the host’s room is still open.",false,room.hidden);
           return;
         }
         if(phase==="prepared"){
@@ -966,7 +984,7 @@ export function mountGroupBeta(bridge){
       onError(error){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
-        if(kind==="join")void disconnect(message);
+        if(kind==="join")void disconnect(message,false,room.hidden);
         else emit(message);
       }
     });
@@ -975,11 +993,11 @@ export function mountGroupBeta(bridge){
       else await transport.join(sharedCodes,pick,nicknameGate);
       if(token!==epoch)return;
       if(seat!==0&&!transport.getOpenSeats().length)syncTimer=setTimeout(()=>{if(nicknameAccepted)emit("Still connecting to the host. Check that their room is still open.");},CONNECT_WAIT);
-    }catch(error){if(token===epoch)await disconnect(error.message);}
+    }catch(error){if(token===epoch)await disconnect(error.message,false,kind==="join"&&room.hidden);}
     finally{if(token===epoch){opening=false;create.disabled=false;join.disabled=kind==="join"&&nicknameAccepted&&room.hidden;paint();}}
   }
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
-  async function disconnect(message="",pageExit=false){
+  async function disconnect(message="",pageExit=false,keepInvite=false){
     ++epoch;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
     const old=transport;
@@ -992,12 +1010,22 @@ export function mountGroupBeta(bridge){
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=name.disabled=false;
     multiplayer.removeAttribute("data-group-room-active");
-    shared=sharedCodes=sharedInviter="";freshCodes=null;codeValue="";renewingInvite=false;
+    retryInvite=Boolean(keepInvite&&shared&&!pageExit);
+    if(!retryInvite)shared=sharedCodes=sharedInviter="";
+    freshCodes=null;codeValue="";renewingInvite=false;
     if(!pageExit){
-      consumeInvite();
-      tellEntry(message);
-      if(inviteInput)inviteInput.value="";
-      if(message)inviteInput?.focus({preventScroll:true});
+      if(retryInvite){
+        panel.hidden=form.hidden=false;
+        multiplayer.setAttribute("data-group-room-active","");
+        join.textContent="Retry join";
+        emit(message||"Could not connect. Try again if the room is still open.");
+        join.focus({preventScroll:true});
+      }else{
+        consumeInvite();
+        tellEntry(message);
+        if(inviteInput)inviteInput.value="";
+        if(message)inviteInput?.focus({preventScroll:true});
+      }
     }
     try{await old?.close();}catch{}
   }
@@ -1013,25 +1041,22 @@ export function mountGroupBeta(bridge){
     inviteEntry.onsubmit=event=>{
       event.preventDefault();
       if(opening||transport)return;
-      const value=inviteInput.value.trim();
-      let target;
-      try{target=new URL(value);}catch{}
-      const params=target?.origin===location.origin?new URLSearchParams(target.hash.slice(1)):null;
-      const targetGroup=params?.get("group")??"";
-      if(!groupCode.test(targetGroup)){
+      const invitation=parseRoomInvite(inviteInput.value.trim(),location.origin);
+      if(!invitation?.code){
         tellInvite("Paste the full WuffBeat invite link from your friend.");
         inviteInput.focus();
         return;
       }
       if(!bridge.canEnter()){tellInvite("Leave your current room before joining another.");return;}
       tellInvite("");
-      showInvitation(targetGroup,params?.get("host"));
+      showInvitation(invitation);
     };
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    if(!confirmNickname)return;
     const entered=name.value.trim()||bridge.nickname();
+    if(retryInvite){void connect("join",false,entered);return;}
+    if(!confirmNickname)return;
     nicknameAccepted=true;join.disabled=name.disabled=true;
     const confirm=confirmNickname;confirmNickname=null;
     emit("Connecting…");
@@ -1071,8 +1096,8 @@ export function mountGroupBeta(bridge){
     finally{if(token===epoch){opening=false;paint();}}
   };
   function checkInviteAddress(){
-    const raw=new URLSearchParams(location.hash.slice(1)).get("group");
-    if(raw!==null)showInvitation(raw,new URLSearchParams(location.hash.slice(1)).get("host"));
+    const invitation=parseRoomInvite(location.href,location.origin);
+    if(invitation)showInvitation(invitation);
   }
   window.addEventListener("hashchange",checkInviteAddress);
   window.addEventListener("pagehide",()=>void disconnect("",true));

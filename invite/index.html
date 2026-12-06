@@ -28,25 +28,32 @@ body {margin:0;min-height:100vh;display:grid;place-items:center;background:#201a
 main {max-width:34rem;padding:1.75rem;text-align:center}
 a {color:#ffd2a1}
 </style>
-<script>
-(() => {
-  const invite = new URLSearchParams(location.hash.slice(1));
-  const code = invite.get("group") ?? "";
-  if (!/^(?:[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}|s-[0-9a-f]{24})$/.test(code)) return;
-  const host = (invite.get("host") ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
-  const destination = new URL("/?view=multiplayer", location.origin);
-  const target = new URLSearchParams({group:code});
-  if (host) target.set("host", [...host].slice(0, 24).join(""));
-  destination.hash = target.toString();
+<script type="module">
+import { parseRoomInvite, inviteFragment } from "./room-link.mjs?v=815";
+
+const invite = parseRoomInvite(location.href, location.origin);
+const destination = new URL("../?view=multiplayer", location.href);
+const status = document.getElementById("inviteStatus");
+const link = document.getElementById("inviteContinue");
+if (invite?.code) {
+  destination.hash = inviteFragment(invite.code, invite.host);
+  link.href = destination.href;
+  link.textContent = "Continue to nickname";
+  status.textContent = "Opening the lobby nickname screen…";
+  link.hidden = false;
   location.replace(destination);
-})();
+} else {
+  status.textContent = "This link is missing the room invite. Open the full link from the host or copy it into Multiplayer.";
+  link.hidden = false;
+}
 </script>
 </head>
 <body>
 <main>
 <h1>Join a WuffBeat lobby</h1>
-<p>Have a room invite? Open Multiplayer and paste the full link to join.</p>
-<a href="../?view=multiplayer">Open Multiplayer</a>
+<p id="inviteStatus" role="status">Opening WuffBeat…</p>
+<a id="inviteContinue" href="../?view=multiplayer" hidden>Open Multiplayer</a>
+<noscript>Enable JavaScript and reopen the complete invite link to join.</noscript>
 </main>
 </body>
 </html>

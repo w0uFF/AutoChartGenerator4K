@@ -1,3 +1,4 @@
+import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice} from "./countdown-815.mjs?v=2";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
 // src/options-window.js
@@ -26962,7 +26963,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -27008,9 +27009,11 @@ const oldDefaultCamera = s.perspectiveCameraVersion !== 2 && s.perspectiveCamera
 s.perspectiveCamera = normalizePerspectiveCamera(oldDefaultCamera ? null : s.perspectiveCamera);
 s.perspectiveCameraVersion = 2;
 s.playfieldPosition = normalizePlayfieldPosition(s.playfieldPosition);
-for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]], ["countdown", [1, 3, 5]]]) {
+for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]]]) {
   if (!allowed.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
 }
+s.countdown = countdownLength(s.countdown);
+s.countdownVoice = countdownVoice(s.countdownVoice);
 Object.assign(state.settings, normalizeKeyBindings(s.keys, s.altKeys));
 s.gamepadBindings = migrateGamepadBindings(s.gamepadBindings, s.gamepadBindingsRevision);
 s.gamepadBindingsRevision = GAMEPAD_BINDINGS_REVISION;
@@ -28602,10 +28605,10 @@ function recordingFrame(stamp, { due = -Infinity, intro = null } = {}, isIntro =
 }
 function videoIntroSeconds({ replay = false, recording = false, preferred = 3 } = {}) {
   const chosen = Number.isFinite(preferred) && preferred > 0 ? preferred : 3;
-  return replay ? 3 : recording ? Math.max(3, chosen) : chosen;
+  return replay ? 3 : chosen;
 }
 function drawVideoIntro(ctx2, { title: title2, difficulty, nickname, kind }, intro) {
-  const left = Math.max(0, intro.remaining), total = Math.max(3, intro.total ?? 3);
+  const left = Math.max(0, intro.remaining), total = Math.max(1, intro.total ?? 3);
   const progress = intro.preparing ? 0 : Math.max(0, Math.min(1, 1 - left / total));
   const seconds = Math.ceil(left);
   panel(ctx2, 154, 96, 972, 528, "#241929f4", "#785774");
@@ -30985,7 +30988,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        ${timingCalibrationMarkup}
-       <label class="settingrow"><span class="settings-label">Start countdown</span><select id="optCountdown"><option value="1">1 second</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
+       <label class="settingrow"><span class="settings-label">Solo start countdown</span><select id="optCountdown">${Array.from({ length: 10 }, (_, i) => `<option value="${i+1}">${i+1} second${i ? "s" : ""}</option>`).join("")}</select></label>
+       <label class="settingrow"><span class="settings-label">Countdown voice</span><select id="optCountdownVoice"><option value="1">Voice 1</option><option value="2">Voice 2</option><option value="3">Voice 3</option><option value="4">Voice 4 (default)</option><option value="off">Off</option></select></label>
+       <button class="secondary" type="button" id="optCountdownListen">Preview 3–2–1</button>
+       <p id="countdownVoiceStatus" class="muted" role="status">Voices use the gameplay effects volume. Multiplayer keeps a shared start.</p>
       </div>
      `)}
      ${settingsPane(3, `
@@ -31133,7 +31139,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("autoRecordQuickSettings").hidden = !enabled;
       el("optRecordHits").disabled = el("optRecordMiss").disabled = el("optRecordSkin").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
       if (ids3.includes("optSpeed")) scrollSpeedControl.set(p.speed);
@@ -31170,11 +31176,32 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       setDisplay(p);
       setPlayfield(p);
       dogStudio.set(p);
-      setFields(p, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
+      setFields(p, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown", "optCountdownVoice"]);
       soundOptions.set(normalizeSoundFx(p.soundFx));
       refreshSelectMenus(modal2);
     };
+    let cancelCountdownPreview = null, countdownPreviewId = 0;
+    modal2.addEventListener("close", () => { ++countdownPreviewId; cancelCountdownPreview?.(); }, { once: true });
     show(html, {
+      optCountdownListen: async () => {
+        const ticket = ++countdownPreviewId;
+        cancelCountdownPreview?.();
+        const choice = countdownVoice(el("optCountdownVoice").value);
+        const status = el("countdownVoiceStatus");
+        const volume = soundOptions.read().gameVolume;
+        if (choice === "off" || volume === 0) { status.textContent = "The countdown voice or gameplay effects volume is off."; return; }
+        try {
+          const context = await audioContext();
+          const buffer = await loadCountdownVoice(context, choice);
+          if (!status.isConnected || ticket !== countdownPreviewId || !modal2.open) return;
+          status.textContent = buffer ? "Playing the countdown preview…" : "The voice could not be loaded. Try again.";
+          if (!buffer) return;
+          cancelCountdownPreview = playCountdownVoice(context, buffer, { at: context.currentTime + 3.08, seconds: 3, volume });
+          setTimeout(() => {
+            if (status.isConnected && ticket === countdownPreviewId) status.textContent = "Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
+          }, 3800);
+        } catch { if (status.isConnected) status.textContent = "The audio could not be started."; }
+      },
       saveOpts: () => {
         if (!directionAllowed(panel2.selected().notes)) return reportPerspectiveOnly();
         const gameplay = panel2.gameplayBackground();
@@ -31191,7 +31218,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           beatGuides: el("optBeatGuides").checked,
           ...dogStudio.read(),
           previewAutoplay: el("optAutoplay").checked,
-          countdown: Number(el("optCountdown").value),
+          countdown: countdownLength(Number(el("optCountdown").value)),
+          countdownVoice: countdownVoice(el("optCountdownVoice").value),
           hallway: el("optHallway").value,
           direction: el("optDirection").value,
           flatDirection,
@@ -31619,7 +31647,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         onAudioMusicPreview(musicDraft());
       }
       if (active === 2) {
-        setFields(DEFAULT_SETTINGS, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown"]);
+        setFields(DEFAULT_SETTINGS, ["optSpeed", "optOffset", "optVisualOffset", "optCountdown", "optCountdownVoice"]);
         calibration.stop();
       }
       if (active === 3) restoreControls();
@@ -33573,7 +33601,9 @@ function setHudEditorTransport(playing) {
       $("judgment").style.removeProperty("--badge");
     }
     g.paused = false;
+    g.goUntil = g.clock.position + .55;
     g.clock.start(g.clock.position);
+    armCountdown(g, g.clock.ctx.currentTime, 0);
     frame();
   } else {
     g.clock.pause();
@@ -34228,7 +34258,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=799", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=815", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36246,6 +36276,42 @@ function setGameplayBackground(art, root = $("game")) {
   if (art?.url) root.style.setProperty("--gameplay-background", `url(${JSON.stringify(art.url)})`);
   else root.style.removeProperty("--gameplay-background");
 }
+function showPlayPreparation(message = "") {
+  const panel = document.getElementById("playPreparation");
+  if (!panel) return;
+  panel.querySelector("[data-preparation-label]").textContent = message;
+  panel.hidden = !message;
+}
+function prepareImage(url) {
+  const image = new Image();
+  image.src = url;
+  return image.decode();
+}
+function armCountdown(g, at, seconds, go = true) {
+  g.cancelCountdownVoice?.();
+  g.cancelCountdownVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, go, volume: g.countdownVolume });
+}
+async function warmPlayfield(g, audio, deadline) {
+  const keys = g.controllerLabels ?? g.prefs.keys.map(keyName);
+  const at = Math.max(0, (g.engine.notes[0]?.t ?? 0) - Math.min(.25, g.liveScrollSpeed / 2));
+  g.stage.draw(g.engine.notes, at, g.liveScrollSpeed, g.pressed, keys, g.engine.holds, g.beatGuides);
+  g.group?.board?.draw(-1);
+  // Avoid advancing the chart, phase, or audio clock. Extra asset work must not move the LAN/online deadline.
+  const budget = deadline == null ? 850 : Math.min(850, Math.max(0, deadline - performance.now() - 1500));
+  if (budget <= 0 || document.hidden) return;
+  const assets = [];
+  if (audio) assets.push(audio);
+  if (g.backgroundArt?.url) assets.push(prepareImage(g.backgroundArt.url));
+  for (const sprite of [g.stageDogSprite, g.peerStageDogSprite]) {
+    if (!sprite || sprite.hidden) continue;
+    const url = getComputedStyle(sprite).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+    if (url) assets.push(prepareImage(url));
+  }
+  let timer;
+  try {
+    await Promise.race([Promise.allSettled(assets), new Promise(resolve => { timer = setTimeout(resolve, budget); })]);
+  } finally { clearTimeout(timer); }
+}
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
   const online = options2.online ?? null, group = options2.group ?? null, groupPlayback = options2.groupPlayback ?? null;
@@ -36274,14 +36340,24 @@ async function start(options2 = {}) {
   busy = true;
   renderSelection();
   const token = ++loadToken;
+  const prepareRound = !replay && !studioReturn && !editorPreview;
   let backgroundArt;
   try {
+    if (prepareRound) {
+      showPlayPreparation("Loading track…");
+      if (!document.hidden) await new Promise(resolve => setTimeout(resolve, 0));
+      if (token !== loadToken || group?.active?.()===false) return;
+    }
     const buffer = await decode(t);
     if (token !== loadToken || group?.active?.()===false) return;
     if (options2.campaignHandoff) closeModal();
     const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
     soundFx.stop();
-    if (!replay && !editorPreview && (store.settings.soundFx.hit || store.settings.soundFx.miss)) void soundFx.preload(ctx, store.settings.soundFx);
+    const countdownChoice = videoFormat || editorPreview ? "off" : countdownVoice(store.settings.countdownVoice);
+    const countdownLoading = loadCountdownVoice(ctx, countdownChoice);
+    const soundPreparation = !replay && !editorPreview && (store.settings.soundFx.hit || store.settings.soundFx.miss) ?
+      soundFx.preload(ctx, store.settings.soundFx).catch(() => {}) : null;
+    if (prepareRound) showPlayPreparation("Preparing the playfield…");
     const clock = new AudioClock(ctx, buffer, store.settings.volume);
     const mobileRender = useMobileGameplay({ replay, videoFormat });
     $("game").toggleAttribute("data-mobile-render", mobileRender);
@@ -36377,6 +36453,8 @@ async function start(options2 = {}) {
       startDirection: appearance.direction,
       engine: new JudgeEngine(chart, { modifier, holdScoring: prefs.holdScoring, emptyPressScoring: prefs.emptyPressScoring }),
       clock,
+      countdownVoice: null,
+      countdownVolume: store.settings.soundFx.gameVolume,
       stage,
       stageRenderer,
       skin,
@@ -36584,9 +36662,18 @@ async function start(options2 = {}) {
         stopAutoVideo(current, e.message || "Could not start the video recording.");
       }
     };
-    if (!online && (videoFormat || autoVideo)) await prepareVideo();
+    const countdownReady = countdownLoading.then(buffer => { current.countdownVoice = buffer; });
+    if (prepareRound) {
+      await warmPlayfield(current, Promise.all([soundPreparation, countdownReady]), (online ?? group)?.deadline);
+      if (game !== current || group?.active?.()===false) return;
+    }
+    if (!online && (videoFormat || autoVideo)) {
+      if (prepareRound) showPlayPreparation("Preparing the recording…");
+      await prepareVideo();
+    }
     if (!online) await replayHitAudio?.waitUntilReady();
     if (game !== current) return;
+    if (prepareRound) showPlayPreparation();
     current.started = true;
     $("backToSongs").disabled = false;
     if (editorPreview) {
@@ -36600,12 +36687,15 @@ async function start(options2 = {}) {
     if (online || group) {
       const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
       if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
+      current.countdownLead = Math.max(1, Math.min(3, Math.floor(remaining+.03)));
       clock.start(-remaining);
+      armCountdown(current, clock.anchor, current.countdownLead);
       frame();
       if (autoVideo) void prepareVideo();
       return;
     }
     clock.start(-lead);
+    armCountdown(current, clock.anchor, lead);
     if (!videoFormat && settingsModal.open) {
       pause(false, { showMenu: false });
       pauseSettingsGame = current;
@@ -36628,6 +36718,7 @@ async function start(options2 = {}) {
       document.querySelector("header").hidden = false;
     }
   } finally {
+    if (prepareRound) showPlayPreparation();
     busy = false;
     renderSelection();
   }
@@ -36816,8 +36907,9 @@ function frame() {
     if (!readout.hidden) paintPerformanceReadout(g, readout);
   }
   g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
-  const lead = g.replay || g.video ? now : t;
-  const count2 = lead < 0 ? String(Math.min(g.replay ? REPLAY_COUNTDOWN : Infinity, Math.ceil(-lead))) : "";
+  const displayTime = g.countdownLead ?? 10;
+  const count2 = now < 0 ? -now > displayTime + .025 ? "" : String(Math.min(g.replay ? REPLAY_COUNTDOWN : displayTime, Math.ceil(-now))) :
+    now < (g.goUntil ?? .55) ? "GO" : "";
   textIfChanged($("countdown"), count2);
   const refreshHud = !g.mobileRender || g.video || g.hudPaintAt == null || now - g.hudPaintAt >= 0.065;
   if (refreshHud) {
@@ -36906,7 +36998,7 @@ function frame() {
 }
 function hit(l, source2) {
   const g = game;
-  if (!g || g.dogPlacement || g.ended || g.replay || g.liveMenuOpen) return;
+  if (!g?.started || g.dogPlacement || g.ended || g.replay || g.liveMenuOpen) return;
   if (activeController && (isBindableKey(source2) || typeof source2 === "number")) setActiveController(null);
   const lane = g.inputs[l], first = !lane.size;
   if (lane.has(source2)) return;
@@ -37061,6 +37153,8 @@ function clearResumeCountdown(g) {
   if (g.resumeRaf) cancelAnimationFrame(g.resumeRaf);
   g.resumeRaf = 0;
   g.resumeDeadline = null;
+  g.cancelCountdownVoice?.();
+  g.cancelCountdownVoice = null;
   set("countdown", "");
 }
 function pause(lostFocus = false, { showMenu = true } = {}) {
@@ -37101,6 +37195,8 @@ function pause(lostFocus = false, { showMenu = true } = {}) {
   }
   g.paused = true;
   g.clock.pause();
+  g.cancelCountdownVoice?.();
+  g.cancelCountdownVoice = null;
   soundFx.stop("game");
   g.replayHitAudio?.pause();
   try {
@@ -37116,7 +37212,9 @@ function resume() {
   const g = game;
   if (!g || !g.paused || g.ended || g.resumeDeadline != null) return;
   closeModal();
-  g.resumeDeadline = performance.now() + 3e3;
+  const resumeCount = g.replay ? REPLAY_COUNTDOWN : countdownLength(store.settings.countdown);
+  g.resumeDeadline = performance.now() + resumeCount * 1e3;
+  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount, false);
   const tick = (now) => {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
@@ -37187,6 +37285,7 @@ function exitGame() {
     game.replayHitAudio?.close();
     cancelAnimationFrame(game.raf);
     if (game.resumeDeadline != null) clearResumeCountdown(game);
+    game.cancelCountdownVoice?.();
     game.clock.dispose();
     game.stage.dispose();
     game.backgroundArt?.revoke();
@@ -38584,7 +38683,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=814");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=815");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -38941,6 +39040,7 @@ async function mountFourPlayerBeta() {
     async prepare(track,slot){
       if(!track?.charts[slot]?.notes?.length)throw Error("Download the song and select an available difficulty.");
       const [,buffer]=await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
+      void loadCountdownVoice(ctx, store.settings.countdownVoice);
       if(track.roomOnly)track.buffer=buffer;
     },
     async begin(round, callbacks){
