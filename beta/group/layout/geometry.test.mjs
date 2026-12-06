@@ -39,6 +39,12 @@ for (const [width,height] of viewports) for (const direction of directions) {
         assert.ok(a.x>=0&&a.y>=0&&a.x+a.width<=width&&a.y+a.height<=height,note);
         for (const b of [...boxes,...dogs].slice(i+1)) assert.ok(!overlap(a,b),note);
       }
+      if (dogs.length) {
+        assert.equal(dogs.length,count,note);
+        assert.ok(dogs.every(d=>d.x>=local.x && d.x+d.width<=local.x+local.width && d.y+d.height<=local.y),note);
+        assert.ok(dogs.every((d,i)=>i===0||d.x>dogs[i-1].x+dogs[i-1].width),note);
+        if (layout.arrangement==="sides") assert.deepEqual(dogs.map(d=>d.seat),[...layout.boards].sort((a,b)=>a.x-b.x).map(b=>b.seat),note);
+      }
       for (const dog of layout.companions) assert.ok(Math.abs(dog.width/dog.height-DOG_ASPECT)<1e-8);
       assert.equal(partyBoardGeometry({...input,localIndex,dogs:false}).companions.length,0);
       variants++;

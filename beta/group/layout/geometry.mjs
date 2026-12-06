@@ -71,15 +71,28 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const dogScale = count === 3 ? .91 : count === 4 ? .83 : 1;
   const sizeFraction = clamp(Number.isFinite(dogSize) ? dogSize : 57, 35, 100) / 100;
   const dogGap = width < 550 ? 8 : 12;
-  const stageDogWidth = Math.floor(Math.min((limit - dogGap * (count - 1)) / count,
-    sideBySide ? Math.min(...boards.map(board=>board.width)) - dogGap : Infinity,
-    Math.max(0, dogHeight - dogPlateHeight) * DOG_ASPECT, (horizontal ? trackWidth : trackHeight) * sizeFraction * DOG_ASPECT) * dogScale);
-  const dogWidth = dogHeight && stageDogWidth >= 20 ? stageDogWidth : 0;
+  const localBoard = boards.find(board => board.seat === localIndex);
+  const dogOrder = [...boards].sort((a,b) => a.x-b.x || a.y-b.y || a.seat-b.seat);
+  if (!sideBySide) {
+    dogOrder.splice(dogOrder.indexOf(localBoard), 1);
+    dogOrder.splice(Math.ceil(peers.length / 2), 0, localBoard);
+  }
+  const stageDogWidth = Math.floor(Math.min(
+    Math.max(0, dogHeight - dogPlateHeight) * DOG_ASPECT,
+    (horizontal ? trackWidth : trackHeight) * sizeFraction * DOG_ASPECT
+  ) * dogScale);
+  const packWidth = Math.max(0, localBoard.width - 6);
+  const dogWidthLimit = Math.floor((packWidth - dogGap * (count - 1)) / count);
+  const fitWidth = Math.min(stageDogWidth, dogWidthLimit);
+  const dogWidth = dogHeight && fitWidth >= 20 ? fitWidth : 0;
   const dogSpan = count * dogWidth + (count - 1) * dogGap;
-  const dogLeft = Math.floor((width - dogSpan) / 2);
+  const ownPosition = dogOrder.indexOf(localBoard);
+  const ownCenter = localBoard.x + localBoard.width / 2;
+  const nearCenter = Math.floor(ownCenter - dogWidth / 2 - ownPosition * (dogWidth + dogGap));
+  const dogLeft = clamp(nearCenter, localBoard.x + 3, localBoard.x + localBoard.width - 3 - dogSpan);
   const dogY = stageY + Math.floor((dogHeight - (dogWidth / DOG_ASPECT + dogPlateHeight)) / 2);
-  const companions = dogWidth ? boards.map((board, index) => ({
-    seat:board.seat, x:sideBySide ? Math.floor(board.x+(board.width-dogWidth)/2) : dogLeft+index*(dogWidth+dogGap),
+  const companions = dogWidth ? dogOrder.map((board, index) => ({
+    seat:board.seat, x:dogLeft+index*(dogWidth+dogGap),
     y:dogY, width:dogWidth, height:dogWidth/DOG_ASPECT, plateHeight:dogPlateHeight
   })) : [];
   return {columns:sideBySide ? count : remoteCols, rows, width, height, trackWidth, trackHeight, dogScale,

@@ -3923,7 +3923,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         const judgment = publicDuelJudgment(shown.stageJudgment?.kind, shown.stageJudgment?.t, shown.t);
         const freshJudgment = judgment && judgment.t > stageJudgmentTime;
         if (freshJudgment) stageJudgmentTime = judgment.t;
-        if (deltaMisses || freshJudgment && judgment.kind === "Miss") {
+        if ((deltaMisses && (stageMissStreak > 0 || !freshJudgment || !hitGrades.has(judgment.kind))) || freshJudgment && judgment.kind === "Miss") {
           onStageMiss?.(localTime, Math.max(1, stageMissStreak || deltaMisses));
         } else if (freshJudgment && hitGrades.has(judgment.kind)) {
           onStageHit?.(localTime, judgment.kind);
@@ -34941,7 +34941,7 @@ async function startStoredReplay(run, videoFormat) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, groupPlayback:{...playback, mountGroupBoard}});
     }
@@ -36852,12 +36852,12 @@ function applyGameSkin(skin, hallway, el = $("game")) {
   }
   el.querySelector("#judgment").style.removeProperty("--badge");
 }
-function processEvents(g, t) {
+function processEvents(g, t, { background = false } = {}) {
   const events = g.engine.events.splice(0), holdHead = g.holdHeadCue;
   g.holdHeadCue = false;
   const heads = g.queue?.takeHoldHeads() ?? (holdHead ? [holdHead] : []);
   if (g.replayHitAudio && (g.replay || g.video)) g.replayHitAudio.trigger(events, heads);
-  if ((holdHead || events.length) && !g.replay && !g.editorPreview) {
+  if (!background && (holdHead || events.length) && !g.replay && !g.editorPreview) {
     for (const { event, endpoint } of gameplaySoundCues(events, holdHead)) void soundFx.play(event, store.settings.soundFx, { endpoint });
   }
   if (events.length || heads.length) updateStageMissStreak(g, events, g.clock.now(), heads.find((grade) => hitGrades.has(grade)));
@@ -36870,11 +36870,12 @@ function processEvents(g, t) {
       applySoloHealth(g.life, events);
       if (events.some(({ judge }) => judge === "Miss")) showSoloHpDamage(g);
     }
-    g.stage.onJudgments?.(events, t);
-    g.recordingStage?.onJudgments?.(events, t);
     const e = events.at(-1);
     g.lastEvent = t;
     g.liveJudgment = e.judge;
+    if (background) return;
+    g.stage.onJudgments?.(events, t);
+    g.recordingStage?.onJudgments?.(events, t);
     set("judgment", e.judge.toUpperCase());
     if (!g.hudSkin.native) $("judgment").style.setProperty("--badge", `url("${skinSpriteURL(g.hudSkin, g.hudSkin.judgments[e.judge])}")`);
     $("judgment").style.color = { Marvelous: "#70efc9", Perfect: "#e7f2ff", Great: "#a0c9ff", Good: "#f8d78c", Bad: "#f7a878", Miss: "#fc758a" }[e.judge];
@@ -36882,6 +36883,7 @@ function processEvents(g, t) {
   }
   if (t - g.lastEvent > 0.65 && (!g.mobileRender || g.liveJudgment)) {
     g.liveJudgment = "";
+    if (background) return;
     set("judgment", "");
     $("judgment").style.removeProperty("--badge");
     if (!g.engine.combo) set("combo", "");
@@ -36901,10 +36903,40 @@ function syncPerformanceReadout(g) {
   else g.fpsMeter ??= mobileFrameBudget(true);
   if (show) paintPerformanceReadout(g, element);
 }
+function publishGroupFrame(g, now, t, stamp = performance.now()) {
+  if (stamp - g.group.lastReport < 125) return;
+  g.group.lastReport=stamp;
+  const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
+  const shift=Math.round(now*1000)-stage.t;
+  stage.t+=shift;
+  if(stage.stageJudgment)stage.stageJudgment.t+=shift;
+  g.group.progress({score:g.engine.score,accuracy:g.engine.accuracy,maxCombo:g.engine.maxCombo,time:now,stage});
+  g.group.pulses=0;
+}
+function scheduleGameFrame(g) {
+  if (g.group && document.hidden) {
+    g.groupBackgroundTimer = setTimeout(frame, 125);
+  } else {
+    g.raf = requestAnimationFrame(frame);
+  }
+}
+function refreshGroupFrameVisibility() {
+  const g = game;
+  if (!g?.group || !g.started || g.paused || g.ended) return;
+  cancelAnimationFrame(g.raf);
+  clearTimeout(g.groupBackgroundTimer);
+  if (!document.hidden) {
+    set("judgment", "");
+    $("judgment").style.removeProperty("--badge");
+    set("combo", g.engine.combo >= 2 ? g.engine.combo : "");
+  }
+  frame();
+}
 function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
-  g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
+  const background = Boolean(g.group && document.hidden);
+  if (!background) g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
   const elapsed = g.clock.now();
   const now = g.failedReplayEnd == null ? elapsed : Math.min(elapsed,g.failedReplayEnd);
   const t = now + g.prefs.offset / 1e3;
@@ -36916,7 +36948,15 @@ function frame() {
     g.engine.advance(t);
     if (g.engine.events.length > events) g.recorder.record("advance", t);
   }
-  processEvents(g, t);
+  processEvents(g, t, { background });
+  if (background) {
+    // Background tabs can stop requesting paint frames while the group song keeps playing.
+    // Keep real judgments and progress flowing without drawing or playing effects off-screen.
+    publishGroupFrame(g, now, t);
+    if (elapsed >= g.clock.buffer.duration + .2) finish();
+    else scheduleGameFrame(g);
+    return;
+  }
   if (g.life?.left === 0) {
     failSoloLife(g);
     return;
@@ -36969,15 +37009,7 @@ function frame() {
   }
   if (g.group) {
     g.group.board?.draw(now);
-    if (stamp-g.group.lastReport>=125){
-      g.group.lastReport=stamp;
-      const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
-      const shift=Math.round(now*1000)-stage.t;
-      stage.t+=shift;
-      if(stage.stageJudgment)stage.stageJudgment.t+=shift;
-      g.group.progress({score:g.engine.score,accuracy:g.engine.accuracy,maxCombo:g.engine.maxCombo,time:now,stage});
-      g.group.pulses=0;
-    }
+    publishGroupFrame(g, now, t, stamp);
   }
   drawStageDog(g, now);
   if (g.video) {
@@ -37021,7 +37053,7 @@ function frame() {
     finish();
     return;
   }
-  g.raf = requestAnimationFrame(frame);
+  scheduleGameFrame(g);
 }
 function hit(l, source2) {
   const g = game;
@@ -37314,6 +37346,7 @@ function exitGame() {
     game.video?.cancel();
     game.replayHitAudio?.close();
     cancelAnimationFrame(game.raf);
+    clearTimeout(game.groupBackgroundTimer);
     if (game.resumeDeadline != null) clearResumeCountdown(game);
     game.cancelCountdownVoice?.();
     game.clock.dispose();
@@ -38387,6 +38420,7 @@ window.addEventListener("blur", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) handleGameFocusLost();
   else songPreview.refresh();
+  refreshGroupFrameVisibility();
 });
 window.addEventListener("mousedown", event => {
   const g = game, key = mouseBindingCode(event);
@@ -38714,7 +38748,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=819");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
