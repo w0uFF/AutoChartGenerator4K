@@ -75,13 +75,13 @@ function sanitizedProgress(value) {
 }
 
 export function createGroupMatch({seat, send, getTrack, clock = () => performance.now(), timers = globalThis, onState = () => {},
-  onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
+  onStart = () => {}, onKick = () => {}, onBan = () => false, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
   let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   let view = null, hostSeat = 0;
-  const songEditors = new Set(), removed = new Set();
+  const songEditors = new Set(), removed = new Set(), suspended=new Set();
   let queue=[], savedQueue=[], mode="ffa", previewTrack=null;
   const stageAccess=new Map();
   const coop=()=>mode==="coop";
@@ -90,7 +90,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   const publish = () => {
     if (host) {
       view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
-        members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
+        members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:!suspended.has(p.seat)&&(p.seat===0||channels.has(p.seat)),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
       for(let to of channels) wire(to, "lobby", { view });
@@ -215,6 +215,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
       songEditors.delete(target);
     }else if(action==="grant")songEditors.add(target);
     else if(action==="revoke")songEditors.delete(target);
+    else if(action==="ban"&&target!==0)return onBan(target)===true;
     else if(action==="kick"&&target!==0){
       wire(target,"removed");
       removed.add(id);
@@ -264,7 +265,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function startRoundFor(from){
     if(!canAct(from) || from!==hostSeat || !track || members.length<2 ||
-       !members.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
+       !members.every(p=>!suspended.has(p.seat)&&(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
     const current={id:++roundSerial,roster:members.map(p=>({...p})),guests:new Map(),timer:null};
     pending=current;
     current.timer=timers.setTimeout(()=>stopSync("Could not sync every player. Try starting again."),3000);
@@ -352,7 +353,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
     const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
-      channels.delete(old.seat);
+      channels.delete(old.seat);suspended.delete(old.seat);
       players.delete(old.seat);
       songEditors.delete(old.seat);stageAccess.delete(old.seat);
       if(hostSeat===old.seat)hostSeat=0;
@@ -370,12 +371,23 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function peerState(remote, state){
     if(closed||!seatOk(remote)||remote===seat||(!host&&remote!==0))return;
+    if(state==="suspended"){
+      if(!channels.has(remote)||suspended.has(remote))return;
+      suspended.add(remote);
+      if(host){
+        if(pending)stopSync("A player is reconnecting. Try starting after they return.");
+        publish();
+      }
+      return;
+    }
     if(state==="open"){
-      if(channels.has(remote))return;
+      const resumed=suspended.delete(remote);
+      if(channels.has(remote)&&!resumed)return;
       channels.add(remote);
       if(!host)wire(0,"hello");
     }
     else if(state==="closed"||state==="failed"){
+      suspended.delete(remote);
       if(!channels.delete(remote))return;
       players.delete(remote);
       songEditors.delete(remote);stageAccess.delete(remote);

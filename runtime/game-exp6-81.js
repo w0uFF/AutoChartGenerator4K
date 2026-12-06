@@ -41896,7 +41896,9 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=783");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=stable2");
+  const stableEndpoint=$("multiplayerView").dataset.stableRoomEndpoint;
+  const stableFactory=stableEndpoint?(await import("../beta/stable-room/client.mjs?v=stable2")).stableRoomFactory({endpoint:stableEndpoint,makeCrypto:makeRelayCrypto}):null;
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -42038,7 +42040,7 @@ async function mountFourPlayerBeta() {
   }
   const relayEndpoint = $("multiplayerView").dataset.signalEndpoint;
   const signal = makeRoomSignal(relayEndpoint);
-  const createTransport = makeRelayStarFactory({
+  const createLegacyTransport = makeRelayStarFactory({
     signal,
     openRelay: link => createEncryptedRoomRelay(relayEndpoint,link),
     async makeDescription(type,remote){
@@ -42059,7 +42061,7 @@ async function mountFourPlayerBeta() {
     return {id:slot.id,name:playerName(slot.nickname),stages:available.map(t=>t.id)};
   };
   mountGroupBeta({
-    createTransport,
+    createTransport:(handlers,options)=>(stableFactory&&(options.kind==="create"||options.code.startsWith("s-"))?stableFactory:createLegacyTransport)(handlers),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
     notify:message=>toast(message),

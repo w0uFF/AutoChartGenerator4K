@@ -1,5 +1,5 @@
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=780";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=stable2";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -26,9 +26,28 @@ export function mountGroupBeta(bridge){
   const originalCreate=create.onclick;
   const legacyButton=el("legacyCreateRoom");
   if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
-  const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+  const groupCode=/^(?:[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}|s-[0-9a-f]{24})$/;
   let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
+  const reconnectPanel=el("roomReconnectPanel"), reconnectButton=el("roomReconnectButton"), reconnectText=el("roomReconnectText");
+  let reconnecting=null, reconnectClock=null, pendingRoundResult=null;
+  function showReconnect(state){
+    reconnecting=state;
+    clearInterval(reconnectClock);reconnectClock=null;
+    if(!reconnectPanel)return;
+    reconnectPanel.hidden=!state;
+    if(!state)return;
+    reconnectButton.hidden=Boolean(state.waitingForHost);
+    const tick=()=>{
+      const seconds=Math.max(0,Math.ceil((state.until-Date.now())/1000));
+      reconnectText.textContent=state.waitingForHost?"Waiting for the host to reconnect · "+seconds+"s":"Connection lost. Reconnecting… "+seconds+"s";
+    };
+    tick();reconnectClock=setInterval(tick,250);
+  }
+  if(reconnectButton)reconnectButton.onclick=()=>transport?.reconnect?.();
+  const reconnectLeave=el("roomReconnectLeave");
+  if(reconnectLeave)reconnectLeave.onclick=()=>void disconnect();
+
   function tellEntry(message){
     const target=entryNotice??el("groupInviteError");
     if(target){target.textContent=message;target.hidden=!message;}
@@ -493,8 +512,8 @@ export function mountGroupBeta(bridge){
     if(start)start.hidden=true;
     const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
     const othersReady=rows.length>=2&&others.length===0;
-    const canReady=isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
-    const canStart=isLobby&&isHost&&own?.ready&&othersReady;
+    const canReady=!reconnecting&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
+    const canStart=!reconnecting&&isLobby&&isHost&&own?.ready&&othersReady;
     const waitingOnOthers=isLobby&&isHost&&own?.ready&&!othersReady;
     if(autoStartRevision!==null&&(!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
     if(canStart&&autoStartRevision!==null){
@@ -558,6 +577,7 @@ export function mountGroupBeta(bridge){
           button.type="button";button.textContent=text;button.dataset.action=action;
           button.onclick=()=>{
             detail.open=false;summary.focus();
+            if(action==="ban"&&!window.confirm("Ban "+p.name+" from this room? This browser won’t be able to rejoin."))return;
             if(action==="kick"&&!window.confirm("Remove "+p.name+" from the room?"))return;
             if(action==="transfer"&&!window.confirm("Transfer host controls to "+p.name+"? The room creator must stay connected."))return;
             if(!coordinator?.manage(action,p.seat))emit("That change is no longer available.");
@@ -566,7 +586,7 @@ export function mountGroupBeta(bridge){
         };
         add("transfer","Transfer host");
         if(view.mode!=="coop")add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
-        if(p.seat!==0)add("kick","Kick from lobby");
+        if(p.seat!==0){add("kick","Kick from lobby");if(transport?.ban)add("ban","Ban from this room");}
         detail.append(summary,menu);li.append(detail);
         detail.addEventListener("toggle",()=>{
           if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
@@ -592,8 +612,8 @@ export function mountGroupBeta(bridge){
     link.value=codes.length?url.href:"";
     link.placeholder=view.members.length>=4?"Room full (4/4)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
-    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;
-    if(inviteHint)inviteHint.textContent=view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+    if(refreshInvite){refreshInvite.hidden=codes.some(code=>code.startsWith("s-"));refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;}
+    if(inviteHint)inviteHint.textContent=codes.some(code=>code.startsWith("s-"))?"This link stays valid until the host closes the room.":view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
   }
   async function renewInvite(remote=seat){
     const view=lastView, round=epoch;
@@ -675,9 +695,14 @@ export function mountGroupBeta(bridge){
           coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
             onKick:remote=>transport?.remove(remote),
+            onBan:remote=>{
+              if(!transport?.ban)return false;
+              void transport.ban(remote).then(()=>emit("Player banned from this room.")).catch(error=>emit(error.message));
+              return true;
+            },
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
-              latestProgress.clear();latestResults=null;
+              latestProgress.clear();latestResults=null;pendingRoundResult=null;
               try{
                 await bridge.begin(round,{
                   active:()=>token===epoch,
@@ -685,7 +710,10 @@ export function mountGroupBeta(bridge){
                   campaignProfile:round.mode==="coop"?selectedProfile:null,
                   showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
-                  result(value){bridge.waitForResults();coordinator?.reportResult(value);},
+                  result(value){
+                    bridge.waitForResults();
+                    if(!coordinator?.reportResult(value)&&reconnecting)pendingRoundResult=value;
+                  },
                   latest:()=>latestProgress,
                   leave:()=>void disconnect(),
                 });
@@ -693,7 +721,7 @@ export function mountGroupBeta(bridge){
             },
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
             onResults(rows){
-              latestResults=rows;
+              latestResults=rows;pendingRoundResult=null;
               bridge.results(rows,seat,number,{
                 back:chosen=>{
                   if(chosen&&lastView?.mode==="coop"){
@@ -732,8 +760,10 @@ export function mountGroupBeta(bridge){
         }
         connections.set(remote,phase);coordinator?.peerState(remote,phase);
         if(phase==="closed"||phase==="failed"){transfer?.cancelPeer(remote);previewTransfer?.cancelPeer(remote);}
+        if(phase==="suspended"){paint();return;}
         if(phase==="open"){
           timersOff();
+          if(pendingRoundResult&&coordinator?.reportResult(pendingRoundResult))pendingRoundResult=null;
           emit("");
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
@@ -745,13 +775,15 @@ export function mountGroupBeta(bridge){
         else if(data.op==="invite-refresh-status"&&seat!==0&&remote===0&&data.protocol==="wuffbeat-group-1"&&typeof data.message==="string")emit(data.message.slice(0,200));
         else coordinator?.receive(remote,data);
       },
+      onReconnect(state){if(token===epoch){showReconnect(state);paint();}},
+      onTerminal(reason){if(token===epoch)void disconnect(reason);},
       onError(error){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
         if(kind==="join")void disconnect(message);
         else emit(message);
       }
-    });
+    },{kind,code:shared});
     try{
       if(kind==="create")await transport.create(pick);
       else await transport.join(sharedCodes,pick,nicknameGate);
@@ -763,7 +795,7 @@ export function mountGroupBeta(bridge){
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false){
     ++epoch;timersOff();
-    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
+    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;pendingRoundResult=null;showReconnect(null);
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
