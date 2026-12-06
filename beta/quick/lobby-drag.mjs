@@ -1,65 +1,70 @@
 export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,canRemove,onAdd,onRemove,onMove}){
-  let drag=null, frame=0, ghost=null, marked=null;
+  let drag=null, frame=0, ghost=null;
   const zone=playlist.closest("section");
-  function mark(row,side){
-    if(marked&&marked!==row)delete marked.dataset.dragOver;
-    marked=row;
-    if(row)row.dataset.dragOver=side;
-  }
   function hitAt(x,y){
     const target=document.elementFromPoint(x,y);
     if(!target)return null;
     if(libraryZone&&!libraryZone.hidden&&libraryZone.contains(target))return {library:true};
     if(!zone.contains(target))return null;
-    const row=target.closest("li[data-queue-id]");
-    return {row,after:!row||y>row.getBoundingClientRect().top+row.offsetHeight/2};
+    return {library:false};
   }
-  function reorderAt(y){
+  function slotAt(y,kind){
     const rows=[...playlist.children].filter(row=>row.dataset.queueId);
-    const from=rows.findIndex(row=>row.dataset.queueId===drag.id);
-    if(from<0)return null;
     const origin=playlist.getBoundingClientRect().top+playlist.clientTop-playlist.scrollTop;
     const pos=y-origin;
     let before=rows.findIndex(row=>pos<row.offsetTop+row.offsetHeight/2);
     if(before<0)before=rows.length;
+    if(kind==="library")return {rows,from:-1,to:before,target:rows[before]??null};
+    const from=rows.findIndex(row=>row.dataset.queueId===drag.id);
+    if(from<0)return null;
     const to=before>from?before-1:before;
     return {rows,from,to,target:rows[to],after:to>from};
   }
   function showReorder(slot){
     const previous=drag?.previewSlot;
-    if(previous&&slot&&previous.target===slot.target&&previous.rows[previous.from]===slot.rows[slot.from])return;
+    if(previous&&slot&&previous.target===slot.target&&previous.rows.length===slot.rows.length&&
+       previous.rows.every((row,i)=>row===slot.rows[i]))return;
     if(previous)for(const row of previous.rows)delete row.dataset.queueDragShift;
     if(!drag)return;
     drag.previewSlot=slot;
     if(!slot){
       delete playlist.dataset.queueReorder;
+      delete playlist.dataset.queueInsert;
       return;
     }
     const {rows,from,to,target}=slot, source=rows[from];
-    if(drag.row!==source){
+    if(source&&drag.row!==source){
       drag.row.removeAttribute("data-drag-source");
       drag.row=source;
       source.dataset.dragSource="";
     }
-    playlist.dataset.queueReorder="";
     const gap=parseFloat(getComputedStyle(playlist).rowGap)||0;
-    playlist.style.setProperty("--queue-drag-step",source.offsetHeight+gap+"px");
-    playlist.style.setProperty("--queue-drag-gap-top",(target.offsetTop+(to>from?target.offsetHeight-source.offsetHeight:0))+"px");
-    playlist.style.setProperty("--queue-drag-gap-height",source.offsetHeight+"px");
-    for(let i=Math.min(from,to);i<=Math.max(from,to);i++){
-      if(i!==from)rows[i].dataset.queueDragShift=to<from?"down":"up";
+    const height=source?.offsetHeight??drag.height;
+    const last=rows.at(-1);
+    const slotTop=target?target.offsetTop+(from>=0&&to>from?target.offsetHeight-height:0):
+      last?last.offsetTop+last.offsetHeight+gap:0;
+    playlist.dataset.queueReorder="";
+    playlist.toggleAttribute("data-queue-insert",from<0);
+    playlist.style.setProperty("--queue-drag-step",height+gap+"px");
+    playlist.style.setProperty("--queue-drag-gap-top",slotTop+"px");
+    playlist.style.setProperty("--queue-drag-gap-height",height+"px");
+    if(from<0){
+      for(const row of rows.slice(to))row.dataset.queueDragShift="down";
+    }else{
+      for(let i=Math.min(from,to);i<=Math.max(from,to);i++){
+        if(i!==from)rows[i].dataset.queueDragShift=to<from?"down":"up";
+      }
     }
   }
   function paintDrag(){
     frame=0;
     if(!drag?.moved)return;
     const {x,y,id,kind}=drag, hit=hitAt(x,y);
-    const ready=Boolean(hit&&enabled()), reordering=ready&&!hit.library&&kind==="queue"?reorderAt(y):null;
+    const ready=Boolean(hit&&enabled()), reordering=ready&&!hit.library&&(kind==="queue"||canAdd())?slotAt(y,kind):null;
     const valid=ready&&(hit.library?kind==="queue"&&canRemove(id):kind==="library"?canAdd():Boolean(reordering));
     showReorder(reordering);
     zone.toggleAttribute("data-drag-target",Boolean(valid&&!hit.library));
     libraryZone?.toggleAttribute("data-drag-target",Boolean(valid&&hit.library));
-    mark(valid&&kind==="library"?hit?.row:null,hit?.after?"after":"before");
     const left=Math.max(0,Math.min(innerWidth-drag.width,x-drag.grabX));
     const top=Math.max(0,Math.min(innerHeight-drag.height,y-drag.grabY));
     ghost.style.transform="translate3d("+left+"px,"+top+"px,0)";
@@ -111,17 +116,17 @@ export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,ca
   function clear(){
     cancelAnimationFrame(frame);frame=0;
     showReorder(null);
-    ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;mark(null);delete zone.dataset.dragTarget;if(libraryZone)delete libraryZone.dataset.dragTarget;delete picker.dataset.dragging;
+    ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;delete zone.dataset.dragTarget;if(libraryZone)delete libraryZone.dataset.dragTarget;delete picker.dataset.dragging;
   }
   window.addEventListener("pointerup",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
     const current=drag, hit=current.moved&&hitAt(event.clientX,event.clientY);
-    const slot=hit&&!hit.library&&current.kind==="queue"?reorderAt(event.clientY):null;
+    const slot=hit&&!hit.library?slotAt(event.clientY,current.kind):null;
     clear();
     if(!hit||!enabled())return;
     if(hit.library){
       if(current.kind==="queue"&&canRemove(current.id))onRemove(current.id);
-    }else if(current.kind==="library"&&canAdd())onAdd(current.id);
+    }else if(current.kind==="library"&&canAdd())onAdd(current.id,slot?.target?.dataset.queueId??null);
     else if(slot&&slot.from!==slot.to)onMove(current.id,slot.target.dataset.queueId,slot.after);
   });
   window.addEventListener("pointercancel",clear);

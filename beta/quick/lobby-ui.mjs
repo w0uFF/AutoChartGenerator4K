@@ -1,9 +1,9 @@
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=780";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=794";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=791";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=794";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);
@@ -225,12 +225,12 @@ export function mountGroupBeta(bridge){
   const isSongPicker=()=>lastView?.phase==="lobby"&&lastView.mode!=="coop"&&lastView.members.find(p=>p.seat===seat)?.canPickSong===true;
   const hasSpace=()=>(lastView?.queue?.length??GROUP_QUEUE_LIMIT)<GROUP_QUEUE_LIMIT;
   const canGenerate=()=>isSongPicker()&&hasSpace()&&!lastView.members.find(p=>p.seat===seat)?.ready;
-  async function enqueueSong(track,{ask=true,valid=()=>true}={}){
+  async function enqueueSong(track,{ask=true,valid=()=>true,before=null}={}){
     const session=epoch;
     const mayAdd=()=>session===epoch&&isSongPicker()&&hasSpace()&&valid();
     if(!mayAdd()||packing)throw Error("You can’t add a song right now. Check your permissions and playlist space.");
     if(track.official){
-      if(!coordinator?.editQueue("add",track.id))throw Error("The playlist could not be updated.");
+      if(!coordinator?.editQueue("add",track.id,before?{before}:null))throw Error("The playlist could not be updated.");
       return true;
     }
     if(ask&&!window.confirm("Share "+track.title+" with this private room when it plays? Its cover will be included if available and small enough. Only share content you have permission to share."))return false;
@@ -247,7 +247,7 @@ export function mountGroupBeta(bridge){
       if(lastView.queue.some(row=>row.id===id)||queuedSources.has(id))throw Error("This song is already in the playlist.");
       queuedSources.set(id,{...packaged,sourceId:track.id});
       queuedFiles.set(id,file);
-      if(!coordinator?.editQueue("add",id,meta)){
+      if(!coordinator?.editQueue("add",id,before?{...meta,before}:meta)){
         queuedSources.delete(id);queuedFiles.delete(id);
         throw Error("The playlist could not be updated.");
       }
@@ -274,7 +274,7 @@ export function mountGroupBeta(bridge){
   }
   if(picker)mountPlaylistDrag({picker,libraryZone:trackField,playlist,enabled:isSongPicker,canAdd:()=>!packing&&hasSpace(),
     canRemove:canRemoveSong,onRemove:removeSong,
-    onAdd:id=>{const track=localLibrary().find(song=>song.id===id);if(track)void enqueueSong(track).catch(error=>emit(error.message));},
+    onAdd:(id,before)=>{const track=localLibrary().find(song=>song.id===id);if(track)void enqueueSong(track,{before}).catch(error=>emit(error.message));},
     onMove:reorderSong
   });
   const measureSongTitle=title=>{

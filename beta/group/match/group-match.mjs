@@ -183,7 +183,8 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
       const imported=groupImportMeta(meta), official=!imported&&localTrack(id);
       if(at>=0||queue.length>=GROUP_QUEUE_LIMIT||(!official&&!imported)||(imported&&id!=="import:"+imported.key))return false;
       if(!imported&&id.startsWith("import:"))return false;
-      queue.push({id,title:imported?.title??String(official.title??id).slice(0,120),owner:from,...(imported&&{import:imported})});
+      const before=mapIdOk(meta?.before)?queue.findIndex(row=>row.id===meta.before):-1;
+      queue.splice(before<0?queue.length:before,0,{id,title:imported?.title??String(official.title??id).slice(0,120),owner:from,...(imported&&{import:imported})});
     }else{
       if(at<0||(from!==hostSeat&&queue[at].owner!==from))return false;
       if(action==="remove")queue.splice(at,1);
