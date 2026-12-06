@@ -1739,7 +1739,7 @@ var AudioClock = class {
 // src/bindings.js
 var DEFAULT_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"];
 var DEFAULT_ALT_KEYS = [null, null, null, null];
-var isBindableKey = (key) => typeof key === "string" && /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down))$/.test(key);
+var isBindableKey = (key) => typeof key === "string" && /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Mouse[0-4])$/.test(key);
 function normalizeKeyBindings(primary, alternate) {
   const keys3 = Array.isArray(primary) && primary.length === 4 && primary.every(isBindableKey) && new Set(primary).size === 4 ? [...primary] : [...DEFAULT_KEYS];
   const used = new Set(keys3);
@@ -1760,9 +1760,26 @@ function bindingIsTaken({ keys: keys3, altKeys }, key, lane, slot) {
   return keys3.some((k, i) => k === key && (slot !== 0 || i !== lane)) || altKeys.some((k, i) => k === key && (slot !== 1 || i !== lane));
 }
 function keyLabel(key) {
-  return { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193" }[key] ?? key?.replace(/^Key|^Digit/, "") ?? "";
+  return { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193", Mouse0: "LMB", Mouse1: "MMB", Mouse2: "RMB", Mouse3: "MB4", Mouse4: "MB5" }[key] ?? key?.replace(/^Key|^Digit/, "") ?? "";
 }
 
+const quietMouse = new Map(), mouseLaneInput = new Map();
+const mouseBindingCode = event => Number.isInteger(event.button) && event.button >= 0 && event.button <= 4 ? "Mouse" + event.button : null;
+function consumeMouse(event) {
+  quietMouse.set(event.button, performance.now() + 1200);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+window.addEventListener("mousedown", event => {
+  quietMouse.delete(event.button);
+}, true);
+for (const name of ["click", "auxclick", "contextmenu"]) window.addEventListener(name, event => {
+  if (name === "click" && event.detail === 0) return;
+  const code = name === "contextmenu" ? 2 : event.button;
+  if ((quietMouse.get(code) ?? 0) <= performance.now()) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
 // src/run-replay.js
 var MAX_REPLAY_EVENTS = 48e3;
 var MAX_T = 4 * 60 * 60;
@@ -30969,7 +30986,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      `)}
      ${settingsPane(3, `
       <div id="bindKeys" class="key-bindings"></div>
-      <p class="settings-note">Choose a primary and optional second key per lane. Press Delete to clear a second key, or Escape to cancel a binding.</p>
+      <p class="settings-note">Choose a primary and optional second input per lane. Select a slot, then press a key or click the highlighted slot with the mouse button you want to bind. Left, middle, right, Back (MB4), and Forward (MB5) are supported when the browser reports them. Delete clears a second input; Escape cancels.</p>
       ${gamepadSettingsMarkup}
      `)}
      ${settingsPane(4, `
@@ -31463,10 +31480,16 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           b.dataset.slot = slot;
           name.textContent = slot === 0 ? "Primary" : "Second";
           const active2 = awaiting?.lane === i && awaiting.slot === slot;
-          kbd.textContent = active2 ? "\u2026" : value ? keyName2(value) : "Unbound";
+          kbd.textContent = active2 ? "Press or click" : value ? keyName2(value) : "Unbound";
           b.append(name, kbd);
           b.setAttribute("aria-pressed", String(active2));
           b.setAttribute("aria-label", `Lane ${i + 1} ${name.textContent}: ${kbd.textContent}`);
+          b.addEventListener("mousedown", event => {
+            const code = mouseBindingCode(event);
+            if (!code || awaiting?.lane !== i || awaiting.slot !== slot) return;
+            consumeMouse(event);
+            assignInput(code);
+          });
           b.addEventListener("click", () => {
             padEditor.cancel();
             awaiting = { lane: i, slot };
@@ -31482,21 +31505,23 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (!modal2.open || !awaiting) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.repeat) return;
+      if (!e.repeat) assignInput(e.code);
+    }
+    function assignInput(code) {
       const { lane, slot } = awaiting;
-      if (e.code === "Escape") {
+      if (code === "Escape") {
         awaiting = null;
         renderKeys();
         focusSlot(lane, slot);
         return;
       }
-      if (slot === 1 && (e.code === "Delete" || e.code === "Backspace")) altKeys[lane] = null;
+      if (slot === 1 && (code === "Delete" || code === "Backspace")) altKeys[lane] = null;
       else {
-        if (!isBindableKey(e.code) || bindingIsTaken({ keys: keys3, altKeys }, e.code, lane, slot)) {
-          toast2("Choose a unique letter, number or arrow.");
+        if (!isBindableKey(code) || bindingIsTaken({ keys: keys3, altKeys }, code, lane, slot)) {
+          toast2("Choose an unused key or mouse button.");
           return;
         }
-        (slot === 0 ? keys3 : altKeys)[lane] = e.code;
+        (slot === 0 ? keys3 : altKeys)[lane] = code;
       }
       awaiting = null;
       renderKeys();
@@ -38114,6 +38139,12 @@ window.addEventListener("keyup", (e) => {
   if (l >= 0) release(l, e.code);
 });
 function handleGameFocusLost() {
+  for (const { owner, lane, key } of mouseLaneInput.values()) if (game === owner) {
+    owner.inputs[lane].delete(key);
+    owner.pressed[lane] = owner.inputs[lane].size !== 0;
+  }
+  mouseLaneInput.clear();
+  quietMouse.clear();
   if (!game || game.dogPlacement || game.ended) return;
   if (liveHudEditor) {
     if (game.editorPreview) setHudEditorTransport(false);
@@ -38139,9 +38170,32 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) handleGameFocusLost();
   else songPreview.refresh();
 });
+window.addEventListener("mousedown", event => {
+  const g = game, key = mouseBindingCode(event);
+  if (!g || !key || modal.open || settingsModal.open || g.replay || g.ended ||
+      g.videoFormat || g.dogPlacement || g.liveMenuOpen || g.paused && g.resumeDeadline == null ||
+      !event.target.closest?.("#game") || event.target.closest("button,a,input,select,textarea,[role=button],[contenteditable]")) return;
+  const lane = findBoundLane(g.prefs, key);
+  if (lane < 0) return;
+  consumeMouse(event);
+  mouseLaneInput.set(event.button, { owner:g, lane, key });
+  hit(lane, key);
+}, true);
+window.addEventListener("mouseup", event => {
+  const prior = mouseLaneInput.get(event.button);
+  if (prior) {
+    mouseLaneInput.delete(event.button);
+    if (game === prior.owner) release(prior.lane, prior.key);
+    consumeMouse(event);
+  } else if ((quietMouse.get(event.button) ?? 0) > performance.now()) {
+    // Capture opens on the previous click; this release completes the binding click.
+    consumeMouse(event);
+  }
+}, true);
 var pointers = /* @__PURE__ */ new Map();
 $("stage").addEventListener("pointerdown", (e) => {
   if (!game || game.replay || game.paused && game.resumeDeadline == null || game.ended) return;
+  if (e.pointerType === "mouse" && (e.button !== 0 || findBoundLane(game.prefs, "Mouse0") >= 0)) return;
   e.preventDefault();
   const r = $("stage").getBoundingClientRect(), l = game.stage.laneAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
   pointers.set(e.pointerId, l);
@@ -38236,15 +38290,21 @@ function syncGuideBindings(message) {
     const label2 = keyName(store.settings.keys[lane]);
     button.querySelector("kbd").textContent = armed ? "…" : label2;
     button.setAttribute("aria-pressed", String(armed));
-    button.setAttribute("aria-label", `Lane ${lane + 1}: ${armed ? "waiting for a key" : label2}`);
+    button.setAttribute("aria-label", `Lane ${lane + 1}: ${armed ? "waiting for a key or mouse button" : label2}`);
   }
   if (message) set("guideBindStatus", message);
 }
 for (const [lane, button] of guideLaneButtons.entries()) {
   button.onclick = () => {
     guideCaptureLane = lane;
-    syncGuideBindings(`Press a key for lane ${lane + 1}, or Escape to cancel.`);
+    syncGuideBindings(`Press a key or click this lane with a mouse button. Escape cancels.`);
   };
+  button.addEventListener("mousedown", event => {
+    const code = mouseBindingCode(event);
+    if (tab !== "guide" || guideCaptureLane !== lane || !code) return;
+    consumeMouse(event);
+    assignGuideInput(lane, code);
+  });
   button.addEventListener("blur", () => {
     if (guideCaptureLane !== lane) return;
     guideCaptureLane = -1;
@@ -38257,15 +38317,17 @@ document.addEventListener("keydown", (event) => {
       event.code === "Tab" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  if (event.repeat) return;
-  const code = event.code, before = store.settings.keys;
+  if (!event.repeat) assignGuideInput(lane, event.code);
+}, true);
+function assignGuideInput(lane, code) {
+  const before = store.settings.keys;
   if (code === "Escape") {
     guideCaptureLane = -1;
     syncGuideBindings("Key change canceled.");
     return;
   }
   if (!isBindableKey(code) || bindingIsTaken(store.settings, code, lane, 0)) {
-    syncGuideBindings("Choose an unused letter, number, or arrow key.");
+    syncGuideBindings("Choose an unused key or mouse button.");
     return;
   }
   guideCaptureLane = -1;
@@ -38277,7 +38339,7 @@ document.addEventListener("keydown", (event) => {
   }
   syncControlBadges();
   syncGuideBindings(`Lane ${lane + 1} saved: ${keyName(code)}.`);
-}, true);
+}
 var guideStepCopy = {
   line: "Tap the matching key when the note reaches the hit line.",
   hold: "Press at the head and keep the key down through the tail. No second tap is needed.",

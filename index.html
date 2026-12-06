@@ -462,22 +462,22 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="guide-hero">
     <div><p class="guide-kicker">WUFFBEAT · PULSEFOUR</p>
     <h1 id="playerGuideTitle" tabindex="-1">Player Guide</h1>
-    <p>Four lanes. One key per lane. Start with an Easy chart and find a speed that feels right.</p></div>
+    <p>Four lanes. One input per lane. Start with an Easy chart and find a speed that feels right.</p></div>
     <div class="guide-hero-actions">
       <button class="secondary" type="button" id="guideBack">Main menu</button>
     </div>
   </div>
   <section class="guide-first" aria-labelledby="guide-first-title">
     <div><h2 id="guide-first-title">Controls</h2>
-    <p>Select a lane below to rebind it. On touchscreens, tap the four lanes. For gamepads or a second key per lane, open <strong>Options → Controls</strong>.</p></div>
+    <p>Select a lane, then press a key or click that lane again with the mouse button you want to use. Back and Forward work when your browser reports them. On touchscreens, tap the four lanes. For gamepads or a second input per lane, open <strong>Options → Controls</strong>.</p></div>
     <div class="guide-first-actions">
-      <div class="guide-binds" role="group" aria-label="Primary keys, left to right">
+      <div class="guide-binds" role="group" aria-label="Primary inputs, left to right">
         <button type="button" class="secondary" data-guide-lane="0"><small>Lane 1</small><kbd>D</kbd></button>
         <button type="button" class="secondary" data-guide-lane="1"><small>Lane 2</small><kbd>F</kbd></button>
         <button type="button" class="secondary" data-guide-lane="2"><small>Lane 3</small><kbd>J</kbd></button>
         <button type="button" class="secondary" data-guide-lane="3"><small>Lane 4</small><kbd>K</kbd></button>
       </div>
-      <p id="guideBindStatus" class="guide-bind-status" role="status">Choose a key to rebind it.</p>
+      <p id="guideBindStatus" class="guide-bind-status" role="status">Choose a lane to rebind its input.</p>
     </div>
   </section>
   <section class="guide-lesson" aria-labelledby="guide-read-title">
@@ -575,7 +575,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.02 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.03 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -592,4 +592,4 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=ad31b240eed38948"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script></body></html>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=b1730be53e707321"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script></body></html>

@@ -8,6 +8,12 @@ In **Chart Studio**, Escape or Space plays or pauses the audio preview. Escape i
 
 Changes to settings apply when you choose **Save settings**.
 
+## Keyboard and mouse
+
+In **Options → Controls**, select a Primary or Second slot. Press a key, or click the highlighted slot again with the mouse button you want to bind, then choose **Save settings**. The Player Guide also lets you change primary bindings. You can combine keyboard and mouse inputs, but cannot assign the same input to two slots.
+
+The mouse labels are LMB (left click), RMB (right click), MMB (middle click), MB4 (Back) and MB5 (Forward). The browser or mouse driver may reserve a side button; WuffBeat can bind it only if the page receives its press. Mouse shortcuts apply during play, not to ordinary menu clicks.
+
 ## Gamepad
 
 With a standard-layout controller, use the **D-pad** or **left stick** to move through menus, **A / Cross** to confirm, and **B / Circle** to go back. The focused control is highlighted. Text fields and system file pickers still use your system keyboard or controls.
