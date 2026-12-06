@@ -1,4 +1,5 @@
-import {createGroupMatch,GROUP_QUEUE_LIMIT} from "../group/match/group-match.mjs?v=767";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=769";
+export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 const el=id=>document.getElementById(id);
@@ -237,9 +238,9 @@ export function mountGroupBeta(bridge){
     profileButton.disabled=!activeRoom;
     profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
     el("groupCampaignProfileName").textContent=selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
-    el("groupCampaignHelp").textContent=!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile.":
+    el("groupCampaignHelp").textContent=view.teamScoring!==true?"Ask the room creator to refresh for the new team scoring.":!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile. Make sure everyone has refreshed.":
       !stages.length?"No stages are unlocked by everyone. Try an earlier profile.":view.track&&!stages.some(t=>t.id===view.track)?"That stage is locked for someone. The host can choose another stage.":
-      isHost?"Only stages unlocked by everyone are listed.":"The host chooses a stage you all have unlocked.";
+      isHost?"Only stages unlocked by everyone are listed. Clear with 75% team accuracy.":"The host chooses a shared stage. Clear with 75% team accuracy.";
   }
   const number=new Intl.NumberFormat();
   const dogs=el("groupBetaShowDogs");

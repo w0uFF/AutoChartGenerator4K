@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createGroupMatch} from "./group-match.mjs";
+import {createGroupMatch,campaignTeamResults} from "./group-match.mjs";
 const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
 function seed(offsets=[0,130,-210,480]){
@@ -139,4 +139,35 @@ test("campaign mode is host-selected, requires a common unlocked stage, and reta
  assert.equal(p[1].getState().track,"test");
  assert.equal(p[1].getState().mode,"ffa");
  p.forEach(c=>c.close());
+});
+
+const resultRow=(seat,score,accuracy,maxCombo=4,perfects=0)=>({...roster[seat],state:"finished",
+ result:{score,accuracy,maxCombo,counts:{Marvelous:1,Perfect:perfects,Great:2,Good:0,Bad:0,Miss:0}}});
+
+test("Campaign team clears on a true arithmetic average and requires each player to finish",()=>{
+ const a=resultRow(0,900000,90),b=resultRow(1,600000,60);
+ const team=campaignTeamResults([a,b]);
+ assert.equal(team.score,750000);
+ assert.equal(team.accuracy,75);
+ assert.equal(team.passed,true);
+ assert.equal(campaignTeamResults([a,{...b,result:{...b.result,accuracy:59.999}}]).passed,false);
+ let incomplete=campaignTeamResults([a,{...b,state:"disconnected",result:null}]);
+ assert.equal(incomplete.complete,false);
+ assert.equal(incomplete.passed,false);
+ assert.equal(incomplete.score,null);
+ assert.equal(incomplete.players[1].place,null);
+});
+
+test("Campaign gives positive awards to every strong performer and only teases a clear low-performing last player",()=>{
+ const a=resultRow(0,920000,95,20,7),b=resultRow(1,900000,92,42,10),c=resultRow(2,860000,90,17,2);
+ const group=campaignTeamResults([c,a,b]);
+ assert.deepEqual(group.players.map(row=>row.place),[1,2,3]);
+ assert.ok(group.players[0].titles.includes("MVP"));
+ assert.ok(group.players[1].titles.includes("Biggest Combo"));
+ assert.ok(group.players[1].titles.includes("Most Perfects"));
+ assert.ok(group.players[2].titles.length>0);
+ assert.equal(group.players.some(row=>row.playful),false);
+ const soft=campaignTeamResults([a,b,resultRow(2,500000,62)]);
+ assert.ok(soft.players[2].titles.includes("Emotional Support Rhythm"));
+ assert.equal(campaignTeamResults([a,b,{...b,seat:2}]).players[2].playful,false);
 });

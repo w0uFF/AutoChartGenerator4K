@@ -12,14 +12,49 @@ export function groupImportMeta(meta){
     new Set(meta.levels).size!==meta.levels.length||!meta.levels.every(level=>DIFFICULTIES.includes(level)))return null;
   return {key:meta.key,audioKey:meta.audioKey,setKey:meta.setKey,title:meta.title,size:meta.size,levels:[...meta.levels]};
 }
+const JUDGMENT_NAMES=["Marvelous","Perfect","Great","Good","Bad","Miss"];
+const countsOk = counts => counts && JUDGMENT_NAMES.every(name=>Number.isSafeInteger(counts[name])&&counts[name]>=0&&counts[name]<=LIMIT);
+export const TEAM_ACCURACY_TARGET = 75;
+export function campaignTeamResults(rows) {
+  const ranked=rows.filter(row=>row.state==="finished"&&resultOk(row.result)).slice().sort((a,b)=>
+    b.result.score-a.result.score||b.result.accuracy-a.result.accuracy||b.result.maxCombo-a.result.maxCombo||a.seat-b.seat);
+  const completed=ranked.length, complete=rows.length>=2&&completed===rows.length;
+  const accuracy=complete?ranked.reduce((sum,row)=>sum+row.result.accuracy,0)/completed:null;
+  const score=complete?Math.round(ranked.reduce((sum,row)=>sum+row.result.score,0)/completed):null;
+  const highest=stat=>Math.max(0,...ranked.map(row=>stat(row.result)));
+  const maxPerfects=highest(r=>r.counts?.Perfect??0), maxCombo=highest(r=>r.maxCombo),
+    maxMarvelous=highest(r=>r.counts?.Marvelous??0), maxAccuracy=highest(r=>r.accuracy);
+  let place=0, previous=null;
+  const players=ranked.map((row,index)=>{
+    const r=row.result;
+    if(!previous||r.score!==previous.score||r.accuracy!==previous.accuracy||r.maxCombo!==previous.maxCombo)place=index+1;
+    previous=r;
+    const playful=complete&&index===completed-1&&place===completed&&r.accuracy<TEAM_ACCURACY_TARGET;
+    const titles=[];
+    if(place===1)titles.push("MVP");
+    if(!playful){
+      if(maxPerfects&&r.counts?.Perfect===maxPerfects)titles.push("Most Perfects");
+      if(maxCombo&&r.maxCombo===maxCombo)titles.push("Biggest Combo");
+      if(maxMarvelous&&r.counts?.Marvelous===maxMarvelous)titles.push("Most Marvelous Hits");
+      if(maxAccuracy&&r.accuracy===maxAccuracy)titles.push("Top Accuracy");
+    }
+    if(playful)titles.push("Emotional Support Rhythm");
+    if(!titles.length)titles.push(r.accuracy>=TEAM_ACCURACY_TARGET?"Pack Power":"Rhythm Crew");
+    return {...row,place,titles:titles.slice(0,2),playful};
+  });
+  players.push(...rows.filter(row=>!ranked.includes(row)).map(row=>({...row,place:null,titles:[],playful:false})));
+  return {complete,completed,score,accuracy,passed:complete&&accuracy>=TEAM_ACCURACY_TARGET,players};
+}
 const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.score <= LIMIT &&
-  finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT;
+  finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT &&
+  (v.counts===undefined||countsOk(v.counts));
 const progressOk = v => v && resultOk(v) && finite(v.time) && v.time >= -10 && v.time < 36_000;
 const rosterOk = roster => Array.isArray(roster) && roster.length >= 1 && roster.length <= 4 && roster.every(item =>
   item && seatOk(item.seat) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
   typeof item.name === "string" && item.name.length <= 64
 ) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && roster.some(item=>item.seat===0);
 const snap = result => ({score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo});
+const finishSnap = result => ({...snap(result),...(countsOk(result.counts)&&{counts:Object.fromEntries(JUDGMENT_NAMES.map(name=>[name,result.counts[name]]))})});
 const boundedInt = (v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 function stageSnapshot(p){
   if(!p||!boundedInt(p.t,-10000,1810000)||!boundedInt(p.score,0,LIMIT)||!boundedInt(p.combo,0,LIMIT)||
@@ -54,7 +89,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   const wire = (to, op, data = {}) => !closed && send(to, { protocol:"wuffbeat-group-1",op,...data });
   const publish = () => {
     if (host) {
-      view = { version:++lobbyVersion, revision, hostSeat, mode, track:track?.id ?? null, queue:queue.map(p=>({...p})),
+      view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, queue:queue.map(p=>({...p})),
         members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
@@ -110,7 +145,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   function setCampaignAccess(ids){
     if(host)return installCampaignAccess(seat,ids);
     if(view?.mode!=="coop"||view.phase!=="lobby")return false;
-    return wire(0,"campaign-access",{ids});
+    return view.teamScoring===true&&wire(0,"campaign-team-access",{ids});
   }
   function applyTrack(from,action,id,meta){
     if(!canAct(from)||!mapIdOk(id)||(from!==hostSeat&&!songEditors.has(from)))return false;
@@ -265,7 +300,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   function receiveResult(from, value, id) {
     if(!host||id!==round?.id||!round.roster.some(p=>p.seat===from)||round.results.has(from)||round.disconnected.has(from)||
        clock()<round.deadline-200||!resultOk(value))return false;
-    round.results.set(from,snap(value));
+    round.results.set(from,finishSnap(value));
     checkFinish();
     return true;
   }
@@ -289,7 +324,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function reportResult(value){
     if(!round||!resultOk(value))return false;
-    return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:snap(value)});
+    return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:finishSnap(value)});
   }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
@@ -339,7 +374,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
       if(m.op==="hello")publish();
       else if(m.op==="choose"&&m.revision===revision)applyTrack(from,"add",m.track,null);
       else if(m.op==="mode")applyMode(from,m.value);
-      else if(m.op==="campaign-access")installCampaignAccess(from,m.ids);
+      else if(m.op==="campaign-team-access")installCampaignAccess(from,m.ids);
       else if(m.op==="queue")applyTrack(from,m.action,m.track,m.meta);
       else if(m.op==="manage")applyManage(from,m.action,m.target,m.id);
       else if(m.op==="launch"&&m.revision===revision)startRoundFor(from);
