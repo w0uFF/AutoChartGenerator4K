@@ -13,27 +13,32 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
     const ctrl=new AbortController(), slots=new Map();
     const id=crypto.randomUUID();
     let seat=null,nickname="",nicknameReady=null,code="",revision=0,peers=[],closed=false;
-    const wave=() => onRoster({code,seat,revision:++revision,peers:peers.map(p=>({...p}))});
+    let hostOffer=null, guestInvites=null, refreshWork=null, repairTimer=null;
+    const validInvites=value=>Array.isArray(value)&&value.length<=3&&value.every(code=>CODE.test(code))&&new Set(value).size===value.length;
+    const availableInvites=()=>[...slots.values()].filter(link=>!link.ready&&!link.removed&&!link.handshake).map(link=>link.code);
+    const invites=()=>seat===0?availableInvites():guestInvites;
+    const wave=() => onRoster({code,invites:invites(),seat,revision:++revision,peers:peers.map(p=>({...p}))});
+    const liveLink=(link,role)=>!closed&&!link.removed&&slots.get(role==="host"?link.seat:0)===link;
     const control=(link,op,data={})=>sendAt(link,{quickGroup:1,op,...data});
     function sendAt(link,payload){
       if(link?.channel?.readyState!=="open")return false;
       try{
         const message=JSON.stringify(payload);
-        const queueLimit=payload.op==="track-packet"?128000:24000;
+        const queueLimit=payload.op==="track-packet"||payload.op==="preview-packet"?128000:24000;
         if(message.length>8000||link.channel.bufferedAmount>queueLimit)return false;
         link.channel.send(message);
         return true;
       }catch{return false;}
     }
     function fanout(){
-      for(const link of slots.values())if(link.ready)control(link,"roster",{peers});
+      for(const link of slots.values())if(link.ready)control(link,"roster",{peers,invites:availableInvites()});
       wave();
     }
     function dropHostLink(link,state){
       if(link.removed)return;
       link.removed=true;link.ready=false;
       peers=peers.filter(p=>p.seat!==link.seat);
-      onPeerState(link.seat,state);fanout();
+      onPeerState(link.seat,state);fanout();scheduleRepair();
     }
     function addChannel(link,role){
       if(closed)return;
@@ -56,14 +61,14 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         if(role==="host"&&m.quickGroup===1&&m.op==="hello"&&!link.ready&&ID.test(m.id)&&!peers.some(p=>p.id===m.id)){
           link.ready=true;link.id=m.id;
           peers=[...peers,{seat:link.seat,id:m.id,name:nameOf(m.name)}].sort((a,b)=>a.seat-b.seat);
-          control(link,"welcome",{seat:link.seat,peers});
+          control(link,"welcome",{seat:link.seat,peers,invites:availableInvites()});
           fanout();onPeerState(link.seat,"open");
         }else if(role==="guest"&&m.quickGroup===1&&(m.op==="welcome"||m.op==="roster")){
           if(!Array.isArray(m.peers)||m.peers.length>4||!m.peers.every(p=>Number.isInteger(p?.seat)&&p.seat>=0&&p.seat<=3&&ID.test(p.id))||
             !m.peers.some(p=>p.seat===0)||new Set(m.peers.map(p=>p.seat)).size!==m.peers.length)return;
           if(m.op==="welcome"&&!link.ready&&[1,2,3].includes(m.seat)&&m.peers.some(p=>p.id===id&&p.seat===m.seat)){
-            seat=m.seat;link.ready=true;peers=m.peers;wave();onPeerState(0,"open");
-          }else if(link.ready&&m.peers.some(p=>p.id===id&&p.seat===seat)){peers=m.peers;wave();}
+            seat=m.seat;link.ready=true;peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();onPeerState(0,"open");
+          }else if(link.ready&&m.peers.some(p=>p.id===id&&p.seat===seat)){peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();}
         }else if(link.ready&&m.protocol==="wuffbeat-group-1")onData(role==="host"?link.seat:0,m);
       });
       channel.addEventListener("close",()=>{
@@ -76,43 +81,93 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       const params={code:link.code,token:link.token}, sig=ctrl.signal;
       const expiration=Date.now()+150000;
       let approved=false;
-      while(!closed&&Date.now()<expiration){
+      while(liveLink(link,role)&&(role==="host"&&!link.handshake||Date.now()<expiration)){
         const status=await signal("status",params,sig);
-        if(closed)return;
-        if(role==="host"&&status.pending&&!approved){await signal("approve",params,sig);approved=true;}
+        if(!liveLink(link,role))return;
+        if(role==="host"&&!link.handshake&&(status.pending||status.answer||status.relay)){
+          link.handshake=true;fanout();
+        }
+        if(role==="host"&&status.pending&&!approved){
+          await signal("approve",params,sig);
+          if(!liveLink(link,role))return;
+          approved=true;
+        }
         if(role==="guest"&&status.offer&&!link.answered){
           const answer=await makeDescription("answer",status.offer);
+          if(!liveLink(link,role))return;
           await signal("answer",{...params,answer},sig);link.answered=true;
-          try{await signal("relay",params,sig);}catch{/* Host may be opening the relay at the same time. */}
+          try{await signal("relay",params,sig);}catch{}
         }
         if(role==="host"&&status.answer&&!status.relay){
-          try{await signal("relay",params,sig);}catch{/* See the guest acknowledgement on the next poll. */}
+          try{await signal("relay",params,sig);}catch{}
         }
+        if(!liveLink(link,role))return;
         if(status.relay&&(role==="host"?Boolean(status.answer):link.answered)){
           addChannel(link,role);return;
         }
         await pauseFor(role==="guest"||approved?700:2000,sig);
       }
-      if(!closed)throw Error("This invitation timed out. Create a fresh room.");
+      if(liveLink(link,role))throw Error("This invitation timed out. Ask the host for the current invite.");
     }
-    function watch(link,role){void waitToPair(link,role).catch(error=>{if(!closed)onError(error);});}
+    function watch(link,role){
+      void waitToPair(link,role).catch(error=>{
+        if(!liveLink(link,role))return;
+        if(role==="guest")onError(error);
+        else dropHostLink(link,"failed");
+      });
+    }
+    function scheduleRepair(delay=1600){
+      if(closed||seat!==0||!hostOffer||repairTimer!==null)return;
+      repairTimer=setTimeout(()=>{
+        repairTimer=null;
+        if(!closed)void refreshInvites(false).catch(()=>scheduleRepair(6000));
+      },delay);
+    }
+    async function closeLease(link){
+      try{await signal("close",{code:link.code,token:link.token});}catch{}
+    }
+    function refreshInvites(force=false){
+      if(closed||seat!==0||!hostOffer)return Promise.reject(Error("Only the room creator can renew the invite."));
+      if(refreshWork)return refreshWork;
+      refreshWork=(async()=>{
+        let refreshed=0,lastError=null;
+        for(let i=1;i<=3&&!closed;i++){
+          const previous=slots.get(i);
+          if(previous&&!previous.removed){
+            if(!force||previous.ready||previous.handshake||previous.channel)continue;
+            try{
+              const check=await signal("status",{code:previous.code,token:previous.token},ctrl.signal);
+              if(check.pending||check.answer||check.relay)continue;
+            }catch{}
+            if(closed||slots.get(i)!==previous||previous.ready||previous.handshake||previous.channel)continue;
+            previous.removed=true;
+          }
+          if(previous)await closeLease(previous);
+          if(closed)break;
+          try{
+            const r=await signal("create",{offer:hostOffer},ctrl.signal);
+            if(!CODE.test(r?.code)||typeof r.host!=="string")throw Error("The room service could not create an invite.");
+            const next={seat:i,code:r.code,token:r.host};
+            if(closed){void closeLease(next);break;}
+            slots.set(i,next);watch(next,"host");refreshed++;
+          }catch(error){lastError=error;if(!closed)scheduleRepair(6000);}
+        }
+        fanout();
+        if(!availableInvites().length&&lastError)throw lastError;
+        return {refreshed,available:availableInvites().length};
+      })().finally(()=>{refreshWork=null;});
+      return refreshWork;
+    }
     return {
       async create(name){
         if(closed||seat!==null)throw Error("Close the current room first.");
         nickname=nameOf(name);seat=0;peers=[{seat,id,name:nickname}];
-        const offer=await makeDescription("offer");
-        let lastError=null;
-        for(let i=1;i<=3;i++){
-          try{
-            const r=await signal("create",{offer},ctrl.signal);
-            if(!CODE.test(r?.code)||typeof r.host!=="string")throw Error("The room service could not create an invite.");
-            slots.set(i,{seat:i,code:r.code,token:r.host});
-          }catch(error){lastError=error;break;}
-        }
-        if(!slots.size)throw lastError;
-        code=[...slots.values()].map(l=>l.code).join(" / ");
-        wave();
-        for(const link of slots.values())watch(link,"host");
+        hostOffer=await makeDescription("offer");
+        if(closed)throw Error("The room was closed.");
+        await refreshInvites();
+        if(!slots.size)throw Error("The room service could not create an invite.");
+        code=availableInvites().join(" / ");
+        fanout();
         return {seat,code};
       },
       async join(input,name,confirmNickname=null){
@@ -134,6 +189,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         }
         throw Error("This room is full or the invite has expired. Ask the host for a new link.");
       },
+      refreshInvites,
       remove(remote){
         const link=slots.get(remote);
         if(closed||seat!==0||!link?.ready)return false;
@@ -142,7 +198,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         fanout();
         setTimeout(()=>{
           link.channel?.close();
-          if(!closed)void signal("close",{code:link.code,token:link.token}).catch(()=>{});
+          if(!closed)scheduleRepair();
         },350);
         return true;
       },
@@ -150,7 +206,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       send(to,payload){const link=slots.get(to);return Boolean(link?.ready&&sendAt(link,payload));},
       async close(){
         if(closed)return;
-        closed=true;ctrl.abort();
+        closed=true;ctrl.abort();clearTimeout(repairTimer);
         const active=[...slots.values()].filter(link=>link.ready&&control(link,seat===0?"room-closed":"leaving"));
         // Allow queued encryption and WebSocket frames to leave before closing the relay.
         if(active.length)for(let step=0;step<12&&active.some(link=>link.channel.bufferedAmount>0);step++){

@@ -16,7 +16,7 @@ export function mountGroupBeta(bridge){
     difficultyHelp=el("groupDifficultyHelp"), difficultyLegend=el("groupDifficultyLegend"), difficultyNote=el("groupDifficultyNote"), readyHelp=el("groupReadyHelp"),
     modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
-    rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
+    rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"), copyInvite=el("groupBetaCopy"), refreshInvite=el("groupBetaRefresh"), inviteHint=el("groupBetaInviteHint"),
     trackField=el("groupTrackField"), title=el("groupTrackName"), selectedArtwork=el("groupSelectedArtwork"), multiplayer=panel.closest("#multiplayerView");
   const menu=panel.closest("main");
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
@@ -51,7 +51,7 @@ export function mountGroupBeta(bridge){
     name.focus({preventScroll:true});
     name.select();
   }
-  let transport=null, coordinator=null, roster=[], seat=null, codeValue="", opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
+  let transport=null, coordinator=null, roster=[], seat=null, codeValue="", freshCodes=null, renewingInvite=false, opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
   let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null, selectedProfile=null, shownMode=null;
   const downloaded=new Map(), queuedSources=new Map(), queuedFiles=new Map();
@@ -463,7 +463,7 @@ export function mountGroupBeta(bridge){
     paintCampaign(view,own,isHost);
     paintLobbyAudio(view,own);
     if(view.mode!=="coop")paintSongs(view,own,isHost);
-    inviteRow.hidden=!isHost;
+    paintInvite(view);
     start.hidden=!isHost;
     start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
     ready.disabled=!isLobby||!options.length||!own?.connected||opening||(view.mode==="coop"&&(!selectedProfile||!own?.unlockedStages?.includes(view.track)));
@@ -540,6 +540,45 @@ export function mountGroupBeta(bridge){
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&openPlayer){event.preventDefault();openPlayer.querySelector("summary").focus();openPlayer.open=false;}
   });
+  function paintInvite(view=lastView){
+    if(!view)return;
+    const codes=freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
+    const host=(view.hostSeat??0)===seat;
+    inviteRow.hidden=!host;
+    const url=new URL(location.pathname,location.origin);
+    if(codes.length)url.hash=new URLSearchParams({group:codes.join(".")}).toString();
+    link.value=codes.length?url.href:"";
+    link.placeholder=view.members.length>=4?"Room full (4/4)":"Preparing the next free invite…";
+    copyInvite.disabled=!codes.length||renewingInvite;
+    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;
+    if(inviteHint)inviteHint.textContent=view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+  }
+  async function renewInvite(remote=seat){
+    const view=lastView, round=epoch;
+    if(!view||view.phase!=="lobby"||view.hostSeat!==remote||view.members.length>=4)return;
+    if(seat!==0){
+      if(!transport?.send(0,{protocol:"wuffbeat-group-1",op:"refresh-invite"}))emit("Could not request an invite refresh.");
+      else emit("Refreshing the invite…");
+      return;
+    }
+    if(renewingInvite)return;
+    renewingInvite=true;paintInvite();emit("Refreshing the invite…");
+    try{
+      const answer=await transport.refreshInvites(true);
+      if(round!==epoch)return;
+      const message=answer.refreshed?"Fresh invite ready. Copy it for the next player.":answer.available?"The current invite is ready to copy.":"The other players are connecting. Try again when a seat is free.";
+      if(remote!==seat)transport.send(remote,{protocol:"wuffbeat-group-1",op:"invite-refresh-status",message});
+      else emit(message);
+    }catch(error){
+      if(round!==epoch)return;
+      const message=error?.message??"Could not refresh the invite.";
+      if(remote!==seat)transport.send(remote,{protocol:"wuffbeat-group-1",op:"invite-refresh-status",message});
+      else emit(message);
+    }finally{
+      if(round===epoch){renewingInvite=false;paintInvite();}
+    }
+  }
+  if(refreshInvite)refreshInvite.onclick=()=>void renewInvite();
   async function connect(kind,backgroundJoin=false){
     if(opening||transport)return;
     if(!bridge.canEnter()){
@@ -589,7 +628,7 @@ export function mountGroupBeta(bridge){
     transport=bridge.createTransport({
       onRoster(view){
         if(token!==epoch)return;
-        codeValue=view.code;seat=view.seat;roster=view.peers;
+        codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         if(!coordinator){
           coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
@@ -633,13 +672,10 @@ export function mountGroupBeta(bridge){
             }
           });
           room.hidden=false;form.hidden=true;inviteRow.hidden=seat!==0;join.disabled=false;name.disabled=false;
-          const url=new URL(location.pathname,location.origin);
-          url.hash=new URLSearchParams({group:seat===0?codeValue.split(" / ").join("."):shared}).toString();
-          link.value=url.href;
           trackField.hidden=seat!==0;
           emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a mode or song.");
         }
-        coordinator.roster(roster);
+        coordinator.roster(roster);paintInvite();
         for(const [remote,phase] of connections)coordinator.peerState(remote,phase);
       },
       onPeerState(remote,phase){
@@ -659,7 +695,14 @@ export function mountGroupBeta(bridge){
           emit("");
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
-      onData(remote,data){if(token!==epoch)return;if(data.op==="track-packet")receiveTransfer(remote,data);else if(data.op==="preview-packet")receiveTransfer(remote,data,true);else coordinator?.receive(remote,data);},
+      onData(remote,data){
+        if(token!==epoch)return;
+        if(data.op==="track-packet")receiveTransfer(remote,data);
+        else if(data.op==="preview-packet")receiveTransfer(remote,data,true);
+        else if(data.op==="refresh-invite"&&seat===0&&data.protocol==="wuffbeat-group-1")void renewInvite(remote);
+        else if(data.op==="invite-refresh-status"&&seat!==0&&remote===0&&data.protocol==="wuffbeat-group-1"&&typeof data.message==="string")emit(data.message.slice(0,200));
+        else coordinator?.receive(remote,data);
+      },
       onError(error){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
@@ -689,7 +732,7 @@ export function mountGroupBeta(bridge){
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=name.disabled=false;
     multiplayer.removeAttribute("data-group-room-active");
-    shared=sharedCodes="";
+    shared=sharedCodes="";freshCodes=null;codeValue="";renewingInvite=false;
     if(!pageExit){
       consumeInvite();
       tellEntry(message);
@@ -736,7 +779,7 @@ export function mountGroupBeta(bridge){
     confirm(entered);
   };
   leave.onclick=()=>void disconnect();
-  el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
+  copyInvite.onclick=async()=>{if(!link.value)return;try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
   function chooseDifficulty(id){
     if(!levels(resolveTrack(lastView?.track)).includes(id))return;
     localPick=id;selectedDifficulty=id;
