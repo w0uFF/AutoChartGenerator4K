@@ -111,7 +111,66 @@
 <style id="guide-topics-columns">
 .player-guide .guide-topics-column{display:grid;align-content:start;gap:.65rem;min-width:0}
 </style>
-</head><body>
+<style>
+
+#multiplayerView .lobby-personal-options{grid-template-columns:minmax(0,1fr)}
+#multiplayerView #roomGameplayModifiers,.modifier-panel{min-width:0;margin:0;padding:0;border:1px solid #9a775750;border-radius:12px;background:var(--chrome-panel,#282021)}
+#multiplayerView #roomGameplayModifiers summary,.modifier-panel summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:12px 14px;cursor:pointer;list-style:none;border-radius:inherit;color:var(--chrome-text,#ffecdb);font-size:.86rem;font-weight:720}
+.modifier-panel summary::-webkit-details-marker{display:none}
+#soloGameplayModifiers summary::before{display:none}
+.modifier-panel summary:hover{background:#ffdfb70a}
+.modifier-panel summary::after{content:"";width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.modifier-panel[open] summary::after{transform:rotate(45deg)}
+.modifier-panel summary small{margin-inline-start:auto;color:var(--chrome-muted,#d8bca7);font-size:.73rem;font-weight:610}
+.modifier-panel summary:focus-visible,.modifier-card:focus-visible{outline:2px solid #ffe6ad;outline-offset:2px}
+.modifier-body{padding:14px;border-top:1px solid #9a775735}
+.modifier-totals{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--chrome-muted,#d8bca7);font-size:.73rem;margin-bottom:14px;font-variant-numeric:tabular-nums}
+.modifier-totals strong{color:var(--chrome-text,#ffecdb)}
+.modifier-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
+.modifier-group{display:grid;align-content:start;gap:7px;min-width:0}
+.modifier-group h3{margin:0 0 2px;color:var(--mod-accent);font-size:.74rem;letter-spacing:.075em;text-transform:uppercase}
+.modifier-group[data-tone="challenge"]{--mod-accent:#ffa498;--mod-bg:#2c1e1f}
+.modifier-group[data-tone="assist"]{--mod-accent:#a8d0f7;--mod-bg:#202733}
+.modifier-panel .modifier-card{width:100%;height:auto;min-height:74px;padding:8px;display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;column-gap:9px;min-width:0;text-align:left;border:1px solid color-mix(in srgb,var(--mod-accent) 28%,transparent);border-radius:9px;background:var(--mod-bg);color:var(--chrome-text,#ffecdb);box-shadow:none;white-space:normal;isolation:isolate}
+.modifier-card:hover:not(:disabled),.modifier-card[aria-pressed="true"]{border-color:var(--mod-accent)}
+.modifier-card[aria-pressed="true"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mod-accent) 60%,transparent);background:color-mix(in srgb,var(--mod-accent) 12%,var(--mod-bg))}
+.modifier-card:disabled{opacity:.52}
+.modifier-card-art{display:block;width:46px;height:46px;border-radius:6px;background:var(--mod-bg) center/cover no-repeat;grid-row:1/span 2}
+.modifier-card[data-mod="strict-timing"] .modifier-card-art{background-image:url("assets/modifiers/strict-timing.webp")}
+.modifier-card[data-mod="exact-holds"] .modifier-card-art{background-image:url("assets/modifiers/exact-holds.webp")}
+.modifier-card[data-mod="lenient-timing"] .modifier-card-art{background-image:url("assets/modifiers/lenient-timing.webp")}
+.modifier-card[data-mod="hold-assist"] .modifier-card-art{background-image:url("assets/modifiers/hold-assist.webp")}
+.modifier-card[data-mod="hp-off"] .modifier-card-art{background-image:url("assets/modifiers/hp-off.webp")}
+.modifier-card-text{display:grid;gap:3px;min-width:0}
+.modifier-card-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px;font-size:.81rem;line-height:1.2}
+.modifier-card-percent{color:var(--mod-accent);font-weight:770;white-space:nowrap}
+.modifier-card-desc,.modifier-foot{margin:0;color:var(--chrome-muted,#d8bca7);font-size:.72rem;line-height:1.36;overflow-wrap:anywhere}
+.modifier-foot:not(:empty){margin-top:12px}
+
+#multiplayerView .lobby-appearance{grid-column:1/-1;min-width:0;margin:0;padding:0;border:1px solid #9a775750;border-radius:12px;background:#282021}
+#multiplayerView .lobby-appearance summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;border-radius:inherit}
+#multiplayerView .lobby-appearance summary::-webkit-details-marker{display:none}
+#multiplayerView .lobby-appearance summary:hover{background:#ffdfb70a}
+#multiplayerView .lobby-appearance summary:focus-visible{outline:2px solid #ffe6ad;outline-offset:2px}
+#multiplayerView .lobby-appearance summary small{display:block;color:var(--lobby-muted,#d8bca7);font-size:.77rem;font-weight:450;margin-top:3px}
+#multiplayerView .lobby-appearance-chevron{color:var(--lobby-muted,#d8bca7);font-size:1.15rem;line-height:1;align-self:center}
+#multiplayerView .lobby-appearance[open] .lobby-appearance-chevron{transform:rotate(180deg)}
+#multiplayerView .lobby-appearance-body{padding:14px;border-top:1px solid #9a775735}
+#multiplayerView .lobby-appearance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:14px 18px}
+#multiplayerView .lobby-appearance-field{display:grid;gap:5px;min-width:0;align-content:start}
+#multiplayerView .lobby-appearance-field label{font-weight:650;font-size:.81rem}
+#multiplayerView .lobby-appearance-field :is(select,.pf-select,.pf-select-trigger){width:100%;max-width:100%;min-width:0}
+#multiplayerView .lobby-appearance-body #roomNoteSkinPreview:not([hidden]){margin-top:12px}
+#multiplayerView .lobby-appearance-body p{margin:10px 0 0}
+
+#modal .room-profile-fields:not([hidden]){display:grid;gap:7px;min-width:0}
+#modal .room-profile-fields+ .room-profile-fields:not([hidden]){margin-top:14px;padding-top:12px;border-top:1px solid var(--chrome-border,#92705970)}
+#modal .room-profile-fields label{font-size:.84rem;font-weight:650}
+#modal .room-profile-fields :is(input,.pf-select,.pf-select-trigger){width:100%;max-width:100%;min-width:0}
+#modal .room-profile-fields .modal-actions{margin-top:5px}
+#modal .room-profile-secondary{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#modal #roomCreateProfileError:empty{display:none}
+</style></head><body>
 <header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><div id="partyIndicatorHost" hidden></div><span id="rendererStatus" hidden></span></header>
 <main id="menu"><section id="landingView" class="pf-landing" aria-labelledby="landingTitle">
  <div class="pf-hero">
@@ -246,16 +305,28 @@
       <label for="roomMatchDifficulty">Your difficulty</label>
       <select id="roomMatchDifficulty"></select><p class="muted">Opponent difficulty: <span id="roomOpponentDifficulty"></span></p>
      </div>
-     <div class="lobby-fields">
-      <label for="roomNoteSkin">Your note skin</label>
-      <select id="roomNoteSkin"></select>
-      <img id="roomNoteSkinPreview" alt="" hidden><p id="roomSkinStatus" role="status">Only changes how notes look on your screen.</p>
-     </div>
-     <div class="lobby-fields gameplay-modifier-field gameplay-modifier-room">
-      <label for="roomGameplayModifier">Your timing modifier</label>
-      <select id="roomGameplayModifier" aria-describedby="roomGameplayModifierDetail"><option value="standard">Standard · no adjustment</option><option value="strict-timing">Strict timing · +3%</option><option value="lenient-timing">Lenient timing · −3%</option></select>
-      <p id="roomGameplayModifierDetail" class="gameplay-modifier-detail" role="status">Normal hit windows and no score adjustment.</p><p class="solo-life-lobby-note">Health gauge is available in solo only.</p>
-     </div>
+     <details id="roomGameplayModifiers" class="modifier-panel">
+ <summary><span>Gameplay modifiers</span><small data-mod-summary>100% score</small></summary>
+ <div class="modifier-body">
+  <div class="modifier-totals" role="status" aria-atomic="true"></div>
+  <div class="modifier-groups"></div>
+  <p class="modifier-foot"></p>
+ </div>
+</details>
+     <details id="roomAppearance" class="lobby-appearance">
+      <summary><span><strong>Your playfield</strong><small>View, notes, highway, background and judgments</small></span><span class="lobby-appearance-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="lobby-appearance-body">
+       <div class="lobby-appearance-fields">
+        <div class="lobby-appearance-field"><label for="roomView">Highway view</label><select id="roomView"></select></div>
+        <div class="lobby-appearance-field"><label for="roomHighwaySkin">Highway skin</label><select id="roomHighwaySkin"></select></div>
+        <div class="lobby-appearance-field"><label for="roomNoteSkin">Note skin</label><select id="roomNoteSkin" disabled><option>Loading…</option></select></div>
+        <div class="lobby-appearance-field"><label for="roomHudSkin">Judgment skin</label><select id="roomHudSkin" disabled><option>Loading…</option></select></div>
+        <div class="lobby-appearance-field"><label for="roomBackgroundSkin">Background</label><select id="roomBackgroundSkin" disabled><option>Loading…</option></select></div>
+       </div>
+       <img id="roomNoteSkinPreview" alt="Selected note skin" hidden>
+       <p id="roomSkinStatus">For this party only. Both highways use your view on your screen. The background stays local.</p>
+      </div>
+     </details>
     </div>
    </div>
    <div id="roomMapPicker" hidden>
@@ -410,17 +481,12 @@
 <button id="exportOsu" class="secondary chart-lab" hidden>Export osu!mania (.osz)</button>
 <button id="renameSong" type="button" class="secondary" hidden>Rename song</button>
 <button id="removeSong" class="secondary" hidden>Remove local song</button>
-</div></div><details id="soloGameplayModifiers" class="gameplay-modifier-solo" hidden>
- <summary><span>Gameplay modifiers</span><small id="soloHealthSummary">HP On</small></summary>
- <div class="gameplay-modifier-field">
-  <label for="soloGameplayModifier">Timing modifier</label>
-  <select id="soloGameplayModifier" aria-describedby="soloGameplayModifierDetail"><option value="standard">Standard · no adjustment</option><option value="strict-timing">Strict timing · +3%</option><option value="lenient-timing">Lenient timing · −3%</option></select>
-  <p id="soloGameplayModifierDetail" class="gameplay-modifier-detail" role="status">Normal hit windows and no score adjustment.</p>
- </div>
- <div class="gameplay-modifier-field solo-life-field">
-  <label for="soloLifeLimit">Health gauge</label>
-  <select id="soloLifeLimit" aria-describedby="soloLifeDetail"><option value="on" selected>HP On</option><option value="off">HP Off · −50% final score</option></select>
-  <p id="soloLifeDetail" class="gameplay-modifier-detail">In solo, hits recover HP and misses drain it. Easier difficulties are more forgiving. At 0% HP, the run ends.</p>
+</div></div><details id="soloGameplayModifiers" class="modifier-panel gameplay-modifier-solo" hidden>
+ <summary><span>Gameplay modifiers</span><small data-mod-summary>100% score</small></summary>
+ <div class="modifier-body">
+  <div class="modifier-totals" role="status" aria-atomic="true"></div>
+  <div class="modifier-groups"></div>
+  <p class="modifier-foot"></p>
  </div>
 </details><footer class="underplay track-selection-footer" id="playHint">SPACE to start · ESC for settings</footer></div></aside></div><section id="scoreView" hidden><div class="score-top"><h2>Run history</h2><button id="replayPresetButton" type="button" class="secondary" aria-haspopup="dialog"><span data-wordmark="edit-replay-look"><span class="word-copy">Edit replay look</span></span></button><p class="muted">History is local to this browser. Scores and replays are stored separately.</p></div><section id="videoExports" class="video-results" aria-label="Video exports" hidden>
  <div id="latestVideo" hidden>
@@ -500,7 +566,13 @@
         <p>Accuracy tracks judgments, not hold completion. If all 100 heads are Marvelous but you drop one hold early, that hold earns 750 raw points instead of 1,000. You get 99,750 out of 100,000 raw points: <strong>997,500 base score at 100% accuracy</strong>. With no score adjustments, that’s an SS rank, not SSS.</p>
         <h3>Solo ranks use your final score</h3>
         <p>SSS starts at <strong>1,000,000</strong>, SS at <strong>995,000</strong>, and S at <strong>980,000</strong>. The other cutoffs are A <strong>920,000</strong>, B <strong>850,000</strong>, C <strong>750,000</strong>, D <strong>600,000</strong>, and E <strong>450,000</strong>. Below that is F.</p>
-        <p>Score adjustments count toward your solo rank. HP Off cuts your final score by <strong>50%</strong> and caps the rank at E. Strict Timing narrows every hit window by <strong>25%</strong> and adds <strong>3%</strong> of your base score, so a flawless run reaches <strong>1,030,000</strong> with HP On. Lenient Timing widens every window by <strong>25%</strong> and subtracts <strong>3%</strong>, capping the solo score at <strong>970,000</strong> with HP On. Multiplayer ranks still use accuracy: SSS at <strong>100%</strong>, SS at <strong>99.5%</strong>, and S at <strong>98%</strong>.</p>
+        <p>Open <strong>Gameplay modifiers</strong> before playing. Red cards make the run harder and raise its score cap; blue cards help you play and lower it. The panel shows your score multiplier, perfect-run score, and highest possible rank.</p>
+        <ul>
+          <li><strong>Strict Timing:</strong> hit windows <strong>25% narrower</strong>, score <strong>+3%</strong>. <strong>Lenient Timing:</strong> windows <strong>25% wider</strong>, score <strong>−3%</strong>.</li>
+          <li><strong>Exact Holds:</strong> you can release up to <strong>40 ms</strong> before the end instead of <strong>75 ms</strong>, score <strong>+2%</strong>. <strong>Hold Assist:</strong> up to <strong>110 ms</strong> early, score <strong>−2%</strong>. A release outside this window still drops the hold bonus without breaking combo.</li>
+          <li>On charts with holds, one timing card and one hold card can be combined. Their score percentages add; <strong>+3%</strong> and <strong>+2%</strong> raise the cap to <strong>1,050,000</strong>. In solo, <strong>HP Off</strong> halves the result after those adjustments.</li>
+        </ul>
+        <p>Solo ranks use the final score. Multiplayer ranks still use accuracy: SSS at <strong>100%</strong>, SS at <strong>99.5%</strong>, and S at <strong>98%</strong>. In duels the panel also shows maximum match points, including your difficulty bonus.</p>
         <h3>Health in solo</h3>
         <p>HP is on by default in Free Play and Campaign. Hits restore HP, and a Miss costs <strong>4% on Easy, 6% on Normal, 8% on Hard, or 10% on Expert</strong>. Easier charts are more forgiving. At zero HP the run ends; HP Off makes it possible to finish without failing, at half the final score.</p>
         <h3>Difficulty in solo and online</h3>
@@ -527,7 +599,7 @@
     <div class="guide-topics">
       <div class="guide-topics-column">
         <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Clear the three Starter tracks to unlock more campaigns. Medals unlock themed cosmetics.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><span>Open Campaign</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
-        <div class="guide-topic-card"><details><summary>Play with a friend</summary><p>Create a private Multiplayer room, share the six-character code, pick a chart, and ready up. Play a duel or progress through Campaign together.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
+        <div class="guide-topic-card"><details><summary>Play with a friend</summary><p>Create a private Multiplayer room, share the six-character code, pick a chart, and ready up. Play a duel or progress through Campaign together. When the lobby switches to Campaign Co-op, each player can choose or create a Campaign profile right there.</p><p>Open <strong>Your playfield</strong> in the lobby to choose your view, note skin, highway, background, and judgments for the party. Both highways follow your view on your screen.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Create &amp; import charts</summary><p>For your own audio, choose <strong>Import or generate</strong> in Free Play. In <strong>Chart Studio → Chart Library</strong>, use the same search and filters as Free Play. Pick a difficulty to edit a copy in the experimental manual editor. You can also import or export compatible osu!mania 4K maps.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Chart Studio" title="Open Chart Studio" data-guide-jump="studio"><span>Open Chart Studio</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Controls &amp; timing</summary><p>Set your key or gamepad bindings in <strong>Options → Controls</strong>. Open Timing for scroll speed or to calibrate audio and visuals.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Controls settings" title="Open Controls settings" data-guide-jump="controls"><span>Open Controls settings</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
       </div>
@@ -540,7 +612,7 @@
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.56 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.57 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -557,4 +629,4 @@
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=5d2b4b7bc7679756"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=ea62843e323a3f9c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script></body></html>

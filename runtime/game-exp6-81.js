@@ -984,12 +984,121 @@ function mountPartyNotices(root) {
 
 // src/gameplay-modifiers.js
 var RAW_MAX = 1e6;
-var make = (id, label2, description, windowScale, scorePercent) => Object.freeze({ id, label: label2, description, windowScale, scorePercent });
-var GAMEPLAY_MODIFIERS = Object.freeze({
-  standard: make("standard", "Standard", "Normal timing windows and scoring.", 1, 0),
-  "strict-timing": make("strict-timing", "Strict timing", "Every hit window is 25% narrower (Marvelous: ±18.75 ms instead of ±25 ms). Adds 3% of your base score.", 0.75, 3),
-  "lenient-timing": make("lenient-timing", "Lenient timing", "Every hit window is 25% wider (Marvelous: ±31.25 ms instead of ±25 ms). Subtracts 3% of your base score.", 1.25, -3)
-});
+const TIMING_CARDS = [
+  { id: "strict-timing", label: "Strict Timing", description: "25% narrower hit windows.", windowScale: .75, scorePercent: 3 },
+  { id: "lenient-timing", label: "Lenient Timing", description: "25% wider hit windows.", windowScale: 1.25, scorePercent: -3 }
+];
+const HOLD_CARDS = [
+  { id: "exact-holds", label: "Exact Holds", description: "Release at most 40 ms early (normally 75 ms).", releaseGrace: .040, scorePercent: 2 },
+  { id: "hold-assist", label: "Hold Assist", description: "Release up to 110 ms early (normally 75 ms).", releaseGrace: .110, scorePercent: -2 }
+];
+const HP_OFF_CARD = { id: "hp-off", label: "HP Off", description: "Finish the track even if you run out of HP.", scorePercent: -50 };
+const MODIFIER_VERSION = 2;
+var GAMEPLAY_MODIFIERS = Object.freeze(Object.fromEntries([null, ...TIMING_CARDS].flatMap(timing => [null, ...HOLD_CARDS].map(hold => {
+  const active = [timing, hold].filter(Boolean);
+  const id = active.map(card => card.id).join("+") || "standard";
+  return [id, Object.freeze({ id, label: active.map(card => card.label).join(" + ") || "Standard",
+    windowScale: timing?.windowScale ?? 1, releaseGrace: hold?.releaseGrace ?? .075,
+    scorePercent: active.reduce((sum, card) => sum + card.scorePercent, 0), timing: timing?.id ?? "", hold: hold?.id ?? "" })];
+}))));
+function chartHasHolds(chart) {
+  return Boolean(chart?.notes?.some(note => Number.isFinite(note.end) && note.end > note.t));
+}
+function holdModifierForChart(id, hasHolds) {
+  const mode = GAMEPLAY_MODIFIERS[gameplayModifier(id)];
+  return hasHolds || !mode.hold ? mode.id : mode.timing || "standard";
+}
+function holdDifficulties(charts) {
+  return Object.keys(charts).filter(level => chartHasHolds(charts[level]));
+}
+function modifierCardChoice(id, card) {
+  const current = GAMEPLAY_MODIFIERS[gameplayModifier(id)];
+  const timing = TIMING_CARDS.some(c => c.id === card);
+  const field = timing ? "timing" : "hold";
+  return gameplayModifier([timing ? (current[field] === card ? "" : card) : current.timing,
+    timing ? current.hold : (current[field] === card ? "" : card)].filter(Boolean).join("+"));
+}
+function modifierPercent(p) {
+  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`;
+}
+function mountModifierCards(root, { solo = false, change } = {}) {
+  if (!root) return { update() {} };
+  const totals = root.querySelector(".modifier-totals"), summary = root.querySelector("[data-mod-summary]"),
+    foot = root.querySelector(".modifier-foot"), groups = root.querySelector(".modifier-groups");
+  let state = {};
+  const cards = new Map();
+  for (const [tone, title, rows] of [
+    ["challenge", "Challenges", [TIMING_CARDS[0], HOLD_CARDS[0]]],
+    ["assist", "Assists", [TIMING_CARDS[1], HOLD_CARDS[1], ...(solo ? [HP_OFF_CARD] : [])]]
+  ]) {
+    const group = document.createElement("section"), heading = document.createElement("h3");
+    group.className = "modifier-group";
+    group.dataset.tone = tone;
+    heading.textContent = title;
+    group.append(heading);
+    for (const card of rows) {
+      const button = document.createElement("button"), art = document.createElement("span"), copy = document.createElement("span"),
+        header = document.createElement("span"), name = document.createElement("strong"), percent = document.createElement("span"), desc = document.createElement("span");
+      button.type = "button";
+      button.className = "modifier-card";
+      button.dataset.mod = card.id;
+      art.className = "modifier-card-art";
+      art.setAttribute("aria-hidden", "true");
+      copy.className = "modifier-card-text";
+      header.className = "modifier-card-heading";
+      name.textContent = card.label;
+      percent.className = "modifier-card-percent";
+      percent.textContent = modifierPercent(card.scorePercent);
+      desc.className = "modifier-card-desc";
+      desc.textContent = card.description;
+      header.append(name, percent);
+      copy.append(header, desc);
+      button.append(art, copy);
+      button.onclick = () => {
+        if (button.disabled) return;
+        if (card.id === HP_OFF_CARD.id) change(state.modifier, !state.noFail);
+        else change(modifierCardChoice(state.modifier, card.id), Boolean(state.noFail));
+      };
+      group.append(button);
+      cards.set(card.id, button);
+    }
+    groups.append(group);
+  }
+  return { update(next) {
+    state = next;
+    const mode = GAMEPLAY_MODIFIERS[gameplayModifier(next.modifier)], noFail = solo && Boolean(next.noFail);
+    const cap = solo ? soloFinalScore(RAW_MAX, mode.id, noFail) : modifierAdjustedScore(RAW_MAX, mode.id);
+    const rank = solo ? soloScoreRank(cap) : songRank(100);
+    const pct = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(cap / 10000);
+    textIfChanged(summary, pct + "% score");
+    const parts = [[pct + "%", "score"], ["", "Max score: " + numberFormat.format(cap)], ["", "Max rank: " + rank]];
+    if (!solo && next.duel && next.difficulty) parts.push(["", "Max match points: " + numberFormat.format(versusPoints(RAW_MAX, next.difficulty, mode.id))]);
+    const key = JSON.stringify(parts);
+    if (totals.dataset.values !== key) {
+      totals.dataset.values = key;
+      totals.replaceChildren(...parts.map(([emphasis, text]) => {
+        const part = document.createElement("span"), strong = document.createElement("strong");
+        if (emphasis) {
+          strong.textContent = emphasis;
+          part.append(strong, " " + text);
+        } else {
+          const index = text.indexOf(": ");
+          strong.textContent = text.slice(index + 2);
+          part.append(text.slice(0, index + 2), strong);
+        }
+        return part;
+      }));
+    }
+    for (const [id, button] of cards) {
+      const locked = (next.hasHolds === false || !solo && !next.holds) && HOLD_CARDS.some(card => card.id === id);
+      button.disabled = Boolean(next.disabled || locked);
+      button.setAttribute("aria-pressed", String(id === HP_OFF_CARD.id ? noFail : id === mode.timing || id === mode.hold));
+    }
+    textIfChanged(foot, next.hasHolds === false ? "Hold modifiers need a chart with holds." : solo ? "One timing card and one hold card can be combined. HP Off halves the adjusted score." :
+      next.holds ? "One timing card and one hold card can be combined. Rank is based on accuracy." :
+      "Both players need this update to use hold modifiers. Rank is based on accuracy.");
+  } };
+}
 function gameplayModifier(id) {
   return typeof id === "string" && Object.hasOwn(GAMEPLAY_MODIFIERS, id) ? id : "standard";
 }
@@ -1374,7 +1483,6 @@ function negotiateEmptyPressScoring(peer) {
 }
 var CHORD_GRACE = 8e-3;
 var HOLD_HEAD_SCORE_SHARE = 0.75;
-var HOLD_RELEASE_GRACE = 0.075;
 var HOLD_REGRIP_GRACE = 0.14;
 var windowsByModifier = Object.fromEntries(Object.values(GAMEPLAY_MODIFIERS).map(({ id, windowScale }) => [
   id,
@@ -1383,6 +1491,7 @@ var windowsByModifier = Object.fromEntries(Object.values(GAMEPLAY_MODIFIERS).map
 var JudgeEngine = class {
   #windows;
   #missWindow;
+  #releaseGrace;
   constructor(chart, { modifier, holdScoring = HOLD_SCORING, emptyPressScoring = null } = {}) {
     this.holdScoring = holdScoring === HOLD_SCORING ? HOLD_SCORING : null;
     this.emptyPressScoring = normalizeEmptyPressScoring(emptyPressScoring);
@@ -1391,6 +1500,7 @@ var JudgeEngine = class {
     this.lastEmptyPress = -Infinity;
     const id = gameplayModifier(modifier);
     this.#windows = windowsByModifier[id];
+    this.#releaseGrace = GAMEPLAY_MODIFIERS[id].releaseGrace;
     this.#missWindow = id === "standard" ? MISS_WINDOW : this.#windows.at(-1)[1];
     this.notes = chart.notes.map((n) => ({ ...n, state: 0 }));
     this.lanes = Array.from({ length: 4 }, (_, i) => this.notes.filter((n) => n.lane === i));
@@ -1513,7 +1623,7 @@ var JudgeEngine = class {
   release(lane, t) {
     const n = this.holds[lane];
     if (!n || n.regrip != null) return null;
-    return this.settle(lane, t >= n.end - HOLD_RELEASE_GRACE - 1e-9);
+    return this.settle(lane, t >= n.end - this.#releaseGrace - 1e-9);
   }
   resume(t, pressed2) {
     for (let lane = 0; lane < 4; lane++) {
@@ -4570,12 +4680,13 @@ function validResult(r) {
 var STANDARD_MODIFIER = "standard";
 var recognizedWireModifier = (value) => value === void 0 ? STANDARD_MODIFIER : typeof value === "string" && gameplayModifier(value) === value ? value : null;
 function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLoaded, onProgress, onReplay, onAbort, waitWritable: waitWritable2 }) {
-  let key = null, difficulty = null, opponentDifficulty = null, modifier = STANDARD_MODIFIER, opponentModifier = STANDARD_MODIFIER, peerModifiers = false, allowed = /* @__PURE__ */ new Set(), local = false, remote = false, round = null, serial = 0, lastId = 0, probes = null, roleEpoch = 0;
+  let key = null, difficulty = null, opponentDifficulty = null, modifier = STANDARD_MODIFIER, opponentModifier = STANDARD_MODIFIER, peerModifiers = false, peerHoldModifiers = false, allowed = /* @__PURE__ */ new Set(), local = false, remote = false, round = null, serial = 0, lastId = 0, probes = null, roleEpoch = 0;
   const change = (extra) => onChange({
     difficulty,
     opponentDifficulty,
     modifier,
     opponentModifier,
+    peerHoldModifiers,
     local,
     remote,
     running: round != null,
@@ -4587,7 +4698,7 @@ function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLo
   });
   const emit = (op, rest = {}) => send({ kind: "match", party: 2, key, op, ...roleEpoch ? { roleEpoch } : {}, ...rest });
   const tell = () => {
-    if (key && difficulty) emit("ready", { after: lastId, difficulty, modifier, value: local });
+    if (key && difficulty) emit("ready", { after: lastId, difficulty, modifier, modifierVersion: MODIFIER_VERSION, value: local });
   };
   function stopProbes() {
     if (!probes) return;
@@ -4611,14 +4722,16 @@ function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLo
       onStart({ id, difficulty, opponentDifficulty, modifier, opponentModifier, deadline });
     }
   }
-  function select(nextKey, nextDifficulty, allowedLevels = levels2, nextModifier) {
+  let holdLevels = null;
+  function select(nextKey, nextDifficulty, allowedLevels = levels2, nextModifier, levelsWithHolds = null) {
     if (!validKey(nextKey)) throw Error("Invalid map version.");
     if (round) abort();
     settle();
     allowed = new Set((Array.isArray(allowedLevels) || allowedLevels instanceof Set ? [...allowedLevels] : []).filter((level) => levels2.has(level)));
     key = nextKey;
     difficulty = allowed.has(nextDifficulty) ? nextDifficulty : allowed.values().next().value ?? null;
-    if (nextModifier !== void 0) modifier = gameplayModifier(nextModifier);
+    holdLevels = levelsWithHolds === null ? null : new Set(levelsWithHolds);
+    modifier = holdModifierForChart(nextModifier ?? modifier, !holdLevels || holdLevels.has(difficulty));
     opponentDifficulty = null;
     opponentModifier = STANDARD_MODIFIER;
     peerModifiers = false;
@@ -4661,13 +4774,14 @@ function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLo
     if (round && !end()) return;
     stopProbes();
     difficulty = level;
+    modifier = holdModifierForChart(modifier, !holdLevels || holdLevels.has(level));
     local = false;
     tell();
     change();
   }
   function configureModifier(value) {
     const next = recognizedWireModifier(value);
-    if (value === void 0 || !next || next === modifier) return;
+    if (value === void 0 || !next || next === modifier || GAMEPLAY_MODIFIERS[next].hold && (!peerHoldModifiers || holdLevels && !holdLevels.has(difficulty))) return;
     if (round && !end()) return;
     stopProbes();
     modifier = next;
@@ -4729,11 +4843,12 @@ function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLo
     }
     if (m.op === "ready" && !round && m.after === lastId && allowed.has(m.difficulty) && typeof m.value === "boolean") {
       const receivedModifier = recognizedWireModifier(m.modifier);
-      if (!receivedModifier) return;
+      if (!receivedModifier || receivedModifier !== holdModifierForChart(receivedModifier, !holdLevels || holdLevels.has(m.difficulty))) return;
       if (!m.value || opponentDifficulty !== m.difficulty || opponentModifier !== receivedModifier) stopProbes();
       opponentDifficulty = m.difficulty;
       opponentModifier = receivedModifier;
       peerModifiers = m.modifier !== void 0;
+      peerHoldModifiers = m.modifierVersion === MODIFIER_VERSION;
       remote = m.value;
       change();
       return;
@@ -4836,6 +4951,7 @@ function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLo
     modifier = STANDARD_MODIFIER;
     opponentModifier = STANDARD_MODIFIER;
     peerModifiers = false;
+    peerHoldModifiers = false;
     allowed.clear();
     lastId = 0;
     serial = 0;
@@ -5543,10 +5659,11 @@ function createRoomTrackExchange(channel, { role, party = false, canOffer = () =
 }
 
 // src/multiplayer-room.js
-function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = () => [], packTrack, findRoomTrack, prepareMatch, startMatch, onPeerResult, onPeerProgress, onPeerReplay, onPeerDisconnect, onPeerAbort, onPartyChange, onPartyNotice, getTrackCover = async () => null, trackThumbnail = () => "", onMapChosen, onNextSong, canContinueCampaign = () => false, getNickname = () => "" } = {}) {
+function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = () => [], packTrack, findRoomTrack, prepareMatch, startMatch, onPeerResult, onPeerProgress, onPeerReplay, onPeerDisconnect, onPeerAbort, onPartyChange, onPartyNotice, onLobbyMode, getTrackCover = async () => null, trackThumbnail = () => "", onMapChosen, onNextSong, canContinueCampaign = () => false, getNickname = () => "" } = {}) {
   const q = (id) => root.querySelector("#" + id);
-  const modifierSelect = q("roomGameplayModifier"), modifierDetail = q("roomGameplayModifierDetail");
-  if (modifierSelect) modifierSelect.replaceChildren(...Object.values(GAMEPLAY_MODIFIERS).map((option) => new Option(option.label + (option.scorePercent ? " \xB7 " + (option.scorePercent > 0 ? "+" : "") + option.scorePercent + "%" : ""), option.id)));
+  const roomModifiers = mountModifierCards(q("roomGameplayModifiers"), { change(next) {
+    if (match && map && !roomBusy()) match.configureModifier?.(next);
+  } });
   let peer = null, exchange = null, epoch = 0, role = null, match = null, map = null, prepared = null, opponent = null;
   const urls2 = /* @__PURE__ */ new Set(), covers = /* @__PURE__ */ new Map();
   let leaderRole = "host", lobbyPolicy = "host", handoff = null, handoffTimer = null;
@@ -5885,6 +6002,10 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       }
       return true;
     }
+    if (op === "play-mode") {
+      if (["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
+      return true;
+    }
     if (handleQueue(op, m)) return true;
     if (op === "policy") {
       if (leaderRole === "guest" && !handoff && ["host", "both"].includes(m.value)) {
@@ -6204,12 +6325,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       q("roomStart").hidden = leaderRole !== "host";
       q("roomStart").disabled = !(local && remote) || roomBusy();
       q("roomMatchDifficulty").disabled = roomBusy();
-      if (modifierSelect) {
-        const mode = GAMEPLAY_MODIFIERS[gameplayModifier(modifier ?? modifierSelect.value)];
-        modifierSelect.value = mode.id;
-        modifierSelect.disabled = roomBusy();
-        if (modifierDetail) modifierDetail.textContent = mode.description;
-      }
+      roomModifiers.update({ modifier, holds: roomState.peerHoldModifiers, disabled: roomBusy(), difficulty, hasHolds: chartHasHolds(map?.charts[difficulty]), duel: map?.kind !== "coop" });
       q("roomSendTrack").disabled = !downloadPeer || roomBusy() || !roomDifficulties(selectedSong()).length;
       q("roomSendPack").disabled = !downloadPeer || roomBusy();
       const leader = leaderRole === "host", open2 = connected();
@@ -6368,7 +6484,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       map = before?.map ?? null;
       mapFile2 = before?.file ?? null;
       selectedKey = before?.key ?? null;
-      if (map && selectedKey) match.select(selectedKey, renderMap(before.level), Object.keys(map.charts));
+      if (map && selectedKey) match.select(selectedKey, renderMap(before.level), Object.keys(map.charts), undefined, holdDifficulties(map.charts));
       q("roomMatch").hidden = !map;
       refreshCovers();
       updateControls();
@@ -6512,7 +6628,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
           peerHasMap = true;
           map = { ...received, kind: meta.choice?.kind === "coop" ? "coop" : "duel", trackId: meta.choice?.trackId || "" };
           const level = renderMap(meta.choice?.slot);
-          match.select(key, level, Object.keys(map.charts));
+          match.select(key, level, Object.keys(map.charts), undefined, holdDifficulties(map.charts));
           receiveBusy = false;
           if (meta.proposalId && leaderRole === "host") {
             remoteProposal = null;
@@ -6940,7 +7056,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       prepared = null;
       opponent = null;
       const requested = renderMap(level);
-      match.select(key, requested, Object.keys(map.charts));
+      match.select(key, requested, Object.keys(map.charts), undefined, holdDifficulties(map.charts));
       onMapChosen?.();
       status(fromDirect ? "Song proposed. Waiting for the host to confirm." : "Song selected. Waiting for your friend to load it.");
       return true;
@@ -6977,9 +7093,6 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     if (!match || !map || roomBusy()) return;
     prepared = null;
     match.configure(q("roomMatchDifficulty").value);
-  };
-  if (modifierSelect) modifierSelect.onchange = () => {
-    if (match && map && !roomBusy()) match.configureModifier?.(gameplayModifier(modifierSelect.value));
   };
   q("roomReady").onclick = () => void action(async () => {
     if (!match || !map || roomBusy()) return;
@@ -7118,6 +7231,13 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       advanceNext();
     },
     acceptPartyNotice: () => reviewDownload(),
+    shareLobbyMode(mode) {
+      if (!connected() || roomState.running || !["duel", "coop"].includes(mode)) return;
+      try {
+        sendLobby("play-mode", { mode });
+      } catch {
+      }
+    },
     refreshLibrary() {
       if (connected()) {
         availableSongs = listTracks();
@@ -30356,7 +30476,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   if (!raw || typeof raw !== "object") return null;
   const trackId = trim(raw.trackId, 512), difficulty = trim(raw.difficulty ?? raw.diff, 32), title2 = trim(raw.title, 200) || trim(trackId, 200) || "Unknown song";
   const modifier = gameplayModifier(raw.settings?.modifier);
-  const score = clamp7(raw.score, 0, modifier === "strict-timing" ? 103e4 : 1e6, NaN), accuracy = clamp7(raw.accuracy, 0, 100, NaN);
+  const score = clamp7(raw.score, 0, Math.max(RAW_MAX, modifierAdjustedScore(RAW_MAX, modifier)), NaN), accuracy = clamp7(raw.accuracy, 0, 100, NaN);
   const timestamp = raw.date == null ? isNew ? Date.now() : NaN : new Date(raw.date).getTime();
   if (!trackId || !difficulty || !Number.isFinite(timestamp) || !Number.isFinite(score) || !Number.isFinite(accuracy)) return null;
   const date = new Date(timestamp).toISOString();
@@ -35925,11 +36045,12 @@ var settings = makeSettings({
     songPreview.refresh();
     updateBannerPreview();
     syncControlBadges();
+    if (partyInfo && (!game || game.ended)) void refreshRoomSkinOptions();
     if (game && !game.ended) game.clock?.setMonitorVolume(store.settings.volume);
     if (game && !game.ended) {
       syncLiveScrollSpeed(game);
       if (game.online) {
-        const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance);
+        const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance, false, game.online.look);
         game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin,
           hallway: updated.hallway, backgroundSkin: updated.backgroundSkin, backgroundId: updated.backgroundId };
         $("game").dataset.hallway = updated.hallway;
@@ -36585,29 +36706,22 @@ $("trackMoreOptions").onclick = () => {
 };
 var multiplayerDraft = showMultiplayerDraft(window.location);
 var soloGameplayModifier = "standard";
-var soloModifierSelect = $("soloGameplayModifier");
-soloModifierSelect?.replaceChildren(...Object.values(GAMEPLAY_MODIFIERS).map((option) => new Option(modifierLabel(option.id), option.id)));
-if (soloModifierSelect) soloModifierSelect.onchange = () => {
-  soloGameplayModifier = gameplayModifier(soloModifierSelect.value);
-  set("soloGameplayModifierDetail", GAMEPLAY_MODIFIERS[soloGameplayModifier].description);
-};
-const soloHealthSelect = $("soloLifeLimit");
-if (soloHealthSelect) {
-  soloHealthSelect.value = store.settings.soloHealthEnabled ? "on" : "off";
-  const paintHealthSummary = () => {
-    const on = soloHealthSelect.value === "on";
-    set("soloHealthSummary", on ? "HP On" : "HP Off · −50% score");
-    set("soloLifeDetail", on
-      ? "Hits restore HP and misses drain it. Easier difficulties are more forgiving. At 0% HP, the run ends."
-      : "You can finish even with no HP. Your final score is reduced by 50% after timing adjustments, so the highest solo rank is E.");
-  };
-  paintHealthSummary();
-  soloHealthSelect.addEventListener("change", () => {
-    store.settings.soloHealthEnabled = soloHealthSelect.value !== "off";
-    paintHealthSummary();
+const soloModifiers = mountModifierCards($("soloGameplayModifiers"), { solo: true, change(modifier, noFail) {
+  if (selected && !chartHasHolds(selected.charts?.[diff])) {
+    const hold = GAMEPLAY_MODIFIERS[soloGameplayModifier].hold, timing = GAMEPLAY_MODIFIERS[modifier].timing;
+    soloGameplayModifier = gameplayModifier([timing, hold].filter(Boolean).join("+"));
+  } else soloGameplayModifier = modifier;
+  if (store.settings.soloHealthEnabled !== !noFail) {
+    store.settings.soloHealthEnabled = !noFail;
     save();
-  });
+  }
+  updateSoloModifiers();
+} });
+function updateSoloModifiers() {
+  const hasHolds = !selected || chartHasHolds(selected.charts?.[diff]);
+  soloModifiers.update({ modifier: holdModifierForChart(soloGameplayModifier, hasHolds), hasHolds, noFail: !store.settings.soloHealthEnabled });
 }
+updateSoloModifiers();
 function soloFinalScore(raw, modifier, noFail) {
   const score = modifierAdjustedScore(raw, modifier);
   return noFail === true ? Math.round(score / 2) : score;
@@ -36624,7 +36738,24 @@ var partyInfo = null;
 var pendingPartyRun = null;
 var partyLobbyMode = "duel";
 var lastPartyOffer = null;
-var partyNoteSkin = null;
+var partyLook = {};
+function partyLookMode(direction) {
+  return direction === "perspective" ? "perspective" : "flat";
+}
+function partyLookDirection() {
+  return normalizeScrollDirection(partyLook.direction ?? store.settings.direction);
+}
+function getPartyLook() {
+  const direction = partyLookDirection();
+  const mode = partyLookMode(direction);
+  return {
+    ...(partyLook.direction && { direction }),
+    noteSkin: partyLook[mode + "Note"] ?? (partyLook.direction ? $("roomNoteSkin").value || undefined : undefined),
+    highwaySkin: partyLook[mode + "Highway"] ?? (partyLook.direction ? $("roomHighwaySkin").value || undefined : undefined),
+    hudSkin: partyLook.hud,
+    backgroundSkin: partyLook.background
+  };
+}
 var roomSkinRevision = 0;
 var partyNoticeRoot = $("partyNotices");
 var partyNotices = partyNoticeRoot ? mountPartyNotices(partyNoticeRoot) : null;
@@ -36678,12 +36809,16 @@ function updateParty(info) {
   if (wasConnected !== Boolean(info)) {
     if (info) void refreshRoomSkinOptions();
     else {
-      partyNoteSkin = null;
+      partyLook = {};
       roomSkinRevision++;
+      $("roomAppearance").open = false;
+      $("roomNoteSkinPreview").hidden = true;
     }
   }
   if (!info) {
     partyLobbyMode = "duel";
+    coopProfilePromptPending = false;
+    if (modal.open && $("roomChooseProfileTitle")) closeModal();
     lastPartyOffer = null;
     mapPickerOpen = false;
     coopStageId = "";
@@ -36691,7 +36826,7 @@ function updateParty(info) {
   }
   const offer = info?.offeredTitle && info?.kind ? info.kind + "|" + info.offeredTitle : null;
   if (offer && offer !== lastPartyOffer) {
-    partyLobbyMode = info.kind === "coop" ? "coop" : "duel";
+    setPartyLobbyMode(info.kind, { fromPeer: true });
     mapPickerOpen = false;
   }
   lastPartyOffer = offer;
@@ -36712,45 +36847,72 @@ function campaignPartyAccess(track, slot) {
   return Boolean(slot && campaignStageUnlocked(track, publishedChapters(tracks), cleared));
 }
 async function refreshRoomSkinOptions() {
-  const select = $("roomNoteSkin"), preview2 = $("roomNoteSkinPreview");
-  if (!select || !partyInfo) return;
+  if (!partyInfo) return;
+  const panel = $("roomAppearance"), view = $("roomView"), notes = $("roomNoteSkin"), hud = $("roomHudSkin"),
+    highway = $("roomHighwaySkin"), background = $("roomBackgroundSkin"), preview = $("roomNoteSkinPreview");
   const token = ++roomSkinRevision;
-  select.disabled = true;
-  const [official2, customSkins] = await Promise.all([listSkins().catch(() => [{ id: "arrow-neon", name: "Arrow Neon" }]), listManiaSkins().catch(() => [])]);
+  [view, notes, hud, highway, background].forEach((select) => select.disabled = true);
+  const [builtIn, local] = await Promise.all([
+    listSkins().catch(() => [{ id: "arrow-neon", name: "Arrow Neon" }]),
+    listManiaSkins().catch(() => [])
+  ]);
   if (!partyInfo || token !== roomSkinRevision) return;
-  const perspective = store.settings.direction === "perspective";
-  const skins = [...official2, ...customSkins].filter((skin) => perspective ? notesRequirePerspective(skin.id) : !skin.procedural && campaignSkinSelectable(store, skin.id, "notes"));
-  const wanted = partyNoteSkin ?? compatibleNotes(store.settings.skinId, store.settings.direction);
-  const initial = skins.some((skin) => skin.id === wanted) ? wanted : perspective ? DEFAULT_3D_NOTES : "arrow-neon";
-  select.replaceChildren(...skins.map((skin) => new Option(skin.name, skin.id)));
-  select.value = initial;
-  select.disabled = false;
-  async function renderSkin() {
-    const target = select.value, version = ++roomSkinRevision;
-    if (preview2) preview2.hidden = true;
-    const skin = await loadSkin(target).catch(() => null);
-    if (version !== roomSkinRevision || !partyInfo || !skin || !preview2) return;
-    const collection = document.createElement("div"), image2 = document.createElement("canvas");
-    drawPreview(collection, skin);
-    image2.width = 144;
-    image2.height = 36;
-    const ctx2 = image2.getContext("2d");
-    for (const [i, tile] of [...collection.children].entries()) ctx2.drawImage(tile, i * 36, 0, 36, 36);
-    preview2.src = image2.toDataURL();
-    preview2.hidden = false;
-  }
-  select.onchange = async () => {
-    const desired = select.value, previous = partyNoteSkin ?? initial;
-    if (notesRequirePerspective(desired) && store.settings.direction !== "perspective") {
-      select.value = previous;
-      if (!await confirmStarterPerspective() || !partyInfo || game || busy) return;
-    }
-    partyNoteSkin = desired;
-    select.value = desired;
-    set("roomSkinStatus", notesRequirePerspective(desired) ? "Uses Perspective for your playfield in this party." : "Applies to your playfield in this party.");
-    void renderSkin();
+  const items = [...builtIn, ...local];
+  const label = (item) => item.native ? "Minimal (legacy)" : item.name + (item.local ? " · local" : "");
+  const allowed = (id, role) => campaignSkinSelectable(store, id, role);
+  const setOptions = (select, options, value, fallback) => {
+    select.replaceChildren(...options.map(([id, name]) => new Option(name, id)));
+    select.value = options.some(([id]) => id === value) ? value : options.some(([id]) => id === fallback) ? fallback : options[0]?.[0] ?? "";
+    select.disabled = !select.options.length;
+    refreshSelectMenus(select);
   };
-  void renderSkin();
+  let previewRequest = 0;
+  async function renderNotes() {
+    const target = notes.value, request = ++previewRequest;
+    preview.hidden = true;
+    if (!panel.open || !target) return;
+    const skin = await loadSkin(target).catch(() => null);
+    if (!partyInfo || token !== roomSkinRevision || !panel.open || request !== previewRequest || !skin) return;
+    const collection = document.createElement("div"), canvas = document.createElement("canvas");
+    drawPreview(collection, skin);
+    canvas.width = 144;
+    canvas.height = 36;
+    const ctx = canvas.getContext("2d");
+    for (const [i, tile] of [...collection.children].entries()) ctx.drawImage(tile, i * 36, 0, 36, 36);
+    preview.src = canvas.toDataURL();
+    preview.hidden = false;
+  }
+  function renderView() {
+    const direction = partyLookDirection(), mode = partyLookMode(direction), perspective = mode === "perspective";
+    const noteOptions = items.filter((item) => perspective ? notesRequirePerspective(item.id) : !item.procedural && !notesRequirePerspective(item.id) && allowed(item.id, "notes"));
+    const wanted = perspective
+      ? store.settings.direction === "perspective" ? compatibleNotes(store.settings.skinId, direction) : store.settings.trackOptions3DNoteSkin ?? DEFAULT_3D_NOTES
+      : compatibleNotes(store.settings.skinId, direction);
+    setOptions(notes, noteOptions.map((item) => [item.id, label(item)]), partyLook[mode + "Note"] ?? wanted, perspective ? DEFAULT_3D_NOTES : "arrow-neon");
+    const deck = perspective
+      ? store.settings.direction === "perspective" ? store.settings.highwaySkin : perspectiveHighway(store)
+      : store.settings.direction === "perspective" ? store.settings.flatHighwaySkin : store.settings.highwaySkin;
+    setOptions(highway, Object.entries(HIGHWAY_SKINS).filter(([id]) => allowed(id, "highway")).map(([id, item]) => [id, item.label]), partyLook[mode + "Highway"] ?? deck, perspective ? DEFAULT_PERSPECTIVE_HIGHWAY : DEFAULT_HIGHWAY);
+    void renderNotes();
+  }
+  setOptions(view, Object.entries(SCROLL_DIRECTIONS).map(([id, name]) => [id, id === "perspective" ? "Perspective 3D" : name]), partyLookDirection(), "down");
+  setOptions(hud, items.filter((item) => !item.procedural && (!item.local || item.hasHud) && allowed(item.id, "hud")).map((item) => [item.id, label(item)]),
+    partyLook.hud ?? store.settings.hudId, "arrow-neon");
+  setOptions(background, [[DEFAULT_BACKGROUND, "Default playfield"], ...items.filter((item) => !item.native && !item.procedural && item.id !== "arrow-neon" && allowed(item.id, "background")).map((item) => [item.id, label(item)])],
+    partyLook.background ?? store.settings.gameplayBackgroundSkin, DEFAULT_BACKGROUND);
+  view.onchange = () => {
+    partyLook.direction = view.value;
+    renderView();
+  };
+  notes.onchange = () => {
+    partyLook[partyLookMode(partyLookDirection()) + "Note"] = notes.value;
+    void renderNotes();
+  };
+  highway.onchange = () => partyLook[partyLookMode(partyLookDirection()) + "Highway"] = highway.value;
+  hud.onchange = () => partyLook.hud = hud.value;
+  background.onchange = () => partyLook.background = background.value;
+  panel.ontoggle = () => void renderNotes();
+  renderView();
 }
 var mapPickerOpen = false;
 var coopStageId = "";
@@ -36802,11 +36964,101 @@ function setMapPicker(open2, { focus = false } = {}) {
     if (target && !target.hidden) target.focus({ preventScroll: true });
   }
 }
-function setPartyLobbyMode(mode) {
+var coopProfilePromptPending = false;
+var coopProfilePromptQueued = false;
+function queueCoopProfilePrompt() {
+  if (!coopProfilePromptPending || coopProfilePromptQueued) return;
+  coopProfilePromptQueued = true;
+  queueMicrotask(() => {
+    coopProfilePromptQueued = false;
+    if (!coopProfilePromptPending || !partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
+        game || busy || partyInfo.busy || !tracks.length || document.querySelector("dialog[open]")) return;
+    openRoomCampaignProfile();
+  });
+}
+document.addEventListener("close", queueCoopProfilePrompt, true);
+function setPartyLobbyMode(mode, { fromPeer = false } = {}) {
   const next = mode === "coop" ? "coop" : "duel";
-  if (partyLobbyMode !== next) mapPickerOpen = false;
-  partyLobbyMode = next;
+  if (partyLobbyMode !== next) {
+    mapPickerOpen = false;
+    partyLobbyMode = next;
+    coopProfilePromptPending = Boolean(partyInfo && next === "coop");
+    if (next === "duel" && modal.open && $("roomChooseProfileTitle")) closeModal();
+    if (!fromPeer && partyInfo) multiplayerRoom?.shareLobbyMode(next);
+  }
   renderPartyMode();
+}
+function openRoomCampaignProfile() {
+  if (!partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
+      game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
+  const { slots, activeId } = campaignSlots();
+  const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
+  coopProfilePromptPending = false;
+  function useProfile(slot) {
+    if (!slot || !partyInfo || partyLobbyMode !== "coop") return;
+    campaignPageChoice.select(slot.id);
+    coopStageId = "";
+    coopStageKey = "";
+    if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
+    closeModal();
+    renderPartyMode();
+    $("roomCoopProfile")?.focus({ preventScroll: true });
+  }
+  modalOpen(`<span class="eyebrow">MULTIPLAYER · CAMPAIGN CO-OP</span>
+    <h2 id="roomChooseProfileTitle">Choose your Campaign profile</h2>
+    <p>Each player uses their own save. Pick an existing profile or start a new one.</p>
+    ${slots.length ? `<form id="roomUseProfileForm" class="room-profile-fields">
+      <label for="roomUseProfile">Campaign profile</label><select id="roomUseProfile"></select>
+      <div class="modal-actions"><button type="submit" class="primary" id="roomUseProfileButton">Use this profile</button>
+      ${canCreate ? '<button type="button" class="secondary" id="roomNewProfile" aria-controls="roomCreateProfileForm" aria-expanded="false">New profile</button>' : ''}</div>
+    </form>` : ''}
+    ${canCreate ? `<form id="roomCreateProfileForm" class="room-profile-fields"${slots.length ? ' hidden' : ''}>
+      <label for="roomNewProfileNickname">Profile name</label>
+      <input id="roomNewProfileNickname" maxlength="32" autocomplete="off" required>
+      <label for="roomNewProfileDog">Companion</label><select id="roomNewProfileDog">${STAGE_DOG_CHOICES.map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select>
+      <div class="modal-actions"><button type="submit" class="primary">Create and use profile</button></div>
+      <p id="roomCreateProfileError" role="status"></p>
+    </form>` : '<p>All profile slots are in use.</p>'}
+    <div class="modal-actions room-profile-secondary"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
+    <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>`, {
+    roomManageProfiles: () => openCampaignSaves(),
+    roomProfileLater: closeModal
+  });
+  const select = $("roomUseProfile"), create = $("roomCreateProfileForm");
+  if (select) {
+    select.replaceChildren(...slots.map((slot) => new Option(playerName(slot.nickname) + (slot.id === activeId ? " · Current" : ""), slot.id)));
+    select.value = slots.some((slot) => slot.id === activeId) ? activeId : slots[0].id;
+    refreshSelectMenus(select);
+    $("roomUseProfileForm").onsubmit = (event) => {
+      event.preventDefault();
+      useProfile(selectCampaignSave(store, select.value));
+    };
+  }
+  if (create) {
+    const nickname = $("roomNewProfileNickname"), companion = $("roomNewProfileDog");
+    nickname.value = store.settings.nickname;
+    companion.value = campaignDogId(null);
+    refreshSelectMenus(companion);
+    const newProfile = $("roomNewProfile");
+    if (newProfile) newProfile.onclick = () => {
+      create.hidden = !create.hidden;
+      newProfile.setAttribute("aria-expanded", String(!create.hidden));
+      if (!create.hidden) nickname.focus({ preventScroll: true });
+    };
+    create.onsubmit = (event) => {
+      event.preventDefault();
+      if (!partyInfo || partyLobbyMode !== "coop") return;
+      if (!nickname.value.trim() || !validCampaignCompanionChoice(companion.value)) {
+        set("roomCreateProfileError", "Enter a profile name and choose a companion.");
+        return;
+      }
+      const slot = createCampaignSave(store, nickname.value, companion.value);
+      if (slot) useProfile(slot);
+      else set("roomCreateProfileError", "All profile slots are in use.");
+    };
+  }
+  ($("roomUseProfileButton") || $("roomNewProfileNickname"))?.focus({ preventScroll: true });
+  return true;
 }
 function renderPartyMode() {
   const picker = $("roomCoopStage"), panel2 = $("roomCoopPanel");
@@ -36826,6 +37078,7 @@ function renderPartyMode() {
   set("roomNoMapHint", lead ? coop ? "Choose a stage to set up the next round." : "Choose a song to set up the next round." : canPick && !coop ? "Propose a song for the host to play." : coop ? "Waiting for the host to choose a campaign stage." : "Waiting for the host to choose a song.");
   panel2.hidden = !coop || !partyInfo;
   if (!coop || !partyInfo) return;
+  queueCoopProfilePrompt();
   const profile = activeCampaignSave(store);
   const chapters = publishedChapters(tracks);
   const groups = lead && profile ? chapters.map((chapter) => ({ label: chapter.title, songs: chapter.tracks.filter((track) => campaignPartyAccess(track, profile) && canPickRoomTrack(track)) })).filter((group) => group.songs.length) : [];
@@ -36896,6 +37149,7 @@ var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView
   getNickname: () => store.settings.nickname,
   onPartyChange: updateParty,
   onPartyNotice: notifyParty,
+  onLobbyMode: (mode) => setPartyLobbyMode(mode, { fromPeer: true }),
   getTrackCover: getLobbyTrackCover,
   trackThumbnail: lobbyTrackThumbnail,
   onNextSong: renderResultsNext,
@@ -36968,7 +37222,7 @@ var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView
       opponentChart: track.charts[opponentDifficulty] ?? track.charts[difficulty],
       modifier: gameplayModifier(options2.modifier),
       opponentModifier: gameplayModifier(options2.opponentModifier),
-      noteSkin: partyNoteSkin,
+      look: getPartyLook(),
       kind: track.partyCampaign ? "coop" : "duel"
     } });
   },
@@ -37028,7 +37282,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=754", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=757", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37601,8 +37855,10 @@ function renderPersonalBest(track, difficulty) {
   $("bestRank").hidden = !badge;
 }
 function renderSelection() {
-  if ($("soloGameplayModifiers")) $("soloGameplayModifiers").hidden = !["free", "campaign"].includes(tab) || Boolean(partyInfo);
-  if (soloModifierSelect) soloModifierSelect.closest(".gameplay-modifier-field").hidden = tab !== "free";
+  if ($("soloGameplayModifiers")) {
+    $("soloGameplayModifiers").hidden = !["free", "campaign"].includes(tab) || Boolean(partyInfo);
+    if (!$("soloGameplayModifiers").hidden) updateSoloModifiers();
+  }
   trackOptions.update(tab === "free", selected, busy);
   importManager.update({ enabled: tab === "free", tracks: available(), busy });
   if (busy) songPreview.pause();
@@ -38930,12 +39186,13 @@ function leavePlaySession() {
   }
   restore2?.();
 }
-function readGameAppearance(notes, hud, session = null, legacyReplay = false) {
-  let backgroundSkin = normalizeBackgroundSkin(legacyReplay ? null : store.settings.gameplayBackgroundSkin);
+function readGameAppearance(notes, hud, session = null, legacyReplay = false, party = null) {
+  const direction = normalizeScrollDirection(party?.direction ?? store.settings.direction);
+  let backgroundSkin = normalizeBackgroundSkin(legacyReplay ? null : party?.backgroundSkin ?? store.settings.gameplayBackgroundSkin);
   if (backgroundSkin !== DEFAULT_BACKGROUND && !campaignSkinSelectable(store, backgroundSkin, "background")) backgroundSkin = DEFAULT_BACKGROUND;
   const backgroundId = legacyReplay ? undefined : store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
-  const highway = notesRequirePerspective(notes) && store.settings.direction !== "perspective"
-    ? perspectiveHighway(store) : normalizeHighwaySkin(store.settings.highwaySkin);
+  const highway = party?.highwaySkin != null ? normalizeHighwaySkin(party.highwaySkin) :
+    notesRequirePerspective(notes) && store.settings.direction !== "perspective" ? perspectiveHighway(store) : normalizeHighwaySkin(store.settings.highwaySkin);
   const highwaySkin = campaignSkinSelectable(store, highway, "highway") ? highway : DEFAULT_HIGHWAY;
   return normalizeReplayAppearance({
     notes,
@@ -38944,7 +39201,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false) {
     hallway: store.settings.hallway,
     highwaySkin,
     layout: store.settings.hudLayout,
-    direction: notesRequirePerspective(notes) ? "perspective" : store.settings.direction === "perspective" ? (session?.direction && session.direction !== "perspective" ? session.direction : "down") : store.settings.direction,
+    direction: notesRequirePerspective(notes) ? "perspective" : direction === "perspective" ? (session?.direction && session.direction !== "perspective" ? session.direction : "down") : direction,
     perspectiveCamera: store.settings.perspectiveCamera,
     playfieldPosition: store.settings.playfieldPosition,
     backgroundSkin,
@@ -38974,7 +39231,7 @@ async function start(options2 = {}) {
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
   const nickname = normalizeNickname(replay ? replay.nickname : campaignSave?.nickname ?? store.settings.nickname);
-  const modifier = gameplayModifier(replay?.settings?.modifier ?? online?.modifier ?? (mode === "free" ? soloGameplayModifier : "standard"));
+  const modifier = gameplayModifier(replay?.settings?.modifier ?? online?.modifier ?? (soloHealthRun ? holdModifierForChart(soloGameplayModifier, chartHasHolds(t.charts[d])) : "standard"));
   const chart = t.charts[d], prefs = {
     modifier,
     ...noFail ? { noFail: true } : {},
@@ -39008,16 +39265,18 @@ async function start(options2 = {}) {
     const savedAppearance = normalizeReplayAppearance(replay?.appearance);
     const replayDogLook = normalizeReplayCompanion(replay?.stageCompanion);
     const dogDraft = editorPreview ? options2.dogDraft : null;
-    const requestedNotes = dogDraft?.skin.notes ?? online?.noteSkin ?? store.settings.skinId;
-    const noteDirection = notesRequirePerspective(online?.noteSkin) ? "perspective" : dogDraft?.controls.optDirection ?? store.settings.direction;
+    const requestedNotes = dogDraft?.skin.notes ?? online?.look?.noteSkin ?? online?.noteSkin ?? store.settings.skinId;
+    const noteDirection = notesRequirePerspective(requestedNotes) && !online?.look?.direction && online?.noteSkin ? "perspective" :
+      dogDraft?.controls.optDirection ?? online?.look?.direction ?? store.settings.direction;
     const liveNotes = compatibleNotes(requestedNotes, noteDirection);
     if (!replay && notesRequirePerspective(requestedNotes) && liveNotes !== requestedNotes && noteDirection !== "perspective")
       toast("Starter Signal now uses Perspective. Select it in Options to switch.");
-    const currentHud = campaignSkinSelectable(store, store.settings.hudId, "hud") ? store.settings.hudId : "arrow-neon";
+    const hudChoice = online?.look?.hudSkin ?? store.settings.hudId;
+    const currentHud = campaignSkinSelectable(store, hudChoice, "hud") ? hudChoice : "arrow-neon";
     const savedModel = replayStudioModel(savedAppearance?.noteShape);
     const replayNotes = savedModel ? loadSkin(STARTER_SIGNAL_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
     const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
-    let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay));
+    let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay), online?.look);
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
       appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
@@ -40840,9 +41099,12 @@ $("roomMapPicker").addEventListener("keydown", (event) => {
   }
 });
 $("roomModeDuel").onclick = () => setPartyLobbyMode("duel");
-$("roomModeCoop").onclick = () => setPartyLobbyMode("coop");
+$("roomModeCoop").onclick = () => {
+  if (partyLobbyMode !== "coop") setPartyLobbyMode("coop");
+  else if (!partyInfo?.busy) openRoomCampaignProfile();
+};
 $("roomCoopProfile").onclick = () => {
-  if (partyInfo && !partyInfo.busy) openCampaignSaves();
+  if (partyInfo && !partyInfo.busy) openRoomCampaignProfile();
 };
 $("roomCoopChoose").onclick = () => {
   if (!partyInfo || partyInfo.role !== "host" || partyInfo.busy) return;
