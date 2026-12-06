@@ -38037,27 +38037,52 @@ $("file").onchange = () => {
 const isDroppedMap = file => /\.(osu|osz|pfmap)$/i.test(file.name);
 const isDroppedAudio = file => /^audio\//i.test(file.type) || /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|mp4|webm|aiff?|weba)$/i.test(file.name);
 const songFileDrag = event => Array.from(event.dataTransfer?.types ?? []).includes("Files");
-const availableSongDrop = () => !busy && !game && !settingsModal.open &&
-  ["home", "free", "studio", "multiplayer"].includes(tab) &&
-  (!modal.open || (tab !== "multiplayer" && Boolean(modalContent.querySelector("#importTitle"))));
+const inSongDropRoom = () => tab === "multiplayer" && $("multiplayerView").hasAttribute("data-group-room-active");
+const blockedSongDropDialog = () => [...document.querySelectorAll("dialog[open]")].some(dialog =>
+  dialog !== modal || inSongDropRoom() || !modalContent.querySelector("#importTitle"));
+let pendingMenuSongDrop = null;
 const clearSongDrag = () => delete document.documentElement.dataset.songFileDrag;
+function openDroppedSongs({ files, maps, audio, paired }) {
+  if (game || busy) return;
+  if (inSongDropRoom()) {
+    if (files.length > (paired ? 2 : 1)) { toast("Add one song at a time in multiplayer."); return; }
+    const request = new CustomEvent("wuff:drop-song", { cancelable: true, detail: { file: maps[0] ?? audio[0], audio: paired ? audio[0] : null } });
+    if ($("groupGenerateTrack").dispatchEvent(request)) toast("You can add songs in a Free-for-All lobby with song permissions, before you ready up and while the playlist has space.");
+    return;
+  }
+  if (!mapImportView()) tabTo("free");
+  songPreview.pause();
+  if (maps.length) openPickedMapFiles(maps, paired ? audio[0] : null);
+  else showAudioImportOptions(audio);
+}
 document.addEventListener("dragover", event => {
   if (!songFileDrag(event)) return;
   if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
   event.preventDefault();
-  const allowed = availableSongDrop() && (tab !== "multiplayer" || ($("groupGenerateTrack") && !$("groupGenerateTrack").hidden && !$("groupGenerateTrack").disabled && !$("groupTrackField").hidden));
+  const button = $("groupGenerateTrack"), room = inSongDropRoom();
+  const allowed = !busy && !game && (!room || button && !button.hidden && !button.disabled && !$("groupTrackField").hidden);
   event.dataTransfer.dropEffect = allowed ? "copy" : "none";
-  if (allowed) document.documentElement.dataset.songFileDrag = tab;
+  if (allowed) document.documentElement.dataset.songFileDrag = room ? "multiplayer" : "local";
   else clearSongDrag();
 });
 document.addEventListener("dragleave", event => { if (!event.relatedTarget) clearSongDrag(); });
 window.addEventListener("blur", clearSongDrag);
+document.addEventListener("close", () => {
+  if (!pendingMenuSongDrop) return;
+  setTimeout(() => {
+    const pending = pendingMenuSongDrop;
+    if (!pending || blockedSongDropDialog()) return;
+    pendingMenuSongDrop = null;
+    if (game || busy || pending.room !== inSongDropRoom()) return;
+    openDroppedSongs(pending);
+  }, 0);
+}, true);
 document.addEventListener("drop", event => {
   if (!songFileDrag(event)) return;
   if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
   event.preventDefault();
   clearSongDrag();
-  if (!availableSongDrop()) return;
+  if (game || busy) { toast("Finish or exit the current activity before importing a song."); return; }
   const files = Array.from(event.dataTransfer.files);
   const maps = files.filter(isDroppedMap), audio = files.filter(isDroppedAudio);
   if (!files.length || maps.length + audio.length !== files.length) {
@@ -38069,16 +38094,19 @@ document.addEventListener("drop", event => {
     toast("Drop audio or map packages separately, or drop one .osu with its original audio.");
     return;
   }
-  if (tab === "multiplayer") {
-    if (files.length > (paired ? 2 : 1)) { toast("Add one song at a time in multiplayer."); return; }
-    const request = new CustomEvent("wuff:drop-song", { cancelable: true, detail: { file: maps[0] ?? audio[0], audio: paired ? audio[0] : null } });
-    if ($("groupGenerateTrack").dispatchEvent(request)) toast("You can add songs in a Free-for-All lobby with song permissions, before you ready up and while the playlist has space.");
+  const room = inSongDropRoom(), button = $("groupGenerateTrack");
+  const pending = { files, maps, audio, paired, room };
+  if (room && (!button || button.hidden || button.disabled || $("groupTrackField").hidden)) {
+    openDroppedSongs(pending);
     return;
   }
-  if (!mapImportView()) tabTo("free");
-  songPreview.pause();
-  if (maps.length) openPickedMapFiles(maps, paired ? audio[0] : null);
-  else showAudioImportOptions(audio);
+  if (blockedSongDropDialog()) {
+    pendingMenuSongDrop = pending;
+    toast("Close the current window to open your dropped song.");
+    return;
+  }
+  pendingMenuSongDrop = null;
+  openDroppedSongs(pending);
 });
 $("backToSongs").onclick = () => {
   const g = game;
