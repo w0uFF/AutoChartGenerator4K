@@ -1,6 +1,5 @@
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
-import { mountDuoLobbyUI, showDuoLobbyDogs } from "../beta/quick/duo-lobby-ui.mjs?v=766";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -743,7 +742,7 @@ function mountBridgeDownloads(doc = document) {
   <article><h3>${item.name} ${id === choice ? "<small>For this device</small>" : ""}</h3>
   <p>${item.platform}</p>${id === "linux-arm64" && device === "frame" ? steamFrameBridgeHelpMarkup() : `<p>${id === "linux" && device === "deck" ? steamDeckBridgeInstall : item.instructions}</p>`}
   <div class="bridge-version-actions"><a class="primary" href="${item.file}" download>${downloadLabel(item, device)}</a>
-  <a href="${item.source}" download>${item.archive ? "Bridge source" : "Source"}</a><a href="${item.file}.sha256">SHA-256</a>
+  <a class="secondary bridge-source-download" href="${item.source}" download aria-label="Download source code for ${item.name}">Download source code</a><a href="${item.file}.sha256">SHA-256</a>
   ${item.archive ? `<a href="${item.archive}" download>Manual archive (.tar.gz)</a> <a href="${item.archive}.sha256">Archive SHA-256</a>` : ""}</div></article>`).join("")}</div></div></div>`;
     dlg.querySelector("[data-bridge-close]").onclick = () => dlg.close();
   };
@@ -4068,292 +4067,6 @@ function normalizeNickname(value) {
 }
 var playerName = (value) => normalizeNickname(value) || DEFAULT_PLAYER_NAME;
 
-// src/multiplayer-replay.js
-var REPLAY_CHUNK_EVENTS = 24;
-var types = ["advance", "hit", "release"];
-function metadata(raw) {
-  if (!raw || !Number.isSafeInteger(raw.count) || raw.count < 0 || raw.count > MAX_REPLAY_EVENTS || !Number.isFinite(raw.offset) || Math.abs(raw.offset) > 250 || !Number.isFinite(raw.speed) || raw.speed < 0.5 || raw.speed > 3) return null;
-  return {
-    ...normalizeEmptyPressScoring(raw.emptyPressScoring) ? { emptyPressScoring: raw.emptyPressScoring } : {},
-    ...raw.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {},
-    count: raw.count,
-    nickname: normalizeNickname(raw.nickname),
-    offset: raw.offset,
-    speed: raw.speed,
-    direction: ["up", "down", "right", "left"].includes(raw.direction) ? raw.direction : "down",
-    appearance: publicOpponentAppearance(raw.appearance),
-    ...validCampaignCompanion(raw.stageDog) ? { stageDog: stageDogId(raw.stageDog) } : {}
-  };
-}
-function* roomReplayPackets(run) {
-  const timeline = sanitizeReplayEvents(run?.events);
-  if (!timeline) return;
-  const events = timeline.filter((event) => types.includes(event.type));
-  const meta = metadata({ ...run, count: events.length });
-  if (!meta) return;
-  yield { phase: "begin", meta };
-  for (let i = 0; i < events.length; i += REPLAY_CHUNK_EVENTS) {
-    const data = events.slice(i, i + REPLAY_CHUNK_EVENTS).map(({ type, t, lane }) => lane == null ? [t, 0] : [t, types.indexOf(type), lane]);
-    yield { phase: "data", at: i, data };
-  }
-  yield { phase: "end" };
-}
-function makeRoomReplayReceiver() {
-  let meta = null, events = [], closed = false;
-  const reject = () => {
-    closed = true;
-    events = [];
-    return null;
-  };
-  return (packet) => {
-    if (closed) return null;
-    if (packet.phase === "begin") {
-      if (meta) return reject();
-      meta = metadata(packet.meta);
-      return meta ? null : reject();
-    }
-    if (!meta) return reject();
-    if (packet.phase === "data") {
-      const data = packet.data;
-      if (packet.at !== events.length || !Array.isArray(data) || !data.length || data.length > REPLAY_CHUNK_EVENTS || events.length + data.length > meta.count) return reject();
-      const batch = data.map((row) => Array.isArray(row) && Number.isInteger(row[1]) && row[1] >= 0 && row[1] < types.length && row.length === (row[1] === 0 ? 2 : 3) ? { type: types[row[1]], t: row[0], lane: row[2] } : null);
-      const normalized = sanitizeReplayEvents(batch);
-      if (!normalized || normalized[0].t < (events.at(-1)?.t ?? -Infinity)) return reject();
-      for (const event of normalized) events.push(event);
-      return null;
-    }
-    if (packet.phase !== "end" || events.length !== meta.count) return reject();
-    closed = true;
-    return { ...meta, events };
-  };
-}
-function verifyOpponentReplay(chart, replay, result, modifier, expectedHoldScoring = replay?.holdScoring ?? null, expectedEmptyPressScoring = replay?.emptyPressScoring ?? null) {
-  if (!replay || !result || (replay.holdScoring ?? null) !== expectedHoldScoring || (replay.emptyPressScoring ?? null) !== expectedEmptyPressScoring) return false;
-  const engine = new JudgeEngine(chart, { modifier, holdScoring: expectedHoldScoring, emptyPressScoring: expectedEmptyPressScoring });
-  createReplayQueue(replay.events, { useRecordedAdvance: true }).advance(engine, Infinity);
-  const replayed = engine.result();
-  return replayed.score === result.score && replayed.maxCombo === result.maxCombo && Math.abs(replayed.accuracy - result.accuracy) < 1e-6;
-}
-
-// src/multiplayer-setlist.js
-var SETLIST_MAX_TRACKS = 24;
-var SETLIST_MAX_INSERTIONS = 256;
-var idPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u;
-var keyPattern = /^[a-f0-9]{64}$/u;
-var levels = /* @__PURE__ */ new Set(["easy", "normal", "hard", "expert"]);
-var validId = (value) => typeof value === "string" && idPattern.test(value);
-var validActor = (value) => value === "host" || value === "guest";
-var validRound = (value) => Number.isSafeInteger(value) && value > 0;
-function setlistTrackSlots(track) {
-  return Object.fromEntries(roomDifficulties(track).map(id => [id, difficultyName(track,id)]));
-}
-function normalizeNextSlots(raw, fallback) {
-  const clean = Object.fromEntries([...levels].filter(id => raw && Object.hasOwn(raw,id) && typeof raw[id] === "string")
-    .map(id => [id, [...raw[id].trim()].slice(0,36).join("") || title(id)]));
-  if (!Object.hasOwn(clean,fallback)) clean[fallback] = title(fallback);
-  return Object.freeze(clean);
-}
-function chooseNextSlot(track, preferred, available = track?.slots) {
-  if (Object.hasOwn(available ?? {},preferred)) return preferred;
-  if (Object.hasOwn(available ?? {},track?.slot)) return track.slot;
-  return [...levels].find(id => Object.hasOwn(available ?? {},id));
-}
-function normalizeSetlistTrack(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !validId(raw.id) || !validActor(raw.owner) || !levels.has(raw.slot) || typeof raw.title !== "string" || raw.title.length > 512) return null;
-  const title2 = Array.from(raw.title.normalize("NFC").replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 120).join("").trimEnd();
-  if (!title2 || raw.trackId !== void 0 && !validId(raw.trackId) || raw.key !== void 0 && (typeof raw.key !== "string" || !keyPattern.test(raw.key))) return null;
-  return Object.freeze({ id: raw.id, owner: raw.owner, title: title2, slot: raw.slot,
-    ...raw.slots && {slots:normalizeNextSlots(raw.slots,raw.slot)}, ...raw.trackId ? { trackId: raw.trackId } : {}, ...raw.key ? { key: raw.key } : {} });
-}
-function createMultiplayerSetlist() {
-  return Object.freeze({ queue: Object.freeze([]), seenIds: Object.freeze([]), lastRoundId: 0, round: null });
-}
-function enqueueSetlistTrack(state2, raw, { actor, leader = "host", allowGuest = false } = {}) {
-  if (!validActor(actor) || !validActor(leader) || actor !== leader && allowGuest !== true || state2.queue.length >= SETLIST_MAX_TRACKS || state2.seenIds.length >= SETLIST_MAX_INSERTIONS) return state2;
-  const track = normalizeSetlistTrack(raw);
-  if (!track || track.owner !== actor || state2.seenIds.includes(track.id)) return state2;
-  return Object.freeze({ ...state2, queue: Object.freeze([...state2.queue, track]), seenIds: Object.freeze([...state2.seenIds, track.id]) });
-}
-function removeSetlistTrack(state2, id, { actor, leader = "host" } = {}) {
-  if (!validActor(actor) || actor !== leader || !validId(id) || !state2.queue.some((track) => track.id === id) || state2.round?.kind === "duel" && state2.round.track.id === id) return state2;
-  return Object.freeze({ ...state2, queue: Object.freeze(state2.queue.filter((track) => track.id !== id)) });
-}
-function openSetlistRound(state2, id, options2 = {}) {
-  if (!validRound(id) || id <= state2.lastRoundId || !options2 || typeof options2 !== "object") return state2;
-  const coop = Object.hasOwn(options2, "nextStage");
-  const track = coop ? normalizeSetlistTrack(options2.nextStage) : state2.queue[0];
-  const round = track ? Object.freeze({ id, kind: coop ? "coop" : "duel", retry: coop && options2.retry === true, track, ready: Object.freeze({ host: false, guest: false }) }) : null;
-  return Object.freeze({ ...state2, lastRoundId: id, round });
-}
-function readySetlistNext(state2, id, actor) {
-  const round = state2.round;
-  if (!round || round.id !== id || !validActor(actor) || round.ready[actor]) return state2;
-  return Object.freeze({ ...state2, round: Object.freeze({ ...round, ready: Object.freeze({ ...round.ready, [actor]: true }) }) });
-}
-function canSetlistAdvance(state2, id) {
-  return Boolean(state2.round && state2.round.id === id && state2.round.ready.host && state2.round.ready.guest);
-}
-function advanceSetlistRound(state2, id, { actor, leader = "host" } = {}) {
-  if (!validActor(actor) || actor !== leader || !canSetlistAdvance(state2, id)) return null;
-  const { track, kind } = state2.round;
-  const queue = kind === "duel" ? Object.freeze(state2.queue.filter((item) => item.id !== track.id)) : state2.queue;
-  return { state: Object.freeze({ ...state2, queue, round: null }), track, kind };
-}
-function closeSetlistRound(state2, id) {
-  return state2.round && state2.round.id === id ? Object.freeze({ ...state2, round: null }) : state2;
-}
-
-// src/multiplayer-lobby-chat.js
-var LOBBY_CHAT_LIMIT = 200;
-var LOBBY_CHAT_ROWS = 60;
-var CHAT_RATE = 5;
-var WINDOW_MS = 4e3;
-var PACKET_BYTES = 950;
-var line = (value) => typeof value === "string" ? value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/gu, " ").trim() : "";
-function normalizeLobbyChatText(value) {
-  if (typeof value !== "string" || value.length > LOBBY_CHAT_LIMIT * 4) return null;
-  const text3 = line(value);
-  if (!text3 || Array.from(text3).length > LOBBY_CHAT_LIMIT) return null;
-  const encoded = new TextEncoder().encode(JSON.stringify({ kind: "match", op: "chat", text: text3 }));
-  return encoded.byteLength <= PACKET_BYTES ? text3 : null;
-}
-function mountLobbyChat(root, { send, getLocalName = () => "", getRemoteName = () => "", isConnected = () => true, clock = () => performance.now() } = {}) {
-  const q = (id) => root.querySelector("#" + id);
-  const log = q("roomChatLog"), form = q("roomChatForm"), input = q("roomChatInput"), status = q("roomChatStatus");
-  const submit = form.querySelector('button[type="submit"]');
-  let connected = Boolean(isConnected()), epoch = 0;
-  const localRecent = [], remoteRecent = [];
-  if (!log.hasAttribute("role")) log.setAttribute("role", "log");
-  if (!log.hasAttribute("aria-live")) log.setAttribute("aria-live", "polite");
-  const say = (message2) => {
-    if (status) status.textContent = message2;
-  };
-  const active = () => connected && Boolean(isConnected());
-  function admit(entries2) {
-    const now = clock();
-    while (entries2.length && (now < entries2[0] || now - entries2[0] >= WINDOW_MS)) entries2.shift();
-    if (entries2.length >= CHAT_RATE) return false;
-    entries2.push(now);
-    return true;
-  }
-  function append(text3, local) {
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-    const doc = root.ownerDocument, row = doc.createElement("div"), name = doc.createElement("strong"), body = doc.createElement("span");
-    row.className = "room-chat-message";
-    row.dataset.side = local ? "local" : "remote";
-    name.className = "room-chat-name";
-    body.className = "room-chat-text";
-    name.textContent = Array.from(line((local ? getLocalName : getRemoteName)())).slice(0, 32).join("") || (local ? "You" : "Friend");
-    body.textContent = text3;
-    row.append(name, body);
-    log.append(row);
-    while (log.children.length > LOBBY_CHAT_ROWS) log.firstElementChild.remove();
-    if (local || nearBottom) log.scrollTop = log.scrollHeight;
-  }
-  function setConnected(value) {
-    connected = value === true;
-    const disabled = !active();
-    input.disabled = disabled;
-    if (submit) submit.disabled = disabled;
-    if (disabled) say("");
-  }
-  setConnected(connected);
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!active()) return;
-    const original = input.value, text3 = normalizeLobbyChatText(original);
-    if (!text3) {
-      if (line(original)) say("Use 200 characters or fewer.");
-      return;
-    }
-    if (!admit(localRecent)) {
-      say("You\u2019re sending messages too quickly. Try again in a moment.");
-      return;
-    }
-    const token = epoch;
-    try {
-      const sent = await send({ kind: "match", op: "chat", text: text3 });
-      if (token !== epoch || !active()) return;
-      if (sent === false) throw Error("Not connected");
-      append(text3, true);
-      if (input.value === original) input.value = "";
-      say("");
-    } catch {
-      if (token === epoch && active()) say("Message not sent. Check the connection and try again.");
-    }
-  });
-  return {
-    receive(message2) {
-      if (message2?.kind !== "match" || message2.op !== "chat") return false;
-      if (!active() || !admit(remoteRecent)) return true;
-      const text3 = normalizeLobbyChatText(message2.text);
-      if (text3) append(text3, false);
-      return true;
-    },
-    reset() {
-      epoch++;
-      localRecent.length = 0;
-      remoteRecent.length = 0;
-      log.replaceChildren();
-      input.value = "";
-      say("");
-    },
-    setConnected
-  };
-}
-
-// src/multiplayer-identity.js
-var platforms = Object.freeze({
-  windows: ["Windows", '<path d="M3 5.2 11 4v7H3zm9-1.4 9-1.3V11h-9zM3 12h8v7l-8-1.2zm9 0h9v8.5l-9-1.3z"/>'],
-  linux: ["Linux", '<path d="M8 9c0-4 1.4-6 4-6s4 2 4 6c0 2.4 2.3 4.7 2.5 7.3.2 1.7-.7 2.7-2 2.8l1 1.5c.3.6-.4 1.1-1 1l-4.5-1-4.5 1c-.6.1-1.3-.4-1-1l1-1.5c-1.3-.1-2.2-1.1-2-2.8C5.7 13.7 8 11.4 8 9Zm4 2.8c-2.2 0-3.5 2-3.5 4S9.9 19 12 19s3.5-1.2 3.5-3.2-1.3-4-3.5-4Z"/><circle cx="10.6" cy="8" r="1" class="platform-cut"/><circle cx="13.4" cy="8" r="1" class="platform-cut"/>'],
-  macos: ["macOS", '<path d="M15.2 2.5c.2 1.2-.3 2.3-1 3-.8.8-1.8 1.2-2.7 1.1 0-1 .4-2.1 1.1-2.8.8-.8 1.8-1.2 2.6-1.3Zm4.7 14c-.5 1.2-2.2 4.5-4 4.5-.9 0-1.6-.6-2.9-.6-1.3 0-2.1.6-3 .6-1.6 0-3.3-2.4-4.1-4.2-1.6-3.6-.9-7.5 1.5-9 1.6-1 3-.7 4.4-.2.5.2 1 .3 1.4.3.5 0 1-.2 1.6-.4 1.3-.4 3.2-.6 4.6 1.2-2.8 1.8-2.7 5.5.5 7.8Z"/>'],
-  android: ["Android", '<path d="m6 5 1.5 2.2A9.8 9.8 0 0 1 12 6c1.6 0 3.1.4 4.5 1.2L18 5l1 .7-1.5 2.2a8.4 8.4 0 0 1 3.4 6.8H3a8.4 8.4 0 0 1 3.4-6.8L5 5.7Zm.8 7.3a1 1 0 1 0 2 0 1 1 0 0 0-2 0Zm8.4 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0ZM3 16h18v2.8A2.2 2.2 0 0 1 18.8 21H5.2A2.2 2.2 0 0 1 3 18.8Z"/>'],
-  ios: ["iOS / iPadOS", '<rect x="5.5" y="3" width="13" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 6h6v1.5H9zm1.5 11h3v1.5h-3z"/>'],
-  chromeos: ["ChromeOS", '<path d="M4 5h16v12H4zm2 2v8h12V7ZM2 18h20v2H2z"/>'],
-  unknown: ["Unknown platform", '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9a2 2 0 1 1 3 2c-1 .6-1.2 1.1-1.2 2H10c0-1.5.5-2.3 1.5-3 .5-.4.8-.6.8-1a.9.9 0 1 0-1.8 0Zm0 6h2v2h-2Z"/>']
-});
-function roomPlatform(nav = globalThis.navigator) {
-  const ua = nav?.userAgent ?? "", p = nav?.userAgentData?.platform || nav?.platform || "";
-  const mobile = mobilePlatform(nav);
-  if (mobile) return mobile === "android" ? "android" : "ios";
-  if (/CrOS/i.test(ua + " " + p)) return "chromeos";
-  if (/Windows|^Win(?:32|64)$/i.test(p) || /Windows NT/i.test(ua)) return "windows";
-  if (/Macintosh|MacIntel|MacPPC|macOS/i.test(ua + " " + p)) return "macos";
-  if (/Linux|SteamOS|Steam[ -]?(?:Deck|Frame)/i.test(ua + " " + p)) return "linux";
-  return "unknown";
-}
-var roomIdentity = (name, platform) => ({ name: playerName(typeof name === "string" ? name.slice(0, 128) : ""), platform: typeof platform === "string" && Object.hasOwn(platforms, platform) ? platform : "unknown" });
-function makeRoomIdentityExchange({ local, send, onChange }) {
-  const self2 = roomIdentity(local?.name, local?.platform);
-  let other2 = null;
-  const emit = () => send({ kind: "match", op: "identity", ...self2 });
-  return {
-    announce() {
-      emit();
-    },
-    receive(message2) {
-      if (message2?.kind !== "match" || message2.op !== "identity") return false;
-      if (!other2 && typeof message2.name === "string") {
-        other2 = roomIdentity(message2.name, message2.platform);
-        onChange(other2);
-        emit();
-      }
-      return true;
-    }
-  };
-}
-function renderRoomIdentity(row, identity, caption) {
-  const info = identity ?? { name: "Waiting for player", platform: "unknown" };
-  const icon2 = row.querySelector("[data-platform-icon]");
-  const [label2, paths] = platforms[info.platform] ?? platforms.unknown;
-  row.querySelector("[data-player-caption]").textContent = caption;
-  row.querySelector("[data-player-name]").textContent = info.name;
-  icon2.title = label2;
-  icon2.setAttribute("aria-label", label2);
-  icon2.hidden = !identity;
-  icon2.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${paths}</svg>`;
-}
-
 // src/multiplayer-relay.js
 var protocol = "wuffbeat-relay-v1";
 var encoder3 = new TextEncoder();
@@ -4516,476 +4229,8 @@ function makeRoomSignal(endpoint, request3 = fetch) {
   };
 }
 
-// src/multiplayer-match.js
-var levels2 = /* @__PURE__ */ new Set(["easy", "normal", "hard", "expert"]);
-var validKey = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
-var WAIT_MS = 6500;
-var roomMapKey = async (blob) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())), (n) => n.toString(16).padStart(2, "0")).join("");
-function estimateRoomClock(samples) {
-  const good = samples.filter(({ sent, remote, received }) => [sent, remote, received].every(Number.isFinite) && received >= sent && received - sent <= 1e3);
-  if (good.length < 3) throw Error("Connection is too slow to sync a match. Try again.");
-  const best = good.sort((a, b) => a.received - a.sent - (b.received - b.sent)).slice(0, 3);
-  const offsets = best.map(({ sent, remote, received }) => remote - (sent + received) / 2).sort((a, b) => a - b);
-  return offsets[1];
-}
-function createRoomMatch({ party = false, role, send, clock = () => performance.now(), onChange = () => {
-}, onStart = () => {
-}, onResult = () => {
-}, onLoaded = () => {
-}, onProgress = () => {
-}, onReplay = () => {
-}, onAbort = () => {
-}, waitWritable: waitWritable2 = async () => {
-} }) {
-  if (party) return createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLoaded, onProgress, onReplay, onAbort, waitWritable: waitWritable2 });
-  let key = null, difficulty = null, local = false, remote = false, round = null, serial = 0, probes = null, lastProgress = 0, receiver = null;
-  const change = () => onChange({ difficulty, local, remote, running: round != null, busy: probes != null });
-  const emit = (op, rest = {}) => send({ kind: "match", op, ...rest });
-  const same = (m) => key && m.key === key;
-  const fail = () => {
-    if (!probes) return;
-    clearTimeout(probes.timer);
-    probes = null;
-    change();
-  };
-  const start2 = (id, deadline) => {
-    if (round != null) return;
-    round = id;
-    receiver = makeRoomReplayReceiver();
-    change();
-    onStart({ difficulty, deadline });
-  };
-  function select(nextKey, nextDifficulty) {
-    if (!validKey(nextKey)) throw Error("Invalid map version.");
-    fail();
-    key = nextKey;
-    difficulty = levels2.has(nextDifficulty) ? nextDifficulty : null;
-    local = false;
-    remote = false;
-    round = null;
-    change();
-  }
-  function loaded3() {
-    if (role === "guest" && key) emit("loaded", { key });
-  }
-  function configure(level) {
-    if (!key || role !== "host" || !levels2.has(level) || round != null) return;
-    fail();
-    difficulty = level;
-    local = false;
-    remote = false;
-    emit("setup", { key, difficulty });
-    change();
-  }
-  function ready(value) {
-    if (!key || !difficulty || round != null) return;
-    local = Boolean(value);
-    emit("ready", { key, difficulty, value: local });
-    change();
-  }
-  function schedule() {
-    if (role !== "host" || !key || !difficulty || !local || !remote || round != null || probes) return;
-    const id = ++serial, sent = /* @__PURE__ */ new Map(), samples = [];
-    probes = { id, sent, samples, timer: setTimeout(() => {
-      fail();
-      onChange({ difficulty, local, remote, error: "Could not synchronize the connection. Try again." });
-    }, 2200) };
-    change();
-    for (let i = 0; i < 5; i++) setTimeout(() => {
-      if (probes?.id !== id) return;
-      sent.set(i, clock());
-      emit("ping", { id, i });
-    }, i * 35);
-  }
-  function receive(m) {
-    if (!m || m.kind !== "match") return;
-    if (role === "guest" && m.op === "ping" && Number.isSafeInteger(m.id) && m.id > 0 && Number.isInteger(m.i) && m.i >= 0 && m.i < 5) {
-      emit("pong", { id: m.id, i: m.i, stamp: clock() });
-      return;
-    }
-    if (role === "host" && m.op === "pong" && probes && m.id === probes.id && probes.sent.has(m.i) && Number.isFinite(m.stamp)) {
-      const current = probes, sent = current.sent.get(m.i);
-      current.sent.delete(m.i);
-      current.samples.push({ sent, remote: m.stamp, received: clock() });
-      if (current.samples.length < 5) return;
-      fail();
-      if (!local || !remote || round != null) return;
-      try {
-        const offset = estimateRoomClock(current.samples);
-        const deadline = clock() + WAIT_MS;
-        emit("start", { key, difficulty, id: current.id, deadline: deadline + offset });
-        start2(current.id, deadline);
-      } catch (error2) {
-        onChange({ difficulty, local, remote, error: error2.message });
-      }
-      return;
-    }
-    if (!same(m)) return;
-    if (role === "host" && m.op === "loaded") {
-      onLoaded();
-      return;
-    }
-    if (role === "guest" && m.op === "setup" && levels2.has(m.difficulty) && round == null) {
-      difficulty = m.difficulty;
-      local = false;
-      remote = false;
-      change();
-      return;
-    }
-    if (m.difficulty !== difficulty) return;
-    if (m.op === "ready" && typeof m.value === "boolean" && round == null) {
-      remote = m.value;
-      if (!remote) fail();
-      change();
-      return;
-    }
-    if (role === "guest" && m.op === "start" && local && round == null && Number.isSafeInteger(m.id) && m.id > 0 && Number.isFinite(m.deadline)) {
-      const left = m.deadline - clock();
-      if (left >= 1500 && left <= 9e3) {
-        start2(m.id, m.deadline);
-        return;
-      }
-      ready(false);
-      onChange({ difficulty, local, remote, error: "Missed the synced countdown. Ready up again." });
-      return;
-    }
-    if (m.op === "progress" && round != null && m.id === round && validOpponentSnapshot(m.snapshot) && clock() - lastProgress >= 30) {
-      lastProgress = clock();
-      onProgress(m.snapshot);
-      return;
-    }
-    if (m.op === "replay" && round != null && m.id === round) {
-      const replay = receiver?.(m.packet ?? {});
-      if (replay) onReplay(replay);
-      return;
-    }
-    if (m.op === "result" && round != null && m.id === round && validResult(m.result)) onResult(m.result);
-  }
-  function progress(snapshot) {
-    if (round != null && validOpponentSnapshot(snapshot)) emit("progress", { key, difficulty, id: round, snapshot });
-  }
-  function report(result) {
-    if (round != null && validResult(result)) emit("result", { key, difficulty, id: round, result });
-  }
-  async function sendReplay(replay) {
-    const id = round;
-    if (id == null) return;
-    for (const packet of roomReplayPackets(replay)) {
-      await waitWritable2();
-      if (round !== id) return;
-      emit("replay", { key, difficulty, id, packet });
-    }
-  }
-  function close() {
-    fail();
-    key = null;
-    difficulty = null;
-    local = false;
-    remote = false;
-    round = null;
-  }
-  return { select, loaded: loaded3, configure, ready, schedule, receive, progress, report, sendReplay, close };
-}
-function validResult(r) {
-  return Boolean(r && Number.isSafeInteger(r.score) && r.score >= 0 && r.score <= 1e9 && Number.isFinite(r.accuracy) && r.accuracy >= 0 && r.accuracy <= 100 && Number.isSafeInteger(r.maxCombo) && r.maxCombo >= 0 && r.maxCombo <= 1e6);
-}
-var STANDARD_MODIFIER = "standard";
-var recognizedWireModifier = (value) => value === void 0 ? STANDARD_MODIFIER : typeof value === "string" && gameplayModifier(value) === value ? value : null;
-function createPartyMatch({ role, send, clock, onChange, onStart, onResult, onLoaded, onProgress, onReplay, onAbort, waitWritable: waitWritable2 }) {
-  let key = null, difficulty = null, opponentDifficulty = null, modifier = STANDARD_MODIFIER, opponentModifier = STANDARD_MODIFIER, peerModifiers = false, peerHoldModifiers = false, allowed = /* @__PURE__ */ new Set(), local = false, remote = false, round = null, serial = 0, lastId = 0, probes = null, roleEpoch = 0;
-  const change = (extra) => onChange({
-    difficulty,
-    opponentDifficulty,
-    modifier,
-    opponentModifier,
-    peerHoldModifiers,
-    local,
-    remote,
-    running: round != null,
-    busy: probes != null,
-    localDone: round?.localDone ?? false,
-    remoteDone: round?.remoteDone ?? false,
-    bothReturned: Boolean(round?.localReturned && round?.remoteReturned),
-    ...extra
-  });
-  const emit = (op, rest = {}) => send({ kind: "match", party: 2, key, op, ...roleEpoch ? { roleEpoch } : {}, ...rest });
-  const tell = () => {
-    if (key && difficulty) emit("ready", { after: lastId, difficulty, modifier, modifierVersion: MODIFIER_VERSION, value: local });
-  };
-  function stopProbes() {
-    if (!probes) return;
-    clearTimeout(probes.timer);
-    probes = null;
-  }
-  function settle() {
-    stopProbes();
-    round = null;
-    local = false;
-    remote = false;
-  }
-  function start2(id, deadline, announcement) {
-    stopProbes();
-    lastId = id;
-    const current = { id, difficulty, opponentDifficulty, modifier, opponentModifier, receiver: makeRoomReplayReceiver(), localDone: false, remoteDone: false, lastProgress: -Infinity };
-    round = current;
-    if (announcement) emit("start", announcement);
-    if (round === current) {
-      change();
-      onStart({ id, difficulty, opponentDifficulty, modifier, opponentModifier, deadline });
-    }
-  }
-  let holdLevels = null;
-  function select(nextKey, nextDifficulty, allowedLevels = levels2, nextModifier, levelsWithHolds = null) {
-    if (!validKey(nextKey)) throw Error("Invalid map version.");
-    if (round) abort();
-    settle();
-    allowed = new Set((Array.isArray(allowedLevels) || allowedLevels instanceof Set ? [...allowedLevels] : []).filter((level) => levels2.has(level)));
-    key = nextKey;
-    difficulty = allowed.has(nextDifficulty) ? nextDifficulty : allowed.values().next().value ?? null;
-    holdLevels = levelsWithHolds === null ? null : new Set(levelsWithHolds);
-    modifier = holdModifierForChart(nextModifier ?? modifier, !holdLevels || holdLevels.has(difficulty));
-    opponentDifficulty = null;
-    opponentModifier = STANDARD_MODIFIER;
-    peerModifiers = false;
-    tell();
-    change();
-  }
-  function setRole(nextRole) {
-    if (nextRole !== "host" && nextRole !== "guest" || round || probes) return false;
-    if (role === nextRole) return true;
-    role = nextRole;
-    roleEpoch++;
-    local = false;
-    remote = false;
-    tell();
-    change();
-    return true;
-  }
-  function loaded3() {
-    if (role === "guest" && key) {
-      emit("loaded", {});
-      tell();
-    }
-  }
-  function returned() {
-    if (!round || round.localReturned) return;
-    round.localReturned = true;
-    emit("returned", { id: round.id });
-    change();
-  }
-  function end({ lobby = false } = {}) {
-    if (lobby ? !round?.localReturned || !round?.remoteReturned : !round?.localDone || !round?.remoteDone) return false;
-    const { id } = round;
-    settle();
-    emit("end", { id, ...lobby ? { lobby: true } : {} });
-    change({ clearPlayedMap: lobby });
-    return true;
-  }
-  function configure(level) {
-    if (!key || !allowed.has(level) || difficulty === level) return;
-    if (round && !end()) return;
-    stopProbes();
-    difficulty = level;
-    modifier = holdModifierForChart(modifier, !holdLevels || holdLevels.has(level));
-    local = false;
-    tell();
-    change();
-  }
-  function configureModifier(value) {
-    const next = recognizedWireModifier(value);
-    if (value === void 0 || !next || next === modifier || GAMEPLAY_MODIFIERS[next].hold && (!peerHoldModifiers || holdLevels && !holdLevels.has(difficulty))) return;
-    if (round && !end()) return;
-    stopProbes();
-    modifier = next;
-    local = false;
-    tell();
-    change();
-  }
-  function ready(value) {
-    if (!key || !difficulty) return;
-    if (round && !end()) return;
-    const next = Boolean(value);
-    if (!next) stopProbes();
-    local = next;
-    tell();
-    change();
-  }
-  function abort() {
-    if (!round) {
-      if (probes) {
-        stopProbes();
-        local = false;
-        tell();
-        change();
-      }
-      return false;
-    }
-    const { id } = round;
-    settle();
-    emit("abort", { id });
-    change();
-    return true;
-  }
-  function schedule() {
-    if (role !== "host" || !key || !difficulty || !opponentDifficulty || !local || !remote || round || probes) return;
-    if (modifier !== STANDARD_MODIFIER && !peerModifiers) {
-      change({ error: "Your friend\u2019s client does not support timing modifiers. Use Standard or have them update." });
-      return;
-    }
-    const id = serial = Math.max(lastId, serial) + 1;
-    const after = lastId, sent = /* @__PURE__ */ new Map(), samples = [];
-    probes = { id, after, sent, samples, timer: setTimeout(() => {
-      stopProbes();
-      change({ error: "Could not synchronize the connection. Try again." });
-    }, 2200) };
-    change();
-    for (let i = 0; i < 5; i++) setTimeout(() => {
-      if (probes?.id !== id) return;
-      sent.set(i, clock());
-      emit("ping", { id, after, i });
-    }, i * 35);
-  }
-  const validPosition = (m) => Number.isSafeInteger(m.id) && m.id > lastId && m.after === lastId;
-  function receive(m) {
-    if (!key || !m || m.kind !== "match" || m.party !== 2 || m.key !== key || (m.roleEpoch ?? 0) !== roleEpoch) return;
-    if (role === "host" && m.op === "loaded") {
-      onLoaded();
-      tell();
-      return;
-    }
-    if (m.op === "ready" && !round && m.after === lastId && allowed.has(m.difficulty) && typeof m.value === "boolean") {
-      const receivedModifier = recognizedWireModifier(m.modifier);
-      if (!receivedModifier || receivedModifier !== holdModifierForChart(receivedModifier, !holdLevels || holdLevels.has(m.difficulty))) return;
-      if (!m.value || opponentDifficulty !== m.difficulty || opponentModifier !== receivedModifier) stopProbes();
-      opponentDifficulty = m.difficulty;
-      opponentModifier = receivedModifier;
-      peerModifiers = m.modifier !== void 0;
-      peerHoldModifiers = m.modifierVersion === MODIFIER_VERSION;
-      remote = m.value;
-      change();
-      return;
-    }
-    if (role === "guest" && m.op === "ping" && validPosition(m) && Number.isInteger(m.i) && m.i >= 0 && m.i < 5) {
-      if (local && remote && !round) emit("pong", { id: m.id, after: lastId, i: m.i, stamp: clock() });
-      return;
-    }
-    if (role === "host" && m.op === "pong" && probes && m.id === probes.id && m.after === probes.after && probes.sent.has(m.i) && Number.isFinite(m.stamp)) {
-      const current = probes, sent = current.sent.get(m.i);
-      current.sent.delete(m.i);
-      current.samples.push({ sent, remote: m.stamp, received: clock() });
-      if (current.samples.length < 5) return;
-      stopProbes();
-      if (!local || !remote || round) return;
-      try {
-        const offset = estimateRoomClock(current.samples), deadline = clock() + WAIT_MS;
-        const player = difficulty, opponent = opponentDifficulty;
-        start2(current.id, deadline, { id: current.id, after: current.after, difficulty: player, opponentDifficulty: opponent, modifier, opponentModifier, deadline: deadline + offset });
-      } catch (error2) {
-        change({ error: error2.message });
-      }
-      return;
-    }
-    if (role === "guest" && m.op === "start" && !round && validPosition(m) && Number.isFinite(m.deadline)) {
-      const left = m.deadline - clock();
-      if (local && remote && m.difficulty === opponentDifficulty && m.opponentDifficulty === difficulty && recognizedWireModifier(m.modifier) === opponentModifier && recognizedWireModifier(m.opponentModifier) === modifier && left >= 1500 && left <= 9e3) {
-        start2(m.id, m.deadline);
-        return;
-      }
-      lastId = m.id;
-      settle();
-      emit("abort", { id: lastId });
-      change({ error: "Missed the synced countdown or a player changed difficulty or timing. Ready up again." });
-      return;
-    }
-    if (!round || m.id !== round.id) return;
-    if (m.op === "abort") {
-      const abortedId = round.id;
-      settle();
-      change();
-      onAbort({ id: abortedId });
-      return;
-    }
-    if (m.op === "returned") {
-      if (!round.remoteReturned) {
-        round.remoteReturned = true;
-        change();
-      }
-      return;
-    }
-    if (m.op === "end") {
-      const lobby = m.lobby === true;
-      if (lobby ? round.localReturned && round.remoteReturned : round.localDone && round.remoteDone) {
-        settle();
-        change({ clearPlayedMap: lobby });
-      }
-      return;
-    }
-    if (m.difficulty !== round.opponentDifficulty || recognizedWireModifier(m.modifier) !== round.opponentModifier) return;
-    if (m.op === "progress" && !round.remoteDone && validOpponentSnapshot(m.snapshot) && clock() - round.lastProgress >= 30) {
-      round.lastProgress = clock();
-      onProgress(m.snapshot);
-      return;
-    }
-    if (m.op === "replay") {
-      const replay = round.receiver(m.packet ?? {});
-      if (replay) onReplay(replay);
-      return;
-    }
-    if (m.op === "result" && !round.remoteDone && validResult(m.result)) {
-      round.remoteDone = true;
-      change();
-      onResult(m.result);
-    }
-  }
-  function progress(snapshot) {
-    if (round && !round.localDone && validOpponentSnapshot(snapshot)) emit("progress", { difficulty: round.difficulty, modifier: round.modifier, id: round.id, snapshot });
-  }
-  function report(result) {
-    if (!round || round.localDone || !validResult(result)) return;
-    round.localDone = true;
-    emit("result", { difficulty: round.difficulty, modifier: round.modifier, id: round.id, result });
-    change();
-  }
-  async function sendReplay(replay) {
-    const current = round;
-    if (!current) return;
-    for (const packet of roomReplayPackets(replay)) {
-      await waitWritable2();
-      if (round !== current) return;
-      emit("replay", { difficulty: current.difficulty, modifier: current.modifier, id: current.id, packet });
-    }
-  }
-  function close() {
-    settle();
-    key = null;
-    difficulty = null;
-    opponentDifficulty = null;
-    modifier = STANDARD_MODIFIER;
-    opponentModifier = STANDARD_MODIFIER;
-    peerModifiers = false;
-    peerHoldModifiers = false;
-    allowed.clear();
-    lastId = 0;
-    serial = 0;
-    roleEpoch = 0;
-  }
-  return { select, loaded: loaded3, configure, configureModifier, ready, schedule, receive, progress, report, sendReplay, returned, end, abort, setRole, close };
-}
-
 // src/multiplayer-peer.js
 var CODE_LIMIT = 48 * 1024;
-var WAIT_ICE_MS = 9e3;
-var SNAPSHOT_AFTER_MS = 2400;
-var HOST_ONLY_RELAY_GRACE_MS = 2950;
-var EMPTY_RELAY_AFTER_MS = 4500;
-var candidateLine = /^a=candidate:\S+[ \t]+1[ \t]+(?:udp|tcp)[ \t]+\d+[ \t]+(\S+)[ \t]+(\d+)[ \t]+typ[ \t]+(host|srflx|prflx|relay)(?=\s|$)/gmi;
-function localCandidateTypes(description) {
-  const sdp = description?.sdp;
-  if (typeof sdp !== "string") return [];
-  return Array.from(sdp.matchAll(candidateLine)).filter(([, address, port]) => !["0.0.0.0", "::"].includes(address) && Number(port) > 0 && Number(port) <= 65535).map(([, address, port, type]) => type.toLowerCase());
-}
-var hasLocalCandidates = (description) => localCandidateTypes(description).length > 0;
-var makeRoomIceConfig = (internetDiscovery) => ({ iceServers: internetDiscovery === true ? [{ urls: "stun:stun.cloudflare.com:3478" }] : [] });
 function decodeRoomCode(code2, type) {
   if (typeof code2 !== "string" || code2.length > CODE_LIMIT) throw Error("This room code is too large.");
   let value;
@@ -4997,122 +4242,6 @@ function decodeRoomCode(code2, type) {
   if (value?.v !== 1 || value.type !== type || typeof value.sdp !== "string" || !value.sdp.startsWith("v=0") || value.sdp.match(/^m=/gm)?.length !== 1 || !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel\r?$/m.test(value.sdp)) throw Error(`Paste a valid ${type === "offer" ? "host invite" : "guest answer"}.`);
   return { type, sdp: value.sdp };
 }
-function readyIce(pc, { internetDiscovery, allowRelayFallback, signal }) {
-  if (signal.aborted) return Promise.reject(Error("Room closed."));
-  if (pc.iceGatheringState === "complete") return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    let soft, mature, emptyRelay, timeout, softElapsed = false, matureElapsed = false, settled = false;
-    const finish2 = (error2) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(soft);
-      clearTimeout(mature);
-      clearTimeout(emptyRelay);
-      clearTimeout(timeout);
-      pc.removeEventListener("icegatheringstatechange", check);
-      pc.removeEventListener("icecandidate", check);
-      signal.removeEventListener("abort", cancel);
-      if (error2) reject(error2);
-      else resolve();
-    };
-    const cancel = () => finish2(Error("Room closed."));
-    const check = () => {
-      if (pc.iceGatheringState === "complete") {
-        finish2();
-        return;
-      }
-      if (!softElapsed) return;
-      const types2 = localCandidateTypes(pc.localDescription);
-      if (!types2.length) return;
-      if (!internetDiscovery || types2.some((type) => type !== "host") || allowRelayFallback && matureElapsed) finish2();
-    };
-    pc.addEventListener("icegatheringstatechange", check);
-    pc.addEventListener("icecandidate", check);
-    signal.addEventListener("abort", cancel, { once: true });
-    soft = setTimeout(() => {
-      softElapsed = true;
-      check();
-    }, SNAPSHOT_AFTER_MS);
-    if (internetDiscovery && allowRelayFallback) mature = setTimeout(() => {
-      matureElapsed = true;
-      check();
-    }, HOST_ONLY_RELAY_GRACE_MS);
-    if (allowRelayFallback) emptyRelay = setTimeout(() => {
-      if (!hasLocalCandidates(pc.localDescription)) finish2();
-      else check();
-    }, EMPTY_RELAY_AFTER_MS);
-    timeout = setTimeout(() => {
-      if (hasLocalCandidates(pc.localDescription)) finish2();
-      else finish2(Error("Could not prepare a direct connection. Check your internet connection and try a new room."));
-    }, WAIT_ICE_MS);
-    check();
-  });
-}
-function createRoomPeer({ internetDiscovery = false, allowRelayFallback = false, onChannel = () => {
-}, onState = () => {
-}, PeerConnection = globalThis.RTCPeerConnection } = {}) {
-  if (typeof PeerConnection !== "function") throw Error("This browser does not support peer-to-peer rooms.");
-  const pc = new PeerConnection(makeRoomIceConfig(internetDiscovery));
-  const localIce = new AbortController();
-  let channel = null, closed = false, pendingAnswer = null;
-  function attach(next) {
-    if (closed || channel || next.label !== "wuffbeat-room-v1" || !next.ordered || next.maxPacketLifeTime !== null || next.maxRetransmits !== null) {
-      next.close();
-      return;
-    }
-    channel = next;
-    channel.binaryType = "arraybuffer";
-    onChannel(channel);
-  }
-  pc.addEventListener("datachannel", (event) => attach(event.channel));
-  pc.addEventListener("connectionstatechange", () => onState(pc.connectionState));
-  async function local(description) {
-    await pc.setLocalDescription(description);
-    try {
-      await readyIce(pc, { internetDiscovery, allowRelayFallback, signal: localIce.signal });
-    } catch (error2) {
-      if (!allowRelayFallback) throw error2;
-    }
-    if (closed) throw Error("Room closed.");
-    const { type, sdp } = pc.localDescription;
-    if (!allowRelayFallback && !hasLocalCandidates({ sdp })) throw Error("This browser could not find a direct connection. Try another network or browser.");
-    const code2 = JSON.stringify({ v: 1, type, sdp });
-    if (code2.length > CODE_LIMIT) throw Error("The local room code exceeded the supported size.");
-    return code2;
-  }
-  return {
-    async host() {
-      attach(pc.createDataChannel("wuffbeat-room-v1", { ordered: true }));
-      return local(await pc.createOffer());
-    },
-    async join(invite) {
-      await pc.setRemoteDescription(decodeRoomCode(invite, "offer"));
-      return local(await pc.createAnswer());
-    },
-    async accept(answer) {
-      const description = decodeRoomCode(answer, "answer");
-      if (closed) throw Error("This room is closed. Create a new invite.");
-      if (pendingAnswer?.sdp === description.sdp) return pendingAnswer.task;
-      if (pendingAnswer || pc.signalingState !== "have-local-offer") throw Error("This invite already has an answer. Create a new invite for another attempt.");
-      const task = Promise.resolve().then(() => pc.setRemoteDescription(description));
-      pendingAnswer = { sdp: description.sdp, task };
-      try {
-        await task;
-      } catch (error2) {
-        pendingAnswer = null;
-        throw error2;
-      }
-    },
-    close() {
-      if (closed) return;
-      closed = true;
-      localIce.abort();
-      channel?.close();
-      pc.close();
-    }
-  };
-}
-
 // src/osu-import-zip.js
 var MAX_OSZ = 128 * 1024 * 1024;
 var MAX_ENTRIES2 = 6e3;
@@ -5472,1986 +4601,6 @@ function roomTrackMetadata(file) {
   if (!nameOk(file?.name) || !/\.pfmap$/i.test(file.name) || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_ROOM_TRACK_BYTES) throw Error("Choose a WuffBeat .pfmap package up to 32 MiB.");
   return { name: file.name, size: file.size, type: PACK_TYPE };
 }
-function validatedChoice(choice) {
-  if (choice == null) return null;
-  const sha2 = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
-  if (!choice || typeof choice.title !== "string" || choice.title.length > 120 || !["easy", "normal", "hard", "expert"].includes(choice.slot) || typeof choice.trackId !== "string" || choice.trackId.length > 100 || !sha2(choice.audioKey) || !sha2(choice.chartKey) || !sha2(choice.key))
-    throw Error("The sender advertised an invalid song identity.");
-  if (choice.kind !== void 0 && !["duel", "coop"].includes(choice.kind) || choice.setKey !== void 0 && !sha2(choice.setKey) || choice.kind === "coop" && (!choice.trackId || !choice.setKey)) throw Error("The sender advertised invalid party charts.");
-  return { title: choice.title, slot: choice.slot, trackId: choice.trackId, audioKey: choice.audioKey, chartKey: choice.chartKey, key: choice.key, ...choice.kind ? { kind: choice.kind } : {}, ...choice.setKey ? { setKey: choice.setKey } : {} };
-}
-var validProposalId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) || Number.isSafeInteger(id) && id > 0;
-function proposalIdOf(value) {
-  if (value === void 0) return void 0;
-  if (!validProposalId(value)) throw Error("The sender advertised an invalid proposal ID.");
-  return value;
-}
-function validatedTrack(value) {
-  const meta = roomTrackMetadata(value);
-  if (value.type !== meta.type) throw Error("The sender advertised an invalid map-package type.");
-  const choice = validatedChoice(value.choice);
-  const proposalId = proposalIdOf(value.proposalId);
-  return { ...meta, ...choice ? { choice } : {}, ...proposalId === void 0 ? {} : { proposalId } };
-}
-function waitWritable(channel) {
-  if (channel.readyState !== "open") return Promise.reject(Error("The room disconnected."));
-  if (channel.bufferedAmount <= BUFFER_LIMIT) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const done = (error2) => {
-      clearTimeout(timeout);
-      channel.removeEventListener("bufferedamountlow", low);
-      channel.removeEventListener("close", closed);
-      if (error2) reject(error2);
-      else resolve();
-    };
-    const low = () => done();
-    const closed = () => done(Error("The room disconnected."));
-    const timeout = setTimeout(() => done(Error("The receiver did not keep up with the transfer.")), 15e3);
-    channel.addEventListener("bufferedamountlow", low, { once: true });
-    channel.addEventListener("close", closed, { once: true });
-    if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) low();
-  });
-}
-function createRoomTrackExchange(channel, { role, party = false, canOffer = () => false, allowPeerOffer = () => false, onOffer = () => {
-}, onTrack = () => {
-}, onStatus = () => {
-}, onError = () => {
-}, onControl = () => {
-}, onDecline = () => {
-} } = {}) {
-  let sendFile = null, sentChoice = null, sentProposalId, receiving = null, offer = null, sending = false, closed = false;
-  channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = BUFFER_LIMIT / 2;
-  const control = (data) => channel.send(JSON.stringify(data));
-  const allowsSend = party || role === "host", allowsReceive = party || role === "guest";
-  const current = () => Boolean(sendFile || sending || offer || receiving);
-  const scoped = (data, id) => id === void 0 ? data : { ...data, proposalId: id };
-  const matches2 = (value, id) => !party || value === id;
-  const clearSend = () => {
-    sending = false;
-    sendFile = null;
-    sentChoice = null;
-    sentProposalId = void 0;
-  };
-  const fail = (error2) => {
-    close();
-    channel.close();
-    onError(error2);
-  };
-  async function send() {
-    sending = true;
-    const file = sendFile;
-    onStatus("Sending track\u2026");
-    for (let offset = 0; offset < file.size; offset += ROOM_CHUNK_BYTES) {
-      await waitWritable(channel);
-      if (closed) return;
-      const packet = await file.slice(offset, offset + ROOM_CHUNK_BYTES).arrayBuffer();
-      if (closed) return;
-      channel.send(packet);
-    }
-    control(scoped({ kind: "done" }, sentProposalId));
-    clearSend();
-    onStatus("Map package sent.");
-  }
-  function incoming(event) {
-    if (closed) return;
-    try {
-      if (event.data instanceof ArrayBuffer) {
-        const packet = event.data, expected = receiving && Math.min(ROOM_CHUNK_BYTES, receiving.meta.size - receiving.size);
-        if (!allowsReceive || !expected || packet.byteLength !== expected) throw Error("The sender provided an invalid map-package chunk.");
-        receiving.size += packet.byteLength;
-        receiving.parts.push(packet);
-        return;
-      }
-      if (typeof event.data !== "string" || event.data.length > CONTROL_BYTES) throw Error("The room sent an invalid message.");
-      const msg = JSON.parse(event.data);
-      if (msg?.kind === "match") {
-        onControl(msg);
-        return;
-      }
-      if (msg?.kind === "offer" && allowsReceive) {
-        const meta = validatedTrack(msg);
-        if (party && (current() || allowPeerOffer(meta) !== true)) {
-          control(scoped({ kind: "decline" }, meta.proposalId));
-          return;
-        }
-        if (!offer && !receiving) {
-          offer = meta;
-          onOffer(offer);
-          onStatus("A track is available. Accept only if you trust the sender.");
-          return;
-        }
-      }
-      if (allowsSend && ["accept", "decline", "local"].includes(msg?.kind)) {
-        if (party && (!sendFile || sending || !matches2(msg.proposalId, sentProposalId))) return;
-        if (msg.kind === "accept" && sendFile && !sending) {
-          void send().catch(fail);
-          return;
-        }
-        if (msg.kind === "local" && sendFile && !sending && sentChoice?.key === msg.key) {
-          clearSend();
-          onStatus("Your friend already has this chart and audio.");
-          return;
-        }
-        if (msg.kind === "decline" && sendFile && !sending) {
-          const proposalId = sentProposalId;
-          clearSend();
-          onStatus(party ? "Your friend declined the track." : "Guest declined the track.");
-          onDecline(proposalId);
-          return;
-        }
-      }
-      if (msg?.kind === "done" && allowsReceive && receiving?.size === receiving?.meta.size && receiving && matches2(msg.proposalId, receiving.meta.proposalId)) {
-        const { meta, parts } = receiving;
-        receiving = null;
-        onTrack(new Blob(parts, { type: meta.type }), meta);
-        return;
-      }
-      throw Error("The room sent an unexpected message.");
-    } catch (error2) {
-      fail(error2 instanceof SyntaxError ? Error("The room sent an invalid message.") : error2);
-    }
-  }
-  function close() {
-    closed = true;
-    clearSend();
-    receiving = null;
-    offer = null;
-    channel.removeEventListener("message", incoming);
-    channel.removeEventListener("close", close);
-  }
-  channel.addEventListener("message", incoming);
-  channel.addEventListener("close", close);
-  return {
-    offer(file, choice = null, options2 = {}) {
-      if (!allowsSend || current() || closed || channel.readyState !== "open") throw Error(party ? "Wait for your friend to connect or finish the previous transfer." : "Wait for the guest to connect or finish the previous transfer.");
-      const { proposalId } = typeof options2 === "string" || typeof options2 === "number" ? { proposalId: options2 } : options2;
-      const meta = roomTrackMetadata(file), normalized = validatedChoice(choice), id = party ? proposalIdOf(proposalId) : void 0;
-      const packet = scoped({ kind: "offer", ...meta, ...normalized ? { choice: normalized } : {} }, id);
-      if (party && canOffer(packet) !== true) throw Error("This map transfer is not authorized by the current lobby proposal.");
-      sentChoice = normalized;
-      sentProposalId = id;
-      sendFile = file;
-      try {
-        control(packet);
-      } catch (error2) {
-        clearSend();
-        throw error2;
-      }
-      onStatus(party ? "Waiting for your friend to accept." : "Waiting for the guest to accept.");
-    },
-    accept() {
-      if (!allowsReceive || !offer || closed) return;
-      receiving = { meta: offer, parts: [], size: 0 };
-      offer = null;
-      control(scoped({ kind: "accept" }, receiving.meta.proposalId));
-      onOffer(null);
-      onStatus("Receiving track\u2026");
-    },
-    useLocal(payload) {
-      if (!allowsReceive || !offer?.choice || closed || !payload?.file || !payload?.map || payload.key !== offer.choice.key) return false;
-      const meta = offer;
-      offer = null;
-      control(scoped({ kind: "local", key: meta.choice.key }, meta.proposalId));
-      onOffer(null);
-      onTrack(payload.file, meta, payload.map);
-      return true;
-    },
-    decline() {
-      if (!allowsReceive || !offer || closed) return;
-      const { proposalId } = offer;
-      offer = null;
-      control(scoped({ kind: "decline" }, proposalId));
-      onOffer(null);
-      onStatus("Track declined.");
-    },
-    busy: current,
-    close
-  };
-}
-
-// src/multiplayer-room.js
-function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = () => [], packTrack, findRoomTrack, prepareMatch, startMatch, onPeerResult, onPeerProgress, onPeerReplay, onPeerDisconnect, onPeerAbort, onPartyChange, onPartyNotice, onLobbyMode, getTrackCover = async () => null, trackThumbnail = () => "", onMapChosen, onNextSong, canContinueCampaign = () => false, getNickname = () => "" } = {}) {
-  const q = (id) => root.querySelector("#" + id);
-  const roomModifiers = mountModifierCards(q("roomGameplayModifiers"), { totalsHost: q("roomModifierTotals"), change(next) {
-    if (match && map && !roomBusy()) match.configureModifier?.(next);
-  } });
-  let peer = null, exchange = null, epoch = 0, role = null, match = null, map = null, prepared = null, opponent = null;
-  const urls2 = /* @__PURE__ */ new Set(), covers = /* @__PURE__ */ new Map();
-  let leaderRole = "host", lobbyPolicy = "host", handoff = null, handoffTimer = null;
-  let remoteProposal = null, grant = null, outgoingDirect = null, outgoingPrior = null, mapFile2 = null, receiveBusy = false, selectedKey = null, offerKey = null, receivingKey = null;
-  const downloadDialog = () => document.getElementById("roomDownloadConsent");
-  function discloseDownload(meta) {
-    const copy = document.getElementById("roomDownloadConsentSong");
-    const bytes3 = document.getElementById("roomDownloadConsentBytes");
-    const format2 = meta.size < 1048576 ? (meta.size / 1024).toFixed(1) + " KiB" : (meta.size / 1048576).toFixed(2) + " MiB";
-    copy.textContent = meta.choice?.title || meta.name;
-    bytes3.textContent = format2 + " (" + meta.size.toLocaleString("en-US") + " bytes)";
-  }
-  function reviewDownload({ automatic = false } = {}) {
-    const dialog = downloadDialog();
-    if (!connected() || !pendingOffer || checkingOffer || !dialog || dialog.open) return false;
-    if (automatic && !continuation?.fromRound && (root.hidden || document.querySelector("dialog[open]"))) return false;
-    dialog.showModal();
-    return true;
-  }
-  let artwork = null, repaint = () => {
-  }, downloadPeer = false, peerHoldScoring = null, peerEmptyPressScoring = null, downloadPeerTimer = null, cachedBytes = 0;
-  const receivedPacks = /* @__PURE__ */ new Map(), sessionPackLimit = 96 * 1024 * 1024;
-  function cacheRoomPack(key, blob) {
-    if (receivedPacks.has(key)) {
-      cachedBytes -= receivedPacks.get(key).size;
-      receivedPacks.delete(key);
-    }
-    receivedPacks.set(key, blob);
-    cachedBytes += blob.size;
-    while (receivedPacks.size > 12 || cachedBytes > sessionPackLimit) {
-      const oldest = receivedPacks.keys().next().value;
-      cachedBytes -= receivedPacks.get(oldest).size;
-      receivedPacks.delete(oldest);
-    }
-  }
-  function coverFor(id, url2) {
-    const img = q(id);
-    if (!img) return;
-    img.hidden = !url2;
-    if (url2) {
-      if (img.getAttribute("src") !== url2) img.src = url2;
-    } else img.removeAttribute("src");
-  }
-  function refreshCovers() {
-    coverFor("roomOfferCover", covers.get(offerKey));
-    coverFor("roomMatchCover", covers.get(selectedKey));
-  }
-  function keepCover(key, blob) {
-    if (![offerKey, receivingKey, selectedKey].includes(key)) return;
-    if (covers.has(key)) URL.revokeObjectURL(covers.get(key));
-    covers.set(key, URL.createObjectURL(blob));
-    if (covers.size > 8) {
-      const oldest = covers.keys().next().value;
-      URL.revokeObjectURL(covers.get(oldest));
-      covers.delete(oldest);
-    }
-    refreshCovers();
-  }
-  const validId3 = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
-  const sendLobby = (op, data = {}) => {
-    if (connected()) chosen.send(JSON.stringify({ kind: "match", op: "lobby-" + op, ...data }));
-  };
-  function sendArtwork(key, track) {
-    const current = epoch, art = artwork;
-    if (track) void Promise.resolve().then(() => getTrackCover(track)).then((blob) => {
-      if (blob && current === epoch && art === artwork) {
-        keepCover(key, blob);
-        return art?.sendCover(key, blob);
-      }
-    }).catch(() => {
-    });
-  }
-  let grantTimer = null;
-  function clearGrant() {
-    clearTimeout(grantTimer);
-    grantTimer = null;
-    grant = null;
-  }
-  function armGrant(id) {
-    clearTimeout(grantTimer);
-    grantTimer = setTimeout(() => {
-      if (grant === id && !awaitingGuest && !receiveBusy) {
-        if (continuation?.track.id === id) {
-          failNext("The next song did not arrive in time.");
-          return;
-        }
-        sendLobby("proposal-failed", { id });
-        clearGrant();
-        repaint();
-        status("The requested song timed out. Try again.");
-      }
-    }, 3e4);
-  }
-  function clearHandoff() {
-    clearTimeout(handoffTimer);
-    handoffTimer = null;
-    handoff = null;
-  }
-  function switchLeader(next) {
-    const before = leaderRole;
-    leaderRole = next;
-    if (!match.setRole(next)) {
-      leaderRole = before;
-      return false;
-    }
-    prepared = null;
-    clearHandoff();
-    remoteProposal = null;
-    clearGrant();
-    showPlayers(remoteIdentity);
-    repaint();
-    status(next === "host" ? "You are now the party host." : "Your friend is now the party host.");
-    return true;
-  }
-  function armHandoff(id, phase) {
-    clearTimeout(handoffTimer);
-    handoff = { id, phase };
-    repaint();
-    handoffTimer = setTimeout(() => {
-      if (handoff?.id !== id) return;
-      sendLobby("handoff-cancel", { id });
-      clearHandoff();
-      repaint();
-      status("The host transfer timed out. Try again.");
-    }, 8e3);
-  }
-  let setlist = createMultiplayerSetlist(), setlistPeer = false, guestRemovePeer = false, queueToolsPeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
-  const setlistPacks = new Map(), promotedIds = new Set();
-  let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null, nextLocalChoice = null;
-  let coopRetryPeer = false, roundRetryEligible = false;
-  const otherRole = () => role === "host" ? "guest" : "host";
-  const controller = () => leaderRole === "host" ? role : otherRole();
-  const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && !continuation && (leaderRole === "host" || lobbyPolicy === "both");
-  function forgetQueuedSong(id) {
-    setlistSources.delete(id);
-    setlistPacks.delete(id);
-    promotedIds.delete(id);
-  }
-  function seedPlaylistFromSelection() {
-    if (!queueToolsPeer || setlist.queue.length || !peerHasMap || !map?.queueEligible || map.kind !== "duel" ||
-        !mapFile2 || !validActor(map.queueOwner) || !selectedKey) return null;
-    const slot = q("roomMatchDifficulty").value;
-    if (!map.charts[slot]) return null;
-    const track = normalizeSetlistTrack({ id: crypto.randomUUID(), owner: map.queueOwner, key: selectedKey, slot, slots: map.difficulties, title: map.title });
-    const next = enqueueSetlistTrack(setlist, track, { actor: map.queueOwner, leader: controller(), allowGuest: true });
-    if (next === setlist) return null;
-    setlist = next;
-    promotedIds.add(track.id);
-    if (track.owner === role) setlistPacks.set(track.id, mapFile2);
-    sendLobby("queue-insert", { id: track.id, track, promoted: true });
-    return track;
-  }
-  function moveQueuedSong(id, neighbor) {
-    if (setlist.round) return false;
-    const from = setlist.queue.findIndex(entry => entry.id === id), to = setlist.queue.findIndex(entry => entry.id === neighbor);
-    if (from < 0 || to < 0 || Math.abs(from - to) !== 1) return false;
-    const queue = [...setlist.queue];
-    [queue[from], queue[to]] = [queue[to], queue[from]];
-    setlist = Object.freeze({ ...setlist, queue: Object.freeze(queue) });
-    return true;
-  }
-  function reorderQueuedSong(id, neighbor) {
-    if (leaderRole !== "host" || roomBusy() || continuation || !moveQueuedSong(id, neighbor)) return;
-    if (queueToolsPeer) sendLobby("queue-move", { id, neighbor });
-    repaint();
-  }
-  function removeQueuedSong(id, requester = role) {
-    if (leaderRole !== "host" || roomBusy() || continuation) return false;
-    const entry = setlist.queue.find(item => item.id === id);
-    if (!entry || requester !== role && entry.owner !== requester) return false;
-    const next = removeSetlistTrack(setlist, id, { actor: role, leader: controller() });
-    if (next === setlist) return false;
-    setlist = next;
-    forgetQueuedSong(id);
-    sendLobby("queue-remove", { id });
-    repaint();
-    return true;
-  }
-  function repaintSetlist() {
-    if (!q("roomSetlist")) return;
-    q("roomSetlist").hidden = !connected() || !setlistPeer;
-    q("roomSetlistAdd").hidden = !(leaderRole === "host" || lobbyPolicy === "both") || !setlistPeer;
-    q("roomSetlistAdd").disabled = !allowQueue() || addingToSetlist || !roomDifficulties(selectedSong()).length || setlist.queue.length >= 24;
-    q("roomSetlistPlay").hidden = leaderRole !== "host" || !setlist.queue.length;
-    q("roomSetlistPlay").disabled = roomBusy() || Boolean(continuation);
-    const list2 = q("roomSetlistSongs"), activeAction = list2.contains(document.activeElement) ? document.activeElement : null;
-    const canReorder = queueToolsPeer && (leaderRole === "host" || lobbyPolicy === "both");
-    const items2 = setlist.queue.map((entry, index) => {
-      const row = document.createElement("li"), content = document.createElement("div"), label = document.createElement("span");
-      content.className = "lobby-setlist-row";
-      label.textContent = entry.title;
-      content.append(label);
-      row.append(content);
-      row.dataset.queueId = entry.id;
-      const actions = document.createElement("div");
-      actions.className = "lobby-setlist-actions";
-      if (canReorder && setlist.queue.length > 1) for (const step of [-1, 1]) {
-        const button = document.createElement("button"), neighbor = setlist.queue[index + step];
-        const moveLabel = step < 0 ? "Move up" : "Move down";
-        button.type = "button";
-        button.className = "secondary lobby-setlist-remove lobby-setlist-move";
-        button.dataset.queueAction = step < 0 ? "up" : "down";
-        button.innerHTML = step < 0 ? "↑" : "↓";
-        button.setAttribute("aria-label", moveLabel + ": " + entry.title);
-        button.title = moveLabel;
-        button.disabled = !neighbor || roomBusy() || Boolean(continuation || setlist.round);
-        button.onclick = () => void action(() => {
-          if (!neighbor || roomBusy() || continuation || setlist.round || leaderRole !== "host" && lobbyPolicy !== "both") return;
-          if (leaderRole === "host") reorderQueuedSong(entry.id, neighbor.id);
-          else sendLobby("queue-move-request", { id: entry.id, neighbor: neighbor.id });
-        });
-        actions.append(button);
-      }
-      if (leaderRole === "host" || guestRemovePeer && entry.owner === role) {
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "secondary lobby-setlist-remove";
-        remove.dataset.queueAction = "remove";
-        remove.innerHTML = '<svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
-        remove.setAttribute("aria-label", "Remove " + entry.title + " from playlist");
-        remove.title = "Remove from playlist";
-        remove.disabled = roomBusy() || Boolean(continuation) || setlist.round?.track.id === entry.id;
-        remove.onclick = () => void action(() => {
-          if (roomBusy() || continuation || setlist.round?.track.id === entry.id) return;
-          if (leaderRole === "host") removeQueuedSong(entry.id);
-          else if (guestRemovePeer && entry.owner === role) sendLobby("queue-remove-request", { id: entry.id });
-        });
-        actions.append(remove);
-      }
-      if (actions.childElementCount) content.append(actions);
-      return row;
-    });
-    const signature2 = JSON.stringify(items2.map((item) => item.outerHTML));
-    if (signature2 !== list2.dataset.signature) {
-      list2.dataset.signature = signature2;
-      const activeId = activeAction?.closest("li")?.dataset.queueId, actionId = activeAction?.dataset.queueAction;
-      list2.replaceChildren(...items2);
-      if (activeId && actionId) {
-        const row = items2.find(item => item.dataset.queueId === activeId);
-        (row?.querySelector(`[data-queue-action="${actionId}"]:not(:disabled)`) ?? row?.querySelector("button:not(:disabled)") ?? q("roomSetlist").querySelector("summary"))?.focus({ preventScroll: true });
-      }
-    }
-    q("roomSetlistEmpty").hidden = items2.length > 0;
-  }
-  function resultsNext(message2 = "") {
-    const round = setlist.round;
-    const valid = roundVerified && round?.id === currentRound?.id && (!continuation || continuation.fromRound);
-    const accessible = !valid || round.kind !== "coop" || canContinueCampaign(round.track.trackId);
-    onNextSong?.({
-      roundId: currentRound?.id,
-      track: valid && accessible ? round.track : null,
-      slots: valid && accessible ? round.track.slots ?? normalizeNextSlots(null,round.track.slot) : null,
-      selected: valid && accessible ? nextLocalChoice?.round === round.id ? nextLocalChoice.slot :
-        chooseNextSlot(round.track,currentRound.difficulty,round.track.slots ?? normalizeNextSlots(null,round.track.slot)) : null,
-      ready: valid && (round.ready[role] || round.retry && nextLocalChoice?.round === round.id),
-      retry: Boolean(round?.retry || continuation?.retry),
-      waiting: Boolean(continuation?.fromRound),
-      message: message2 || (!accessible ? "This stage is not unlocked on your Campaign profile." : "")
-    });
-  }
-  function resetNext(message2 = "") {
-    if (currentRound) setlist = closeSetlistRound(setlist, currentRound.id);
-    continuation = null;
-    continuationCandidate = null;
-    roundRetryEligible = false;
-    nextLocalChoice = null;
-    resultsNext(message2);
-    repaint();
-  }
-  function failNext(message2, notify = true) {
-    if (notify && connected()) sendLobby("next-cancel", { id: currentRound ? "round-" + currentRound.id : continuation?.track.id });
-    clearGrant();
-    resetNext(message2);
-    status(message2);
-  }
-  function matchContinuation(meta) {
-    const next = continuation;
-    return Boolean(next && meta.choice?.key === next.track.key && meta.choice.kind === next.kind && meta.choice.slot === next.track.slot && (next.kind !== "coop" || meta.choice.trackId === next.track.trackId));
-  }
-  function retryTrack(id, preferred) {
-    if (!map || map.kind !== "coop" || !map.trackId || !selectedKey || !peerHasMap) return null;
-    const slot = chooseNextSlot(null, preferred, map.charts);
-    if (!slot) return null;
-    return normalizeSetlistTrack({
-      id: "retry-" + id, title: map.title, trackId: map.trackId, key: selectedKey, slot, owner: controller(),
-      slots: map.difficulties ?? setlistTrackSlots(map)
-    });
-  }
-  function announceNext() {
-    if (leaderRole !== "host" || !setlistPeer || !roundVerified || !currentRound || setlist.lastRoundId >= currentRound.id) return;
-    const { id, kind } = currentRound;
-    if (kind === "coop" && !continuationCandidate) return;
-    const retry = kind === "coop" && roundRetryEligible;
-    const next = openSetlistRound(setlist, id, kind === "coop" ? { nextStage: continuationCandidate, retry } : {});
-    if (!next.round) return;
-    setlist = next;
-    sendLobby("next-plan", { id: "round-" + id, round: id, mode: kind, track: next.round.track, ...retry && { retry: true } });
-    resultsNext();
-  }
-  async function startQueuedTrack(next) {
-    const { track, kind, fromRound } = next;
-    if (track.owner === role) {
-      const source2 = setlistSources.get(track.id), queuedFile = setlistPacks.get(track.id);
-      try {
-        if (!source2 && !queuedFile) throw Error("The next song is no longer available.");
-        const sent = await offerRoomTrack(false, { kind, trackId: source2, level: track.slot, queueTrack: track, queuedFile, proposalId: leaderRole === "guest" ? track.id : void 0 });
-        if (!sent) throw Error("Could not offer the next song.");
-        forgetQueuedSong(track.id);
-      } catch (error2) {
-        if (continuation === next) failNext(error2.message);
-      }
-    } else if (leaderRole === "host") {
-      remoteProposal = { ...track, level: track.slot };
-      grant = track.id;
-      armGrant(track.id);
-      sendLobby("queue-grant", { id: track.id, mode: kind, round: fromRound || 0, track });
-    }
-  }
-  function advanceNext() {
-    const round = setlist.round;
-    if (leaderRole !== "host" || !roundVerified || !round || continuation || !canSetlistAdvance(setlist, round.id) || sendingReplay || (!round.retry && !gotOpponentReplay)) return;
-    const advanced = advanceSetlistRound(setlist, round.id, { actor: role, leader: controller() });
-    if (!advanced || !match?.end()) return;
-    setlist = advanced.state;
-    const next = continuation = { track: advanced.track, kind: advanced.kind, fromRound: round.id, starting: false, retry: round.retry,
-      localSlot: nextLocalChoice?.round === round.id ? nextLocalChoice.slot : currentRound?.difficulty };
-    sendLobby("next-commit", { id: "round-" + round.id, round: round.id, trackId: next.track.id });
-    resultsNext(next.retry ? "Preparing the retry…" : "Loading the next song…");
-    repaint();
-    if (next.retry) prepareQueuedRound();
-    else void startQueuedTrack(next);
-  }
-  function sendNextReady() {
-    const round = setlist.round;
-    if (!round || nextLocalChoice?.round !== round.id || continuation || round.ready[role] || round.retry && sendingReplay) return;
-    setlist = readySetlistNext(setlist, round.id, role);
-    sendLobby("next-ready", { id: "round-" + round.id, round: round.id, trackId: round.track.id });
-    resultsNext();
-    advanceNext();
-  }
-  function prepareQueuedRound() {
-    const next = continuation;
-    if (!next?.fromRound || next.starting || !map || !peerHasMap || awaitingGuest || receiveBusy || roomState.running) return;
-    if (next.retry && (map.trackId !== next.track.trackId || selectedKey !== next.track.key)) return failNext("The same stage is no longer loaded.");
-    next.starting = true;
-    const current = map, level = chooseNextSlot(next.track,next.localSlot ?? currentRound?.difficulty,current.charts), token = epoch;
-    void (async () => {
-      try {
-        match.configure(level);
-        const player = await prepareMatch(current, level);
-        if (token !== epoch || map !== current || continuation !== next) return;
-        prepared = player;
-        match.ready(true);
-        if (leaderRole === "host" && roomState.remote) match.schedule();
-      } catch (error2) {
-        if (continuation === next) failNext(error2.message);
-      }
-    })();
-  }
-  function handleQueue(op, m) {
-    if (op === "setlist-hello" || op === "setlist-ack") {
-      const changed = !setlistPeer || (!guestRemovePeer && m.guestRemove === true) || (!queueToolsPeer && m.queueTools === true);
-      setlistPeer = true;
-      guestRemovePeer ||= m.guestRemove === true;
-      queueToolsPeer ||= m.queueTools === true;
-      coopRetryPeer ||= m.coopRetry === true;
-      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true, queueTools: true, coopRetry: true });
-      if (changed) repaint();
-      return true;
-    }
-    if (!["queue-add", "queue-insert", "queue-remove", "queue-remove-request", "queue-remove-denied", "queue-move-request", "queue-move", "queue-skip", "queue-grant", "next-plan", "next-ready", "next-commit", "next-cancel"].includes(op)) return false;
-    if (!setlistPeer || !validId3(m.id)) return true;
-    if ((op === "queue-add" || op === "queue-insert") && !roomBusy() && !continuation) {
-      if (op === "queue-add" && (leaderRole !== "host" || lobbyPolicy !== "both") || op === "queue-insert" && leaderRole !== "guest") return true;
-      const track = normalizeSetlistTrack(m.track), actor = op === "queue-add" ? otherRole() : track?.owner;
-      if (!track?.key || track.id !== m.id || track.owner !== actor || setlist.seenIds.includes(track.id)) return true;
-      if (op === "queue-insert" && m.promoted === true &&
-          (!queueToolsPeer || track.key !== selectedKey || track.owner !== map?.queueOwner || map?.kind !== "duel")) return true;
-      if (op === "queue-add" && !setlist.queue.length && setlist.seenIds.length < SETLIST_MAX_INSERTIONS - 1) {
-        const pinned = seedPlaylistFromSelection();
-        if (pinned?.key === track.key) {
-          sendLobby("queue-skip", { id: track.id });
-          repaint();
-          return true;
-        }
-      }
-      const next = enqueueSetlistTrack(setlist, track, { actor, leader: controller(), allowGuest: true });
-      if (next !== setlist) {
-        setlist = next;
-        if (op === "queue-add") sendLobby("queue-insert", { id: track.id, track });
-        else if (m.promoted === true) {
-          promotedIds.add(track.id);
-          if (track.owner === role && mapFile2) setlistPacks.set(track.id, mapFile2);
-        }
-        repaint();
-      }
-    } else if (op === "queue-skip" && leaderRole === "guest") {
-      if (!setlist.queue.some(entry => entry.id === m.id)) forgetQueuedSong(m.id);
-    } else if (op === "queue-move-request" && leaderRole === "host" && queueToolsPeer && lobbyPolicy === "both") {
-      if (validId3(m.neighbor)) reorderQueuedSong(m.id, m.neighbor);
-    } else if (op === "queue-move" && leaderRole === "guest" && queueToolsPeer) {
-      if (validId3(m.neighbor) && moveQueuedSong(m.id, m.neighbor)) repaint();
-    } else if (op === "queue-remove-request" && leaderRole === "host") {
-      const guest = otherRole(), ownEntry = setlist.queue.find(item => item.id === m.id && item.owner === guest);
-      if (ownEntry && !removeQueuedSong(ownEntry.id, guest)) sendLobby("queue-remove-denied", { id: ownEntry.id });
-    } else if (op === "queue-remove-denied" && leaderRole === "guest") {
-      if (setlist.queue.some(item => item.id === m.id && item.owner === role)) status("That song cannot be removed while a round is loading or playing.");
-    } else if (op === "queue-remove" && leaderRole === "guest" && !continuation) {
-      setlist = removeSetlistTrack(setlist, m.id, { actor: controller(), leader: controller() });
-      forgetQueuedSong(m.id);
-      repaint();
-    } else if (op === "next-plan" && leaderRole === "guest" && m.round === currentRound?.id && m.id === "round-" + m.round && m.mode === currentRound.kind) {
-      let track = normalizeSetlistTrack(m.track);
-      if (!track?.key || m.mode === "coop" && (!track.trackId || track.owner !== controller()) || m.mode === "duel" && (setlist.queue[0]?.id !== track.id || setlist.queue[0].key !== track.key)) return true;
-      const retry = m.retry === true;
-      if (retry) {
-        const localTrack = retryTrack(m.round, track.slot);
-        if (!coopRetryPeer || !roundRetryEligible || m.mode !== "coop" || !localTrack ||
-            track.id !== localTrack.id || track.key !== localTrack.key || track.trackId !== localTrack.trackId) return true;
-        track = localTrack;
-      }
-      setlist = openSetlistRound(setlist, m.round, m.mode === "coop" ? { nextStage: track, retry } : {});
-      resultsNext();
-    } else if (op === "next-ready" && m.round === currentRound?.id && m.id === "round-" + m.round && m.trackId === setlist.round?.track.id) {
-      setlist = readySetlistNext(setlist, m.round, otherRole());
-      resultsNext();
-      advanceNext();
-    } else if (op === "next-commit" && leaderRole === "guest" && m.round === currentRound?.id && m.id === "round-" + m.round && m.trackId === setlist.round?.track.id && canSetlistAdvance(setlist, m.round)) {
-      const retry = setlist.round.retry;
-      const advanced = advanceSetlistRound(setlist, m.round, { actor: controller(), leader: controller() });
-      if (advanced) {
-        setlist = advanced.state;
-        continuation = { track: advanced.track, kind: advanced.kind, fromRound: m.round, starting: false, retry,
-          localSlot: nextLocalChoice?.round === m.round ? nextLocalChoice.slot : currentRound?.difficulty };
-        resultsNext(retry ? "Preparing the retry…" : "Loading the next song…");
-        repaint();
-        if (retry) prepareQueuedRound();
-      }
-    } else if (op === "queue-grant" && leaderRole === "guest") {
-      const supplied = normalizeSetlistTrack(m.track), track = m.round ? continuation?.track : setlist.queue[0];
-      if (!track || !supplied || track.id !== m.id || supplied.key !== track.key || track.owner !== role || !setlistSources.has(track.id) && !setlistPacks.has(track.id)) return true;
-      if (m.round && continuation?.fromRound !== m.round) return true;
-      if (!m.round && roomBusy()) return true;
-      if (!m.round) {
-        setlist = removeSetlistTrack(setlist, track.id, { actor: controller(), leader: controller() });
-        continuation = { track, kind: "duel", fromRound: 0, starting: false };
-      }
-      grant = track.id;
-      armGrant(track.id);
-      repaint();
-      void startQueuedTrack(continuation);
-    } else if (op === "next-cancel" && (m.id === "round-" + currentRound?.id || m.id === continuation?.track.id)) failNext("The next song was cancelled. Return to the room to continue.", false);
-    return true;
-  }
-  function handleLobby(m, channel) {
-    if (typeof m?.op !== "string" || !m.op.startsWith("lobby-")) return false;
-    const op = m.op.slice(6);
-    if (op === "download-hello" || op === "download-ack") {
-      if (m.version === 1) {
-        const first = !downloadPeer;
-        downloadPeer = true;
-        peerHoldScoring = m.holdScoring === HOLD_SCORING ? HOLD_SCORING : null;
-        peerEmptyPressScoring = negotiateEmptyPressScoring(m);
-        clearTimeout(downloadPeerTimer);
-        downloadPeerTimer = null;
-        if (op === "download-hello") sendLobby("download-ack", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
-        if (first) repaint();
-      }
-      return true;
-    }
-    if (op === "play-mode") {
-      if (leaderRole === "guest" && !handoff && ["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
-      return true;
-    }
-    if (handleQueue(op, m)) return true;
-    if (op === "policy") {
-      if (leaderRole === "guest" && !handoff && ["host", "both"].includes(m.value)) {
-        lobbyPolicy = m.value;
-        repaint();
-      }
-      return true;
-    }
-    if (!validId3(m.id)) return true;
-    if (op === "handoff") {
-      if (leaderRole === "guest" && !roomBusy()) {
-        armHandoff(m.id, "accepted");
-        sendLobby("handoff-ack", { id: m.id });
-      } else sendLobby("handoff-cancel", { id: m.id });
-    } else if (op === "handoff-ack" && handoff?.id === m.id && handoff.phase === "request" && leaderRole === "host") {
-      sendLobby("handoff-commit", { id: m.id });
-      switchLeader("guest");
-    } else if (op === "handoff-commit" && handoff?.id === m.id && handoff.phase === "accepted" && leaderRole === "guest") {
-      switchLeader("host");
-    } else if (op === "handoff-cancel" && handoff?.id === m.id) {
-      clearHandoff();
-      repaint();
-      status("Host transfer cancelled. The party is still connected.");
-    } else if (op === "proposal-failed" && grant === m.id) {
-      if (continuation) failNext("The next song could not be used.");
-      else {
-        clearGrant();
-        repaint();
-        status("The requested song could not be used. The party is still connected.");
-      }
-    } else if (op === "proposal-loaded" && leaderRole === "guest" && (grant === m.id || outgoingDirect === m.id) && awaitingGuest && m.key === offeredMapKey) {
-      peerHasMap = true;
-      outgoingDirect = null;
-      outgoingPrior = null;
-      awaitingGuest = false;
-      offeredMapKey = null;
-      clearGrant();
-      q("roomMatch").hidden = false;
-      match.loaded();
-      repaint();
-      prepareQueuedRound();
-      if (continuation && !continuation.fromRound) {
-        continuation = null;
-        repaint();
-      }
-      status("Ready: " + map.title + ".");
-    }
-    return true;
-  }
-  let remoteIdentity = null, lastParty = "", roomState = {}, preparing = false, offering = false, awaitingGuest = false, pendingOffer = null, checkingOffer = false, offeredMapKey = null, peerHasMap = false;
-  let waitingLobby = false, lobbyTimer = null, sendingReplay = false, gotOpponentReplay = false, roundGeneration = 0;
-  let chosen = null;
-  const connected = () => chosen?.readyState === "open";
-  const chatRoot = q("roomChat");
-  const chat = chatRoot ? mountLobbyChat(chatRoot, {
-    isConnected: connected,
-    getLocalName: () => getNickname(),
-    getRemoteName: () => remoteIdentity?.name,
-    send: (packet) => chosen.send(JSON.stringify(packet))
-  }) : null;
-  function showReadiness() {
-    for (const [id, hasMap, ready, difficulty, done] of [
-      ["roomPlayerLocal", Boolean(map), roomState.local, roomState.difficulty, roomState.localDone],
-      ["roomPlayerRemote", peerHasMap || Boolean(map && !awaitingGuest && roomState.remote), Boolean(map && !awaitingGuest && roomState.remote), map ? roomState.opponentDifficulty : null, roomState.remoteDone]
-    ]) {
-      const state2 = q(id)?.querySelector("[data-player-ready]");
-      if (!state2) continue;
-      const level = hasMap && difficulty ? map?.difficulties?.[difficulty] || difficulty : "";
-      const label2 = !hasMap ? "No map" : roomState.running ? done ? "Finished" : "Playing" : ready ? "Ready" : "Has map \xB7 Not ready";
-      const text3 = level ? label2 + " \xB7 " + level : label2;
-      state2.dataset.readiness = hasMap ? ready || roomState.running ? "ready" : "has-map" : "no-map";
-      if (state2.textContent !== text3) state2.textContent = text3;
-    }
-  }
-  const roomBusy = () => Boolean(roomState.running || roomState.busy || preparing || offering || awaitingGuest || pendingOffer || receiveBusy || grant || handoff || exchange?.busy());
-  function publishParty() {
-    const info = connected() && role ? { ...remoteIdentity ?? roomIdentity("Player", "unknown"), role: leaderRole, canSuggest: lobbyPolicy === "both", busy: roomBusy(), connected: true, ...pendingOffer ?? {} } : null;
-    const snapshot = JSON.stringify(info);
-    if (snapshot === lastParty) return;
-    lastParty = snapshot;
-    onPartyChange?.(info);
-  }
-  function clearRound() {
-    clearTimeout(lobbyTimer);
-    lobbyTimer = null;
-    waitingLobby = false;
-    sendingReplay = false;
-    gotOpponentReplay = false;
-  }
-  function settleLobby() {
-    if (!waitingLobby || !match || !roomState.running || !roomState.bothReturned) return;
-    if (gotOpponentReplay && !sendingReplay) {
-      match.end({ lobby: true });
-      return;
-    }
-    if (!lobbyTimer) lobbyTimer = setTimeout(() => {
-      lobbyTimer = null;
-      match?.end({ lobby: true });
-    }, 3e3);
-  }
-  function returnToLobby({ abort = false } = {}) {
-    if (!match) return connected();
-    if (abort) {
-      match.abort();
-      return connected();
-    }
-    if (!roomState.running) return connected();
-    if (setlist.round || continuation?.fromRound) failNext("One player returned to the room.");
-    waitingLobby = true;
-    match.returned();
-    settleLobby();
-    q("roomMatchStatus").textContent = roomState.running ? "Waiting for the round to finish." : q("roomMatchStatus").textContent;
-    return connected();
-  }
-  const playerList = q("roomPlayers"), localRow = q("roomPlayerLocal"), remoteRow = q("roomPlayerRemote");
-  function showPlayers(remote, connected2 = true) {
-    if (!playerList || !localRow || !remoteRow) return;
-    playerList.hidden = !role;
-    if (!role) return;
-    renderRoomIdentity(localRow, roomIdentity(getNickname(), roomPlatform()), leaderRole === "host" ? "Host \xB7 You" : "Guest \xB7 You");
-    renderRoomIdentity(remoteRow, remote ?? (connected2 && chosen ? roomIdentity("Player", "unknown") : null), leaderRole === "host" ? "Guest" : "Host");
-  }
-  const signal = makeRoomSignal(root.dataset.signalEndpoint);
-  const relayEnabled = root.dataset.relayEnabled === "true";
-  let availableSongs = [], selectedSongId = "", localCopy = null, offerSerial = 0;
-  const selectedSong = () => availableSongs.find((t) => t.id === selectedSongId);
-  let control = null, access = null, timer = null, joinTimer = null, relayTimer = null, relay = null, relayStarting = false, answerStarted = false, offerStarted = false, approvalFailures = 0, quickPollUntil = 0, answerPublished = false, localOfferCode = null;
-  const sessionFields = () => ({ code: access.code, token: access.token });
-  function stopWaiting() {
-    clearTimeout(timer);
-    clearTimeout(joinTimer);
-    clearTimeout(relayTimer);
-    timer = null;
-    joinTimer = null;
-    relayTimer = null;
-    control?.abort();
-    control = null;
-  }
-  function closeInvite() {
-    if (access && role === "host") void signal("close", sessionFields()).catch(() => {
-    });
-    stopWaiting();
-    access = null;
-  }
-  async function verify(blob) {
-    const map2 = await importNativeMapPack(blob);
-    if (map2.audio.size > MAX_ROOM_TRACK_BYTES) throw Error("The audio inside the package exceeds 32 MiB.");
-    const buffer = await decodeRoomAudio(map2.audio);
-    return { ...usableRoomCharts(map2, buffer.duration), buffer };
-  }
-  const clearDownload = () => {
-    for (const url2 of urls2) URL.revokeObjectURL(url2);
-    urls2.clear();
-    q("roomDownloads").hidden = true;
-    for (const id of ["roomDownload", "roomAudioDownload"]) {
-      q(id).hidden = true;
-      q(id).removeAttribute("href");
-    }
-  };
-  function linkTo(id, blob, name) {
-    const link = q(id), url2 = URL.createObjectURL(blob);
-    urls2.add(url2);
-    link.href = url2;
-    link.download = name;
-    link.hidden = false;
-  }
-  ;
-  const status = (message2) => {
-    q("roomStatus").textContent = message2;
-  };
-  function close() {
-    if (chatRoot) chatRoot.hidden = true;
-    chat?.setConnected(false);
-    chat?.reset();
-    peerHasMap = false;
-    epoch++;
-    roundGeneration++;
-    clearRound();
-    remoteIdentity = null;
-    roomState = {};
-    preparing = false;
-    offering = false;
-    awaitingGuest = false;
-    pendingOffer = null;
-    offeredMapKey = null;
-    checkingOffer = false;
-    downloadDialog()?.close();
-    closeInvite();
-    relay?.close();
-    relay = null;
-    chosen = null;
-    relayStarting = false;
-    answerStarted = false;
-    offerStarted = false;
-    approvalFailures = 0;
-    quickPollUntil = 0;
-    answerPublished = false;
-    localOfferCode = null;
-    match?.close();
-    match = null;
-    map = null;
-    prepared = null;
-    opponent = null;
-    exchange?.close();
-    peer?.close();
-    exchange = null;
-    peer = null;
-    role = null;
-    onPartyNotice?.({ kind: "clear" });
-    downloadPeer = false;
-    peerHoldScoring = null;
-    peerEmptyPressScoring = null;
-    clearTimeout(downloadPeerTimer);
-    downloadPeerTimer = null;
-    receivedPacks.clear();
-    cachedBytes = 0;
-    clearGrant();
-    clearHandoff();
-    leaderRole = "host";
-    lobbyPolicy = "host";
-    outgoingDirect = null;
-    outgoingPrior = null;
-    mapFile2 = null;
-    remoteProposal = null;
-    receiveBusy = false;
-    selectedKey = null;
-    offerKey = null;
-    receivingKey = null;
-    artwork?.close();
-    artwork = null;
-    for (const url2 of covers.values()) URL.revokeObjectURL(url2);
-    covers.clear();
-    refreshCovers();
-    repaint = () => {
-    };
-    for (const id of ["roomLobbyControls", "roomLobbyPolicy", "roomTransferHost", "roomProposeTrack"]) if (q(id)) q(id).hidden = true;
-    showPlayers(null);
-    clearDownload();
-    localCopy = null;
-    offerSerial++;
-    availableSongs = [];
-    selectedSongId = "";
-    q("roomLibrary").replaceChildren();
-    setlist = createMultiplayerSetlist();
-    setlistPeer = false;
-    guestRemovePeer = false;
-    queueToolsPeer = false;
-    setlistSources.clear();
-    setlistPacks.clear();
-    promotedIds.clear();
-    addingToSetlist = false;
-    currentRound = null;
-    nextLocalChoice = null;
-    roundVerified = false;
-    continuation = null;
-    continuationCandidate = null;
-    coopRetryPeer = false;
-    roundRetryEligible = false;
-    root.removeAttribute("data-room-connected");
-    for (const id of ["roomHost", "roomGuest", "roomTrackShare", "roomTrackOffer", "roomMatch"]) q(id).hidden = true;
-    for (const id of ["roomCodeDisplay", "roomCodeInput", "roomTrackFile"]) q(id).value = "";
-    q("roomCopyCode").disabled = true;
-    q("roomLibrarySearch").value = "";
-    q("roomCreate").disabled = !signal;
-    q("roomJoin").disabled = !signal;
-    q("roomUseCode").disabled = false;
-    q("roomSendTrack").disabled = false;
-    q("roomSendPack").disabled = false;
-    status("");
-    publishParty();
-  }
-  function bindChannel(channel, token, viaRelay = false) {
-    if (token !== epoch) {
-      channel.close();
-      return;
-    }
-    if (chosen) {
-      if (chosen !== channel) channel.close();
-      return;
-    }
-    chosen = channel;
-    if (chatRoot) chatRoot.hidden = false;
-    chat?.setConnected(true);
-    if (viaRelay) peer?.close();
-    else {
-      relay?.close();
-      relay = null;
-    }
-    const disconnected2 = (message2) => {
-      if (token !== epoch) return;
-      close();
-      status(message2);
-      onPeerDisconnect?.();
-    };
-    const setRemote = (remote) => {
-      remoteIdentity = remote;
-      showPlayers(remote);
-      publishParty();
-    };
-    const identity = makeRoomIdentityExchange({
-      local: roomIdentity(getNickname(), roomPlatform()),
-      send: (data) => {
-        if (connected()) try {
-          channel.send(JSON.stringify(data));
-        } catch {
-        }
-      },
-      onChange: setRemote
-    });
-    artwork = createLobbyArtworkExchange({ send: (data) => channel.send(JSON.stringify(data)), onCover: keepCover, allowKey: (key) => [offerKey, receivingKey, selectedKey].includes(key) });
-    function updateControls() {
-      showReadiness();
-      const { difficulty, opponentDifficulty, modifier, local, remote, running, busy: busy2, error: error2 } = roomState;
-      if (difficulty && map?.charts[difficulty]) q("roomMatchDifficulty").value = difficulty;
-      q("roomReady").disabled = !map?.charts[difficulty] || roomBusy() || q("roomMatch").hidden;
-      q("roomReady").textContent = local ? "Cancel ready" : "Ready up";
-      q("roomReady").dataset.action = local ? "cancel" : "ready";
-      const readiness = q("roomLocalReadiness"), state2 = running ? "in-game" : preparing ? "preparing" : local ? "ready" : "not-ready";
-      if (readiness && readiness.dataset.state !== state2) {
-        readiness.dataset.state = state2;
-        readiness.textContent = running ? "Match in progress" : preparing ? "Getting your chart ready\u2026" : local ? "You\u2019re ready" : "You\u2019re not ready";
-      }
-      q("roomStart").hidden = leaderRole !== "host";
-      q("roomStart").disabled = !(local && remote) || roomBusy();
-      q("roomMatchDifficulty").disabled = roomBusy();
-      roomModifiers.update({ modifier, holds: roomState.peerHoldModifiers, disabled: roomBusy(), difficulty, hasHolds: chartHasHolds(map?.charts[difficulty]), duel: map?.kind !== "coop" });
-      q("roomSendTrack").disabled = !downloadPeer || roomBusy() || !roomDifficulties(selectedSong()).length;
-      q("roomSendPack").disabled = !downloadPeer || roomBusy();
-      const leader = leaderRole === "host", open2 = connected();
-      q("roomTrackShare").hidden = !open2 || !leader && lobbyPolicy !== "both";
-      if (q("roomLobbyControls")) q("roomLobbyControls").hidden = !open2 || !leader;
-      if (q("roomLobbyPolicy")) {
-        q("roomLobbyPolicy").hidden = !open2 || !leader;
-        q("roomLobbyPolicy").value = lobbyPolicy;
-        q("roomLobbyPolicy").disabled = roomBusy();
-      }
-      if (q("roomTransferHost")) {
-        q("roomTransferHost").hidden = !open2 || !leader;
-        q("roomTransferHost").disabled = roomBusy();
-      }
-      for (const id of ["roomSendTrack", "roomSendPack", "roomTrackFile"]) q(id).hidden = !leader;
-      if (q("roomPackDetails")) q("roomPackDetails").hidden = !leader;
-      const fileLabel = root.querySelector('label[for="roomTrackFile"]');
-      if (fileLabel) fileLabel.hidden = !leader;
-      if (q("roomProposeTrack")) {
-        q("roomProposeTrack").hidden = !open2 || leader || lobbyPolicy !== "both";
-        q("roomProposeTrack").disabled = !downloadPeer || roomBusy() || !roomDifficulties(selectedSong()).length;
-      }
-      repaintSetlist();
-      const remoteLabel = opponentDifficulty && map?.charts[opponentDifficulty] ? map.difficulties[opponentDifficulty] || opponentDifficulty : "";
-      if (q("roomOpponentDifficulty")) q("roomOpponentDifficulty").textContent = remoteLabel || "Not selected";
-      const matchStatus = error2 || (running ? waitingLobby ? "Waiting for the round to finish." : "Match started." : preparing ? "Preparing your chart\u2026" : busy2 ? "Synchronizing\u2026" : local && remote ? leader ? "Both players are ready. Start the game when you\u2019re set." : "Both players are ready. Waiting for the host to start." : remote ? remoteLabel ? `Your friend is ready on ${remoteLabel}. Ready up when you\u2019re set.` : "Your friend is ready. Ready up when you\u2019re set." : local ? "Waiting for your friend to ready up." : "Both players need to ready up before the game can start.");
-      if (q("roomMatchStatus").textContent !== matchStatus) q("roomMatchStatus").textContent = matchStatus;
-      publishParty();
-      if (continuation?.fromRound && prepared && leaderRole === "host" && local && remote && !running && !busy2) queueMicrotask(() => match?.schedule());
-    }
-    repaint = updateControls;
-    match = createRoomMatch({
-      party: true,
-      role: leaderRole,
-      send: (data) => channel.send(JSON.stringify(data)),
-      waitWritable: () => waitWritable(channel),
-      onReplay: (replay) => {
-        gotOpponentReplay = true;
-        onPeerReplay?.(replay);
-        settleLobby();
-        advanceNext();
-      },
-      onAbort(info) {
-        if (continuation) resetNext("The next song could not start.");
-        prepared = null;
-        opponent = null;
-        onPeerProgress?.(null);
-        onPeerAbort?.(info);
-      },
-      onLoaded() {
-        awaitingGuest = false;
-        peerHasMap = true;
-        offeredMapKey = null;
-        outgoingPrior = null;
-        clearGrant();
-        q("roomMatch").hidden = false;
-        updateControls();
-        prepareQueuedRound();
-        if (continuation && !continuation.fromRound) {
-          continuation = null;
-          repaint();
-        }
-      },
-      onChange(state2) {
-        const stopped = roomState.running && !state2.running;
-        roomState = state2;
-        if (stopped) {
-          roundGeneration++;
-          clearRound();
-          prepared = null;
-          if (state2.clearPlayedMap) {
-            map = null;
-            opponent = null;
-            mapFile2 = null;
-            selectedKey = null;
-            peerHasMap = false;
-            q("roomMatch").hidden = true;
-            refreshCovers();
-          }
-        }
-        updateControls();
-        settleLobby();
-      },
-      onStart({ id, difficulty, opponentDifficulty, modifier, opponentModifier, deadline }) {
-        const continued = Boolean(continuation?.fromRound);
-        continuation = null;
-        continuationCandidate = null;
-        roundVerified = false;
-        roundRetryEligible = false;
-        currentRound = { id, kind: map?.kind, difficulty };
-        if (map) map.queueEligible = false;
-        const playingEntry = setlist.queue.find(entry => promotedIds.has(entry.id) && entry.key === selectedKey);
-        if (playingEntry) {
-          const leader = controller();
-          setlist = removeSetlistTrack(setlist, playingEntry.id, { actor: leader, leader });
-          forgetQueuedSong(playingEntry.id);
-        }
-        nextLocalChoice = null;
-        resultsNext();
-        onPartyNotice?.({ kind: "remove", slot: "offer" });
-        if (leaderRole === "guest" && map) onPartyNotice?.({ kind: "start", title: map.title, from: remoteIdentity?.name });
-        if (!prepared || !map?.charts[difficulty] || !map?.charts[opponentDifficulty]) {
-          match.abort();
-          return;
-        }
-        clearRound();
-        const roundScore = opponent = { result: null };
-        onPeerProgress?.(null);
-        const current = epoch, round = ++roundGeneration, selectedMap = map, preparedTrack = prepared;
-        const stillCurrent = () => current === epoch && round === roundGeneration && connected() && selectedMap === map;
-        void Promise.resolve().then(() => {
-          if (!stillCurrent()) return;
-          return startMatch(
-            preparedTrack,
-            difficulty,
-            deadline,
-            (result, replay) => {
-              if (!stillCurrent()) return;
-              sendingReplay = Boolean(replay);
-              match.report(result);
-              if (!replay) {
-                settleLobby();
-                return;
-              }
-              return match.sendReplay(replay).finally(() => {
-                if (stillCurrent()) {
-                  sendingReplay = false;
-                  settleLobby();
-                  sendNextReady();
-                  advanceNext();
-                }
-              });
-            },
-            () => roundScore.result,
-            (snapshot) => {
-              if (stillCurrent()) match.progress(snapshot);
-            },
-            { roundId: id, continued, seat: role, opponentDifficulty, modifier, opponentModifier, holdScoring: peerHoldScoring, emptyPressScoring: peerEmptyPressScoring, kind: selectedMap.kind, trackId: selectedMap.trackId }
-          );
-        }).catch((error2) => {
-          if (stillCurrent()) {
-            match.abort();
-            status(error2.message || "Could not start the round.");
-          }
-        });
-      },
-      onProgress(snapshot) {
-        onPeerProgress?.(snapshot);
-      },
-      onResult(result) {
-        if (opponent) opponent.result = result;
-        onPeerResult?.(result);
-        settleLobby();
-      }
-    });
-    const dismissHostOffer = (message2) => {
-      const before = outgoingPrior;
-      outgoingPrior = null;
-      outgoingDirect = null;
-      awaitingGuest = false;
-      offeredMapKey = null;
-      clearGrant();
-      prepared = null;
-      peerHasMap = Boolean(before?.peerHasMap);
-      map = before?.map ?? null;
-      mapFile2 = before?.file ?? null;
-      selectedKey = before?.key ?? null;
-      if (map && selectedKey) match.select(selectedKey, renderMap(before.level), Object.keys(map.charts), undefined, holdDifficulties(map.charts));
-      q("roomMatch").hidden = !map;
-      refreshCovers();
-      updateControls();
-      if (continuation) failNext(message2 || "The next song was not accepted.");
-      else if (message2) status(message2);
-    };
-    exchange = createRoomTrackExchange(channel, {
-      role,
-      party: true,
-      canOffer: (meta) => downloadPeer && !handoff && (!continuation || matchContinuation(meta)) && (leaderRole === "host" && !meta.proposalId && !grant || leaderRole === "guest" && meta.choice?.kind === "duel" && (grant && meta.proposalId === grant || !grant && !continuation && lobbyPolicy === "both" && meta.proposalId === outgoingDirect)),
-      allowPeerOffer: (meta) => downloadPeer && !handoff && (!continuation || matchContinuation(meta)) && !roomState.running && !roomState.busy && !preparing && !offering && !awaitingGuest && !receiveBusy && (leaderRole === "guest" && !meta.proposalId && !grant || leaderRole === "host" && meta.proposalId && meta.choice?.kind === "duel" && (grant && meta.proposalId === grant && meta.choice.slot === remoteProposal?.level || !grant && !continuation && lobbyPolicy === "both")),
-      onControl: (m) => {
-        if (chat?.receive(m) || artwork?.receive(m) || handleLobby(m, channel)) return;
-        if (m?.kind === "match" && m.op === "offer-failed" && awaitingGuest && m.key === offeredMapKey) {
-          dismissHostOffer("Your friend could not use this song. You can choose another without leaving the party.");
-          return;
-        }
-        if (m?.kind === "match" && m.op === "identity" && remoteIdentity && typeof m.name === "string") setRemote(roomIdentity(m.name, m.platform));
-        else if (!identity.receive(m)) match?.receive(m);
-      },
-      onStatus: status,
-      onDecline: () => dismissHostOffer(),
-      onError: (error2) => disconnected2(error2.message),
-      onOffer(meta) {
-        if (meta && roomState.running) {
-          exchange.decline();
-          return;
-        }
-        pendingOffer = meta ? { offeredTitle: meta.choice?.title || meta.name, kind: meta.choice?.kind === "coop" ? "coop" : "duel" } : null;
-        checkingOffer = Boolean(meta);
-        if (!meta) {
-          onPartyNotice?.({ kind: "remove", slot: "offer" });
-          downloadDialog()?.close();
-        }
-        offerKey = meta?.choice?.key ?? null;
-        if (meta && meta.proposalId && grant === meta.proposalId) {
-          clearTimeout(grantTimer);
-          grantTimer = null;
-        }
-        refreshCovers();
-        const generation = ++offerSerial;
-        localCopy = null;
-        const review = q("roomReviewDownload");
-        q("roomTrackOffer").hidden = !meta;
-        review.disabled = true;
-        q("roomTrackName").textContent = meta ? pendingOffer.offeredTitle : "";
-        const offerStatus = q("roomOfferStatus");
-        if (offerStatus) offerStatus.textContent = meta ? "Checking whether you already have this song\u2026" : "";
-        updateControls();
-        if (!meta) return;
-        const done = () => {
-          if (generation !== offerSerial || token !== epoch) return;
-          checkingOffer = false;
-          if (localCopy) {
-            receiveBusy = true;
-            receivingKey = meta.choice.key;
-            exchange.useLocal(localCopy);
-            repaint();
-            return;
-          }
-          review.disabled = false;
-          discloseDownload(meta);
-          if (offerStatus) offerStatus.textContent = "Review and accept the download to use this song in the next round.";
-          onPartyNotice?.({ kind: "offer", from: remoteIdentity?.name, title: pendingOffer.offeredTitle, mode: pendingOffer.kind });
-          status("Download permission is required for this song.");
-          reviewDownload({ automatic: true });
-        };
-        if (!meta.choice) {
-          done();
-          return;
-        }
-        if (map && mapFile2 && selectedKey === meta.choice.key) {
-          localCopy = { file: mapFile2, map, key: selectedKey };
-          done();
-          return;
-        }
-        void (async () => {
-          try {
-            const cached = receivedPacks.get(meta.choice.key);
-            if (cached) {
-              let verified2;
-              try {
-                verified2 = await verify(cached);
-              } catch {
-                receivedPacks.delete(meta.choice.key);
-                cachedBytes -= cached.size;
-              }
-              if (generation !== offerSerial || token !== epoch) return;
-              if (verified2?.charts[meta.choice.slot]) {
-                cacheRoomPack(meta.choice.key, cached);
-                localCopy = { file: cached, map: verified2, key: meta.choice.key };
-                return;
-              }
-            }
-            if (!findRoomTrack) return;
-            const candidate2 = await findRoomTrack(meta.choice);
-            if (!candidate2 || generation !== offerSerial || token !== epoch) return;
-            const { file, setKey } = await packTrack(candidate2.id, candidate2.slot);
-            if (meta.choice.setKey && setKey !== meta.choice.setKey) return;
-            const verified = await verify(file);
-            if (generation !== offerSerial || token !== epoch) return;
-            if (!verified.charts[candidate2.slot]) return;
-            localCopy = { file, map: verified, key: meta.choice.key };
-          } finally {
-            done();
-          }
-        })().catch(() => {
-        });
-      },
-      onTrack(blob, meta, localMap = null) {
-        receiveBusy = true;
-        updateControls();
-        status(localMap ? "Using the matching copy in your library\u2026" : "Checking the received audio and chart\u2026");
-        const current = token;
-        void (async () => {
-          const key = localMap ? meta.choice.key : await roomMapKey(blob);
-          if (current !== epoch) return;
-          if (meta.choice && key !== meta.choice.key) {
-            disconnected2("The downloaded map does not match the selected song.");
-            return;
-          }
-          let received;
-          try {
-            received = localMap ?? await verify(blob);
-          } catch (error2) {
-            if (current !== epoch || !connected()) return;
-            channel.send(JSON.stringify({ kind: "match", op: "offer-failed", key }));
-            receiveBusy = false;
-            receivingKey = null;
-            clearGrant();
-            repaint();
-            status(error2.message || "This song could not be used. The party is still connected.");
-            return;
-          }
-          if (current !== epoch) return;
-          selectedKey = key;
-          mapFile2 = blob;
-          if (!localMap) cacheRoomPack(key, blob);
-          receivingKey = null;
-          refreshCovers();
-          peerHasMap = true;
-          map = { ...received, kind: meta.choice?.kind === "coop" ? "coop" : "duel", trackId: meta.choice?.trackId || "",
-            queueOwner: otherRole(), queueEligible: !continuation && !(grant && meta.proposalId === grant) };
-          const level = renderMap(meta.choice?.slot);
-          match.select(key, level, Object.keys(map.charts), undefined, holdDifficulties(map.charts));
-          receiveBusy = false;
-          if (meta.proposalId && leaderRole === "host") {
-            remoteProposal = null;
-            clearGrant();
-            awaitingGuest = true;
-            offeredMapKey = key;
-            sendLobby("proposal-loaded", { id: meta.proposalId, key });
-          } else {
-            q("roomMatch").hidden = false;
-            match.loaded();
-          }
-          updateControls();
-          clearDownload();
-          if (!localMap) {
-            q("roomDownloads").hidden = false;
-            linkTo("roomDownload", blob, meta.name);
-            linkTo("roomAudioDownload", map.audio, map.audio.name);
-          }
-          prepareQueuedRound();
-          if (continuation && !continuation.fromRound && leaderRole === "guest" && !meta.proposalId) {
-            continuation = null;
-            repaint();
-          }
-          status(localMap ? `Ready: ${map.title}. Using your copy.` : `Ready: ${map.title}.`);
-        })().catch((error2) => {
-          if (current === epoch) disconnected2(error2.message || "This is not a valid shared map.");
-        });
-      }
-    });
-    if (viaRelay) stopWaiting();
-    else closeInvite();
-    showPlayers(null);
-    identity.announce();
-    root.setAttribute("data-room-connected", "");
-    q("roomCreate").disabled = true;
-    q("roomJoin").disabled = true;
-    publishParty();
-    status(viaRelay ? "Connected through the fallback relay." : "Connected directly.");
-    availableSongs = listTracks();
-    renderRoomSongs();
-    updateControls();
-    sendLobby("setlist-hello", { guestRemove: true, queueTools: true, coopRetry: true });
-    sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
-    if (!downloadPeer) downloadPeerTimer = setTimeout(() => {
-      if (token === epoch && connected() && !downloadPeer) status("Both players need the latest WuffBeat version to share songs. Refresh the game, then reconnect.");
-    }, 3500);
-    channel.addEventListener("close", () => disconnected2("Disconnected. Create or join a new room to reconnect."), { once: true });
-  }
-  function watchTransport(channel, token, viaRelay = false) {
-    const valid = () => token === epoch && !chosen && channel.readyState === "open";
-    if (role === "host") {
-      const decide = () => {
-        if (!valid()) {
-          if (chosen && chosen !== channel) channel.close();
-          return;
-        }
-        try {
-          channel.send(JSON.stringify({ kind: "match", op: "transport-selected" }));
-        } catch {
-          channel.close();
-          return;
-        }
-        bindChannel(channel, token, viaRelay);
-      };
-      const open2 = () => {
-        if (viaRelay) setTimeout(decide, 600);
-        else decide();
-      };
-      if (channel.readyState === "open") open2();
-      else channel.addEventListener("open", open2, { once: true });
-      return;
-    }
-    let selected2 = false;
-    const connect = () => {
-      if (!selected2 || !valid()) return;
-      channel.removeEventListener("message", select);
-      bindChannel(channel, token, viaRelay);
-    };
-    const select = (event) => {
-      if (typeof event.data !== "string") return;
-      let message2;
-      try {
-        message2 = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-      if (message2?.kind === "match" && message2.op === "transport-selected") {
-        selected2 = true;
-        connect();
-      }
-    };
-    channel.addEventListener("message", select);
-    channel.addEventListener("open", connect, { once: true });
-  }
-  function startRelayIfNoDirectCandidates(offer, answer) {
-    if (!relayEnabled || !access || chosen || relayStarting) return;
-    try {
-      if (hasLocalCandidates(decodeRoomCode(offer, "offer")) || hasLocalCandidates(decodeRoomCode(answer, "answer"))) return;
-    } catch {
-      return;
-    }
-    clearTimeout(relayTimer);
-    relayTimer = null;
-    void action(() => startRelay(true));
-  }
-  function scheduleRelay() {
-    if (!relayEnabled || !access || chosen || relayTimer || relayStarting) return;
-    relayTimer = setTimeout(() => {
-      relayTimer = null;
-      void action(() => startRelay(true));
-    }, 9e3);
-  }
-  async function startRelay(request3) {
-    if (!relayEnabled || !access || chosen || relayStarting) return;
-    const token = epoch;
-    relayStarting = true;
-    try {
-      if (request3) await signal("relay", sessionFields(), control?.signal);
-      if (token !== epoch || !access || chosen) return;
-      status("Trying a fallback while the direct connection continues\u2026");
-      const candidate2 = createEncryptedRoomRelay(root.dataset.signalEndpoint, { ...sessionFields(), role });
-      relay = candidate2;
-      watchTransport(candidate2, token, true);
-      candidate2.addEventListener("close", () => {
-        if (token === epoch && !chosen) {
-          relay = null;
-          relayStarting = false;
-          status("Fallback unavailable. Still trying the direct connection.");
-        }
-      }, { once: true });
-    } catch (error2) {
-      if (token === epoch) {
-        relayStarting = false;
-        throw error2;
-      }
-    }
-  }
-  function newPeer(nextRole) {
-    close();
-    role = nextRole;
-    leaderRole = nextRole;
-    showPlayers(null);
-    const token = epoch;
-    peer = makePeer({
-      internetDiscovery: true,
-      allowRelayFallback: relayEnabled,
-      onChannel(channel) {
-        watchTransport(channel, token);
-      },
-      onState(value) {
-        if (token !== epoch || chosen) return;
-        if (value === "connecting" && !chosen) status("Connecting directly\u2026");
-        if (value === "failed") {
-          if (relayEnabled && access && (answerPublished || answerStarted)) void action(() => startRelay(true));
-          else if (!relayEnabled) {
-            close();
-            status("Your networks could not connect directly. Create or join a new room to retry.");
-          }
-        }
-        if (value === "disconnected") status("Connection interrupted. Trying to reconnect\u2026");
-      }
-    });
-    return peer;
-  }
-  async function action(run, { terminal = false } = {}) {
-    const token = epoch;
-    try {
-      return await run();
-    } catch (error2) {
-      if (epoch === token && (!terminal || !chosen)) {
-        if (terminal) close();
-        status(error2.message || "The room could not connect.");
-      }
-      return false;
-    }
-  }
-  function poll() {
-    if (timer !== null) return;
-    const token = epoch;
-    timer = setTimeout(() => {
-      timer = null;
-      void action(async () => {
-        if (token !== epoch || !access || !control || chosen) return;
-        const update = await signal("status", sessionFields(), control.signal);
-        if (token !== epoch || !access) return;
-        if (relayEnabled && update.relay && !relayStarting) void action(() => startRelay(false));
-        if (role === "host") {
-          if (update.pending && !answerStarted) {
-            quickPollUntil = performance.now() + 1e4;
-            try {
-              await signal("approve", sessionFields(), control.signal);
-            } catch (error2) {
-              if (token !== epoch || !access || !control || chosen) return;
-              if (++approvalFailures >= 3) throw error2;
-              status("Connecting your guest. Retrying\u2026");
-              poll();
-              return;
-            }
-            if (token !== epoch || !access || !control || chosen) return;
-            approvalFailures = 0;
-            status("Your guest joined. Connecting\u2026");
-            poll();
-            return;
-          }
-          if (update.answer && !answerStarted) {
-            answerStarted = true;
-            scheduleRelay();
-            startRelayIfNoDirectCandidates(localOfferCode, update.answer);
-            try {
-              await peer.accept(update.answer);
-            } catch (error2) {
-              if (!relayEnabled) throw error2;
-              await startRelay(true);
-            }
-            if (token === epoch && access && !relayStarting && q("roomStatus").textContent !== "Connecting directly\u2026" && !q("roomStatus").textContent.startsWith("Your networks could not connect")) status("Connecting directly\u2026");
-            if (relayEnabled && !chosen && access) poll();
-            return;
-          }
-        } else if (update.offer && !offerStarted) {
-          offerStarted = true;
-          status("Preparing the direct connection\u2026");
-          let answer;
-          try {
-            answer = await peer.join(update.offer);
-          } catch (error2) {
-            if (!relayEnabled) throw error2;
-            await startRelay(true);
-            return;
-          }
-          if (token !== epoch || !access) return;
-          try {
-            await signal("answer", { ...sessionFields(), answer }, control.signal);
-          } catch (error2) {
-            if (token !== epoch || chosen) return;
-            throw error2;
-          }
-          answerPublished = true;
-          scheduleRelay();
-          startRelayIfNoDirectCandidates(update.offer, answer);
-          if (token === epoch && access && !relayStarting && q("roomStatus").textContent !== "Connecting directly\u2026" && !q("roomStatus").textContent.startsWith("Your networks could not connect")) status("Connecting directly\u2026");
-          if (relayEnabled && !chosen && access) poll();
-          return;
-        }
-        poll();
-      }, { terminal: true });
-    }, performance.now() < quickPollUntil ? 800 : 1800);
-  }
-  q("roomCreate").disabled = !signal;
-  q("roomJoin").disabled = !signal;
-  if (!signal) status("Short-code rooms are not available in this build.");
-  q("roomCreate").onclick = () => {
-    try {
-      newPeer("host");
-    } catch (error2) {
-      status(error2.message);
-      return;
-    }
-    void action(async () => {
-      const token = epoch;
-      control = new AbortController();
-      q("roomHost").hidden = false;
-      q("roomCreate").disabled = true;
-      status("Preparing your room\u2026");
-      try {
-        const offer = await peer.host();
-        if (token !== epoch) return;
-        localOfferCode = offer;
-        const { code: code2, host } = await signal("create", { offer }, control.signal);
-        if (token !== epoch) return;
-        access = { code: code2, token: host };
-        q("roomCodeDisplay").value = code2;
-        q("roomCopyCode").disabled = false;
-        q("roomCodeDisplay").focus();
-        q("roomCodeDisplay").select();
-        status("Share this code with your friend.");
-        poll();
-      } finally {
-        if (token === epoch) q("roomCreate").disabled = connected();
-      }
-    });
-  };
-  q("roomCopyCode").onclick = () => void action(async () => {
-    const code2 = q("roomCodeDisplay").value;
-    try {
-      await navigator.clipboard.writeText(code2);
-      if (q("roomCodeDisplay").value === code2 && !chosen && !relayStarting) status("Invite code copied.");
-    } catch {
-      q("roomCodeDisplay").focus();
-      q("roomCodeDisplay").select();
-    }
-  });
-  q("roomJoin").onclick = () => {
-    try {
-      newPeer("guest");
-    } catch (error2) {
-      status(error2.message);
-      return;
-    }
-    q("roomGuest").hidden = false;
-    q("roomCodeInput").focus();
-    status("Enter the six-character code from your host.");
-  };
-  q("roomUseCode").onclick = () => void action(async () => {
-    if (access || role !== "guest") return;
-    clearTimeout(joinTimer);
-    joinTimer = null;
-    const code2 = normalizeInviteCode(q("roomCodeInput").value), token = epoch;
-    q("roomUseCode").disabled = true;
-    control = new AbortController();
-    quickPollUntil = performance.now() + 1e4;
-    try {
-      const join = await signal("join", { code: code2 }, control.signal);
-      if (token !== epoch) return;
-      access = { code: code2, token: join.guest };
-      status("Code accepted. Connecting to your host\u2026");
-      poll();
-    } finally {
-      if (token === epoch) q("roomUseCode").disabled = Boolean(access);
-    }
-  });
-  q("roomCodeInput").oninput = () => {
-    clearTimeout(joinTimer);
-    joinTimer = null;
-    if (role !== "guest" || access || q("roomUseCode").disabled) return;
-    try {
-      normalizeInviteCode(q("roomCodeInput").value);
-    } catch {
-      return;
-    }
-    const token = epoch;
-    joinTimer = setTimeout(() => {
-      joinTimer = null;
-      if (token === epoch && role === "guest" && !access) q("roomUseCode").click();
-    }, 150);
-  };
-  q("roomCodeInput").onkeydown = (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      q("roomUseCode").click();
-    }
-  };
-  function renderMap(preferred) {
-    q("roomMatchName").textContent = map.title;
-    if (q("roomMatchMeta")) {
-      const seconds = Math.round(map.buffer.duration), length = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-      const count2 = Object.keys(map.charts).length;
-      q("roomMatchMeta").textContent = [map.artist, length, count2 + (count2 === 1 ? " difficulty" : " difficulties")].filter(Boolean).join(" \xB7 ");
-    }
-    if (q("roomMatchMode")) q("roomMatchMode").textContent = map.kind === "coop" ? "CAMPAIGN CO-OP" : "DUEL \xB7 1V1";
-    q("roomMatchDifficulty").replaceChildren(...Object.entries(map.charts).map(([id]) => new Option(map.difficulties[id] || id, id)));
-    const current = map.charts[preferred] ? preferred : map.charts.hard ? "hard" : Object.keys(map.charts)[0];
-    q("roomMatchDifficulty").value = current;
-    return current;
-  }
-  function renderRoomDifficulty(preserve = false) {
-    const levels3 = roomDifficulties(selectedSong()), picker = q("roomPickDifficulty"), previous = picker.value;
-    picker.replaceChildren(...levels3.map((id) => new Option(id[0].toUpperCase() + id.slice(1), id)));
-    picker.value = preserve && levels3.includes(previous) ? previous : levels3.includes("hard") ? "hard" : levels3[0] ?? "";
-    picker.disabled = !levels3.length;
-    q("roomSendTrack").disabled = roomBusy() || !levels3.length;
-    repaint();
-  }
-  function renderRoomSongs(resetScroll = false) {
-    const previous = selectedSongId;
-    const query4 = q("roomLibrarySearch").value.trim().toLowerCase();
-    const matches2 = availableSongs.filter((t) => String(t.title).toLowerCase().includes(query4));
-    const groups = [[true, "Default songs"], [false, "My library"]].map(([official2, label2]) => ({ label: label2, songs: matches2.filter((t) => Boolean(t.official) === official2) }));
-    if (!matches2.some((t) => t.id === previous)) selectedSongId = groups[0].songs[0]?.id ?? groups[1].songs[0]?.id ?? "";
-    songList(q("roomLibrary"), groups, {
-      name: "roomSong",
-      selected: selectedSongId,
-      artwork: trackThumbnail,
-      resetScroll,
-      empty: query4 ? "No songs match your search." : "No playable songs in your library.",
-      onDoubleClick: (track) => {
-        if (!allowQueue() || addingToSetlist || setlist.queue.length >= 24) return;
-        if (selectedSongId !== track.id) {
-          selectedSongId = track.id;
-          renderRoomDifficulty();
-        }
-        queueSelectedSong();
-      },
-      onSelect: (track) => {
-        selectedSongId = track.id;
-        renderRoomDifficulty();
-      }
-    });
-    renderRoomDifficulty(selectedSongId === previous);
-  }
-  q("roomLibrarySearch").oninput = () => renderRoomSongs(true);
-  async function offerRoomTrack(fromFile, { kind = "duel", trackId = selectedSongId, level = q("roomPickDifficulty").value, proposalId, queueTrack, queuedFile, direct = false } = {}) {
-    const fromGrant = Boolean(proposalId && leaderRole === "guest" && grant === proposalId && !fromFile && kind === "duel");
-    const fromDirect = Boolean(direct && leaderRole === "guest" && lobbyPolicy === "both" && !fromFile && kind === "duel" && !continuation);
-    if (connected() && !downloadPeer) throw Error("Both players need the latest WuffBeat version to share songs.");
-    if (!connected() || !fromGrant && !fromDirect && leaderRole !== "host" || !exchange || !match) throw Error("Only the connected host can pick a song.");
-    if (fromGrant ? roomState.running || roomState.busy || preparing || offering || awaitingGuest || receiveBusy || handoff || exchange.busy() : roomBusy()) throw Error("Finish the current round or song offer first.");
-    const token = epoch, next = q(fromFile ? "roomSendPack" : "roomSendTrack");
-    offering = true;
-    next.disabled = true;
-    publishParty();
-    try {
-      status("Checking the audio and chart\u2026");
-      const source2 = fromFile || queuedFile ? null : await packTrack(trackId, level);
-      const file = queuedFile ?? source2?.file ?? q("roomTrackFile").files[0];
-      roomTrackMetadata(file);
-      const [verified, key] = await Promise.all([verify(file), roomMapKey(file)]);
-      if (queueTrack && key !== queueTrack.key) throw Error("The queued song changed. Add it again to play the new version.");
-      const slot = verified.charts[level] ? level : Object.keys(verified.charts)[0];
-      const identity = source2 ? await makeRoomChoice(source2.track, slot, source2.audio, source2.chart) : await makeRoomChoice({ title: verified.title, official: false }, slot, verified.audio, verified.charts[slot]);
-      const setKey = source2?.setKey ?? await roomChartSetKey(verified);
-      if (kind === "coop" && (!identity?.trackId || !verified.charts[level])) throw Error("Choose a playable Campaign chart.");
-      if (token !== epoch || !connected() || fromGrant && grant !== proposalId) return false;
-      if (fromDirect && lobbyPolicy !== "both") return false;
-      const choice = { ...identity, key, kind, setKey };
-      outgoingDirect = fromDirect ? crypto.randomUUID() : null;
-      try {
-        exchange.offer(file, choice, { proposalId: outgoingDirect ?? proposalId });
-      } catch (error2) {
-        outgoingDirect = null;
-        throw error2;
-      }
-      outgoingPrior = { map, file: mapFile2, key: selectedKey, level: q("roomMatchDifficulty").value, peerHasMap };
-      mapFile2 = file;
-      selectedKey = key;
-      refreshCovers();
-      sendArtwork(key, source2?.track);
-      awaitingGuest = true;
-      peerHasMap = false;
-      offeredMapKey = key;
-      clearRound();
-      q("roomMatch").hidden = true;
-      map = { ...verified, kind, trackId: identity?.trackId || "", queueOwner: role, queueEligible: !queueTrack };
-      prepared = null;
-      opponent = null;
-      const requested = renderMap(level);
-      match.select(key, requested, Object.keys(map.charts), undefined, holdDifficulties(map.charts));
-      onMapChosen?.();
-      status(fromDirect ? "Song proposed. Waiting for the host to confirm." : "Song selected. Waiting for your friend to load it.");
-      return true;
-    } finally {
-      if (token === epoch) {
-        offering = false;
-        renderRoomDifficulty(true);
-        q("roomSendPack").disabled = !downloadPeer || roomBusy();
-        publishParty();
-      }
-    }
-  }
-  if (q("roomLobbyPolicy")) q("roomLobbyPolicy").onchange = () => void action(() => {
-    const next = q("roomLobbyPolicy").value;
-    if (leaderRole !== "host" || roomBusy() || !["host", "both"].includes(next)) {
-      repaint();
-      return;
-    }
-    lobbyPolicy = next;
-    sendLobby("policy", { value: next });
-    repaint();
-  });
-  if (q("roomTransferHost")) q("roomTransferHost").onclick = () => void action(() => {
-    if (!connected() || leaderRole !== "host" || roomBusy()) return;
-    const id = crypto.randomUUID();
-    armHandoff(id, "request");
-    sendLobby("handoff", { id });
-    status("Transferring party host\u2026");
-  });
-  if (q("roomProposeTrack")) q("roomProposeTrack").onclick = () => void action(() => offerRoomTrack(false, { direct: true }));
-  q("roomSendTrack").onclick = () => void action(() => offerRoomTrack(false));
-  q("roomSendPack").onclick = () => void action(() => offerRoomTrack(true));
-  q("roomMatchDifficulty").onchange = () => {
-    if (!match || !map || roomBusy()) return;
-    prepared = null;
-    match.configure(q("roomMatchDifficulty").value);
-  };
-  q("roomReady").onclick = () => void action(async () => {
-    if (!match || !map || roomBusy()) return;
-    const token = epoch, current = map, level = q("roomMatchDifficulty").value;
-    if (roomState.local) {
-      prepared = null;
-      match.ready(false);
-      return;
-    }
-    preparing = true;
-    repaint();
-    try {
-      const next = await prepareMatch(current, level);
-      if (token === epoch && map === current && q("roomMatchDifficulty").value === level) {
-        prepared = next;
-        match.ready(true);
-      }
-    } finally {
-      if (token === epoch) {
-        preparing = false;
-        repaint();
-      }
-    }
-  });
-  q("roomStart").onclick = () => {
-    if (leaderRole === "host" && !roomBusy()) match?.schedule();
-  };
-  q("roomReviewDownload").onclick = () => reviewDownload();
-  const consent = downloadDialog(), downloadButton = document.getElementById("roomAcceptTrack"), declineButton = document.getElementById("roomDeclineTrack");
-  downloadButton.onclick = () => void action(() => {
-    if (!pendingOffer || checkingOffer || !consent.open) return;
-    receiveBusy = true;
-    receivingKey = offerKey;
-    exchange.accept();
-    repaint();
-  });
-  const cancelDownload = () => void action(() => {
-    if (!pendingOffer || checkingOffer) return;
-    exchange.decline();
-    if (continuation) failNext("Download declined. The party is still connected.");
-  });
-  declineButton.onclick = cancelDownload;
-  document.getElementById("roomDownloadDismiss").onclick = cancelDownload;
-  consent.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    cancelDownload();
-  });
-  consent.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelDownload();
-    }
-  });
-  const queueSelectedSong = () => void action(async () => {
-    const selected2 = selectedSong(), slot = q("roomPickDifficulty").value;
-    if (!allowQueue() || addingToSetlist || setlist.queue.length >= 24 || !roomDifficulties(selected2).includes(slot)) return;
-    addingToSetlist = true;
-    repaint();
-    const token = epoch;
-    try {
-      const source2 = await packTrack(selected2.id, slot);
-      roomTrackMetadata(source2.file);
-      const key = await roomMapKey(source2.file);
-      if (token !== epoch || !allowQueue()) return;
-      const entry = normalizeSetlistTrack({ id: crypto.randomUUID(), title: selected2.title, slot, slots:setlistTrackSlots(source2.track), key, owner: role });
-      if (!entry) return;
-      setlistSources.set(entry.id, selected2.id);
-      if (leaderRole === "host") {
-        const pinned = !setlist.queue.length && setlist.seenIds.length < SETLIST_MAX_INSERTIONS - 1 ? seedPlaylistFromSelection() : null;
-        if (pinned?.key === entry.key) {
-          forgetQueuedSong(entry.id);
-          q("roomSetlist").open = true;
-          status("This song is already first in the playlist.");
-          return;
-        }
-        const next = enqueueSetlistTrack(setlist, entry, { actor: role, leader: controller() });
-        if (next === setlist) {
-          setlistSources.delete(entry.id);
-          return;
-        }
-        setlist = next;
-        sendLobby("queue-insert", { id: entry.id, track: entry });
-      } else sendLobby("queue-add", { id: entry.id, track: entry });
-      q("roomSetlist").open = true;
-      status("Added to the playlist: " + entry.title + ".");
-    } finally {
-      if (token === epoch) {
-        addingToSetlist = false;
-        repaint();
-      }
-    }
-  });
-  if (q("roomSetlistAdd")) q("roomSetlistAdd").onclick = queueSelectedSong;
-  if (q("roomSetlistPlay")) q("roomSetlistPlay").onclick = () => void action(() => {
-    const track = setlist.queue[0];
-    if (!track || leaderRole !== "host" || roomBusy() || continuation) return;
-    setlist = removeSetlistTrack(setlist, track.id, { actor: role, leader: controller() });
-    if (promotedIds.has(track.id) && selectedKey === track.key && peerHasMap) {
-      forgetQueuedSong(track.id);
-      if (map) map.queueEligible = false;
-      sendLobby("queue-remove", { id: track.id });
-      status("First song loaded. Both players can ready up.");
-      repaint();
-      return;
-    }
-    if (track.owner === role) sendLobby("queue-remove", { id: track.id });
-    const next = continuation = { track, kind: "duel", fromRound: 0, starting: false };
-    repaint();
-    return startQueuedTrack(next);
-  });
-  q("roomLeave").onclick = close;
-  globalThis.addEventListener?.("pagehide", close);
-  return {
-    close,
-    hasSession: () => Boolean(role || access || connected()),
-    returnToLobby,
-    isConnected: connected,
-    offerFailedCampaignRetry(id) {
-      if (!coopRetryPeer || !setlistPeer || id !== currentRound?.id || currentRound.kind !== "coop" || waitingLobby || continuation || roundRetryEligible) return;
-      const track = retryTrack(id, currentRound.difficulty);
-      if (!track || !canContinueCampaign(track.trackId)) return;
-      roundRetryEligible = roundVerified = true;
-      if (leaderRole === "host") {
-        continuationCandidate = track;
-        announceNext();
-      }
-      resultsNext();
-    },
-    finishRound(id, { nextStage } = {}) {
-      if (!setlistPeer || id !== currentRound?.id) return;
-      roundVerified = true;
-      resultsNext();
-      if (currentRound.kind === "duel") {
-        announceNext();
-        return;
-      }
-      if (leaderRole !== "host" || !nextStage) return;
-      const saved = currentRound;
-      void (async () => {
-        try {
-          const source2 = await packTrack(nextStage.id, nextStage.slot);
-          roomTrackMetadata(source2.file);
-          const key = await roomMapKey(source2.file);
-          if (saved !== currentRound || !connected()) return;
-          const track = normalizeSetlistTrack({ id: crypto.randomUUID(), title: source2.track.title, trackId: nextStage.id, slot: nextStage.slot, slots:setlistTrackSlots(source2.track), key, owner: role });
-          if (!track) return;
-          setlistSources.set(track.id, nextStage.id);
-          continuationCandidate = track;
-          announceNext();
-        } catch (error2) {
-          if (saved === currentRound) resultsNext(error2.message);
-        }
-      })();
-    },
-    nextSong(id, requestedSlot) {
-      const round = setlist.round;
-      if (!roundVerified || round?.id !== id || continuation || round.ready[role] || nextLocalChoice?.round === id || round.kind === "coop" && !canContinueCampaign(round.track.trackId)) return;
-      const slot = chooseNextSlot(round.track,requestedSlot,round.track.slots ?? normalizeNextSlots(null,round.track.slot));
-      if (!slot) return;
-      nextLocalChoice = {round:id,slot};
-      sendNextReady();
-      resultsNext();
-    },
-    acceptPartyNotice: () => reviewDownload(),
-    shareLobbyMode(mode) {
-      if (!connected() || leaderRole !== "host" || handoff || roomState.running || !["duel", "coop"].includes(mode)) return;
-      try {
-        sendLobby("play-mode", { mode });
-      } catch {
-      }
-    },
-    refreshLibrary() {
-      if (connected()) {
-        availableSongs = listTracks();
-        renderRoomSongs();
-      }
-    },
-    offerCampaignTrack: (id, level) => action(() => offerRoomTrack(false, { kind: "coop", trackId: id, level })),
-    updateIdentity() {
-      if (!connected()) return;
-      const self2 = roomIdentity(getNickname(), roomPlatform());
-      try {
-        chosen.send(JSON.stringify({ kind: "match", op: "identity", ...self2 }));
-      } catch {
-      }
-      showPlayers(remoteIdentity);
-    }
-  };
-}
-
 // src/multiplayer-entry.js
 var LOOPBACK = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
 function showMultiplayerDraft(location2) {
@@ -23866,12 +21015,14 @@ var stopEndpoint = "http://127.0.0.1:8937/v2/stop";
 var codePattern = /^[A-Za-z0-9_-]{22}$/;
 function helperInformationMarkup() {
   const os = browserBridge(), device = browserSteamBridgeDevice();
+  const source = bridgeDownloads[os ?? "windows"];
+  const sourceLink = '<a class="secondary" data-bridge-source href="' + source.source + '" download>Download source code · ' + source.name + '</a>';
   const setup = device === "frame" ? steamFrameBridgeHelpMarkup() : `<p>${os === "windows" ? "Open the downloaded EXE. The bridge appears near the Windows clock. It does not add itself to startup." : os?.startsWith("linux") ? device === "deck" ? steamDeckBridgeInstall : linuxBridgeInstall : os === "macos" ? "Extract the archive and run <code>./WuffBeat-Local-Bridge</code> from Terminal. The macOS build is not notarized." : "Choose an available build for the computer that will run it."}</p>`;
   return `<div class="pf-helper-info">
   <p>Local Bridge is an optional tool for Windows, Linux and macOS. It imports permitted public YouTube and SoundCloud links without uploading your audio. Local files and beatmap packs do not require it.</p>
   ${setup}
-  <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The published builds are unsigned; source code and checksums are available under All versions.</p>
-  <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${os ? bridgeVersionsButton() : ""}</div>
+  <p>The first run downloads and verifies its dependencies. No administrator access or browser cookies are required. The builds are unsigned. All versions includes source archives and checksums for every platform.</p>
+  <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${sourceLink}${os ? bridgeVersionsButton() : ""}</div>
  </div>`;
 }
 async function fetchYouTubeSetup({ signal, request: request3 = fetch } = {}) {
@@ -30610,6 +27761,13 @@ function historyTimingLabel(value, locale) {
 
 // src/run-history.js
 var RUN_HISTORY_KEY = "pulse-four-run-history-v1:" + new URL("../", import.meta.url).pathname;
+const RUN_HISTORY_CLEARED_KEY = RUN_HISTORY_KEY + ":cleared-at";
+function historyCutoff(storage) {
+  try { return Math.max(0,Number((storage??globalThis.localStorage)?.getItem(RUN_HISTORY_CLEARED_KEY))||0); }
+  catch { return 0; }
+}
+const afterHistoryCutoff = (row,cutoff) => Date.parse(row.date)>cutoff || cutoff===0;
+
 var MAX_RUNS = 160;
 var MAX_CHARS = 9e5;
 var DIFFICULTIES = ["easy", "normal", "hard", "expert"];
@@ -30642,7 +27800,8 @@ async function runSummaryRequest(mode, operation) {
 }
 function storeRunSummaries(rows) {
   if (!rows.length) return Promise.resolve();
-  const summaries = rows.map(row => ({ ...row, events: null }));
+  const cutoff=historyCutoff();
+  const summaries = rows.filter(row=>afterHistoryCutoff(row,cutoff)).map(row => ({ ...row, events: null }));
   for (const row of summaries) runSummaryArchive.set(row.id, row);
   return runSummaryRequest("readwrite", store => { for (const row of summaries) store.put(row); });
 }
@@ -30651,9 +27810,10 @@ function loadRunSummaryArchive() {
     const old = await runSummaryRequest("readonly", store => store.getAll());
     for (const raw of old ?? []) {
       const row = normalize2(raw);
-      if (row && !runSummaryArchive.has(row.id)) runSummaryArchive.set(row.id, row);
+      if (row && afterHistoryCutoff(row,historyCutoff()) && !runSummaryArchive.has(row.id)) runSummaryArchive.set(row.id, row);
     }
-    const migration = fromStore().filter(row => !runSummaryArchive.has(row.id));
+    const cutoff=historyCutoff();
+    const migration = fromStore().filter(row => afterHistoryCutoff(row,cutoff) && !runSummaryArchive.has(row.id));
     if (migration.length) await storeRunSummaries(migration);
     freeRankRuns = null;
     if (tab === "scores") renderScores();
@@ -30732,18 +27892,19 @@ function sorted(entries2) {
 }
 var signature = (r) => JSON.stringify([r.trackId, r.difficulty, r.date, r.score, r.accuracy]);
 function readRunHistory(legacy = [], { storage } = {}) {
+  const cutoff=historyCutoff(storage);
   const localRows = [...sessionFallback, ...fromStore(storage)];
   const saved = sorted(storage ? localRows : [...localRows, ...runSummaryArchive.values()]);
   const seenIds = /* @__PURE__ */ new Map(), seenScores = /* @__PURE__ */ new Map(), entries2 = [];
   for (const r of saved) {
-    if (seenIds.has(r.id)) continue;
+    if (!afterHistoryCutoff(r,cutoff) || seenIds.has(r.id)) continue;
     seenIds.set(r.id, r);
     seenScores.set(signature(r), r);
     entries2.push(r);
   }
   for (const raw of Array.isArray(legacy) ? legacy : []) {
     const r = normalize2(raw, { legacy: true });
-    if (!r) continue;
+    if (!r || !afterHistoryCutoff(r,cutoff)) continue;
     const previous = seenIds.get(r.id) ?? seenScores.get(signature(r));
     if (previous) {
       if (!previous.stats && r.stats) previous.stats = r.stats;
@@ -30765,8 +27926,8 @@ function dropOldestReplay(rows) {
 function saveRun(raw, { storage } = {}) {
   const run = normalize2(raw, { isNew: true });
   if (!run) throw Error("Run summary is incomplete.");
-  const unique = new Map();
-  for (const row of [run, ...sessionFallback, ...fromStore(storage)]) if (!unique.has(row.id)) unique.set(row.id, row);
+  const unique = new Map(),cutoff=historyCutoff(storage);
+  for (const row of [run, ...sessionFallback, ...fromStore(storage)]) if (afterHistoryCutoff(row,cutoff)&&!unique.has(row.id)) unique.set(row.id, row);
   const rows = sorted([...unique.values()]).slice(0, MAX_RUNS);
   if (!storage) void storeRunSummaries([run]).catch(() => {});
   let payload = JSON.stringify(rows);
@@ -35682,7 +32843,7 @@ function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
   const mode = g?.groupPlayback ? (g.groupPlayback.showDogs ? (g.replayDogLook?.motion === "still" ? "still" : "animated") : "off") :
-    g?.group || g?.online ? ((g.group?.showDogs ?? showDuoLobbyDogs()) ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
+    g?.group || g?.online ? ((g.group?.showDogs ?? store.settings.stageDogMotion !== "off") ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
     stageDogMode(g?.dogPlacement?.stageDogMotion ?? g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
@@ -36246,7 +33407,6 @@ var settings = makeSettings({
     songPreview.refresh();
     updateBannerPreview();
     syncControlBadges();
-    if (partyInfo && (!game || game.ended)) void refreshRoomSkinOptions();
     if (game && !game.ended) game.clock?.setMonitorVolume(store.settings.volume);
     if (game && !game.ended) {
       syncLiveScrollSpeed(game);
@@ -36720,30 +33880,18 @@ function chooseCampaignChapter(chapter) {
 function syncLandingProfile() {
   const input = $("landingNickname");
   input.value = store.settings.nickname;
-  if ($("partyNickname")) $("partyNickname").value = store.settings.nickname;
 }
 function savePlayerNickname(input, { force = false } = {}) {
   const nickname = normalizeNickname(input);
   const changed = nickname !== store.settings.nickname;
   store.settings.nickname = nickname;
   const saved = !changed && !force || save();
-  if (changed) multiplayerRoom?.updateIdentity();
   syncLandingProfile();
   return saved;
 }
 function saveLandingProfile({ feedback = false, force = false } = {}) {
   const saved = savePlayerNickname($("landingNickname").value, { force });
   if (feedback) set("landingNameStatus", saved ? "Name saved" : "Saved for this session only");
-}
-function savePartyNickname(input, status) {
-  const name = normalizeNickname(input);
-  if (!name || name.toLowerCase() === DEFAULT_PLAYER_NAME.toLowerCase()) {
-    set(status, "Enter a nickname other than Player.");
-    return false;
-  }
-  const saved = savePlayerNickname(name, { force: true });
-  set(status, saved ? "Nickname saved." : "Nickname updated for this session only.");
-  return true;
 }
 function campaignSlots() {
   const before = store.campaignSaves;
@@ -36761,10 +33909,7 @@ function enterCampaign(slot) {
   activeChapter = chapterUnlocked(slot.lastChapter, publishedChapters(tracks), slot.cleared) ? slot.lastChapter : CLASSIC_CHAPTER;
   selected = nextCampaignTrack(chapterTracks(tracks, activeChapter), slot.cleared);
   diff = "normal";
-  if (tab === CAMPAIGN_PROFILES_TAB && profileOrigin === "multiplayer" && partyInfo) {
-    setPartyLobbyMode("coop");
-    tabTo("multiplayer");
-  } else tabTo("campaign");
+  tabTo("campaign");
   if (!persisted) toast("Browser storage is unavailable. This save lasts for this session only.");
 }
 var CAMPAIGN_PROFILES_TAB = "campaign-profiles";
@@ -36936,202 +34081,14 @@ function modifierLabel(value) {
   const mode = GAMEPLAY_MODIFIERS[gameplayModifier(value)];
   return mode.scorePercent ? mode.label + " (" + (mode.scorePercent > 0 ? "+" : "") + mode.scorePercent + "%)" : mode.label;
 }
-var partyInfo = null;
-var pendingPartyRun = null;
-var partyLobbyMode = "duel";
-var lastPartyOffer = null;
-var partyLook = {};
-function partyLookMode(direction) {
-  return direction === "perspective" ? "perspective" : "flat";
-}
-function partyLookDirection() {
-  return normalizeScrollDirection(partyLook.direction ?? store.settings.direction);
-}
-function getPartyLook() {
-  const direction = partyLookDirection();
-  const mode = partyLookMode(direction);
-  return {
-    ...(partyLook.direction && { direction }),
-    noteSkin: partyLook[mode + "Note"] ?? (partyLook.direction ? $("roomNoteSkin").value || undefined : undefined),
-    highwaySkin: partyLook[mode + "Highway"] ?? (partyLook.direction ? $("roomHighwaySkin").value || undefined : undefined),
-    hudSkin: partyLook.hud,
-    backgroundSkin: partyLook.background
-  };
-}
-var roomSkinRevision = 0;
-var partyNoticeRoot = $("partyNotices");
-var partyNotices = partyNoticeRoot ? mountPartyNotices(partyNoticeRoot) : null;
-var partyStartNoticeTimer;
-function notifyParty(event) {
-  if (!partyNotices) return;
-  if (event.kind === "clear") {
-    clearTimeout(partyStartNoticeTimer);
-    partyNotices.clear();
-    return;
-  }
-  if (event.kind === "remove") {
-    partyNotices.remove(event.slot);
-    return;
-  }
-  const from = playerName(event.from), title2 = event.title || "Selected song";
-  if (event.kind === "offer") {
-    partyNotices.push({
-      id: "offer",
-      kind: "offer",
-      title: from + (event.mode === "coop" ? " picked a co-op stage" : " offered a song"),
-      body: title2,
-      actionLabel: "Review download",
-      action: () => {
-        if (game || busy || modal.open || settingsModal.open) return false;
-        tabTo("multiplayer");
-        return Boolean(multiplayerRoom?.acceptPartyNotice());
-      }
-    });
-  } else if (event.kind === "start") {
-    partyNotices.push({ id: "start", kind: "start", title: "Match starting", body: title2 });
-    clearTimeout(partyStartNoticeTimer);
-    partyStartNoticeTimer = setTimeout(() => partyNotices.remove("start"), 6500);
-  }
-}
-var partyIndicator = mountPartyIndicator($("partyIndicatorHost"), {
-  onOpen: () => tabTo("multiplayer"),
-  onCampaign: () => {
-    setPartyLobbyMode("coop");
-    tabTo("multiplayer");
-  },
-  onLeave: () => {
-    pendingPartyRun = null;
-    multiplayerRoom?.close();
-  }
-});
-function updateParty(info) {
-  const wasConnected = Boolean(partyInfo), wasHost = partyInfo?.role === "host";
-  partyInfo = info;
-  if (info?.role === "host" && !wasHost && partyLobbyMode === "coop") coopStagePickerPending = true;
-  if (info?.role !== "host") coopStagePickerPending = false;
-  if (wasConnected !== Boolean(info)) {
-    if (info) void refreshRoomSkinOptions();
-    else {
-      partyLook = {};
-      roomSkinRevision++;
-      $("roomAppearance").open = false;
-      $("roomNoteSkinPreview").hidden = true;
-    }
-  }
-  if (!info) {
-    partyLobbyMode = "duel";
-    coopProfilePromptPending = false;
-    coopStagePickerPending = false;
-    if (modal.open && $("roomChooseProfileTitle")) closeModal();
-    lastPartyOffer = null;
-    mapPickerOpen = false;
-    coopStageId = "";
-    coopStageKey = "";
-  }
-  const offer = info?.offeredTitle && info?.kind ? info.kind + "|" + info.offeredTitle : null;
-  if (offer && offer !== lastPartyOffer && info.role === "guest") {
-    setPartyLobbyMode(info.kind, { fromPeer: true });
-  }
-  lastPartyOffer = offer;
-  renderPartyMode();
-  partyIndicator.update(info);
-  for (const button of [$("landingFree"), document.querySelector('#nav [data-tab="free"]')]) {
-    button.disabled = Boolean(info);
-    if (info) button.title = "Leave the party to play solo.";
-    else button.removeAttribute("title");
-  }
-  $("landingCampaign").querySelector("strong").textContent = info ? "Campaign Co-op" : "Campaign";
-  const navCampaign = document.querySelector('#nav [data-tab="campaign"]');
-  navCampaign.setAttribute("aria-label", info ? "Campaign Co-op" : "Campaign");
-  if (!game && ["campaign", "free"].includes(tab)) renderSelection();
-}
 function campaignPartyAccess(track, slot) {
   const cleared = slot?.cleared ?? [];
   return Boolean(slot && campaignStageUnlocked(track, publishedChapters(tracks), cleared));
 }
-async function refreshRoomSkinOptions() {
-  if (!partyInfo) return;
-  const panel = $("roomAppearance"), view = $("roomView"), notes = $("roomNoteSkin"), hud = $("roomHudSkin"),
-    highway = $("roomHighwaySkin"), background = $("roomBackgroundSkin"), preview = $("roomNoteSkinPreview");
-  const token = ++roomSkinRevision;
-  [view, notes, hud, highway, background].forEach((select) => select.disabled = true);
-  const [builtIn, local] = await Promise.all([
-    listSkins().catch(() => [{ id: "arrow-neon", name: "Arrow Neon" }]),
-    listManiaSkins().catch(() => [])
-  ]);
-  if (!partyInfo || token !== roomSkinRevision) return;
-  const items = [...builtIn, ...local];
-  const label = (item) => item.native ? "Minimal (legacy)" : item.name + (item.local ? " · local" : "");
-  const allowed = (id, role) => campaignSkinSelectable(store, id, role);
-  const setOptions = (select, options, value, fallback) => {
-    select.replaceChildren(...options.map(([id, name]) => new Option(name, id)));
-    select.value = options.some(([id]) => id === value) ? value : options.some(([id]) => id === fallback) ? fallback : options[0]?.[0] ?? "";
-    select.disabled = !select.options.length;
-    refreshSelectMenus(select);
-  };
-  let previewRequest = 0;
-  async function renderNotes() {
-    const target = notes.value, request = ++previewRequest;
-    preview.hidden = true;
-    if (!panel.open || !target) return;
-    const skin = await loadSkin(target).catch(() => null);
-    if (!partyInfo || token !== roomSkinRevision || !panel.open || request !== previewRequest || !skin) return;
-    const collection = document.createElement("div"), canvas = document.createElement("canvas");
-    drawPreview(collection, skin);
-    canvas.width = 144;
-    canvas.height = 36;
-    const ctx = canvas.getContext("2d");
-    for (const [i, tile] of [...collection.children].entries()) ctx.drawImage(tile, i * 36, 0, 36, 36);
-    preview.src = canvas.toDataURL();
-    preview.hidden = false;
-  }
-  function renderView() {
-    const direction = partyLookDirection(), mode = partyLookMode(direction), perspective = mode === "perspective";
-    const noteOptions = items.filter((item) => perspective ? notesRequirePerspective(item.id) : !item.procedural && !notesRequirePerspective(item.id) && allowed(item.id, "notes"));
-    const wanted = perspective
-      ? store.settings.direction === "perspective" ? compatibleNotes(store.settings.skinId, direction) : store.settings.trackOptions3DNoteSkin ?? DEFAULT_3D_NOTES
-      : compatibleNotes(store.settings.skinId, direction);
-    setOptions(notes, noteOptions.map((item) => [item.id, label(item)]), partyLook[mode + "Note"] ?? wanted, perspective ? DEFAULT_3D_NOTES : "arrow-neon");
-    const deck = perspective
-      ? store.settings.direction === "perspective" ? store.settings.highwaySkin : perspectiveHighway(store)
-      : store.settings.direction === "perspective" ? store.settings.flatHighwaySkin : store.settings.highwaySkin;
-    setOptions(highway, Object.entries(HIGHWAY_SKINS).filter(([id]) => allowed(id, "highway")).map(([id, item]) => [id, item.label]), partyLook[mode + "Highway"] ?? deck, perspective ? DEFAULT_PERSPECTIVE_HIGHWAY : DEFAULT_HIGHWAY);
-    void renderNotes();
-  }
-  setOptions(view, Object.entries(SCROLL_DIRECTIONS).map(([id, name]) => [id, id === "perspective" ? "Perspective 3D" : name]), partyLookDirection(), "down");
-  setOptions(hud, items.filter((item) => !item.procedural && (!item.local || item.hasHud) && allowed(item.id, "hud")).map((item) => [item.id, label(item)]),
-    partyLook.hud ?? store.settings.hudId, "arrow-neon");
-  setOptions(background, [[DEFAULT_BACKGROUND, "Default playfield"], ...items.filter((item) => !item.native && !item.procedural && item.id !== "arrow-neon" && allowed(item.id, "background")).map((item) => [item.id, label(item)])],
-    partyLook.background ?? store.settings.gameplayBackgroundSkin, DEFAULT_BACKGROUND);
-  view.onchange = () => {
-    partyLook.direction = view.value;
-    renderView();
-  };
-  notes.onchange = () => {
-    partyLook[partyLookMode(partyLookDirection()) + "Note"] = notes.value;
-    void renderNotes();
-  };
-  highway.onchange = () => partyLook[partyLookMode(partyLookDirection()) + "Highway"] = highway.value;
-  hud.onchange = () => partyLook.hud = hud.value;
-  background.onchange = () => partyLook.background = background.value;
-  panel.ontoggle = () => void renderNotes();
-  renderView();
-}
-var mapPickerOpen = false;
-var coopStageId = "";
-var coopStageKey = "";
-function campaignNextStage(g) {
-  const active = activeCampaignSave(store), match = g.track.partyCampaign;
-  if (!active || active.id !== match?.saveId || !active.cleared.includes(match.id)) return null;
-  const next = nextTrackInChapter(tracks, tracks.find((track) => track.id === match.id));
-  if (!campaignPartyAccess(next, active) || !canPickRoomTrack(next)) return null;
-  const levels3 = roomDifficulties(next);
-  return { id: next.id, slot: levels3.includes(g.diff) ? g.diff : levels3.includes("hard") ? "hard" : levels3[0] };
-}
-const nextTrackResultsMarkup = (multiplayer = false) => `<section class="next-track-results" id="resultsNextTrack" aria-labelledby="resultsNextTrackName" hidden>
+const nextTrackResultsMarkup = () => `<section class="next-track-results" id="resultsNextTrack" aria-labelledby="resultsNextTrackName" hidden>
   <span class="eyebrow" id="resultsNextTrackKicker">UP NEXT</span><strong id="resultsNextTrackName"></strong>
   <label for="resultsNextDifficulty">Your difficulty</label><select id="resultsNextDifficulty"></select>
-  <button id="${multiplayer?"nextPartySong":"nextCampaignTrack"}" type="button" class="primary">${multiplayer?"Ready for next track":"Next Track"} <span aria-hidden="true">→</span></button>
+  <button id="nextCampaignTrack" type="button" class="primary">Next Track <span aria-hidden="true">→</span></button>
 </section>`;
 function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}) {
   const group = $("resultsNextTrack"), select = $("resultsNextDifficulty");
@@ -37150,76 +34107,18 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   select.disabled = waiting;
   refreshSelectMenus(select);
 }
-function renderResultsNext(view3) {
-  const g = game, button = $("nextPartySong"), message2 = $("nextPartySongStatus");
-  if (!g?.ended || !g.online || !button || g.online.roundId !== view3.roundId) return;
-  const waiting = Boolean(view3.ready || view3.waiting);
-  showNextTrackResults(view3.track,view3.slots,view3.selected,{waiting});
-  button.disabled = waiting;
-  set("resultsNextTrackKicker", view3.retry ? "RETRY STAGE" : "UP NEXT");
-  button.textContent = waiting ? "Ready" : view3.retry ? "Ready to retry" : "Ready for next track";
-  message2.textContent = view3.message || (view3.ready ? "Waiting for the other player…" : "");
-}
-function setMapPicker(open2, { focus = false } = {}) {
-  mapPickerOpen = Boolean(open2);
-  renderPartyMode();
-  if (focus) {
-    const target = mapPickerOpen ? partyLobbyMode === "coop" ? $("roomCoopStage").querySelector(":checked") ?? $("roomCoopProfile") : $("roomLibrarySearch") : $("roomToggleMapPicker");
-    if (target && !target.hidden) target.focus({ preventScroll: true });
-  }
-}
-var coopProfilePromptPending = false;
-var coopStagePickerPending = false;
-var coopProfilePromptQueued = false;
-function queueCoopProfilePrompt() {
-  if ((!coopProfilePromptPending && !coopStagePickerPending) || coopProfilePromptQueued) return;
-  coopProfilePromptQueued = true;
-  queueMicrotask(() => {
-    coopProfilePromptQueued = false;
-    if (!partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
-        game || busy || partyInfo.busy || !tracks.length || document.querySelector("dialog[open]")) return;
-    if (coopProfilePromptPending) {
-      openRoomCampaignProfile();
-      return;
-    }
-    if (coopStagePickerPending && partyInfo.role === "host") {
-      coopStagePickerPending = false;
-      setMapPicker(true, { focus: true });
-    }
-  });
-}
-document.addEventListener("close", queueCoopProfilePrompt, true);
-function setPartyLobbyMode(mode, { fromPeer = false } = {}) {
-  if (!partyInfo || (fromPeer ? partyInfo.role !== "guest" : partyInfo.role !== "host" || partyInfo.busy)) return false;
-  const next = mode === "coop" ? "coop" : "duel";
-  if (partyLobbyMode !== next) {
-    mapPickerOpen = false;
-    partyLobbyMode = next;
-    const hostCoop = partyInfo.role === "host" && next === "coop";
-    coopStagePickerPending = hostCoop;
-    coopProfilePromptPending = next === "coop" && (!hostCoop || !activeCampaignSave(store));
-    if (next === "duel" && modal.open && $("roomChooseProfileTitle")) closeModal();
-    if (!fromPeer && partyInfo) multiplayerRoom?.shareLobbyMode(next);
-  }
-  renderPartyMode();
-}
 function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
-  const valid = groupValid ?? (() => Boolean(partyInfo && partyLobbyMode === "coop"));
+  const valid = groupValid ?? (() => false);
   if (!valid() || tab !== "multiplayer" ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
   const { slots, activeId } = campaignSlots();
   const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
-  coopProfilePromptPending = false;
   function useProfile(slot) {
     if (!slot || !valid()) return;
     campaignPageChoice.select(slot.id);
-    coopStageId = "";
-    coopStageKey = "";
     if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
     closeModal();
-    if (onPicked) {onPicked(slot);$("groupCampaignChooseProfile")?.focus({preventScroll:true});return;}
-    renderPartyMode();
-    $("roomCoopProfile")?.focus({ preventScroll: true });
+    onPicked?.(slot);$("groupCampaignChooseProfile")?.focus({preventScroll:true});
   }
   modalOpen(`<span class="eyebrow">MULTIPLAYER · CAMPAIGN CO-OP</span>
     <h2 id="roomChooseProfileTitle">Choose your Campaign profile</h2>
@@ -37276,234 +34175,6 @@ function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
   }
   ($("roomUseProfileButton") || $("roomNewProfileNickname"))?.focus({ preventScroll: true });
   return true;
-}
-function renderPartyMode() {
-  const picker = $("roomCoopStage"), panel2 = $("roomCoopPanel");
-  if (!picker || !panel2) return;
-  const root = $("multiplayerView"), coop = partyLobbyMode === "coop", plus = $("roomToggleMapPicker");
-  const lead = partyInfo?.role === "host", canPick = Boolean(partyInfo && (lead || coop || partyInfo.canSuggest));
-  if (!canPick) mapPickerOpen = false;
-  root.dataset.lobbyMode = coop ? "coop" : "duel";
-  const modeDuel = $("roomModeDuel"), modeCoop = $("roomModeCoop");
-  modeDuel.setAttribute("aria-pressed", String(!coop));
-  modeCoop.setAttribute("aria-pressed", String(coop));
-  for (const button of [modeDuel, modeCoop]) {
-    button.disabled = !lead || Boolean(partyInfo?.busy);
-    button.title = partyInfo && !lead ? "Only the host can change the lobby mode." : "";
-  }
-  $("roomModeAuthority").textContent = partyInfo && !lead ? "The host chooses the lobby mode." : "Choose the mode for your party.";
-  plus.hidden = !canPick;
-  plus.disabled = Boolean(partyInfo?.busy) && !mapPickerOpen;
-  plus.setAttribute("aria-expanded", String(mapPickerOpen));
-  set("roomToggleMapLabel", mapPickerOpen ? "Close picker" : coop ? lead ? "Choose a stage" : "Campaign profile" : lead ? "Choose a song" : "Propose a song");
-  plus.firstElementChild.textContent = mapPickerOpen ? "\u2212" : "+";
-  $("roomMapPicker").hidden = !mapPickerOpen;
-  set("roomNoMapHint", lead ? coop ? "Choose a stage to set up the next round." : "Choose a song to set up the next round." : canPick && !coop ? "Propose a song for the host to play." : coop ? "Waiting for the host to choose a campaign stage." : "Waiting for the host to choose a song.");
-  panel2.hidden = !coop || !partyInfo;
-  if (!coop || !partyInfo) return;
-  queueCoopProfilePrompt();
-  const profile = activeCampaignSave(store);
-  const chapters = publishedChapters(tracks);
-  const groups = lead && profile ? chapters.map((chapter) => ({ label: chapter.title, songs: chapter.tracks.filter((track) => campaignPartyAccess(track, profile) && canPickRoomTrack(track)) })).filter((group) => group.songs.length) : [];
-  const unlocked = groups.flatMap((group) => group.songs);
-  if (!unlocked.some((track) => track.id === coopStageId)) coopStageId = (unlocked.find((track) => !profile.cleared.includes(track.id)) ?? unlocked[0])?.id ?? "";
-  const key = unlocked.map((track) => track.id).join("|");
-  if (coopStageKey !== key || !picker.hasChildNodes()) {
-    coopStageKey = key;
-    songList(picker, groups, {
-      name: "coopStage",
-      selected: coopStageId,
-      artwork: lobbyTrackThumbnail,
-      empty: "No unlocked stages.",
-      onSelect: (track) => {
-        coopStageId = track.id;
-      }
-    });
-  }
-  $("roomCoopStagePicker").hidden = !lead || !profile;
-  $("roomCoopChoose").disabled = !unlocked.length || partyInfo.busy;
-  $("roomCoopProfile").disabled = Boolean(partyInfo.busy);
-  $("roomCoopProfile").textContent = profile ? "Change profile" : "Choose profile";
-  set("roomCoopProfileStatus", profile ? "Your profile: " + playerName(profile.nickname) : "No Campaign profile selected.");
-  set("roomCoopHelp", !profile ? "Choose a Campaign profile first. The stage must be unlocked on both profiles." : !lead ? "The host picks the stage. You choose your own difficulty." : unlocked.length ? "Offer a stage to your teammate. Then each of you picks a difficulty and selects Ready up." : "There are no playable stages unlocked on this profile.");
-}
-function playWithParty() {
-  if (!partyInfo) {
-    void start();
-    return;
-  }
-  if (tab !== "campaign") {
-    toast("Leave the party to play solo.");
-    return;
-  }
-  if (partyInfo.role !== "host") {
-    toast("The party host chooses the Campaign stage.");
-    return;
-  }
-  if (!selected || !isUnlocked(selected) || busy || game) return;
-  const track = selected, level = diff;
-  setPartyLobbyMode("coop");
-  coopStagePickerPending = false;
-  tabTo("multiplayer");
-  void multiplayerRoom?.offerCampaignTrack(track.id, level).catch((error2) => toast(error2.message));
-}
-var lobbyCoverCache = /* @__PURE__ */ new WeakMap();
-function lobbyTrackThumbnail(track) {
-  return artworkURL(track) || (track.official ? CAMPAIGN_CHAPTERS.find((row) => row.id === (track.chapter ?? CLASSIC_CHAPTER))?.cover : "");
-}
-function getLobbyTrackCover(track) {
-  if (!track) return Promise.resolve(null);
-  const embedded = track.artworkOverride ?? track.sourceArtwork ?? track.embeddedArtwork;
-  const chapter = track.official ? CAMPAIGN_CHAPTERS.find((row) => row.id === (track.chapter ?? CLASSIC_CHAPTER))?.cover : null;
-  const cacheKey = embedded ?? chapter;
-  const prior = lobbyCoverCache.get(track);
-  if (prior && prior.key === cacheKey) return prior.task;
-  const task = Promise.resolve().then(async () => {
-    let source2 = embedded;
-    if (!source2 && chapter) {
-      const r = await fetch(chapter);
-      if (r.ok) source2 = await r.blob();
-    }
-    return source2 ? makeLobbyCover(source2) : null;
-  }).catch(() => null);
-  lobbyCoverCache.set(track, { key: cacheKey, task });
-  return task;
-}
-var multiplayerRoom = multiplayerDraft ? mountMultiplayerRoom($("multiplayerView"), {
-  getNickname: () => store.settings.nickname,
-  onPartyChange: updateParty,
-  onPartyNotice: notifyParty,
-  onLobbyMode: (mode) => setPartyLobbyMode(mode, { fromPeer: true }),
-  getTrackCover: getLobbyTrackCover,
-  trackThumbnail: lobbyTrackThumbnail,
-  onNextSong: renderResultsNext,
-  canContinueCampaign: (id) => campaignPartyAccess(tracks.find((t) => t.id === id), activeCampaignSave(store)),
-  onMapChosen: () => setMapPicker(false, { focus: !$("roomMapPicker").hidden }),
-  listTracks: () => [...tracks, ...custom].filter(canPickRoomTrack),
-  async packTrack(id, level) {
-    const track = [...tracks, ...custom].find((t) => t.id === id && canPickRoomTrack(t));
-    if (!track || !track.charts[level]?.notes?.length) throw Error("This map or difficulty is no longer in your library.");
-    const audio = await studioSourceFile(track);
-    const slots4 = roomDifficulties(track);
-    const charts = Object.fromEntries(slots4.map((slot) => [slot, track.charts[slot]]));
-    const difficulties = Object.fromEntries(slots4.map((slot) => [slot, difficultyName(track, slot)]));
-    const artwork = await getLobbyTrackCover(track);
-    const pack = await createNativeMapPack({ title: track.title, artist: track.subtitle, audio, artwork, charts, difficulties });
-    return { file: new File([pack.blob], pack.filename, { type: pack.blob.type }), track, audio, chart: charts[level], setKey: await roomChartSetKey({ charts }) };
-  },
-  async findRoomTrack(choice) {
-    const rows = [...tracks, ...custom].filter((t) => canPickRoomTrack(t) && roomDifficulties(t).includes(choice.slot));
-    const normalize3 = (value) => String(value ?? "").normalize("NFC").trim().toLowerCase();
-    rows.sort((a, b) => Number(b.id === choice.trackId) - Number(a.id === choice.trackId) || Number(normalize3(b.title) === normalize3(choice.title)) - Number(normalize3(a.title) === normalize3(choice.title)));
-    for (const candidate2 of rows) {
-      if (choice.kind === "coop" && (!candidate2.official || candidate2.id !== choice.trackId)) continue;
-      if (choice.setKey && await roomChartSetKey(candidate2) !== choice.setKey) continue;
-      if (await chartRoomKey(candidate2.charts[choice.slot]) !== choice.chartKey) continue;
-      try {
-        const audio = await studioSourceFile(candidate2);
-        if (await roomAudioKey(audio) !== choice.audioKey) continue;
-        return { id: candidate2.id, slot: choice.slot };
-      } catch {
-      }
-    }
-    return null;
-  },
-  async prepareMatch(map, level) {
-    songPreview.pause();
-    const ac = await audioContext();
-    const buffer = Object.values(map.charts).reduce((audio, chart) => matchBuffer(ac, audio, chart), map.buffer);
-    let partyCampaign = null;
-    if (map.kind === "coop") {
-      const source2 = tracks.find((t) => t.official && t.id === map.trackId), slot = activeCampaignSave(store);
-      if (!slot) throw Error("Select a Campaign profile, then return to the party and ready up.");
-      if (!campaignPartyAccess(source2, slot)) throw Error("Unlock this stage on your Campaign profile first.");
-      if (await roomChartSetKey(source2) !== await roomChartSetKey(map) || await roomAudioKey(await studioSourceFile(source2)) !== await roomAudioKey(map.audio))
-        throw Error("This co-op stage does not match your campaign chart and audio.");
-      partyCampaign = { id: source2.id, saveId: slot.id };
-    }
-    return { id: "multiplayer-session", title: map.title, chartNames: map.difficulties, charts: map.charts, buffer, duelAudio: map.audio, color: "#dca780", partyCampaign };
-  },
-  async startMatch(track, difficulty, deadline, report, getOpponent, progress, options2 = {}) {
-    if (options2.continued && game?.online && game.ended) exitGame();
-    if (game || busy) {
-      multiplayerRoom?.returnToLobby({ abort: true });
-      toast("Finish the current activity before starting a party match.");
-      return;
-    }
-    if (modal.open) closeModal();
-    if (tab !== "multiplayer") tabTo("multiplayer");
-    const opponentDifficulty = options2.opponentDifficulty ?? difficulty;
-    await start({ track, difficulty, online: {
-      deadline,
-      report,
-      getOpponent,
-      progress,
-      opponentDifficulty,
-      roundId: options2.roundId,
-      seat: options2.seat === "guest" ? "guest" : "host",
-      holdScoring: options2.holdScoring,
-      emptyPressScoring: options2.emptyPressScoring,
-      opponentChart: track.charts[opponentDifficulty] ?? track.charts[difficulty],
-      modifier: gameplayModifier(options2.modifier),
-      opponentModifier: gameplayModifier(options2.opponentModifier),
-      look: getPartyLook(),
-      kind: track.partyCampaign ? "coop" : "duel"
-    } });
-  },
-  onPeerProgress(snapshot) {
-    receiveStageDogProgress(game, snapshot);
-  },
-  onPeerResult(result) {
-    const g = game?.online ? game : pendingPartyRun;
-    if (g?.ended) {
-      if (game === g) {
-        showOnlineOpponent(result);
-        offerFailedCampaignRetry(g);
-      }
-      void saveCompletedDuel(g);
-    }
-  },
-  onPeerReplay(replay) {
-    const g = game?.online ? game : pendingPartyRun;
-    if (g?.online) {
-      g.online.peerReplay = replay;
-      void saveCompletedDuel(g);
-    }
-  },
-  onPeerAbort() {
-    pendingPartyRun = null;
-    const g = game;
-    if (!g?.online) return;
-    ++loadToken;
-    exitGame();
-    tabTo("multiplayer");
-    toast("Your teammate left the match. The party is still connected.");
-  },
-  onPeerDisconnect() {
-    pendingPartyRun = null;
-    const g = game;
-    if (!g?.online) return;
-    g.online.disconnected = true;
-    if (g.ended && !g.online.run && !g.online.saving) {
-      if (!g.online.getOpponent()) set("onlineOpponentScore", "Opponent disconnected");
-      set("duelReplayStatus", "A two-player replay is unavailable because the opponent disconnected.");
-    }
-  }
-}) : null;
-function showOnlineOpponent(result) {
-  if (!result || !$("onlineOpponentScore") || !game?.online?.result) return;
-  const mine = game.online.result;
-  const g = game, coop = g.online.kind === "coop";
-  const a = versusPoints(mine.score, g.diff, g.modifier), b = versusPoints(result.score, g.online.opponentDifficulty, g.online.opponentModifier);
-  set("onlineOpponentScore", coop ? partyCoopCleared(mine, result) ? "Stage cleared together" : "Stage not cleared" : a === b ? "Draw" : b > a ? "Opponent wins" : "You win");
-  set("onlineOpponentDifficulty", difficultyName(g.track, g.online.opponentDifficulty));
-  set("onlineScoreOther", result.score.toLocaleString());
-  set("onlineOpponentModifier", modifierLabel(g.online.opponentModifier));
-  set("onlineAdjustedOther", modifierAdjustedScore(result.score, g.online.opponentModifier).toLocaleString());
-  set("onlineMatchPointsOther", b.toLocaleString());
-  set("onlineAccuracyOther", result.accuracy.toFixed(2) + "%");
-  fillRunRank("onlineRankOther", result.accuracy);
-  set("onlineComboOther", result.maxCombo.toLocaleString());
 }
 var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
@@ -37623,9 +34294,6 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     return;
   }
   if (t === "multiplayer") {
-    multiplayerRoom?.refreshLibrary?.();
-    renderPartyMode();
-    $("partyNickname").value = store.settings.nickname;
     if (focus) $("multiplayerTitle").focus({ preventScroll: true });
     return;
   }
@@ -37859,7 +34527,8 @@ function personalFreeRankRuns() {
   return freeRankRuns;
 }
 window.addEventListener("storage", (event) => {
-  if (event.key === RUN_HISTORY_KEY || event.key === null) freeRankRuns = null;
+  if (event.key === RUN_HISTORY_KEY || event.key === RUN_HISTORY_CLEARED_KEY || event.key === null) freeRankRuns = null;
+  if(event.key===RUN_HISTORY_CLEARED_KEY&&tab==="scores"&&!game)renderScores();
 });
 function profileFreePlayScores(trackId, difficulty) {
   return [
@@ -38055,7 +34724,7 @@ function syncMobilePlayDock() {
   const action = $("mobilePlayTrack");
   const play = $("play");
   const select = $("mobilePlayDifficulty");
-  const visible4 = tab === "free" && Boolean(selected) && !partyInfo && $("menu").hasAttribute("data-mobile-device");
+  const visible4 = tab === "free" && Boolean(selected) && $("menu").hasAttribute("data-mobile-device");
   dock.hidden = !visible4;
   if (!visible4) return;
   const levels3 = DIFF.filter((level) => selected.charts[level]?.notes?.length);
@@ -38070,11 +34739,11 @@ function syncMobilePlayDock() {
   select.value = diff;
 }
 $("mobilePlayTrack").onclick = () => {
-  if (!$("mobilePlayDock").hidden && !$("play").disabled) playWithParty();
+  if (!$("mobilePlayDock").hidden && !$("play").disabled) void start();
 };
 $("mobilePlayDifficulty").onchange = (event) => {
   const level = event.target.value;
-  if (tab === "free" && !busy && !partyInfo && selected?.charts[level]?.notes?.length) {
+  if (tab === "free" && !busy && selected?.charts[level]?.notes?.length) {
     diff = level;
     renderDifficulties(selected);
     renderSelection();
@@ -38091,7 +34760,7 @@ function renderPersonalBest(track, difficulty) {
 }
 function renderSelection() {
   if ($("soloGameplayModifiers")) {
-    $("soloGameplayModifiers").hidden = !["free", "campaign"].includes(tab) || Boolean(partyInfo);
+    $("soloGameplayModifiers").hidden = !["free", "campaign"].includes(tab);
     if (!$("soloGameplayModifiers").hidden) updateSoloModifiers();
   }
   trackOptions.update(tab === "free", selected, busy);
@@ -38131,10 +34800,9 @@ function renderSelection() {
   set("holdCount", c.notes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
   set("density", (c.notes.length / c.duration).toFixed(2));
   renderPersonalBest(t, diff);
-  $("play").disabled = busy || !isUnlocked(t) || !c.notes.length || Boolean(partyInfo && (tab !== "campaign" || partyInfo.role !== "host"));
+  $("play").disabled = busy || !isUnlocked(t) || !c.notes.length;
   $("play").innerHTML = !isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
-  if (partyInfo && tab === "campaign" && isUnlocked(t) && !busy) set("play", "Play in co-op");
-  set("playHint", partyInfo ? tab === "campaign" ? partyInfo.role === "host" ? "Both players must ready up in Multiplayer." : "The party host chooses the stage." : "Leave the party to play solo." : !isUnlocked(t) ? "See the campaign route to unlock this stage." : "SPACE to start \xB7 ESC for settings");
+  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "SPACE to start \xB7 ESC for settings");
   syncMobilePlayDock();
 }
 function replayTrack(run) {
@@ -38373,6 +35041,58 @@ async function loadHistoryStats(run) {
   const stored = rows.find((score) => score.historyId === run.id || score.date === run.date && score.score === run.score && score.accuracy === run.accuracy);
   return normalizeHistoryStats(stored) ?? recoverHistoryStats(run, replayTrack(run)?.charts[run.difficulty]);
 }
+
+function clearBrowserHistory() {
+  const cutoff=Math.max(Date.now(),historyCutoff());
+  const ids=new Set(readRunHistory().filter(run=>run.mode==="multiplayer"&&Date.parse(run.date)<=cutoff).map(run=>run.id));
+  localStorage.setItem(RUN_HISTORY_CLEARED_KEY,String(cutoff));
+  const recent=fromStore().filter(row=>afterHistoryCutoff(row,cutoff));
+  try{localStorage.setItem(RUN_HISTORY_KEY,JSON.stringify(recent));}catch{}
+  sessionFallback=sessionFallback.filter(row=>afterHistoryCutoff(row,cutoff));
+  for (const [id,row] of runSummaryArchive) if(!afterHistoryCutoff(row,cutoff))runSummaryArchive.delete(id);
+  for (const id of ids) storedDuelIds.delete(id);
+  if(ids.has(sessionDuel?.id)) sessionDuel=null;
+  freeRankRuns=null;
+  void runSummaryRequest("readwrite", store => {
+    const cursor=store.openCursor();
+    cursor.onsuccess=()=>{
+      const entry=cursor.result;
+      if(!entry)return;
+      if(!afterHistoryCutoff(entry.value,cutoff))entry.delete();
+      entry.continue();
+    };
+    return cursor;
+  }).catch(()=>{});
+  if(ids.size)void request("readwrite",store=>{
+    for(const id of ids) store.delete(id);
+    const index=store.get(INDEX);
+    index.onsuccess=()=>store.put((index.result??[]).filter(row=>!ids.has(row.id)),INDEX);
+    return index;
+  }).catch(()=>{});
+  window.dispatchEvent(new Event("wuff:history-cleared"));
+}
+function askClearHistory() {
+  if(game||busy||modal.open)return;
+  modalOpen('<h2>Clear run history?</h2><p>This removes past runs and their replays from History on this browser. Ranks based only on those runs may reset. Campaign progress and video exports stay unchanged.</p><p>This cannot be undone.</p><div class="modal-actions"><button type="button" class="secondary" id="cancelClearHistory">Cancel</button><button type="button" class="secondary campaign-profile-danger" id="confirmClearHistory" disabled>Clear history (2s)</button></div><p id="clearHistoryError" role="status"></p>',{cancelClearHistory:closeModal});
+  const confirm=$("confirmClearHistory"), unlock=performance.now()+2000;
+  let timer;
+  function tick(){
+    if(!modal.open||!confirm.isConnected)return;
+    const left=unlock-performance.now();
+    confirm.disabled=left>0;
+    confirm.textContent=left>0?"Clear history ("+Math.ceil(left/1000)+"s)":"Clear history";
+    if(left>0)timer=setTimeout(tick,Math.min(1000,left));
+  }
+  modal.addEventListener("close",()=>clearTimeout(timer),{once:true});
+  confirm.onclick=()=>{
+    if(!modal.open||!confirm.isConnected||confirm.disabled||performance.now()<unlock)return;
+    try{clearBrowserHistory();}
+    catch{set("clearHistoryError","Could not update browser storage.");return;}
+    closeModal();renderScores();toast("Run history cleared.");
+  };
+  $("cancelClearHistory").focus();
+  tick();
+}
 function renderScores() {
   renderVideoExports();
   const byId = new Map([...tracks, ...custom].map((track) => [track.id, track]));
@@ -38403,6 +35123,7 @@ function renderScores() {
     host.append(image2);
     host.classList.add("has-song-image");
   };
+  $("clearHistoryButton").disabled=!entries2.length;
   renderRunHistory($("scoreTable"), {
     entries: entries2,
     renderCover,
@@ -39344,10 +36065,6 @@ function setGameMode(value) {
   syncLibraryMode();
 }
 function openPlayModes() {
-  if (partyInfo) {
-    toast("Leave the party to play solo.");
-    return;
-  }
   if (busy || game) return;
   const modes = Object.entries(GAME_MODES);
   if (modes.length === 1) {
@@ -39415,7 +36132,6 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
 function leavePlaySession() {
   const g = game, restore2 = g?.studioReturn, online = g?.online;
   if (online) {
-    multiplayerRoom?.returnToLobby({ abort: false });
     exitGame();
     tabTo("multiplayer");
     return;
@@ -39464,15 +36180,11 @@ function setGameplayBackground(art, root = $("game")) {
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
   const online = options2.online ?? null, group = options2.group ?? null, groupPlayback = options2.groupPlayback ?? null;
-  const soloHealthRun = !online && !group && !partyInfo && !replay && !studioReturn && !editorPreview && !videoFormat &&
+  const soloHealthRun = !online && !group && !replay && !studioReturn && !editorPreview && !videoFormat &&
     ["free", "campaign"].includes(mode);
   const healthOn = soloHealthRun && store.settings.soloHealthEnabled;
   const noFail = replay ? replay.settings?.noFail === true : soloHealthRun && !healthOn;
   if (busy || game || !t || !replay && !online && !group && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
-  if (partyInfo && !online && !replay && !studioReturn && !editorPreview) {
-    toast("Leave the party to play solo.");
-    return;
-  }
   const autoVideo = !group && !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
@@ -39661,7 +36373,7 @@ async function start(options2 = {}) {
     syncStageDog(game);
     group?.mount(game);
     if (groupPlayback) makeGameGroupBoard(game, groupPlayback, groupPlayback.mountGroupBoard);
-    set("opponentStageName", replay?.opponent ? playerName(replay.opponent.nickname) : online && partyInfo?.name ? partyInfo.name : "Opponent");
+    set("opponentStageName", replay?.opponent ? playerName(replay.opponent.nickname) : "Opponent");
     if (replay?.opponent) {
       const other2 = replay.opponent, otherChart = other2.chart ?? chart, engine = new JudgeEngine(otherChart, { modifier: other2.modifier, holdScoring: other2.holdScoring ?? null, emptyPressScoring: other2.emptyPressScoring ?? null });
       const index = new WeakMap(engine.notes.map((note, i) => [note, i]));
@@ -40433,63 +37145,6 @@ function exitGame() {
   if (tab === "scores") renderScores();
   else renderMenu();
 }
-function offerFailedCampaignRetry(g) {
-  const online = g.online, other = online?.getOpponent();
-  if (game === g && online?.kind === "coop" && online.result && other && !partyCoopCleared(online.result, other))
-    multiplayerRoom?.offerFailedCampaignRetry(online.roundId);
-}
-async function saveCompletedDuel(g) {
-  const online = g.online;
-  if (!g.ended || !online.result || !online.peerReplay || !online.getOpponent() || online.saving || online.run) return;
-  clearTimeout(online.replayTimeout);
-  const events = online.events, opponent = online.peerReplay;
-  if (!events || !verifyOpponentReplay(online.opponentChart, opponent, online.getOpponent(), online.opponentModifier, g.prefs.holdScoring, g.prefs.emptyPressScoring)) {
-    if (game === g) set("duelReplayStatus", "A complete two-player recording was not available.");
-    return;
-  }
-  online.saving = true;
-  if (pendingPartyRun === g) pendingPartyRun = null;
-  const date = online.historySummary?.run?.date ?? (/* @__PURE__ */ new Date()).toISOString();
-  const entry = { audio: g.track.duelAudio, chart: g.chart, events, opponent: {
-    ...opponent,
-    ...!opponent.stageDog && validCampaignCompanion(online.stageDog) ? { stageDog: stageDogId(online.stageDog) } : {},
-    ...online.opponentChart !== g.chart ? { chart: online.opponentChart } : {},
-    difficulty: online.opponentDifficulty,
-    modifier: online.opponentModifier
-  } };
-  let nextStage = null;
-  if (online.kind === "coop" && partyCoopCleared(online.result, online.getOpponent())) {
-    const match = g.track.partyCampaign, slot = activeCampaignSave(store);
-    if (match && slot?.id === match.saveId) {
-      commitCampaignRun(slot, match.id, g.diff, g.chart, online.campaignResult);
-      recordCampaignScore(slot, match.id, g.diff, { ...online.campaignResult, date, mode: "campaign" });
-      updateCampaignRewards(store, tracks);
-      save();
-      nextStage = campaignNextStage(g);
-      if (game === g) set("partyCampaignReport", "Campaign progress saved for your profile.");
-    }
-  }
-  const saved = online.historySummary ?? saveRun(partyHistoryEntry(g, date));
-  online.run = saved.run;
-  sessionDuel = { id: saved.run.id, entry };
-  let durable = false;
-  try {
-    await saveDuelReplay(saved.run.id, entry);
-    durable = saved.stored;
-    await refreshDuelReplays();
-  } catch {
-  }
-  if (online.videoCapture) {
-    if (game === g) $("resultVideoStatus").dataset.runId = saved.run.id;
-    void finishAutoVideo(g, saved.run, online.videoCapture);
-    online.videoCapture = null;
-  }
-  if (game !== g) return;
-  multiplayerRoom?.finishRound(online.roundId, { nextStage });
-  set("duelReplayStatus", durable ? "Two-player replay saved in History." : "Replay available for this session. Browser storage could not keep a copy.");
-  $("watchDuelReplay").hidden = false;
-  $("exportDuelReplay").hidden = false;
-}
 // Quarter-percent units preserve exact recovery and an unambiguous fail at zero.
 const SOLO_HP_DELTA = Object.freeze({ Marvelous: 10, Perfect: 8, Great: 4, Good: 2, Bad: 1, Miss: -40 });
 const SOLO_HP_PROFILES = Object.freeze({
@@ -40542,7 +37197,7 @@ function campaignResultNext(g, cleared) {
   return difficulty ? {track,difficulty,slots} : null;
 }
 function startNextCampaignTrack(g) {
-  if (game !== g || !g.ended || busy || partyInfo) return;
+  if (game !== g || !g.ended || busy ) return;
   const next = campaignResultNext(g,g.engine.accuracy >= 75);
   if (!next) return;
   const choice = $("resultsNextDifficulty")?.value;
@@ -40623,28 +37278,6 @@ function playSoloHpFall(g, dog) {
   }
   requestAnimationFrame(draw);
 }
-function partyHistoryEntry(g, date = new Date().toISOString()) {
-  const online = g.online;
-  return {
-    trackId: g.track.id,
-    title: g.track.title,
-    difficulty: g.diff,
-    difficultyLabel: difficultyName(g.track, g.diff),
-    mode: "multiplayer",
-    date,
-    nickname: g.nickname,
-    ...online.result,
-    stats: online.campaignResult,
-    rawScore: online.result.score,
-    score: modifierAdjustedScore(online.result.score, g.modifier),
-    chartVersion: g.chart.version ?? "",
-    fingerprint: chartFingerprint(g.chart),
-    settings: g.prefs,
-    appearance: replaySkinSnapshot(g.appearance, g.replaySkinIds),
-    stageCompanion: g.runStageCompanion,
-    useRecordedAdvance: true
-  };
-}
 function finish() {
   const g = game;
   if (!g || g.ended) return;
@@ -40667,82 +37300,6 @@ function finish() {
     return;
   }
   let completedReplay = null, completedRun = null;
-  if (g.online) {
-    g.liveMenuOpen = false;
-    if (settingsModal.open && pauseSettingsGame === g) closeSettings();
-    g.online.result = { score: r.score, accuracy: r.accuracy, maxCombo: r.maxCombo };
-    g.online.campaignResult = r;
-    g.online.historySummary = saveRun(partyHistoryEntry(g));
-    pendingPartyRun = g;
-    const coop = g.online.kind === "coop";
-    g.online.events = g.recorder.snapshot();
-    if (g.video) {
-      g.online.videoCapture = g.video.finish();
-      g.video = null;
-    }
-    const proposeName = playerName(g.nickname).toLowerCase() === DEFAULT_PLAYER_NAME.toLowerCase();
-    modalOpen(`<span class="eyebrow">${coop ? "CAMPAIGN CO-OP" : "MULTIPLAYER \xB7 1V1"}</span><h2 id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</h2><table class="room-results"><caption class="sr-only">Match comparison</caption><thead><tr><th scope="col">Result</th><th scope="col">You</th><th scope="col">Opponent</th></tr></thead><tbody><tr><th scope="row">Difficulty</th><td id="onlineMineDifficulty"></td><td id="onlineOpponentDifficulty">\u2014</td></tr><tr><th scope="row">Modifier</th><td id="onlineMineModifier"></td><td id="onlineOpponentModifier">\u2014</td></tr><tr ${coop ? "hidden" : ""}><th scope="row">Match points</th><td id="onlineMatchPointsMine"></td><td id="onlineMatchPointsOther">\u2014</td></tr><tr><th scope="row">Raw score</th><td id="onlineScoreMine"></td><td id="onlineScoreOther">\u2014</td></tr><tr><th scope="row">After modifier</th><td id="onlineAdjustedMine"></td><td id="onlineAdjustedOther">\u2014</td></tr><tr><th scope="row">Accuracy</th><td id="onlineAccuracyMine"></td><td id="onlineAccuracyOther">\u2014</td></tr><tr><th scope="row">Rank</th><td id="onlineRankMine"></td><td id="onlineRankOther">\u2014</td></tr><tr><th scope="row">Max combo</th><td id="onlineComboMine"></td><td id="onlineComboOther">\u2014</td></tr></tbody></table><p id="partyCampaignReport" ${coop ? "" : "hidden"}></p><p id="duelReplayStatus" role="status">Saving both players\u2019 runs\u2026</p>${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}${proposeName ? `<form id="resultNicknameForm" class="multiplayer-nickname"><label for="resultNickname">Pick a nickname for your next match</label><div><input id="resultNickname" name="nickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="Your nickname" autocomplete="nickname"><button type="submit" class="secondary">Save nickname</button></div><small id="resultNicknameStatus" role="status"></small></form>` : ""}${nextTrackResultsMarkup(true)}<div class="modal-actions"><button id="back" class="primary">Back to room</button><button id="partyResultOptions" type="button" class="secondary">Options</button><button id="watchDuelReplay" class="secondary" hidden>Watch replay</button><button id="exportDuelReplay" class="secondary" hidden>Export video</button></div><p id="nextPartySongStatus" role="status"></p>`, {
-      back: leavePlaySession,
-      partyResultOptions: () => openSettings(),
-      nextPartySong: () => multiplayerRoom?.nextSong(g.online.roundId,$("resultsNextDifficulty")?.value),
-      watchDuelReplay: () => {
-        multiplayerRoom?.returnToLobby();
-        exitGame();
-        watchReplay(g.online.run);
-      },
-      exportDuelReplay: () => {
-        multiplayerRoom?.returnToLobby();
-        exitGame();
-        offerVideoExport(g.online.run);
-      }
-    });
-    if (g.autoVideo) set("resultVideoStatus", g.online.videoCapture ? "Finishing your video\u2026" : g.videoNotice);
-    if (proposeName) $("resultNicknameForm").onsubmit = (event) => {
-      event.preventDefault();
-      if (savePartyNickname($("resultNickname").value, "resultNicknameStatus")) {
-        $("resultNickname").disabled = true;
-        event.currentTarget.querySelector("button").disabled = true;
-      }
-    };
-    set("onlineMineDifficulty", difficultyName(g.track, g.diff));
-    set("onlineMatchPointsMine", versusPoints(r.score, g.diff, g.modifier).toLocaleString());
-    set("onlineMineModifier", modifierLabel(g.modifier));
-    set("onlineAdjustedMine", modifierAdjustedScore(r.score, g.modifier).toLocaleString());
-    set("onlineScoreMine", r.score.toLocaleString());
-    set("onlineAccuracyMine", r.accuracy.toFixed(2) + "%");
-    set("onlineComboMine", r.maxCombo.toLocaleString());
-    fillRunRank("onlineRankMine", r.accuracy);
-    showOnlineOpponent(g.online.getOpponent());
-    if (g.online.disconnected) {
-      if (!g.online.getOpponent()) set("onlineOpponentScore", "Opponent disconnected");
-      set("duelReplayStatus", "A two-player replay is unavailable because the opponent disconnected.");
-    } else {
-      g.online.replayTimeout = setTimeout(() => {
-        if (game === g && !g.online.run && !g.online.saving) {
-          set("duelReplayStatus", "No two-player replay received yet. Both players need the latest version.");
-          if (g.online.videoCapture) set("resultVideoStatus", "Waiting for the other player\u2019s run before saving your video.");
-        }
-      }, 18e3);
-      try {
-        void Promise.resolve(g.online.report(g.online.result, {
-          events: g.online.events,
-          nickname: g.nickname,
-          holdScoring: g.prefs.holdScoring,
-          emptyPressScoring: g.prefs.emptyPressScoring,
-          offset: g.prefs.offset,
-          speed: g.prefs.speed,
-          direction: g.replaySkinIds?.direction ?? g.appearance.direction,
-          stageDog: g.runStageCompanion?.id ?? stageDogForGame(g),
-          appearance: g.replaySkinIds ?? { notes: g.skin.id, hud: g.hudSkin.id }
-        })).catch(() => {
-        });
-      } catch {
-      }
-    }
-    offerFailedCampaignRetry(g);
-    void saveCompletedDuel(g);
-    return;
-  }
   if (!g.replay && !g.studioReturn) {
     const date = (/* @__PURE__ */ new Date()).toISOString();
     const entry = {
@@ -41306,7 +37863,7 @@ $("home").onclick = (e) => {
   tabTo("home");
 };
 $("settings").onclick = () => openSettings();
-$("play").onclick = playWithParty;
+$("play").onclick = () => void start();
 $("generateCurrent").onclick = offerGeneratePreview;
 $("import").onclick = () => openSongImport();
 $("landingNickname").maxLength = MAX_NICKNAME_LENGTH;
@@ -41353,6 +37910,7 @@ if (multiplayerDraft) {
 }
 $("landingHistory").onclick = () => tabTo("scores");
 $("replayPresetButton").onclick = openReplayPreset;
+$("clearHistoryButton").onclick=askClearHistory;
 mountBridgeDownloads();
 mountMobileAppOffer($("mobileAppOffer"));
 mountBridgeHome($("landingBridge"), { onMobileImport: () => openSongImport() });
@@ -41377,57 +37935,6 @@ $("landingCalibration").onclick = () => {
 $("landingHelper").onclick = () => {
   if (!busy && !game) modalOpen('<span class="eyebrow">OPTIONAL \xB7 LINK IMPORT</span><h2>Local Bridge</h2>' + helperInformationMarkup(), {});
 };
-$("roomToggleMapPicker").onclick = () => setMapPicker(!mapPickerOpen, { focus: true });
-$("roomMapPicker").addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    event.stopPropagation();
-    setMapPicker(false, { focus: true });
-  }
-});
-$("roomModeDuel").onclick = () => setPartyLobbyMode("duel");
-$("roomModeCoop").onclick = () => {
-  if (partyLobbyMode !== "coop") setPartyLobbyMode("coop");
-  else if (!partyInfo?.busy) openRoomCampaignProfile();
-};
-$("roomCoopProfile").onclick = () => {
-  if (partyInfo && !partyInfo.busy) openRoomCampaignProfile();
-};
-$("roomCoopChoose").onclick = () => {
-  if (!partyInfo || partyInfo.role !== "host" || partyInfo.busy) return;
-  const track = tracks.find((t) => t.id === coopStageId);
-  const profile = activeCampaignSave(store);
-  if (!campaignPartyAccess(track, profile)) return;
-  const level = track.charts.hard?.notes.length ? "hard" : roomDifficulties(track)[0];
-  if (level) void multiplayerRoom?.offerCampaignTrack(track.id, level);
-};
-var partyNicknameForm = $("partyNicknameForm");
-var partyNicknameInput = $("partyNickname");
-var partyNicknameEdit = $("partyNicknameEdit");
-function togglePartyNickname(editing, { keepStatus = false } = {}) {
-  partyNicknameForm.hidden = !editing;
-  partyNicknameEdit.setAttribute("aria-expanded", String(editing));
-  partyNicknameInput.value = store.settings.nickname;
-  if (!keepStatus) set("partyNicknameStatus", "");
-  if (editing) {
-    partyNicknameInput.focus();
-    partyNicknameInput.select();
-  } else partyNicknameEdit.focus({ preventScroll: true });
-}
-partyNicknameEdit.onclick = () => togglePartyNickname(partyNicknameForm.hidden);
-$("partyNicknameCancel").onclick = () => togglePartyNickname(false);
-partyNicknameForm.onsubmit = (event) => {
-  event.preventDefault();
-  if (savePartyNickname(partyNicknameInput.value, "partyNicknameStatus")) togglePartyNickname(false, { keepStatus: true });
-  else partyNicknameInput.focus();
-};
-partyNicknameInput.maxLength = MAX_NICKNAME_LENGTH;
-$("roomPlayerLocal").addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.isComposing || partyNicknameForm.hidden) return;
-  event.preventDefault();
-  event.stopPropagation();
-  togglePartyNickname(false);
-});
 syncLandingProfile();
 $("openChartStudio").onclick = () => {
   if (selected && tab === "free") void prepareStudio(selected);
@@ -41467,7 +37974,6 @@ $("backToSongs").onclick = () => {
   }
   if (g.online) {
     ++loadToken;
-    multiplayerRoom?.returnToLobby({ abort: !g.ended });
     exitGame();
     tabTo("multiplayer");
     return;
@@ -41568,7 +38074,7 @@ window.addEventListener("keydown", (e) => {
     }
   } else if (e.code === "Space" && !modal.open && (tab === "free" || tab === "campaign") && !["BUTTON", "INPUT", "SELECT"].includes(document.activeElement?.tagName)) {
     e.preventDefault();
-    playWithParty();
+    void start();
   }
 });
 window.addEventListener("keyup", (e) => {
@@ -41776,7 +38282,6 @@ async function addAlbumChapters() {
   else if (tab === "studio") renderStudioLauncher();
   else if (tab === "scores") renderScores();
   else if (tab === CAMPAIGN_PROFILES_TAB) campaignProfilePage.refreshCounts();
-  if (partyInfo) renderPartyMode();
   $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
 }
 void loadThree();
@@ -41896,7 +38401,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=784");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=787");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -42024,7 +38529,7 @@ async function mountFourPlayerBeta() {
     }
     return onlineGrades;
   }
-  window.addEventListener("storage",event=>{if(event.key===RUN_HISTORY_KEY||event.key===null)onlineGrades=null;});
+  window.addEventListener("storage",event=>{if(event.key===RUN_HISTORY_KEY||event.key===RUN_HISTORY_CLEARED_KEY||event.key===null)onlineGrades=null;});
   void loadRunSummaryArchive().then(()=>{onlineGrades=null;$("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));});
   function personalSongGrade(track){
     const id=typeof track==="string"?track:track?.sourceId??track?.id;
@@ -42036,6 +38541,7 @@ async function mountFourPlayerBeta() {
     if(rank&&(!solo||order(rank)<order(solo.rank)))return {rank,label:multiplayer.difficultyLabel??difficultyName(source,multiplayer.difficulty),mode:"Multiplayer"};
     return solo?{rank:solo.rank,label:difficultyName(source,solo.difficulty),mode:"Solo"}:null;
   }
+  window.addEventListener("wuff:history-cleared",()=>{onlineGrades=null;$("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));});
   const relayEndpoint = $("multiplayerView").dataset.signalEndpoint;
   const signal = makeRoomSignal(relayEndpoint);
   const createTransport = makeRelayStarFactory({
@@ -42095,7 +38601,7 @@ async function mountFourPlayerBeta() {
       const chart=track.charts[libraryReferenceSlot(track)]??Object.values(track.charts)[0];
       return [chart?.duration>0?fmt(chart.duration):"",chart?.bpm>0?Math.round(chart.bpm)+" BPM est.":"",Number.isFinite(stars)?starsLabel(stars):"",track.official?"Built-in":"Imported"].filter(Boolean).join(" · ");
     },
-    getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
+    getTrack:groupTrack,canEnter:()=>!game&&!busy,
     nickname:()=>playerName(store.settings.nickname),
     async pack(track){
       const audio=await studioSourceFile(track);
@@ -42126,7 +38632,7 @@ async function mountFourPlayerBeta() {
     },
     async begin(round, callbacks){
       if(game?.group&&game.ended)exitGame();
-      if(game||busy||partyInfo)throw Error("Leave the current activity before starting the room match.");
+      if(game||busy)throw Error("Leave the current activity before starting the room match.");
       if(round.mode==="coop"&&!profileSnapshot(callbacks.campaignProfile?.id)?.stages.includes(round.track))throw Error("That stage is locked on your Campaign profile.");
       const track=callbacks.roomTrack??groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
       if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Refresh and rejoin the room.");
@@ -42222,6 +38728,5 @@ async function mountFourPlayerBeta() {
   });
 }
 if (groupRoomEnabled) {
-  mountDuoLobbyUI($("multiplayerView"));
   void mountFourPlayerBeta().catch(error=>console.error("The group test panel could not start:", error));
 }

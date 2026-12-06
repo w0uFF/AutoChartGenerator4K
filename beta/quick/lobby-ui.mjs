@@ -11,7 +11,7 @@ const CONNECT_WAIT=12_000;
 export function mountGroupBeta(bridge){
   const panel=el("groupBetaPanel");
   if(!panel||!bridge.createTransport)return;
-  const form=el("groupBetaJoin"), create=el("roomCreate"), format=el("roomCreateFormat"), join=el("groupBetaJoinButton"),
+  const form=el("groupBetaJoin"), create=el("roomCreate"), join=el("groupBetaJoinButton"),
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
     search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
     share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
@@ -23,9 +23,6 @@ export function mountGroupBeta(bridge){
   const menu=panel.closest("main");
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),preferences:()=>bridge.roomVolume?.()??.6}):null;
-  const originalCreate=create.onclick;
-  const legacyButton=el("legacyCreateRoom");
-  if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
   let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
@@ -536,6 +533,8 @@ export function mountGroupBeta(bridge){
       rows.length<2?"Invite a friend to start.":others.length?"Waiting for "+(others.length===1?"1 other player":others.length+" other players")+" to ready up.":
       isHost?"Everyone is ready. Select Start game.":"Everyone is ready. Waiting for the host to start.";
     if(waiting.textContent!==nextStep)waiting.textContent=nextStep;
+    const countTitle=el("groupPlayersTitle"), countLabel="Players ("+rows.length+"/4)";
+    if(countTitle&&countTitle.textContent!==countLabel)countTitle.textContent=countLabel;
     const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong,unlockedStages})=>[seat,id,name,connected,ready,canPickSong,Boolean(unlockedStages)])]);
     if(rosterKey===rosterPaint)return;
     const reopen=openPlayer?.dataset.playerId;
@@ -793,10 +792,8 @@ export function mountGroupBeta(bridge){
     }
     try{await old?.close();}catch{}
   }
-  create.onclick=event=>!format||format.value==="group"?void connect("create"):originalCreate?.call(create,event);
+  create.onclick=()=>void connect("create");
   el("groupLobbyCancel").onclick=()=>void disconnect();
-  const back=el("roomJoin");
-  back.addEventListener("click",()=>{if(!panel.hidden)void disconnect();}, {capture:true});
   const inviteEntry=el("groupInviteEntry"), inviteError=el("groupInviteError");
   if(inviteEntry){
     const tellInvite=message=>{
@@ -812,7 +809,7 @@ export function mountGroupBeta(bridge){
       try{target=new URL(value);}catch{}
       const targetGroup=target?.origin===location.origin?new URLSearchParams(target.hash.slice(1)).get("group")??"":"";
       if(!groupCode.test(targetGroup)){
-        tellInvite("Paste the full WuffBeat invite link. If you have a classic code, open Older two-player room below.");
+        tellInvite("Paste the full WuffBeat invite link from your friend.");
         inviteInput.focus();
         return;
       }

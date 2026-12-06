@@ -187,8 +187,10 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 #multiplayerView .lobby-setlist-actions{display:flex;align-items:center;gap:4px;flex:none}
 #multiplayerView .lobby-setlist li .lobby-setlist-move{width:32px;font-size:1.04rem;line-height:1}
 @media (pointer:coarse){#multiplayerView .lobby-setlist li .lobby-setlist-move{width:44px}}
-</style><link rel="stylesheet" href="beta/group/integration/group-board.css?v=764"><link rel="stylesheet" href="assets/group-lobby-785.css"><link rel="stylesheet" href="assets/duo-lobby-766.css"></head><body>
-<header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><div id="partyIndicatorHost" hidden></div><span id="rendererStatus" hidden></span></header>
+
+#bridgeVersions .bridge-version-actions .bridge-source-download {display:flex;align-items:center;inline-size:100%;min-block-size:38px;font-weight:700;color:var(--dialog-glass-fg,#f9e9d8);}
+</style><link rel="stylesheet" href="beta/group/integration/group-board.css?v=764"><link rel="stylesheet" href="assets/group-lobby-785.css"></head><body>
+<header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><span id="rendererStatus" hidden></span></header>
 <main id="menu"><section id="landingView" class="pf-landing" aria-labelledby="landingTitle">
  <div class="pf-hero">
   <div class="page-banner" data-page-banner="home">
@@ -260,7 +262,6 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
      <div class="lobby-action-row"><input id="groupInviteInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" placeholder="Paste an invite link" required aria-describedby="groupInviteError"><button class="primary" type="submit">Join room</button></div>
      <p id="groupInviteError" role="status" hidden></p>
     </form>
-    <details class="legacy-room-entry"><summary>Older two-player room</summary><button id="roomJoin" type="button" class="secondary">Use a classic code</button> <button id="legacyCreateRoom" type="button" class="secondary">Create a classic room</button></details>
    </section>
   </div>
   <div class="multiplayer-public">
@@ -286,7 +287,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
       </section>
       <div class="lobby-match-grid">
         <section class="lobby-party-card lobby-card" aria-labelledby="groupPlayersTitle">
-          <div class="lobby-card-heading group-players-heading"><div><small>PRIVATE ROOM</small><h2 id="groupPlayersTitle">Players</h2></div><div class="lobby-action-row"><button type="button" class="secondary" id="groupBetaLeave">Leave room</button></div></div>
+          <div class="lobby-card-heading group-players-heading"><div><small>PRIVATE ROOM</small><h2 id="groupPlayersTitle">Players (1/4)</h2></div><div class="lobby-action-row"><button type="button" class="secondary" id="groupBetaLeave">Leave room</button></div></div>
           <ul id="groupBetaRoster" aria-label="Room players"></ul>
           <label class="group-dogs-toggle"><span>Show dogs on my screen</span><input id="groupBetaShowDogs" type="checkbox" role="switch" checked><span class="group-dogs-knob" aria-hidden="true"></span></label>
           <div class="group-ready-actions"><button type="button" class="primary" id="groupBetaReady" aria-pressed="false" aria-describedby="groupReadyHelp" disabled>Ready up</button></div>
@@ -331,159 +332,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
       <div class="lobby-action-row"><button type="button" class="primary" id="groupDownloadAccept">Download song</button><button type="button" class="secondary" id="groupDownloadDecline">Not now</button></div>
     </dialog>
  </section>
- <div class="multiplayer-transfer lobby-workspace">
-  <div class="lobby-status"><span>ROOM STATUS</span><p id="roomStatus" role="status" aria-live="polite"></p></div>
-  <div id="roomHost" hidden>
-   <label for="roomCodeDisplay">Invite code</label>
-   <div class="lobby-action-row"><input id="roomCodeDisplay" readonly aria-label="Your six-character invite code" value=""><button id="roomCopyCode" type="button" class="secondary" disabled>Copy code</button></div>
-  </div>
-  <div id="roomGuest" hidden>
-   <label for="roomCodeInput">Six-character invite code</label>
-   <div class="lobby-action-row"><input id="roomCodeInput" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="roomUseCode" type="button" class="primary">Connect</button></div>
-  </div>
-  <div class="lobby-match-grid">
-  <section class="lobby-party-card lobby-card" aria-labelledby="roomPlayersTitle">
-   <div class="lobby-card-heading"><div><small>PRIVATE ROOM</small><h2 id="roomPlayersTitle">Players</h2></div></div>
-   <ul id="roomPlayers" aria-label="Room players" hidden>
-    <li id="roomPlayerLocal"><small data-player-caption></small>
-     <div class="party-own-identity"><strong data-player-name></strong><button id="partyNicknameEdit" class="secondary" type="button" aria-label="Edit your nickname" title="Edit your nickname" aria-controls="partyNicknameForm" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6 4 4M5 19l4-1 10-10a2.8 2.8 0 0 0-4-4L5 14l-1 5Z"/></svg></button><span data-platform-icon role="img"></span></div>
-     <form id="partyNicknameForm" class="party-nickname-inline" hidden>
-      <label for="partyNickname">Your nickname</label>
-      <input id="partyNickname" name="nickname" type="text" maxlength="32" placeholder="Player" autocomplete="nickname" aria-describedby="partyNicknameStatus">
-      <div><button type="submit" class="primary">Save</button><button type="button" class="secondary" id="partyNicknameCancel">Cancel</button></div>
-     </form>
-     <small id="partyNicknameStatus" role="status"></small><small data-player-ready></small>
-    </li>
-    <li id="roomPlayerRemote"><small data-player-caption></small><div><strong data-player-name></strong><span data-platform-icon role="img"></span></div><small data-player-ready></small></li>
-   </ul>
-   <div id="roomLobbyControls">
-    <div class="lobby-policy-field">
-     <label for="roomLobbyPolicy">Who can pick songs?</label>
-     <select id="roomLobbyPolicy" data-native-select hidden><option value="host">Host only</option><option value="both">Both players</option></select>
-     <small>The host confirms which song to play.</small>
-    </div>
-    <button id="roomTransferHost" type="button" class="secondary" hidden>Transfer host</button>
-   </div>
-  </section>
-   <div class="lobby-current-maps">
-    <section class="lobby-card lobby-selected-map" aria-labelledby="roomNoMapTitle">
-     <div class="lobby-card-heading"><div><small>NEXT ROUND</small><h2 id="roomNoMapTitle">Selected map</h2></div>
-      <button id="roomToggleMapPicker" class="secondary" type="button" aria-controls="roomMapPicker" aria-expanded="false" hidden><span aria-hidden="true">+</span> <span id="roomToggleMapLabel">Choose a song</span></button>
-     </div>
-    <section class="lobby-no-map">
-     <div class="lobby-song-summary"><div class="lobby-cover"><span aria-hidden="true">♪</span></div><div class="lobby-map-copy"><strong>Nothing selected yet</strong><p id="roomNoMapHint">Choose a song or campaign stage.</p></div></div>
-    </section>
-   <div id="roomTrackOffer" hidden>
-    <div class="lobby-card-heading"><div><small>NEW SONG</small><h2>Song from your friend</h2></div></div>
-    <div class="lobby-song-summary"><div class="lobby-cover"><span aria-hidden="true">♪</span><img id="roomOfferCover" alt="" hidden></div><p id="roomTrackName"></p></div>
-    <p id="roomOfferStatus" role="status"></p><div class="lobby-action-row"><button type="button" class="primary" id="roomReviewDownload">Review song download</button></div>
-   </div>
-   <div id="roomMatch" hidden>
-    <div class="lobby-card-heading"><div><small id="roomMatchMode">NEXT ROUND</small></div></div>
-    <div class="lobby-song-summary"><div class="lobby-cover"><span aria-hidden="true">♪</span><img id="roomMatchCover" alt="" hidden></div><div class="lobby-map-copy"><p id="roomMatchName"></p><p id="roomMatchMeta"></p></div></div>
-    <div id="roomModifierTotals" class="modifier-totals lobby-score-summary" aria-label="Score and rank limits" role="status" aria-atomic="true"></div>
-    <div id="roomRoundActions">
-     <p id="roomLocalReadiness" data-state="not-ready" role="status">You’re not ready</p>
-     <div class="lobby-action-row"><button type="button" class="secondary" id="roomReady" data-action="ready">Ready up</button><button type="button" class="primary" id="roomStart" aria-describedby="roomMatchStatus" hidden>Start game</button></div>
-     <p id="roomMatchStatus" role="status"></p>
-    </div>
-    <div class="lobby-personal-options">
-     <div class="lobby-fields">
-      <label for="roomMatchDifficulty">Your difficulty</label>
-      <select id="roomMatchDifficulty"></select><p class="muted">Opponent difficulty: <span id="roomOpponentDifficulty"></span></p>
-     </div>
-     <details id="roomGameplayModifiers" class="modifier-panel">
- <summary><span>Gameplay modifiers</span><small data-mod-summary>100% score</small></summary>
- <div class="modifier-body">
-  <div class="modifier-groups"></div>
-  <p class="modifier-foot"></p>
- </div>
-</details>
-     <details id="roomAppearance" class="lobby-appearance">
-      <summary><span><strong>Your playfield</strong><small>View, notes, highway, background and judgments</small></span><span class="lobby-appearance-chevron" aria-hidden="true">⌄</span></summary>
-      <div class="lobby-appearance-body">
-       <div class="lobby-appearance-fields">
-        <div class="lobby-appearance-field"><label for="roomView">Highway view</label><select id="roomView"></select></div>
-        <div class="lobby-appearance-field"><label for="roomHighwaySkin">Highway skin</label><select id="roomHighwaySkin"></select></div>
-        <div class="lobby-appearance-field"><label for="roomNoteSkin">Note skin</label><select id="roomNoteSkin" disabled><option>Loading…</option></select></div>
-        <div class="lobby-appearance-field"><label for="roomHudSkin">Judgment skin</label><select id="roomHudSkin" disabled><option>Loading…</option></select></div>
-        <div class="lobby-appearance-field"><label for="roomBackgroundSkin">Background</label><select id="roomBackgroundSkin" disabled><option>Loading…</option></select></div>
-       </div>
-       <img id="roomNoteSkinPreview" alt="Selected note skin" hidden>
-       <p id="roomSkinStatus">For this party only. Both highways use your view on your screen. The background stays local.</p>
-      </div>
-     </details>
-    </div>
-   </div>
-   <div id="roomMapPicker" hidden>
-   <div id="roomTrackShare" hidden>
-    <label class="sr-only" for="roomLibrarySearch">Search songs</label>
-    <input id="roomLibrarySearch" type="search" placeholder="Search songs" aria-controls="roomLibrary" autocomplete="off">
-    <div id="roomLibrary" class="lobby-library-list" role="group" aria-label="Songs"></div>
-    <div class="lobby-picker-actions">
-     <div class="lobby-fields"><label for="roomPickDifficulty">Initial difficulty</label><select id="roomPickDifficulty"></select></div>
-     <div class="lobby-action-row"><button type="button" class="primary" id="roomSendTrack">Select for next round</button><button type="button" class="primary" id="roomProposeTrack" hidden>Propose this song</button><button type="button" class="secondary" id="roomSetlistAdd" hidden>Add to playlist</button></div>
-    </div>
-    <details id="roomPackDetails">
-     <summary>Use a map package</summary>
-     <label for="roomTrackFile">Choose a WuffBeat map package (.pfmap)</label>
-     <input type="file" id="roomTrackFile" accept=".pfmap">
-     <button type="button" class="secondary" id="roomSendPack">Use map package</button>
-    </details>
-   </div>
-  <section id="roomCoopPanel" aria-labelledby="roomCoopTitle" hidden>
-   <div class="lobby-card-heading"><div><small>TEAM PLAY</small><h2 id="roomCoopTitle">Campaign Co-op</h2></div></div>
-   <p id="roomCoopHelp">Choose a campaign profile. The host picks a stage, then both players choose their difficulty and mark Ready.</p>
-   <div class="lobby-coop-profile">
-    <div><strong>Campaign profile</strong><p id="roomCoopProfileStatus" role="status">No profile selected.</p></div>
-    <button id="roomCoopProfile" type="button" class="secondary">Choose profile</button>
-   </div>
-   <div class="lobby-coop-stage" id="roomCoopStagePicker" hidden>
-    <div id="roomCoopStage" class="lobby-library-list" role="group" aria-label="Unlocked stages"></div>
-    <button id="roomCoopChoose" type="button" class="primary">Offer stage</button>
-   </div>
-  </section>
-   </div>
-   <details id="roomSetlist" class="lobby-setlist" hidden>
-    <summary>Duel playlist</summary>
-    <p id="roomSetlistEmpty">Add songs with the + picker to play them in order.</p>
-    <ol id="roomSetlistSongs"></ol>
-    <button id="roomSetlistPlay" class="primary" type="button" hidden>Start The Playlist</button>
-   </details>
-   </section>
-   </div>
-  </div>
-  <section class="lobby-card lobby-mode-card" aria-labelledby="roomModeTitle">
-   <div class="lobby-card-heading"><div><small>PLAY TOGETHER</small><h2 id="roomModeTitle">Lobby mode</h2><p id="roomModeAuthority" class="muted">Choose the mode for your party.</p></div></div>
-   <div class="lobby-mode-choices" role="group" aria-labelledby="roomModeTitle">
-    <button id="roomModeDuel" type="button" class="secondary" aria-pressed="true"><strong>Duel</strong><small>Pick a song and play against your friend.</small></button>
-    <button id="roomModeCoop" type="button" class="secondary" aria-pressed="false"><strong>Campaign Co-op</strong><small>Play a campaign stage together.</small></button>
-   </div>
-   <ol class="lobby-flow-steps" aria-label="How to start a round">
-    <li><span>1</span> Choose a mode</li><li><span>2</span> Pick a song or stage</li><li><span>3</span> Both mark Ready</li>
-   </ol>
-  </section>
-  <div class="lobby-song-workspace">
 
-
-  </div>
-  <section id="roomChat" class="lobby-card" aria-labelledby="roomChatTitle" hidden>
-   <div class="lobby-card-heading"><div><small>THIS PARTY ONLY</small><h2 id="roomChatTitle">Private chat</h2></div></div>
-   <div id="roomChatLog" role="log" aria-label="Private chat messages" aria-live="polite" aria-relevant="additions text" tabindex="0"></div>
-   <form id="roomChatForm" class="lobby-chat-form">
-    <label for="roomChatInput">Message</label>
-    <div><input id="roomChatInput" type="text" maxlength="280" placeholder="Message your party…" autocomplete="off"><button type="submit" class="primary">Send</button></div>
-   </form>
-   <p id="roomChatStatus" role="status"></p>
-  </section>
-  <details id="roomDownloads" hidden><summary>Save a copy</summary>
-   <a id="roomDownload" class="secondary" hidden download>Save map (.pfmap)</a>
-   <a id="roomAudioDownload" class="secondary" hidden download>Save audio</a>
-  </details>
- </div>
- <div class="lobby-footer">
-  <button type="button" class="secondary" id="roomLeave">Leave party</button>
- </div>
 </section>
 <section id="studioView" class="studio-launcher" aria-labelledby="studioLauncherTitle" hidden><header class="studio-launch-head">
  <div class="page-banner" data-page-banner="studio">
@@ -574,7 +423,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="modifier-groups"></div>
   <p class="modifier-foot"></p>
  </div>
-</details><footer class="underplay track-selection-footer" id="playHint">SPACE to start · ESC for settings</footer></div></aside></div><section id="scoreView" hidden><div class="score-top"><h2>Run history</h2><button id="replayPresetButton" type="button" class="secondary" aria-haspopup="dialog"><span data-wordmark="edit-replay-look"><span class="word-copy">Edit replay look</span></span></button><p class="muted">History is local to this browser. Scores and replays are stored separately.</p></div><section id="videoExports" class="video-results" aria-label="Video exports" hidden>
+</details><footer class="underplay track-selection-footer" id="playHint">SPACE to start · ESC for settings</footer></div></aside></div><section id="scoreView" hidden><div class="score-top"><h2>Run history</h2><button id="replayPresetButton" type="button" class="secondary" aria-haspopup="dialog"><span data-wordmark="edit-replay-look"><span class="word-copy">Edit replay look</span></span></button><button id="clearHistoryButton" type="button" class="secondary" aria-haspopup="dialog" disabled>Clear history</button><p class="muted">History is local to this browser.</p></div><section id="videoExports" class="video-results" aria-label="Video exports" hidden>
  <div id="latestVideo" hidden>
   <div><span class="eyebrow">LATEST VIDEO</span><h3 id="videoExportTitle"></h3><p id="videoExportDetails"></p></div>
   <a id="videoDownload" class="primary" download>Download video ↓</a>
@@ -663,7 +512,6 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
         <p>HP is on by default in Free Play and Campaign. Hits restore HP, and a Miss costs <strong>4% on Easy, 6% on Normal, 8% on Hard, or 10% on Expert</strong>. Easier charts are more forgiving. At zero HP the run ends; HP Off makes it possible to finish without failing, at half the final score.</p>
         <h3>Difficulty in solo and online</h3>
         <p><strong>Solo:</strong> A flawless Easy run and a flawless Expert run both earn <strong>1,000,000</strong> base points. Personal bests are saved separately for each song and difficulty.</p>
-        <p><strong>Private duels:</strong> Players can choose different difficulties for the same song. Match points add a small bonus to your base score: <strong>Easy +0%, Normal +1%, Hard +2%, Expert +3%</strong>. With the same timing settings, a flawless Hard run scores <strong>1,020,000</strong> match points versus <strong>1,000,000</strong> on Easy. A cleaner Easy run can still win: <strong>1,000,000</strong> on Easy beats <strong>970,000</strong> on Hard, which becomes <strong>989,400</strong> after the bonus.</p>
         <!-- Update this note when public online leaderboards launch. -->
         <p><strong>Public leaderboards:</strong> Not live yet. The bonuses above describe private duels, not future leaderboard rules.</p>
         <h3>Check your timing</h3><p>History shows your average timing: negative means early, positive means late. If you consistently lean one way, try <strong>Calibrate Timing</strong>.</p>
@@ -685,20 +533,20 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     <div class="guide-topics">
       <div class="guide-topics-column">
         <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Clear the three Starter tracks to unlock more campaigns. Medals unlock themed cosmetics.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><span>Open Campaign</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
-        <div class="guide-topic-card"><details><summary>Play with a friend</summary><p>Create a private Multiplayer room, share the invite link with up to three friends, then choose Free-for-All or Campaign Co-op. Guests can open the link directly or paste it into Invite link on the Multiplayer page and select Join room. Confirm your nickname before entering. If a link you were sent has expired, ask the host to copy the current link. Refresh invite replaces unused invitations without closing the room. Use <strong>Leave room</strong> in the Players panel to return to the Multiplayer menu. The same link works for either mode. Pick your difficulty just below the selected song, then select Ready up in the Players panel. If the host is the last to ready up, the match starts immediately. If the host readies up earlier, the same button turns into Start game when everyone is ready. The default uses your five most recent completed songs, or Normal if you haven’t played yet. The room hears the selected song. A player with song access can preview another queued song for everyone without changing the order. Use Mute lobby music to mute only your own audio. In Free-for-All, search, filter and sort songs in the room library. The playlist shows your best personal grade. Only players with song access see the library. Use +, double-click, or drag a song into the playlist. Drag queued song cards to reorder them, or drag them back into the library to remove them. The host can remove any song; approved guests can remove their own picks. You can also use the handle: drag it, or focus it and use the arrow keys. The host and approved guests can select Generate a map to make charts from a local audio file or a YouTube or SoundCloud link through Local Bridge. The room stays open and the song is added to the playlist. Queued songs are hidden from the library until removed. Imported songs are shared with permission: anyone who does not already have the exact audio and charts gets a download prompt before readying up. In Campaign Co-op, each player chooses a profile. The host can pick any stage unlocked by everyone. Everyone must finish, and the team needs at least 75% average accuracy to clear the stage and save progress for every player. The results show a team score and individual awards. After a match, open <strong>History → Watch replay</strong> to review the captured tracks and scores for every player. History shows the room mode and player count. Multiplayer video export is not available. If you miss the target, use <strong>Ready to retry</strong> to choose difficulties and try the same stage again.</p><p>Open <strong>Your playfield</strong> in the lobby to choose your view, note skin, highway, background, and judgments for the party. Both highways follow your view on your screen.</p><p>In Duel, use <strong>Add to playlist</strong> or double-click a song. The current unplayed song becomes the first playlist entry when you begin a playlist. Use the up and down arrows to change the order. The host can reorder the playlist, as can guests when the host lets them add songs. Guests can remove their own picks using the trash icon. In a duel, check <strong>Max match points</strong> under the selected song to see how your difficulty and modifiers affect your ceiling.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><p>The crown marks the host. The three-dot menu lets the host grant song access or transfer controls. In Free-for-All, it can also remove a guest; after a transfer the room creator still needs to stay connected. The dogs switch only affects your screen.</p></details></div>
+        <div class="guide-topic-card"><details><summary>Play with a friend</summary><p>Create a private Multiplayer room, share the invite link with up to three friends, then choose Free-for-All or Campaign Co-op. Guests can open the link directly or paste it into Invite link on the Multiplayer page and select Join room. Confirm your nickname before entering. If a link you were sent has expired, ask the host to copy the current link. Refresh invite replaces unused invitations without closing the room. Use <strong>Leave room</strong> in the Players panel to return to the Multiplayer menu. The same link works for either mode. Pick your difficulty just below the selected song, then select Ready up in the Players panel. If the host is the last to ready up, the match starts immediately. If the host readies up earlier, the same button turns into Start game when everyone is ready. The default uses your five most recent completed songs, or Normal if you haven’t played yet. The room hears the selected song. A player with song access can preview another queued song for everyone without changing the order. Use Mute lobby music to mute only your own audio. In Free-for-All, search, filter and sort songs in the room library. The playlist shows your best personal grade. Only players with song access see the library. Use +, double-click, or drag a song into the playlist. Drag queued song cards to reorder them, or drag them back into the library to remove them. The host can remove any song; approved guests can remove their own picks. You can also use the handle: drag it, or focus it and use the arrow keys. The host and approved guests can select Generate a map to make charts from a local audio file or a YouTube or SoundCloud link through Local Bridge. The room stays open and the song is added to the playlist. Queued songs are hidden from the library until removed. Imported songs are shared with permission: anyone who does not already have the exact audio and charts gets a download prompt before readying up. In Campaign Co-op, each player chooses a profile. The host can pick any stage unlocked by everyone. Everyone must finish, and the team needs at least 75% average accuracy to clear the stage and save progress for every player. The results show a team score and individual awards. After a match, open <strong>History → Watch replay</strong> to review the captured tracks and scores for every player. History shows the room mode and player count. Multiplayer video export is not available. If you miss the target, use <strong>Ready to retry</strong> to choose difficulties and try the same stage again.</p><p>Open <strong>Your playfield</strong> in the lobby to choose your view, note skin, highway, background, and judgments for the party. All playfields follow your view on your screen.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><p>The crown marks the host. The three-dot menu lets the host grant song access or transfer controls. In Free-for-All, it can also remove a guest; after a transfer the room creator still needs to stay connected. The dogs switch only affects your screen.</p></details></div>
         <div class="guide-topic-card"><details><summary>Create &amp; import charts</summary><p>For your own audio, choose <strong>Import or generate</strong> in Free Play. In <strong>Chart Studio → Chart Library</strong>, use the same search and filters as Free Play. Pick a difficulty to edit a copy in the experimental manual editor. You can also import or export compatible osu!mania 4K maps.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Chart Studio" title="Open Chart Studio" data-guide-jump="studio"><span>Open Chart Studio</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Controls &amp; timing</summary><p>Set your key or gamepad bindings in <strong>Options → Controls</strong>. Open Timing for scroll speed or to calibrate audio and visuals.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Controls settings" title="Open Controls settings" data-guide-jump="controls"><span>Open Controls settings</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
       </div>
       <div class="guide-topics-column">
         <div class="guide-topic-card"><details><summary>Skins &amp; Stage Dogs</summary><p>Open <strong>Options → Customization</strong> to pick a preset, mix individual skins, or change or disable your Stage Dog. Pick <strong>Random</strong> to draw a new dog each run.</p><p>The first time you enable <strong>Perspective (GH Style)</strong>, it uses <strong>Stadium Frets</strong> notes and the <strong>Ethereal Prism · Foundry</strong> highway. Adjust <strong>Highway width</strong> with the live preview. Try the experimental 3D Note Studio to draw a shape or convert a transparent 2D note. Not every silhouette converts cleanly.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Customization settings" title="Open Customization settings" data-guide-jump="customization"><span>Open Customization settings</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
-        <div class="guide-topic-card"><details><summary>History &amp; replays</summary><p>Use History to review scores and timing. Watch a replay in-game or export it as a video where supported.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open History" title="Open History" data-guide-jump="history"><span>Open History</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
+        <div class="guide-topic-card"><details><summary>History &amp; replays</summary><p>Use History to review scores and timing. Watch a replay in-game or export it as a video where supported. Clear history removes past runs from this browser after confirmation. It does not reset Campaign progress or remove video exports.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open History" title="Open History" data-guide-jump="history"><span>Open History</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Import from a link</summary><p>Use the desktop Local Bridge to import supported YouTube or SoundCloud audio you have permission to download. Local files don’t need the Bridge.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open link import" title="Open link import" data-guide-jump="link"><span>Open link import</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Back up your progress</summary><p>Campaign progress, songs and runs stay in this browser. Export your Campaign save before clearing site data or switching browsers. It doesn’t include music, recordings or replays.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign saves" title="Open Campaign saves" data-guide-jump="saves"><span>Open Campaign saves</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
       </div>
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.86 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v7.87 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -715,4 +563,4 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><section id="partyNotices" class="party-notices" aria-label="Party notifications" hidden></section><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=342da8eca87419ef"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script></body></html>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js"></script><script type="module" src="runtime/game-exp6-81.js?content=5f74528ffa492b8d"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script></body></html>
