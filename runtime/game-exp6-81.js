@@ -6106,7 +6106,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       return true;
     }
     if (op === "play-mode") {
-      if (["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
+      if (leaderRole === "guest" && !handoff && ["duel", "coop"].includes(m.mode) && !roomState.running) onLobbyMode?.(m.mode);
       return true;
     }
     if (handleQueue(op, m)) return true;
@@ -7372,7 +7372,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     },
     acceptPartyNotice: () => reviewDownload(),
     shareLobbyMode(mode) {
-      if (!connected() || roomState.running || !["duel", "coop"].includes(mode)) return;
+      if (!connected() || leaderRole !== "host" || handoff || roomState.running || !["duel", "coop"].includes(mode)) return;
       try {
         sendLobby("play-mode", { mode });
       } catch {
@@ -36921,7 +36921,6 @@ function notifyParty(event) {
       actionLabel: "Review download",
       action: () => {
         if (game || busy || modal.open || settingsModal.open) return false;
-        setPartyLobbyMode(event.mode);
         tabTo("multiplayer");
         return Boolean(multiplayerRoom?.acceptPartyNotice());
       }
@@ -36944,8 +36943,10 @@ var partyIndicator = mountPartyIndicator($("partyIndicatorHost"), {
   }
 });
 function updateParty(info) {
-  const wasConnected = Boolean(partyInfo);
+  const wasConnected = Boolean(partyInfo), wasHost = partyInfo?.role === "host";
   partyInfo = info;
+  if (info?.role === "host" && !wasHost && partyLobbyMode === "coop") coopStagePickerPending = true;
+  if (info?.role !== "host") coopStagePickerPending = false;
   if (wasConnected !== Boolean(info)) {
     if (info) void refreshRoomSkinOptions();
     else {
@@ -36958,6 +36959,7 @@ function updateParty(info) {
   if (!info) {
     partyLobbyMode = "duel";
     coopProfilePromptPending = false;
+    coopStagePickerPending = false;
     if (modal.open && $("roomChooseProfileTitle")) closeModal();
     lastPartyOffer = null;
     mapPickerOpen = false;
@@ -36965,9 +36967,8 @@ function updateParty(info) {
     coopStageKey = "";
   }
   const offer = info?.offeredTitle && info?.kind ? info.kind + "|" + info.offeredTitle : null;
-  if (offer && offer !== lastPartyOffer) {
+  if (offer && offer !== lastPartyOffer && info.role === "guest") {
     setPartyLobbyMode(info.kind, { fromPeer: true });
-    mapPickerOpen = false;
   }
   lastPartyOffer = offer;
   renderPartyMode();
@@ -37105,24 +37106,35 @@ function setMapPicker(open2, { focus = false } = {}) {
   }
 }
 var coopProfilePromptPending = false;
+var coopStagePickerPending = false;
 var coopProfilePromptQueued = false;
 function queueCoopProfilePrompt() {
-  if (!coopProfilePromptPending || coopProfilePromptQueued) return;
+  if ((!coopProfilePromptPending && !coopStagePickerPending) || coopProfilePromptQueued) return;
   coopProfilePromptQueued = true;
   queueMicrotask(() => {
     coopProfilePromptQueued = false;
-    if (!coopProfilePromptPending || !partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
+    if (!partyInfo || partyLobbyMode !== "coop" || tab !== "multiplayer" ||
         game || busy || partyInfo.busy || !tracks.length || document.querySelector("dialog[open]")) return;
-    openRoomCampaignProfile();
+    if (coopProfilePromptPending) {
+      openRoomCampaignProfile();
+      return;
+    }
+    if (coopStagePickerPending && partyInfo.role === "host") {
+      coopStagePickerPending = false;
+      setMapPicker(true, { focus: true });
+    }
   });
 }
 document.addEventListener("close", queueCoopProfilePrompt, true);
 function setPartyLobbyMode(mode, { fromPeer = false } = {}) {
+  if (!partyInfo || (fromPeer ? partyInfo.role !== "guest" : partyInfo.role !== "host" || partyInfo.busy)) return false;
   const next = mode === "coop" ? "coop" : "duel";
   if (partyLobbyMode !== next) {
     mapPickerOpen = false;
     partyLobbyMode = next;
-    coopProfilePromptPending = Boolean(partyInfo && next === "coop");
+    const hostCoop = partyInfo.role === "host" && next === "coop";
+    coopStagePickerPending = hostCoop;
+    coopProfilePromptPending = next === "coop" && (!hostCoop || !activeCampaignSave(store));
     if (next === "duel" && modal.open && $("roomChooseProfileTitle")) closeModal();
     if (!fromPeer && partyInfo) multiplayerRoom?.shareLobbyMode(next);
   }
@@ -37207,8 +37219,14 @@ function renderPartyMode() {
   const lead = partyInfo?.role === "host", canPick = Boolean(partyInfo && (lead || coop || partyInfo.canSuggest));
   if (!canPick) mapPickerOpen = false;
   root.dataset.lobbyMode = coop ? "coop" : "duel";
-  $("roomModeDuel").setAttribute("aria-pressed", String(!coop));
-  $("roomModeCoop").setAttribute("aria-pressed", String(coop));
+  const modeDuel = $("roomModeDuel"), modeCoop = $("roomModeCoop");
+  modeDuel.setAttribute("aria-pressed", String(!coop));
+  modeCoop.setAttribute("aria-pressed", String(coop));
+  for (const button of [modeDuel, modeCoop]) {
+    button.disabled = !lead || Boolean(partyInfo?.busy);
+    button.title = partyInfo && !lead ? "Only the host can change the lobby mode." : "";
+  }
+  $("roomModeAuthority").textContent = partyInfo && !lead ? "The host chooses the lobby mode." : "Choose the mode for your party.";
   plus.hidden = !canPick;
   plus.disabled = Boolean(partyInfo?.busy) && !mapPickerOpen;
   plus.setAttribute("aria-expanded", String(mapPickerOpen));
@@ -37260,6 +37278,7 @@ function playWithParty() {
   if (!selected || !isUnlocked(selected) || busy || game) return;
   const track = selected, level = diff;
   setPartyLobbyMode("coop");
+  coopStagePickerPending = false;
   tabTo("multiplayer");
   void multiplayerRoom?.offerCampaignTrack(track.id, level).catch((error2) => toast(error2.message));
 }
