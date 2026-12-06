@@ -127,6 +127,45 @@ export function mountGroupBeta(bridge){
     library.scrollTop=0;
     paint();
   }
+  const generator=el("groupGenerateTrack");
+  const isSongPicker=()=>lastView?.phase==="lobby"&&lastView.mode!=="coop"&&lastView.members.find(p=>p.seat===seat)?.canPickSong===true;
+  const hasSpace=()=>(lastView?.queue?.length??GROUP_QUEUE_LIMIT)<GROUP_QUEUE_LIMIT;
+  const canGenerate=()=>isSongPicker()&&hasSpace()&&!lastView.members.find(p=>p.seat===seat)?.ready;
+  async function enqueueSong(track,{ask=true,valid=()=>true}={}){
+    const session=epoch;
+    const mayAdd=()=>session===epoch&&isSongPicker()&&hasSpace()&&valid();
+    if(!mayAdd()||packing)throw Error("You can’t add a song right now. Check your permissions and playlist space.");
+    if(track.official){
+      if(!coordinator?.editQueue("add",track.id))throw Error("The playlist could not be updated.");
+      return true;
+    }
+    if(ask&&!window.confirm("Share "+track.title+" with this private room when it plays? Its cover will be included if available and small enough. Only share content you have permission to share."))return false;
+    packing=true;paint();
+    try{
+      const {file,audioKey,setKey,levels}=await bridge.pack(track);
+      if(!mayAdd())return false;
+      const savedBytes=[...queuedFiles.values()].reduce((sum,blob)=>sum+blob.size,0);
+      if(savedBytes+file.size>64*1024*1024)throw Error("Remove an imported song before adding another large song.");
+      const meta=await transfer.register(file,{title:track.title.slice(0,120),audioKey,setKey,levels}), id=importId(meta.key);
+      if(!mayAdd())return false;
+      const packaged=await bridge.unpack(file,meta);
+      if(!mayAdd())return false;
+      if(lastView.queue.some(row=>row.id===id)||queuedSources.has(id))throw Error("This song is already in the playlist.");
+      queuedSources.set(id,{...packaged,sourceId:track.id});
+      queuedFiles.set(id,file);
+      if(!coordinator?.editQueue("add",id,meta)){
+        queuedSources.delete(id);queuedFiles.delete(id);
+        throw Error("The playlist could not be updated.");
+      }
+      return true;
+    }finally{if(session===epoch){packing=false;paint();}}
+  }
+  if(generator)generator.onclick=()=>{
+    if(!canGenerate()||packing)return;
+    const session=epoch;
+    const valid=()=>session===epoch&&canGenerate();
+    bridge.openGenerator?.({valid,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
+  };
   function paintSongs(view,own,isHost){
     const rows=view.queue??[], canPick=view.phase==="lobby"&&own?.canPickSong;
     const query=search.value.trim();
@@ -165,26 +204,7 @@ export function mountGroupBeta(bridge){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.title=label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=onClick;return b;
     }
     library.replaceChildren(...matches.map(({track:t,meta})=>{
-      const add=action("+","Add "+t.title+" to playlist",async ()=>{
-      if(packing||!canPick)return;
-      if(t.official){if(!coordinator?.editQueue("add",t.id))emit("The playlist could not be updated.");return;}
-      if(!window.confirm("Share "+t.title+" with this private room when it plays? Its cover will be included if available and small enough. Only share content you have permission to share."))return;
-      packing=true;paint();
-      const session=epoch;
-      try{
-        const {file,audioKey,setKey,levels}=await bridge.pack(t);
-        if(session!==epoch)return;
-        const savedBytes=[...queuedFiles.values()].reduce((sum,blob)=>sum+blob.size,0);
-        if(savedBytes+file.size>64*1024*1024)throw Error("Remove an imported song before adding another large song.");
-        const meta=await transfer.register(file,{title:t.title.slice(0,120),audioKey,setKey,levels}), id=importId(meta.key);
-        const packaged=await bridge.unpack(file,meta);
-        if(session!==epoch)return;
-        queuedSources.set(id,{...packaged,sourceId:t.id});
-        queuedFiles.set(id,file);
-        if(!coordinator?.editQueue("add",id,meta)){queuedSources.delete(id);queuedFiles.delete(id);emit("The playlist could not be updated.");}
-      }catch(error){if(session===epoch)emit(error.message);}
-      finally{if(session===epoch){packing=false;paint();}}
-    },!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
+      const add=action("+","Add "+t.title+" to playlist",()=>void enqueueSong(t).catch(error=>emit(error.message)),!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
       const li=songRow(t.title,[add],false,meta,true,t);
       li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
       return li;
@@ -305,6 +325,11 @@ export function mountGroupBeta(bridge){
     }
     const isHost=(view.hostSeat??0)===seat;
     trackField.hidden=!own?.canPickSong;
+    if(generator){
+      generator.hidden=!bridge.openGenerator;
+      generator.disabled=!canGenerate()||packing;
+      generator.title=own?.ready?"Cancel ready before generating a map.":!hasSpace()?"Remove a song to make room in the playlist.":"Generate charts from an audio file or link without leaving this room.";
+    }
     paintCampaign(view,own,isHost);
     if(view.mode!=="coop")paintSongs(view,own,isHost);
     inviteRow.hidden=!isHost;

@@ -37503,7 +37503,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=769", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=773", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38438,7 +38438,8 @@ async function resample(buf) {
   return (await off.startRendering()).getChannelData(0);
 }
 async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuffer = null, progress = () => {
-}) {
+}, signal) {
+  signal?.throwIfAborted();
   const engine = chartMode(requestedMode);
   if (!CHART_MODES[engine].holds) guideBuffer = null;
   if (buf.duration > 1800) throw Error("Maximum import length is 30 minutes.");
@@ -38453,22 +38454,22 @@ async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuff
     guide = new Float32Array(pcm.length);
     guide.set(raw.subarray(0, pcm.length));
   }
+  signal?.throwIfAborted();
   progress("generate");
   const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-568.js", import.meta.url) : new URL("../runtime/chart-exp5-16.js", import.meta.url), { type: "module" });
   const charts = await new Promise((resolve, reject) => {
-    worker.onmessage = ({ data }) => {
+    const complete=(error, value)=>{
+      signal?.removeEventListener("abort", cancel);
       worker.terminate();
-      data.error ? reject(Error(data.error)) : resolve(data.charts);
+      if(error)reject(error);else resolve(value);
     };
-    worker.onerror = (e) => {
-      worker.terminate();
-      reject(Error(e.message));
-    };
-    worker.onmessageerror = () => {
-      worker.terminate();
-      reject(Error("Invalid chart generator response"));
-    };
-    worker.postMessage({ pcm: pcm.buffer, rate: 22050, engine, guide: guide?.buffer }, guide ? [pcm.buffer, guide.buffer] : [pcm.buffer]);
+    const cancel=()=>complete(signal.reason??new DOMException("Canceled","AbortError"));
+    signal?.addEventListener("abort",cancel,{once:true});
+    worker.onmessage = ({ data }) => complete(data.error?Error(data.error):null,data.charts);
+    worker.onerror = e => complete(Error(e.message));
+    worker.onmessageerror = () => complete(Error("Invalid chart generator response"));
+    try{worker.postMessage({ pcm: pcm.buffer, rate: 22050, engine, guide: guide?.buffer }, guide ? [pcm.buffer, guide.buffer] : [pcm.buffer]);}
+    catch(error){complete(error);}
   });
   const expected = CHART_MODES[engine].version;
   if (!DIFF.every((level) => charts?.[level]?.version === expected && Array.isArray(charts[level].notes))) {
@@ -41783,7 +41784,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=772");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=773");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41807,6 +41808,98 @@ async function mountFourPlayerBeta() {
       }catch{}
     }
     return null;
+  }
+  function openRoomGenerator({valid,onTrack}){
+    if(game||busy||modal.open||settingsModal.open||!valid())return;
+    let inputFile=null, thumbnail=null, source="file", draftTitle="", generated=null;
+    const permitted=()=>!game&&!busy&&tab==="multiplayer"&&valid();
+    const showSources=()=>{
+      if(!permitted()){closeModal();return;}
+      modalOpen(`<section class="group-generate-dialog">
+        <span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2 id="roomGenerateTitle">Generate a map</h2>
+        <p>Generate four 4-key difficulties without leaving the room.</p>
+        <label for="roomGenerateFile">Audio file</label>
+        <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm">
+        <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · Local Bridge</button>
+        <p id="roomGenerateSource" class="song-work-note" hidden></p>
+        <label for="roomGenerateName">Song title <small>(optional)</small></label>
+        <input id="roomGenerateName" type="text" maxlength="120" placeholder="Use the audio title">
+        <p class="song-work-note">Only share audio and artwork you have permission to share. Players missing the song get a download prompt when it’s up next. Room packages must fit within 32 MiB.</p>
+        <p id="roomGenerateError" class="pf-media-error" role="alert" hidden></p>
+        <div class="modal-actions"><button type="button" class="primary" id="roomGenerateSubmit" disabled>Generate &amp; add</button><button type="button" class="secondary" id="roomGenerateCancel">Cancel</button></div>
+      </section>`,{
+        roomGenerateLink:()=>openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack:showSources,
+          importFile:async(file,cover,kind)=>{
+            if(!permitted())return;
+            inputFile=file;thumbnail=cover;source=kind;generated=null;showSources();
+          }}),
+        roomGenerateCancel:closeModal,
+        roomGenerateSubmit:()=>void run()
+      });
+      const field=$("roomGenerateFile"), titleField=$("roomGenerateName"), submit=$("roomGenerateSubmit"), info=$("roomGenerateSource"), error=$("roomGenerateError");
+      titleField.value=draftTitle;
+      const syncSource=()=>{
+        submit.disabled=!inputFile;
+        info.hidden=!inputFile;
+        if(inputFile)info.textContent=inputFile.name;
+      };
+      field.onchange=()=>{inputFile=field.files[0]??inputFile;thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();};
+      titleField.oninput=()=>{draftTitle=titleField.value;generated=null;};
+      syncSource();
+      async function run(){
+        if(!inputFile||!permitted()){
+          error.hidden=false;error.textContent="Confirm your song permissions and make room in the playlist before generating.";
+          return;
+        }
+        const file=inputFile;
+        if(file.size>=MAX_ROOM_TRACK_BYTES||file.size<1){
+          error.hidden=false;error.textContent="Choose an audio file smaller than 32 MiB so the charts also fit.";
+          return;
+        }
+        const stop=new AbortController();
+        const abort=()=>stop.abort();
+        modal.addEventListener("close",abort,{once:true});
+        modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>Generating a map</h2><p id="roomGenerateProgress" role="status">Decoding audio…</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
+          {roomGenerateStop:()=>{abort();closeModal();}});
+        const progress=$("roomGenerateProgress");
+        const active=()=>!stop.signal.aborted&&modal.open&&progress.isConnected;
+        const checked=()=>{
+          stop.signal.throwIfAborted();
+          if(!active()||!permitted())throw Error("The room is no longer accepting songs. Go back to the lobby and try again.");
+        };
+        try{
+          if(!generated){
+            const ac=await audioContext();
+            const buffer=await ac.decodeAudioData(await file.arrayBuffer());checked();
+            const charts=await generateCharts(buffer,DEFAULT_CHART_MODE,null,step=>{
+              if(progress.isConnected)progress.textContent=step==="generate"?"Generating the four difficulties…":"Analyzing the audio…";
+            },stop.signal);checked();
+            const [hash, name, embeddedArtwork, sourceArtwork]=await Promise.all([
+              roomAudioKey(file),resolveAudioImportTitle(file),extractTrackArtwork(file).catch(()=>null),
+              thumbnail?normalizeTrackArtwork(thumbnail).catch(()=>null):null
+            ]);checked();
+            const id="local-"+charts.normal.version+"-"+hash;
+            generated={id,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
+              sourceFile:file,imported:true,official:false,source,embeddedArtwork,sourceArtwork};
+          }
+          progress.textContent="Adding the song to the room playlist…";
+          const queued=await onTrack(generated,active);
+          if(!active())return;
+          if(!queued)throw Error("Couldn’t add the song. Check your permissions and playlist space.");
+          if(!custom.some(track=>track.id===generated.id))custom.push({...generated,addedAt:Date.now(),artScanned:true});
+          closeModal();
+        }catch(error2){
+          if(!active())return;
+          if(!permitted()){closeModal();toast(error2?.message||"The room is no longer accepting songs.");return;}
+          showSources();
+          const notice=$("roomGenerateError");
+          if(notice){notice.hidden=false;notice.textContent=error2?.message||"This audio could not be used.";}
+        }finally{
+          modal.removeEventListener("close",abort);
+        }
+      }
+    };
+    showSources();
   }
   const makeBoard = (g,round) => {
     const scope = g.group;
@@ -41918,6 +42011,7 @@ async function mountFourPlayerBeta() {
         return [id,{name:difficultyName(track,id),stars:entry?starFormat.format(entry.stars)+" ★":""}];
       }));
     },
+    openGenerator:openRoomGenerator,
     songArtwork:drawArtwork,
     songMeta(track,stars){
       const chart=track.charts[libraryReferenceSlot(track)]??Object.values(track.charts)[0];
