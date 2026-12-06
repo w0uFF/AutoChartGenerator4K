@@ -3,7 +3,7 @@ import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/m
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=784";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=791";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);

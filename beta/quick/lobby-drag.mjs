@@ -14,14 +14,52 @@ export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,ca
     const row=target.closest("li[data-queue-id]");
     return {row,after:!row||y>row.getBoundingClientRect().top+row.offsetHeight/2};
   }
+  function reorderAt(y){
+    const rows=[...playlist.children].filter(row=>row.dataset.queueId);
+    const from=rows.findIndex(row=>row.dataset.queueId===drag.id);
+    if(from<0)return null;
+    const origin=playlist.getBoundingClientRect().top+playlist.clientTop-playlist.scrollTop;
+    const pos=y-origin;
+    let before=rows.findIndex(row=>pos<row.offsetTop+row.offsetHeight/2);
+    if(before<0)before=rows.length;
+    const to=before>from?before-1:before;
+    return {rows,from,to,target:rows[to],after:to>from};
+  }
+  function showReorder(slot){
+    const previous=drag?.previewSlot;
+    if(previous&&slot&&previous.target===slot.target&&previous.rows[previous.from]===slot.rows[slot.from])return;
+    if(previous)for(const row of previous.rows)delete row.dataset.queueDragShift;
+    if(!drag)return;
+    drag.previewSlot=slot;
+    if(!slot){
+      delete playlist.dataset.queueReorder;
+      return;
+    }
+    const {rows,from,to,target}=slot, source=rows[from];
+    if(drag.row!==source){
+      drag.row.removeAttribute("data-drag-source");
+      drag.row=source;
+      source.dataset.dragSource="";
+    }
+    playlist.dataset.queueReorder="";
+    const gap=parseFloat(getComputedStyle(playlist).rowGap)||0;
+    playlist.style.setProperty("--queue-drag-step",source.offsetHeight+gap+"px");
+    playlist.style.setProperty("--queue-drag-gap-top",(target.offsetTop+(to>from?target.offsetHeight-source.offsetHeight:0))+"px");
+    playlist.style.setProperty("--queue-drag-gap-height",source.offsetHeight+"px");
+    for(let i=Math.min(from,to);i<=Math.max(from,to);i++){
+      if(i!==from)rows[i].dataset.queueDragShift=to<from?"down":"up";
+    }
+  }
   function paintDrag(){
     frame=0;
     if(!drag?.moved)return;
     const {x,y,id,kind}=drag, hit=hitAt(x,y);
-    const valid=hit&&enabled()&&(hit.library?kind==="queue"&&canRemove(id):kind==="library"?canAdd():hit.row?.dataset.queueId!==id);
+    const ready=Boolean(hit&&enabled()), reordering=ready&&!hit.library&&kind==="queue"?reorderAt(y):null;
+    const valid=ready&&(hit.library?kind==="queue"&&canRemove(id):kind==="library"?canAdd():Boolean(reordering));
+    showReorder(reordering);
     zone.toggleAttribute("data-drag-target",Boolean(valid&&!hit.library));
     libraryZone?.toggleAttribute("data-drag-target",Boolean(valid&&hit.library));
-    mark(valid?hit.row:null,hit?.after?"after":"before");
+    mark(valid&&kind==="library"?hit?.row:null,hit?.after?"after":"before");
     const left=Math.max(0,Math.min(innerWidth-drag.width,x-drag.grabX));
     const top=Math.max(0,Math.min(innerHeight-drag.height,y-drag.grabY));
     ghost.style.transform="translate3d("+left+"px,"+top+"px,0)";
@@ -72,20 +110,19 @@ export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,ca
   });
   function clear(){
     cancelAnimationFrame(frame);frame=0;
+    showReorder(null);
     ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;mark(null);delete zone.dataset.dragTarget;if(libraryZone)delete libraryZone.dataset.dragTarget;delete picker.dataset.dragging;
   }
   window.addEventListener("pointerup",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
     const current=drag, hit=current.moved&&hitAt(event.clientX,event.clientY);
+    const slot=hit&&!hit.library&&current.kind==="queue"?reorderAt(event.clientY):null;
     clear();
     if(!hit||!enabled())return;
     if(hit.library){
       if(current.kind==="queue"&&canRemove(current.id))onRemove(current.id);
     }else if(current.kind==="library"&&canAdd())onAdd(current.id);
-    else if(current.kind==="queue"){
-      const target=hit.row?.dataset.queueId??playlist.lastElementChild?.dataset.queueId;
-      if(target&&target!==current.id)onMove(current.id,target,hit.after);
-    }
+    else if(slot&&slot.from!==slot.to)onMove(current.id,slot.target.dataset.queueId,slot.after);
   });
   window.addEventListener("pointercancel",clear);
   picker.addEventListener("lostpointercapture",clear);
