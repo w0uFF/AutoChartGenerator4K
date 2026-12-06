@@ -1,0 +1,10 @@
+#spectatorStatus { display:none; }
+#game[data-group-spectator] #spectatorStatus {
+  display:block;position:absolute;z-index:5;inset:1rem auto auto 50%;transform:translateX(-50%);
+  color:var(--text);background:var(--panel);padding:.35rem .7rem;border-radius:.5rem;
+  font-weight:600;letter-spacing:.03em;pointer-events:none;
+}
+#game[data-group-spectator] > .game-layout > :is(#stageSlot,#stageDog,.game-side) { display:none!important; }
+#groupSpectatorsCount:not([hidden]) { display:block;margin-top:.25rem;opacity:.8; }
+#groupJoinRole:not([hidden]) { display:grid;gap:.35rem; }
+#groupBetaRoster [data-state="spectating"] { opacity:.8; }

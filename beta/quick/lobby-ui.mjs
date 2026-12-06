@@ -1,5 +1,5 @@
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=794";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,isSpectatorSeat,roomCanStart} from "../group/match/group-match.mjs?v=spectate1";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -23,9 +23,29 @@ export function mountGroupBeta(bridge){
   const menu=panel.closest("main");
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),preferences:()=>bridge.roomVolume?.()??.6}):null;
-  const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+  
+  const groupCode=/^(?:[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}|s-[0-9a-f]{24})$/;
   let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
+  const reconnectPanel=el("roomReconnectPanel"), reconnectButton=el("roomReconnectButton"), reconnectText=el("roomReconnectText");
+  let reconnecting=null, reconnectClock=null, pendingRoundResult=null;
+  function showReconnect(state){
+    reconnecting=state;
+    clearInterval(reconnectClock);reconnectClock=null;
+    if(!reconnectPanel)return;
+    reconnectPanel.hidden=!state;
+    if(!state)return;
+    reconnectButton.hidden=Boolean(state.waitingForHost);
+    const tick=()=>{
+      const seconds=Math.max(0,Math.ceil((state.until-Date.now())/1000));
+      reconnectText.textContent=state.waitingForHost?"Waiting for the host to reconnect · "+seconds+"s":"Connection lost. Reconnecting… "+seconds+"s";
+    };
+    tick();reconnectClock=setInterval(tick,250);
+  }
+  if(reconnectButton)reconnectButton.onclick=()=>transport?.reconnect?.();
+  const reconnectLeave=el("roomReconnectLeave");
+  if(reconnectLeave)reconnectLeave.onclick=()=>void disconnect();
+
   function tellEntry(message){
     const target=entryNotice??el("groupInviteError");
     if(target){target.textContent=message;target.hidden=!message;}
@@ -408,8 +428,10 @@ export function mountGroupBeta(bridge){
     ffa.setAttribute("aria-pressed",String(!isCoop));coop.setAttribute("aria-pressed",String(isCoop));
     for(const button of [ffa,coop])button.disabled=!isHost||!activeRoom;
     el("groupModeHint").textContent=isHost?"Choose how the room plays. The invite link stays the same.":"The host chooses how the room plays.";
-    profilePanel.hidden=!isCoop;
+    const watching=isSpectatorSeat(seat);
+    profilePanel.hidden=!isCoop||watching;
     el("groupPlaylistPicker").hidden=isCoop;
+    if(watching)return;
     if(shownMode!==view.mode){
       shownMode=view.mode;
       selectedProfile=null;
@@ -417,7 +439,7 @@ export function mountGroupBeta(bridge){
       else bridge.closeProfile?.();
     }
     if(!isCoop)return;
-    const available=view.members.filter(p=>p.connected);
+    const available=view.members.filter(p=>p.connected&&!isSpectatorSeat(p.seat));
     const allProfiles=available.every(p=>Array.isArray(p.unlockedStages));
     const stages=allProfiles?bridge.listStages().filter(t=>available.every(p=>p.unlockedStages.includes(t.id))):[];
     const key=stages.map(t=>t.id).join("|");
@@ -451,6 +473,9 @@ export function mountGroupBeta(bridge){
     for(const row of view.queue??[])if(queuedSources.has(row.id))queuedSources.get(row.id).seen=true;
     const track=resolveTrack(view.track), rows=view.members??roster;
     const own=rows.find(p=>p.seat===seat);
+    const watching=isSpectatorSeat(seat);
+    const difficultyRow=difficulty.closest(".group-difficulty-field");
+    if(difficultyRow)difficultyRow.hidden=watching;
     if(own){
       const allowed=own.canPickSong===true;
       if(priorSongPermission!==null&&allowed!==priorSongPermission&&(view.hostSeat??0)!==seat){
@@ -527,22 +552,23 @@ export function mountGroupBeta(bridge){
     if(view.mode!=="coop")paintSongs(view,own,isHost);
     paintInvite(view);
     if(start)start.hidden=true;
-    const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
-    const othersReady=rows.length>=2&&others.length===0;
-    const canReady=isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
-    const canStart=isLobby&&isHost&&own?.ready&&othersReady;
+    const others=rows.filter(p=>p.seat!==seat&&!isSpectatorSeat(p.seat)&&(!p.connected||!p.ready));
+    const othersReady=roomCanStart({...view,members:rows.map(p=>p.seat===seat?{...p,ready:true}:p)});
+    const canReady=!watching&&!reconnecting&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
+    const canStart=!reconnecting&&isLobby&&isHost&&own?.ready&&othersReady;
     const waitingOnOthers=isLobby&&isHost&&own?.ready&&!othersReady;
     if(autoStartRevision!==null&&(!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
     if(canStart&&autoStartRevision!==null){
       autoStartRevision=null;
       queueMicrotask(()=>{
         if(lastView?.phase==="lobby"&&lastView.revision===view.revision&&lastView.hostSeat===seat&&
-          lastView.members.length>=2&&lastView.members.every(p=>p.connected&&p.ready))coordinator?.startRound();
+          roomCanStart(lastView))coordinator?.startRound();
       });
     }
     const label=canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
       view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":own?.ready?"Ready · Cancel":
       opening&&options.length?"Getting ready…":isHost&&othersReady?"Ready & start":"Ready up";
+    ready.hidden=watching;
     ready.disabled=waitingOnOthers||(!canStart&&!canReady);
     if(ready.textContent!==label)ready.textContent=label;
     ready.setAttribute("aria-label",!isHost&&own?.ready?"Cancel ready":label);
@@ -552,17 +578,20 @@ export function mountGroupBeta(bridge){
     ready.toggleAttribute("data-waiting",Boolean(waitingOnOthers));
     ready.toggleAttribute("data-start",Boolean(canStart));
     if(readyHelp){
-      readyHelp.hidden=!isLobby||!ready.disabled||opening||Boolean(waitingOnOthers);
+      readyHelp.hidden=watching||!isLobby||!ready.disabled||opening||Boolean(waitingOnOthers);
       readyHelp.textContent=campaign&&!selectedProfile?"Choose your Campaign profile first.":!options.length?difficultyPrompt:"Waiting for the room to be ready.";
     }
-    const nextStep=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress.":
+    const nextStep=watching?(view.phase==="playing"?"A round is underway. You’ll spectate the next one if you joined mid-song.":"Spectating. The next round opens automatically."):view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress.":
       campaign&&!selectedProfile?"Choose your Campaign profile to continue.":
       !track?difficultyPrompt:
       !own?.ready?"Pick a difficulty, then select Ready up in Players.":
-      rows.length<2?"Invite a friend to start.":others.length?"Waiting for "+(others.length===1?"1 other player":others.length+" other players")+" to ready up.":
+      rows.filter(p=>p.connected).length<2?"Invite someone to start.":campaign&&rows.filter(p=>p.connected&&!isSpectatorSeat(p.seat)).length<2?"Campaign Co-op requires two players.":others.length?"Waiting for "+(others.length===1?"1 other player":others.length+" other players")+" to ready up.":
       isHost?"Everyone is ready. Select Start game.":"Everyone is ready. Waiting for the host to start.";
     if(waiting.textContent!==nextStep)waiting.textContent=nextStep;
-    const countTitle=el("groupPlayersTitle"), countLabel="Players ("+rows.length+"/4)";
+    const countTitle=el("groupPlayersTitle"), countLabel="Players ("+rows.filter(p=>!isSpectatorSeat(p.seat)).length+"/4)";
+    const spectatorCount=el("groupSpectatorsCount");
+    spectatorCount.hidden=!codeValue.startsWith("s-")&&!shared.startsWith("s-");
+    spectatorCount.textContent="Spectators ("+rows.filter(p=>isSpectatorSeat(p.seat)).length+"/2)";
     if(countTitle&&countTitle.textContent!==countLabel)countTitle.textContent=countLabel;
     const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong,unlockedStages})=>[seat,id,name,connected,ready,canPickSong,Boolean(unlockedStages)])]);
     if(rosterKey===rosterPaint)return;
@@ -584,9 +613,9 @@ export function mountGroupBeta(bridge){
         label.append(hostLabel);
       }
       label.append(p.name+(p.seat===seat?" (you)":""));
-      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
+      badge.textContent=!p.connected?"Connecting":isSpectatorSeat(p.seat)?"Spectating":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
       badge.dataset.playerReady="";
-      badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
+      badge.dataset.state=!p.connected?"connecting":isSpectatorSeat(p.seat)?"spectating":p.ready?"ready":"not-ready";
       li.append(label,badge);
       if(isHost&&isLobby&&p.connected&&p.seat!==seat){
         const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
@@ -598,15 +627,16 @@ export function mountGroupBeta(bridge){
           button.type="button";button.textContent=text;button.dataset.action=action;
           button.onclick=()=>{
             detail.open=false;summary.focus();
+            if(action==="ban"&&!window.confirm("Ban "+p.name+" from this room? This browser won’t be able to rejoin."))return;
             if(action==="kick"&&!window.confirm("Remove "+p.name+" from the room?"))return;
             if(action==="transfer"&&!window.confirm("Transfer host controls to "+p.name+"? The room creator must stay connected."))return;
             if(!coordinator?.manage(action,p.seat))emit("That change is no longer available.");
           };
           menu.append(button);
         };
-        add("transfer","Transfer host");
-        if(view.mode!=="coop")add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
-        if(p.seat!==0)add("kick","Kick from lobby");
+        if(!isSpectatorSeat(p.seat))add("transfer","Transfer host");
+        if(!isSpectatorSeat(p.seat)&&view.mode!=="coop")add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
+        if(p.seat!==0){add("kick","Kick from lobby");if(transport?.ban)add("ban","Ban from this room");}
         detail.append(summary,menu);li.append(detail);
         detail.addEventListener("toggle",()=>{
           if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
@@ -641,8 +671,8 @@ export function mountGroupBeta(bridge){
     link.value=codes.length?url.href:"";
     link.placeholder=view.members.length>=4?"Room full (4/4)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
-    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;
-    if(inviteHint)inviteHint.textContent=view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+    if(refreshInvite){refreshInvite.hidden=codes.some(code=>code.startsWith("s-"));refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;}
+    if(inviteHint)inviteHint.textContent=codes.some(code=>code.startsWith("s-"))?"This link stays valid until the host closes the room.":view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
   }
   async function renewInvite(remote=seat){
     const view=lastView, round=epoch;
@@ -679,6 +709,9 @@ export function mountGroupBeta(bridge){
     }
     const token=++epoch;
     const pick=name.value.trim()||bridge.nickname();
+    const role=el("groupJoinSeatKind");
+    role.value="player";role.disabled=false;
+    el("groupJoinRole").hidden=kind!=="join"||!shared.startsWith("s-");
     const nicknameGate=backgroundJoin?new Promise(resolve=>{confirmNickname=resolve;}):null;
     nicknameAccepted=!backgroundJoin;
     tellEntry("");
@@ -724,25 +757,33 @@ export function mountGroupBeta(bridge){
           coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
             onKick:remote=>transport?.remove(remote),
+            onBan:remote=>{
+              if(!transport?.ban)return false;
+              void transport.ban(remote).then(()=>emit("Player banned from this room.")).catch(error=>emit(error.message));
+              return true;
+            },
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
-              latestProgress.clear();latestResults=null;
+              latestProgress.clear();latestResults=null;pendingRoundResult=null;
               try{
                 await bridge.begin(round,{
                   active:()=>token===epoch,
                   roomTrack:resolveTrack(round.track),
-                  campaignProfile:round.mode==="coop"?selectedProfile:null,
+                  campaignProfile:round.mode==="coop"&&!round.spectator?selectedProfile:null,
                   showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
-                  result(value){bridge.waitForResults();coordinator?.reportResult(value);},
+                  result(value){
+                    bridge.waitForResults();
+                    if(!coordinator?.reportResult(value)&&reconnecting)pendingRoundResult=value;
+                  },
                   latest:()=>latestProgress,
                   leave:()=>void disconnect(),
                 });
-              }catch(e){if(token===epoch)await disconnect(e.message);}
+              }catch(e){if(token!==epoch)return;if(round.spectator)emit(e.message);else await disconnect(e.message);}
             },
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
             onResults(rows){
-              latestResults=rows;
+              latestResults=rows;pendingRoundResult=null;
               bridge.results(rows,seat,number,{
                 back:chosen=>{
                   if(chosen&&lastView?.mode==="coop"){
@@ -781,8 +822,10 @@ export function mountGroupBeta(bridge){
         }
         connections.set(remote,phase);coordinator?.peerState(remote,phase);
         if(phase==="closed"||phase==="failed"){transfer?.cancelPeer(remote);previewTransfer?.cancelPeer(remote);}
+        if(phase==="suspended"){paint();return;}
         if(phase==="open"){
           timersOff();
+          if(pendingRoundResult&&coordinator?.reportResult(pendingRoundResult))pendingRoundResult=null;
           emit("");
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
@@ -794,16 +837,18 @@ export function mountGroupBeta(bridge){
         else if(data.op==="invite-refresh-status"&&seat!==0&&remote===0&&data.protocol==="wuffbeat-group-1"&&typeof data.message==="string")emit(data.message.slice(0,200));
         else coordinator?.receive(remote,data);
       },
+      onReconnect(state){if(token===epoch){showReconnect(state);paint();}},
+      onTerminal(reason){if(token===epoch)void disconnect(reason);},
       onError(error){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
         if(kind==="join")void disconnect(message);
         else emit(message);
       }
-    });
+    },{kind,code:shared});
     try{
       if(kind==="create")await transport.create(pick);
-      else await transport.join(sharedCodes,pick,nicknameGate);
+      else await transport.join(sharedCodes,pick,nicknameGate,()=>role.value);
       if(token!==epoch)return;
       if(seat!==0&&!transport.getOpenSeats().length)syncTimer=setTimeout(()=>{if(nicknameAccepted)emit("Still connecting to the host. Check that their room is still open.");},CONNECT_WAIT);
     }catch(error){if(token===epoch)await disconnect(error.message);}
@@ -812,7 +857,7 @@ export function mountGroupBeta(bridge){
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false){
     ++epoch;timersOff();
-    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
+    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;pendingRoundResult=null;showReconnect(null);
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
@@ -864,6 +909,9 @@ export function mountGroupBeta(bridge){
     if(!confirmNickname)return;
     const entered=name.value.trim()||bridge.nickname();
     nicknameAccepted=true;join.disabled=name.disabled=true;
+    const role=el("groupJoinSeatKind");
+    if(role.value==="spectator")void bridge.primeSpectator?.().catch(()=>{});
+    role.disabled=true;
     const confirm=confirmNickname;confirmNickname=null;
     emit("Connecting…");
     confirm(entered);
@@ -881,9 +929,9 @@ export function mountGroupBeta(bridge){
   ready.onclick=async()=>{
     if(!coordinator||opening)return;
     const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=selectedDifficulty, token=epoch;
-    if(view?.phase!=="lobby"||!own)return;
+    if(view?.phase!=="lobby"||!own||isSpectatorSeat(seat))return;
     const isHost=view.hostSeat===seat;
-    const othersReady=view.members.length>=2&&view.members.every(p=>p.seat===seat||p.connected&&p.ready);
+    const othersReady=roomCanStart({...view,members:view.members.map(p=>p.seat===seat?{...p,ready:true}:p)});
     if(own.ready){
       if(isHost){
         if(othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");

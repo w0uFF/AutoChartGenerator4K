@@ -4,14 +4,14 @@ const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, createPeerStage, createPeerDog}) {
-  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 2 || roster.length > 4)
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, spectator = false, dogs = true, dogSize = 57, createPeerStage, createPeerDog}) {
+  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < (spectator ? 1 : 2) || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
 
   const members = roster.map((member, index) => ({...member, groupSeat: seatKey(member, index)})).sort((a,b) => a.groupSeat - b.groupSeat);
   const local = members.find(member => member.groupSeat === seat);
-  if (!local || members.some((member, i) => !Number.isInteger(member.groupSeat) || member.groupSeat < 0 ||
+  if ((!spectator && !local) || members.some((member, i) => !Number.isInteger(member.groupSeat) || member.groupSeat < 0 ||
       (i > 0 && member.groupSeat === members[i-1].groupSeat)))
     throw new TypeError("Expected distinct nonnegative group seats");
 
@@ -56,7 +56,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   layout.append(strip);
   try {
     for (const member of members) {
-      const currentSeat = member.groupSeat, own = member === local, name = labelFor(member, currentSeat);
+      const currentSeat = member.groupSeat, own = !spectator && member === local, name = labelFor(member, currentSeat);
       const root = element("section", "wb-group-rail");
       root.dataset.groupSeat = String(currentSeat);
       root.dataset.groupLocal = String(own);
@@ -128,7 +128,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const availableWidth = Math.floor(Math.min(rect.width || win.innerWidth, win.innerWidth));
     const total = [...gameRoot.children].filter(el=>el.matches(".game-top,.game-bottom")).reduce((h,el)=>h+el.getBoundingClientRect().height,0);
     const availableHeight = Math.floor(Math.max(212, win.innerHeight-total));
-    const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
+    const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:Math.max(0,members.indexOf(local)),
       direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size)};
     const serialized = JSON.stringify(inputs);
     if (serialized === previousGeometry) return;

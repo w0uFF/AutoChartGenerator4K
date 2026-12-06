@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createGroupMatch,campaignTeamResults} from "./group-match.mjs";
 const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
-function seed(offsets=[0,130,-210,480]){
+function seed(offsets=[0,130,-210,480], seats=offsets.map((_,seat)=>seat)){
  let now=1000, serial=0;
  const jobs=new Map(),starts=[],results=[],progress=[];
  const timers={setTimeout(fn,delay){const id=++serial;jobs.set(id,{fn,at:now+delay});return id;},clearTimeout:id=>jobs.delete(id)};
@@ -16,13 +16,13 @@ function seed(offsets=[0,130,-210,480]){
   }
   now=end;
  };
- const players=offsets.map((offset,seat)=>createGroupMatch({seat,clock:()=>now+offset,timers,
+ const players=seats.map((seat,index)=>createGroupMatch({seat,clock:()=>now+offsets[index],timers,
   getTrack:id=>id==="test"?{charts,duration:20}:null,
-  send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
+  send(to,data){timers.setTimeout(()=>players[seats.indexOf(to)]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
   onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows})}));
- const members=roster.slice(0,players.length);
+ const members=seats.map(seat=>roster[seat]??{seat,id:"watch-"+seat,name:"Watcher "+seat});
  players.forEach(p=>p.roster(members));
- for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
+ for(let s=1;s<players.length;s++){players[0].peerState(seats[s],"open");players[s].peerState(0,"open");}
  advance(100);
  return {players,starts,results,progress,advance,offsets};
 }
@@ -208,4 +208,53 @@ test("authorized players can move any playlist row atomically while guests witho
  assert.equal(p[0].editQueue("move",id,{target:"test",after:true}),true);advance(100);
  assert.equal(p[2].getState().track,"test");
  p.forEach(c=>c.close());
+});
+
+test("a single player can play FFA with a watcher; the watcher receives progress and cannot change the run",()=>{
+ const {players:[host,watcher],starts,results,progress,advance}=seed([0,44],[0,4]);
+ assert.ok(host.chooseTrack("test"));advance(100);
+ assert.ok(host.setReady("normal",true));
+ assert.equal(watcher.setReady("normal",true),false);
+ assert.equal(watcher.chooseTrack("test"),false);
+ assert.equal(watcher.setCampaignAccess(["test"]),false);
+ assert.equal(host.manage("transfer",4),false);
+ assert.equal(host.manage("grant",4),false);
+ assert.ok(host.startRound());advance(800);
+ assert.deepEqual(starts.map(s=>[s.seat,s.roster.map(x=>x.seat),s.spectator]).sort((a,b)=>a[0]-b[0]),[[0,[0],false],[4,[0],true]]);
+ const stage={t:30,score:1000,combo:2,pressed:1,pulses:1,holds:[-1,-1,-1,-1],judged:[0],accuracy:100,stageDog:"beauceron"};
+ assert.ok(host.reportProgress({score:1000,maxCombo:2,accuracy:100,time:.03,stage}));
+ assert.equal(watcher.reportProgress({score:1000,maxCombo:2,accuracy:100,time:.03,stage}),false);
+ advance(4100);
+ assert.ok(progress.some(p=>p.seat===4&&p.from===0&&p.val.stage.stageDog==="beauceron"));
+ assert.equal(watcher.reportResult({score:100,accuracy:100,maxCombo:1}),false);
+ assert.ok(host.reportResult({score:100,accuracy:100,maxCombo:1}));
+ advance(250);
+ assert.deepEqual(results.map(r=>[r.seat,r.rows.map(p=>p.seat)]),[[0,[0]],[4,[0]]]);
+ host.close();watcher.close();
+});
+
+test("Campaign Co-op requires two players, but an extra watching seat neither needs a profile nor changes the team results",()=>{
+ const solo=seed([0,44],[0,4]), [alone,watching]=solo.players;
+ assert.ok(alone.changeMode("coop"));
+ assert.ok(alone.setCampaignAccess(["test"]));
+ assert.ok(alone.chooseTrack("test"));
+ assert.ok(alone.setReady("normal",true));
+ assert.equal(alone.startRound(),false);
+ alone.close();watching.close();
+ const {players:[host,guest,watcher],starts,results,advance}=seed([0,44,-30],[0,1,5]);
+ assert.ok(host.changeMode("coop"));advance(120);
+ assert.ok(host.setCampaignAccess(["test"]));
+ assert.ok(guest.setCampaignAccess(["test"]));
+ assert.equal(watcher.setCampaignAccess(["test"]),false);advance(140);
+ assert.ok(host.chooseTrack("test"));advance(130);
+ assert.ok(host.setReady("normal",true));assert.ok(guest.setReady("hard",true));advance(150);
+ assert.ok(host.startRound());advance(800);
+ assert.ok(starts.some(s=>s.seat===5&&s.spectator&&s.roster.length===2));
+ advance(4100);
+ assert.ok(host.reportResult({score:80,accuracy:80,maxCombo:1}));
+ assert.ok(guest.reportResult({score:70,accuracy:70,maxCombo:1}));
+ advance(250);
+ assert.ok(results.every(r=>r.rows.length===2&&r.rows.every(p=>p.seat<4)));
+ assert.equal(campaignTeamResults(results[0].rows).accuracy,75);
+ host.close();guest.close();watcher.close();
 });

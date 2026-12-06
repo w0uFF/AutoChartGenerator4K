@@ -31,7 +31,7 @@ export function createGroupReplayCapture(roster, seat) {
 
 export function createGroupReplayPlayer(group, validateStage, charts, ownDifficulty) {
   if (!group || !["ffa", "coop"].includes(group.mode) || !Array.isArray(group.roster) ||
-      group.roster.length < 2 || group.roster.length > 4) return null;
+      group.roster.length < (group.mode === "ffa" ? 1 : 2) || group.roster.length > 4) return null;
   const seen = new Set(), timelines = [];
   let roster = [];
   for (const row of group.roster) {

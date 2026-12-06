@@ -2,7 +2,11 @@ export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
 const LIMIT = 1_000_000;
 export const GROUP_QUEUE_LIMIT = 12;
 const finite = value => typeof value === "number" && Number.isFinite(value);
-const seatOk = seat => Number.isInteger(seat) && seat >= 0 && seat < 4;
+const seatOk = seat => Number.isInteger(seat) && seat >= 0 && seat < 6;
+export const isSpectatorSeat = seat => seatOk(seat) && seat >= 4;
+const playing = row => !isSpectatorSeat(row.seat);
+export const roomCanStart = view => Boolean(view&&view.members.some(playing)&&view.members.filter(row=>row.connected).length>=2&&
+ (view.mode!=="coop"||view.members.filter(playing).length>=2)&&view.members.filter(playing).every(row=>row.connected&&row.ready));
 const mapIdOk = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(id);
 const hashOk = value => typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export function groupImportMeta(meta){
@@ -49,7 +53,7 @@ const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.sc
   finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT &&
   (v.counts===undefined||countsOk(v.counts));
 const progressOk = v => v && resultOk(v) && finite(v.time) && v.time >= -10 && v.time < 36_000;
-const rosterOk = roster => Array.isArray(roster) && roster.length >= 1 && roster.length <= 4 && roster.every(item =>
+const rosterOk = roster => Array.isArray(roster) && roster.length >= 1 && roster.length <= 6 && roster.every(item =>
   item && seatOk(item.seat) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
   typeof item.name === "string" && item.name.length <= 64
 ) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && roster.some(item=>item.seat===0);
@@ -75,13 +79,13 @@ function sanitizedProgress(value) {
 }
 
 export function createGroupMatch({seat, send, getTrack, clock = () => performance.now(), timers = globalThis, onState = () => {},
-  onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
+  onStart = () => {}, onKick = () => {}, onBan = () => false, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
   let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   let view = null, hostSeat = 0;
-  const songEditors = new Set(), removed = new Set();
+  const songEditors = new Set(), removed = new Set(), suspended=new Set();
   let queue=[], savedQueue=[], mode="ffa", previewTrack=null;
   const stageAccess=new Map();
   const coop=()=>mode==="coop";
@@ -90,7 +94,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   const publish = () => {
     if (host) {
       view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
-        members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
+        members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:!suspended.has(p.seat)&&(p.seat===0||channels.has(p.seat)),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
       for(let to of channels) wire(to, "lobby", { view });
@@ -137,13 +141,14 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     return wire(0,"mode",{value});
   }
   function installCampaignAccess(from,ids){
-    if(!coop()||!canAct(from)||!Array.isArray(ids)||ids.length>48||!ids.every(id=>mapIdOk(id)&&!id.startsWith("import:")&&localTrack(id)))return false;
+    if(isSpectatorSeat(from)||!coop()||!canAct(from)||!Array.isArray(ids)||ids.length>48||!ids.every(id=>mapIdOk(id)&&!id.startsWith("import:")&&localTrack(id)))return false;
     stageAccess.set(from,[...new Set(ids)]);
     players.delete(from);
     publish();
     return true;
   }
   function setCampaignAccess(ids){
+    if(isSpectatorSeat(seat))return false;
     if(host)return installCampaignAccess(seat,ids);
     if(view?.mode!=="coop"||view.phase!=="lobby")return false;
     return view.teamScoring===true&&wire(0,"campaign-team-access",{ids});
@@ -164,7 +169,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     if(!canAct(from)||!mapIdOk(id)||(from!==hostSeat&&!songEditors.has(from)))return false;
     if(coop()){
       if(from!==hostSeat||action!=="add"||meta||!localTrack(id)||
-         !members.filter(p=>p.seat===0||channels.has(p.seat)).every(p=>stageAccess.get(p.seat)?.includes(id)))return false;
+         !members.filter(p=>playing(p)&&(p.seat===0||channels.has(p.seat))).every(p=>stageAccess.get(p.seat)?.includes(id)))return false;
       const chosen=localTrack(id);
       queue=[{id,title:String(chosen.title??id).slice(0,120),owner:from}];
       applyQueue();
@@ -211,11 +216,13 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   function applyManage(from,action,target,id){
     if(!canAct(from)||from!==hostSeat||target===from||!members.some(p=>p.seat===target&&p.id===id)||
        (target!==0&&!channels.has(target)))return false;
+    if(isSpectatorSeat(target)&&!["kick","ban"].includes(action))return false;
     if(action==="transfer"){
       hostSeat=target;
       songEditors.delete(target);
     }else if(action==="grant")songEditors.add(target);
     else if(action==="revoke")songEditors.delete(target);
+    else if(action==="ban"&&target!==0)return onBan(target)===true;
     else if(action==="kick"&&target!==0){
       wire(target,"removed");
       removed.add(id);
@@ -235,7 +242,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     return host?applyManage(seat,action,target,row.id):wire(0,"manage",{action,target,id:row.id});
   }
   function installReady(from, difficulty, ready, against){
-    if (!host || !track || pending || round || revision!==against || !track.levels.includes(difficulty) ||
+    if (isSpectatorSeat(from)||!host || !track || pending || round || revision!==against || !track.levels.includes(difficulty) ||
       !members.some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean" ||
       ready&&!canPlay(from)) return false;
     players.set(from,{difficulty,ready});
@@ -243,16 +250,19 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     return true;
   }
   function setReady(difficulty, ready) {
-    if(closed || typeof ready!=="boolean")return false;
+    if(isSpectatorSeat(seat)||closed || typeof ready!=="boolean")return false;
     if(host)return installReady(seat,difficulty,ready,revision);
     if(!channels.has(0)||view?.phase!=="lobby"||!localTrack(view.track)?.levels.includes(difficulty))return false;
     return wire(0,"ready",{revision:view.revision,difficulty,ready});
   }
-  function launch(sync){
-    if(pending!==sync)return;
+  const synchronized=(sync,s)=>s===0||sync.guests.get(s)?.samples.size>=5;
+  function launch(sync,allowSlowWatchers=false){
+    if(pending!==sync||!sync.roster.every(p=>synchronized(sync,p.seat)))return false;
+    const observers=sync.observers.filter(p=>!suspended.has(p.seat)&&channels.has(p.seat)&&synchronized(sync,p.seat));
+    if((!allowSlowWatchers&&observers.length!==sync.observers.length)||sync.roster.length+observers.length<2)return false;
     const deadline=clock()+3500;
     const roster=sync.roster.map(p=>({...p,difficulty:players.get(p.seat).difficulty}));
-    for(const entry of roster){
+    for(const entry of [...roster,...observers]){
       if(entry.seat===0)continue;
       const best=[...sync.guests.get(entry.seat).samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
       const offset=best[Math.floor(best.length/2)].offset;
@@ -260,16 +270,21 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     }
     timers.clearTimeout(sync.timer);
     pending=null;
-    beginRound(sync.id,track.id,roster,deadline,mode);
+    beginRound(sync.id,track.id,roster,deadline,mode,observers);
     publish();
+    return true;
   }
   function startRoundFor(from){
-    if(!canAct(from) || from!==hostSeat || !track || members.length<2 ||
-       !members.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
-    const current={id:++roundSerial,roster:members.map(p=>({...p})),guests:new Map(),timer:null};
+    const playingRows=members.filter(playing), alive=p=>!suspended.has(p.seat)&&(p.seat===0||channels.has(p.seat));
+    const observers=members.filter(p=>!playing(p)&&alive(p));
+    if(!canAct(from)||from!==hostSeat||!track||playingRows.length+observers.length<2||
+       (coop()&&playingRows.length<2)||!playingRows.every(p=>alive(p)&&canPlay(p.seat)&&players.get(p.seat)?.ready))return false;
+    const current={id:++roundSerial,roster:playingRows.map(p=>({...p})),observers,guests:new Map(),timer:null};
     pending=current;
-    current.timer=timers.setTimeout(()=>stopSync("Could not sync every player. Try starting again."),3000);
-    for(const member of current.roster.slice(1)) current.guests.set(member.seat,{sent:new Map(),samples:new Map()});
+    current.timer=timers.setTimeout(()=>{
+      if(!launch(current,true))stopSync("Could not sync the room. Try starting again.");
+    },3000);
+    for(const member of [...current.roster.slice(1),...current.observers])current.guests.set(member.seat,{sent:new Map(),samples:new Map()});
     publish();
     for(let i=0;i<5;i++)timers.setTimeout(()=>{
       if(pending!==current)return;
@@ -279,24 +294,24 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function startRound(){
     if(host)return startRoundFor(seat);
-    if(view?.phase!=="lobby"||view.hostSeat!==seat||view.members.length<2||!view.members.every(p=>p.connected&&p.ready))return false;
+    if(view?.phase!=="lobby"||view.hostSeat!==seat||!roomCanStart(view))return false;
     return wire(0,"launch",{revision:view.revision});
   }
-  function beginRound(id, song, roster, deadline, roundMode="ffa"){
-    round={id,song,roster,deadline,mode:roundMode,results:new Map(),lastProgress:new Map(),positions:new Map(),disconnected:new Set()};
+  function beginRound(id,song,roster,deadline,roundMode="ffa",observers=[]){
+    round={id,song,roster,observers,deadline,mode:roundMode,results:new Map(),lastProgress:new Map(),positions:new Map(),disconnected:new Set()};
     lastSent=-Infinity;
     if(host){
       const seconds=Number(localTrack(song)?.duration);
       const timeout=Math.min(3_600_000,Math.max(30_000,Number.isFinite(seconds)?seconds*1000+25_000:900_000));
       finishTimer=timers.setTimeout(()=>endRound(),Math.max(0,deadline-clock())+timeout);
     }
-    onStart({id,track:song,roster,deadline,seat,mode:roundMode});
+    onStart({id,track:song,roster,deadline,seat,mode:roundMode,spectator:isSpectatorSeat(seat)});
   }
   function acceptStart(m){
-    if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster) ||
-      !m.roster.some(p=>p.seat===seat)||m.roster.length!==view.members.length || !m.roster.every(p=>view.members.some(v=>v.seat===p.seat&&v.id===p.id)))return;
+    if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster)||
+      (!isSpectatorSeat(seat)&&!m.roster.some(p=>p.seat===seat))||!m.roster.every(p=>playing(p)&&view.members.some(v=>v.seat===p.seat&&v.id===p.id)))return;
     const choice=localTrack(m.track), left=m.deadline-clock();
-    if(!choice || !m.roster.every(p=>choice.levels.includes(p.difficulty))||!finite(left)||left<600||left>8000){
+    if(!choice||!m.roster.every(p=>choice.levels.includes(p.difficulty))||!finite(left)||left<600||left>8000){
       onError("Missed the synced start. Return to the group lobby and try again.");
       return;
     }
@@ -310,12 +325,12 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     round.lastProgress.set(from,now);
     round.positions.set(from,value.time);
     const progress=sanitizedProgress(value);
-    for(const player of round.roster)if(player.seat!==0&&player.seat!==from&&channels.has(player.seat))wire(player.seat,"progress",{id,seat:from,progress});
+    for(const player of [...round.roster,...round.observers])if(player.seat!==0&&player.seat!==from&&channels.has(player.seat))wire(player.seat,"progress",{id,seat:from,progress});
     if(from!==0)onProgress(from,progress);
     return true;
   }
   function reportProgress(value){
-    if (!round||!progressOk(value)||clock()<lastSent+40)return false;
+    if (isSpectatorSeat(seat)||!round||!progressOk(value)||clock()<lastSent+40)return false;
     lastSent=clock();
     return host?relayProgress(seat,value,round.id):wire(0,"progress",{id:round.id,progress:sanitizedProgress(value)});
   }
@@ -346,23 +361,23 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     applyQueue();
   }
   function reportResult(value){
-    if(!round||!resultOk(value))return false;
+    if(isSpectatorSeat(seat)||!round||!resultOk(value))return false;
     return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:finishSnap(value)});
   }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
     const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
-      channels.delete(old.seat);
+      channels.delete(old.seat);suspended.delete(old.seat);
       players.delete(old.seat);
       songEditors.delete(old.seat);stageAccess.delete(old.seat);
       if(hostSeat===old.seat)hostSeat=0;
       if(host && round?.roster.some(p=>p.seat===old.seat&&p.id===old.id)) round.disconnected.add(old.seat);
     }
     const changed=JSON.stringify(list)!==JSON.stringify(members);
-    members=list;
+    const before=members;members=list;
     if(host&&changed){
-      if(pending)stopSync("The room changed. Ready up again.");
+      if(pending&&JSON.stringify(list.filter(playing))!==JSON.stringify(before.filter(playing)))stopSync("The players changed. Ready up again.");
       if(round)checkFinish();
       else for(const row of [...queue])if(row.import&&row.owner!==0&&!list.some(p=>p.seat===row.owner))dropImports(row.owner);
       publish();
@@ -371,17 +386,28 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function peerState(remote, state){
     if(closed||!seatOk(remote)||remote===seat||(!host&&remote!==0))return;
+    if(state==="suspended"){
+      if(!channels.has(remote)||suspended.has(remote))return;
+      suspended.add(remote);
+      if(host){
+        if(pending&&!isSpectatorSeat(remote))stopSync("A player is reconnecting. Try starting after they return.");
+        publish();
+      }
+      return;
+    }
     if(state==="open"){
-      if(channels.has(remote))return;
+      const resumed=suspended.delete(remote);
+      if(channels.has(remote)&&!resumed)return;
       channels.add(remote);
       if(!host)wire(0,"hello");
     }
     else if(state==="closed"||state==="failed"){
+      suspended.delete(remote);
       if(!channels.delete(remote))return;
       players.delete(remote);
       songEditors.delete(remote);stageAccess.delete(remote);
       if(hostSeat===remote)hostSeat=0;
-      if(host&&pending)stopSync("A player lost connection. Ready up again.");
+      if(host&&pending&&!isSpectatorSeat(remote))stopSync("A player lost connection. Ready up again.");
       dropImports(remote);
       if(host&&round?.roster.some(p=>p.seat===remote)){
         round.disconnected.add(remote);
@@ -407,7 +433,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
         const guest=pending.guests.get(from), sent=guest?.sent.get(m.i), now=clock();
         if (sent===undefined||guest.samples.has(m.i)||!finite(m.stamp)||now<sent||now-sent>2500)return;
         guest.samples.set(m.i,{offset:m.stamp-(sent+now)/2,rtt:now-sent});
-        if([...pending.guests.values()].every(g=>g.samples.size>=5))launch(pending);
+        launch(pending);
       }else if(m.op==="progress")relayProgress(from,m.progress,m.id);
       else if(m.op==="result")receiveResult(from,m.result,m.id);
       return;
