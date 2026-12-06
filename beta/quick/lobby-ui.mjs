@@ -342,12 +342,19 @@ export function mountGroupBeta(bridge){
       return true;
     }finally{if(session===epoch){packing=false;paint();}}
   }
-  if(generator)generator.onclick=()=>{
-    if(!canGenerate()||packing)return;
+  function showGenerator(droppedFile=null,droppedAudio=null){
+    if(!canGenerate()||packing||!bridge.openGenerator)return false;
     const session=epoch;
     const valid=()=>session===epoch&&canGenerate();
-    bridge.openGenerator?.({valid,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
-  };
+    bridge.openGenerator({valid,droppedFile,droppedAudio,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
+    return true;
+  }
+  if(generator){
+    generator.onclick=()=>showGenerator();
+    generator.addEventListener("wuff:drop-song",event=>{
+      if(showGenerator(event.detail.file,event.detail.audio))event.preventDefault();
+    });
+  }
   const picker=el("groupPlaylistPicker");
   function reorderSong(id,target,after){
     if(!coordinator?.editQueue("move",id,{target,after}))emit("The playlist order could not be updated.");

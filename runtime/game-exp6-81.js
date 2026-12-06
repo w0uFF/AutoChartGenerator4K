@@ -35490,8 +35490,12 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
 }
 var pendingOsuMap = null;
 $("osuPackageFile").onchange = () => {
-  const input = $("osuPackageFile"), files = [...input.files], file = files[0];
+  const input = $("osuPackageFile"), files = [...input.files];
   input.value = "";
+  openPickedMapFiles(files);
+};
+function openPickedMapFiles(files, audio) {
+  const file = files[0];
   if (!file || busy || game) return;
   if (files.length > 1) {
     if (files.some((item) => !/\.(pfmap|osz)$/i.test(item.name))) {
@@ -35499,6 +35503,10 @@ $("osuPackageFile").onchange = () => {
       return;
     }
     void importBatch(files);
+    return;
+  }
+  if (audio) {
+    void importOsu(file, audio);
     return;
   }
   if (/\.osu$/i.test(file.name)) {
@@ -35513,7 +35521,7 @@ $("osuPackageFile").onchange = () => {
     return;
   }
   void importOsu(file);
-};
+}
 $("osuAudioFile").onchange = () => {
   const input = $("osuAudioFile"), audio = input.files[0], file = pendingOsuMap;
   input.value = "";
@@ -35528,8 +35536,15 @@ function renderAfterMapImport() {
   renderMenu();
   if (tab === "studio") studioLibrary.render([...tracks, ...custom]);
 }
+async function readPickedMap(file, audio) {
+  if (/\.pfmap$/i.test(file.name)) return { songs: [await importNativeMapPack(file)], skipped: 0 };
+  if (!audio) return importOsuArchive(file);
+  if (file.size > 2 * 1024 * 1024 || audio.size > 96 * 1024 * 1024) throw Error("The map or audio file is too large.");
+  const { title, artist, difficulty, chart } = parseMania4K(await file.arrayBuffer());
+  return { songs: [{ title, artist, audio, artwork: null, charts: { normal: chart }, difficulties: { normal: difficulty } }], skipped: 0 };
+}
 async function importOsu(file, audio, batch = null, packed = null) {
-  if (!file && !packed || busy && !batch || game || !mapImportView()) return;
+  if (!file && !packed || busy && !batch || game || !mapImportView() && !(tab === "multiplayer" && batch?.guard)) return;
   const native = /\.pfmap$/i.test(file?.name ?? "");
   if (!batch) {
     busy = true;
@@ -35538,17 +35553,9 @@ async function importOsu(file, audio, batch = null, packed = null) {
   }
   let progress = batch ?? openSongWork(native ? "native" : "osu");
   try {
-    let pack;
-    if (packed) pack = packed;
-    else if (native) pack = { songs: [await importNativeMapPack(file)], skipped: 0 };
-    else if (audio) {
-      if (file.size > 2 * 1024 * 1024 || audio.size > 96 * 1024 * 1024) throw Error("The map or audio file is too large.");
-      const parsed = parseMania4K(await file.arrayBuffer());
-      if (!parsed) throw Error("Choose an osu!mania map with exactly four keys.");
-      const { title: title2, artist, difficulty, chart } = parsed;
-      pack = { songs: [{ title: title2, artist, audio, artwork: null, charts: { normal: chart }, difficulties: { normal: difficulty } }], skipped: 0 };
-    } else pack = await importOsuArchive(file);
-    let titles = [];
+    const pack = packed ?? await readPickedMap(file, audio);
+    batch?.guard?.();
+    let titles = batch?.titles ?? [];
     if (!batch && progress.open() && pack.songs.length) {
       busy = false;
       const defaults = pack.songs.map((entry) => cleanImportedSongTitle(entry.title) || "Imported song");
@@ -35611,6 +35618,7 @@ async function importOsu(file, audio, batch = null, packed = null) {
       const hash = Array.from(new Uint8Array(digest2), (n) => n.toString(16).padStart(2, "0")).join("");
       const id = (native ? "native-" : "osu-") + hex + "-" + hash, previous = custom.find((t) => t.id === id);
       const customTitle = titles[position];
+      batch?.guard?.();
       if (previous) {
         if (customTitle) {
           try { await setImportedSongTitle(previous, customTitle); }
@@ -38026,6 +38034,52 @@ $("file").onchange = () => {
   }
   showAudioImportOptions(files, options2 ?? void 0);
 };
+const isDroppedMap = file => /\.(osu|osz|pfmap)$/i.test(file.name);
+const isDroppedAudio = file => /^audio\//i.test(file.type) || /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|mp4|webm|aiff?|weba)$/i.test(file.name);
+const songFileDrag = event => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+const availableSongDrop = () => !busy && !game && !settingsModal.open &&
+  ["home", "free", "studio", "multiplayer"].includes(tab) &&
+  (!modal.open || (tab !== "multiplayer" && Boolean(modalContent.querySelector("#importTitle"))));
+const clearSongDrag = () => delete document.documentElement.dataset.songFileDrag;
+document.addEventListener("dragover", event => {
+  if (!songFileDrag(event)) return;
+  if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
+  event.preventDefault();
+  const allowed = availableSongDrop() && (tab !== "multiplayer" || ($("groupGenerateTrack") && !$("groupGenerateTrack").hidden && !$("groupGenerateTrack").disabled && !$("groupTrackField").hidden));
+  event.dataTransfer.dropEffect = allowed ? "copy" : "none";
+  if (allowed) document.documentElement.dataset.songFileDrag = tab;
+  else clearSongDrag();
+});
+document.addEventListener("dragleave", event => { if (!event.relatedTarget) clearSongDrag(); });
+window.addEventListener("blur", clearSongDrag);
+document.addEventListener("drop", event => {
+  if (!songFileDrag(event)) return;
+  if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
+  event.preventDefault();
+  clearSongDrag();
+  if (!availableSongDrop()) return;
+  const files = Array.from(event.dataTransfer.files);
+  const maps = files.filter(isDroppedMap), audio = files.filter(isDroppedAudio);
+  if (!files.length || maps.length + audio.length !== files.length) {
+    toast("Drop an audio file, an osu!mania 4K map, or a .pfmap package.");
+    return;
+  }
+  const paired = maps.length === 1 && /\.osu$/i.test(maps[0].name) && audio.length === 1;
+  if (maps.length && audio.length && !paired) {
+    toast("Drop audio or map packages separately, or drop one .osu with its original audio.");
+    return;
+  }
+  if (tab === "multiplayer") {
+    if (files.length > (paired ? 2 : 1)) { toast("Add one song at a time in multiplayer."); return; }
+    const request = new CustomEvent("wuff:drop-song", { cancelable: true, detail: { file: maps[0] ?? audio[0], audio: paired ? audio[0] : null } });
+    if ($("groupGenerateTrack").dispatchEvent(request)) toast("You can add songs in a Free-for-All lobby with song permissions, before you ready up and while the playlist has space.");
+    return;
+  }
+  if (!mapImportView()) tabTo("free");
+  songPreview.pause();
+  if (maps.length) openPickedMapFiles(maps, paired ? audio[0] : null);
+  else showAudioImportOptions(audio);
+});
 $("backToSongs").onclick = () => {
   const g = game;
   if (!g || g.videoFormat || liveHudEditor || g.editorPreview || g.studioReturn) return;
@@ -38499,7 +38553,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=804");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=805");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -38565,17 +38619,18 @@ async function mountFourPlayerBeta() {
       charts,chartNames:track.chartNames,subtitle:track.subtitle,source:"native",artworkOverride:track.artworkOverride},track.duelAudio);
     return {...track,sourceId:local.id,roomSaveIssue:local.saveIssue};
   }
-  function openRoomGenerator({valid,onTrack}){
+  function openRoomGenerator({valid,onTrack,droppedFile=null,droppedAudio=null}){
     if(game||busy||modal.open||settingsModal.open||!valid())return;
-    let inputFile=null, thumbnail=null, source="file", draftTitle="", generated=null;
+    let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", generated=null;
     const permitted=()=>!game&&!busy&&tab==="multiplayer"&&valid();
     const showSources=()=>{
       if(!permitted()){closeModal();return;}
       modalOpen(`<section class="group-generate-dialog">
         <span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2 id="roomGenerateTitle">Generate a map</h2>
-        <p>Generate four 4-key difficulties, save the song to your library, and add it to the room.</p>
-        <label for="roomGenerateFile">Audio file</label>
-        <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm">
+        <p>Generate four 4-key difficulties from audio or add an existing 4K map. Songs are saved to your library and added to the room playlist.</p>
+        <label for="roomGenerateFile">Audio or map file</label>
+        <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm,.osu,.osz,.pfmap">
+        <div id="roomMapAudioRow" hidden><label for="roomMapAudio">Original audio for this .osu map</label><input id="roomMapAudio" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm"></div>
         <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · WuffBridge</button>
         <p id="roomGenerateSource" class="song-work-note" hidden></p>
         <label for="roomGenerateName">Song title <small>(optional)</small></label>
@@ -38587,7 +38642,7 @@ async function mountFourPlayerBeta() {
         roomGenerateLink:()=>openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack:showSources,
           importFile:async(file,cover,kind)=>{
             if(!permitted())return;
-            inputFile=file;thumbnail=cover;source=kind;generated=null;showSources();
+            inputFile=file;mapAudio=null;thumbnail=cover;source=kind;generated=null;showSources();
           }}),
         roomGenerateCancel:closeModal,
         roomGenerateSubmit:()=>void run()
@@ -38595,11 +38650,16 @@ async function mountFourPlayerBeta() {
       const field=$("roomGenerateFile"), titleField=$("roomGenerateName"), submit=$("roomGenerateSubmit"), info=$("roomGenerateSource"), error=$("roomGenerateError");
       titleField.value=draftTitle;
       const syncSource=()=>{
-        submit.disabled=!inputFile;
+        const needsAudio=Boolean(inputFile && /\.osu$/i.test(inputFile.name));
+        const hasMap=Boolean(inputFile && isDroppedMap(inputFile));
+        $("roomMapAudioRow").hidden=!needsAudio;
+        submit.disabled=!inputFile||(needsAudio&&!mapAudio);
+        submit.textContent=hasMap?"Import & add":"Generate & add";
         info.hidden=!inputFile;
-        if(inputFile)info.textContent=inputFile.name;
+        if(inputFile)info.textContent=inputFile.name+(needsAudio&&mapAudio?" · "+mapAudio.name:"");
       };
-      field.onchange=()=>{inputFile=field.files[0]??inputFile;thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();};
+      field.onchange=()=>{if(!field.files[0])return;inputFile=field.files[0];mapAudio=null;$("roomMapAudio").value="";thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();};
+      $("roomMapAudio").onchange=event=>{mapAudio=event.currentTarget.files[0]??mapAudio;generated=null;error.hidden=true;syncSource();};
       titleField.oninput=()=>{draftTitle=titleField.value;generated=null;};
       syncSource();
       async function run(){
@@ -38608,14 +38668,15 @@ async function mountFourPlayerBeta() {
           return;
         }
         const file=inputFile;
-        if(file.size>=MAX_ROOM_TRACK_BYTES||file.size<1){
+        const isMap=isDroppedMap(file), originalAudio=mapAudio;
+        if((!isMap&&file.size>=MAX_ROOM_TRACK_BYTES)||file.size<1){
           error.hidden=false;error.textContent="Choose an audio file smaller than 32 MiB so the charts also fit.";
           return;
         }
         const stop=new AbortController();
         const abort=()=>stop.abort();
         modal.addEventListener("close",abort,{once:true});
-        modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>Generating a map</h2><p id="roomGenerateProgress" role="status">Decoding audio…</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
+        modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>${isMap?"Importing a map":"Generating a map"}</h2><p id="roomGenerateProgress" role="status">${isMap?"Reading map files…":"Decoding audio…"}</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
           {roomGenerateStop:()=>{abort();closeModal();}});
         const progress=$("roomGenerateProgress");
         const active=()=>!stop.signal.aborted&&modal.open&&progress.isConnected;
@@ -38624,22 +38685,33 @@ async function mountFourPlayerBeta() {
           if(!active()||!permitted())throw Error("The room is no longer accepting songs. Go back to the lobby and try again.");
         };
         try{
-          if(!generated){
-            const ac=await audioContext();
-            const buffer=await ac.decodeAudioData(await file.arrayBuffer());checked();
-            const charts=await generateCharts(buffer,DEFAULT_CHART_MODE,null,step=>{
-              if(progress.isConnected)progress.textContent=step==="generate"?"Generating the four difficulties…":"Analyzing the audio…";
-            },stop.signal);checked();
-            const [hash, name, embeddedArtwork, sourceArtwork]=await Promise.all([
-              roomAudioKey(file),resolveAudioImportTitle(file),extractTrackArtwork(file).catch(()=>null),
-              thumbnail?normalizeTrackArtwork(thumbnail).catch(()=>null):null
-            ]);checked();
-            const id="local-"+charts.normal.version+"-"+hash;
-            generated={id,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
-              sourceFile:file,imported:true,official:false,source,embeddedArtwork,sourceArtwork};
+          let local;
+          if(isMap){
+            const pack=await readPickedMap(file,originalAudio);checked();
+            if(pack.songs.length!==1)throw Error(pack.songs.length?"This package contains more than one song. Import it in Free Play, then add a song from the lobby library.":"No playable 4K charts were found.");
+            if(pack.songs[0].audio.size>=MAX_ROOM_TRACK_BYTES)throw Error("Choose a map with audio smaller than 32 MiB so the room package fits.");
+            const imported=await importOsu(file,originalAudio,{step:checked,guard:checked,titles:[cleanImportedSongTitle(draftTitle)||null]},pack);
+            checked();
+            local=imported.track;
+            $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
+          }else{
+            if(!generated){
+              const ac=await audioContext();
+              const buffer=await ac.decodeAudioData(await file.arrayBuffer());checked();
+              const charts=await generateCharts(buffer,DEFAULT_CHART_MODE,null,step=>{
+                if(progress.isConnected)progress.textContent=step==="generate"?"Generating the four difficulties…":"Analyzing the audio…";
+              },stop.signal);checked();
+              const [hash, name, embeddedArtwork, sourceArtwork]=await Promise.all([
+                roomAudioKey(file),resolveAudioImportTitle(file),extractTrackArtwork(file).catch(()=>null),
+                thumbnail?normalizeTrackArtwork(thumbnail).catch(()=>null):null
+              ]);checked();
+              const id="local-"+charts.normal.version+"-"+hash;
+              generated={id,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
+                sourceFile:file,imported:true,official:false,source,embeddedArtwork,sourceArtwork};
+            }
+            progress.textContent="Saving the song to your library…";
+            local=await saveRoomLibraryTrack(generated,file);
           }
-          progress.textContent="Saving the song to your library…";
-          const local=await saveRoomLibraryTrack(generated,file);
           if(!active())return;
           progress.textContent="Adding the song to the room playlist…";
           const queued=await onTrack(local,active);

@@ -1,0 +1,25 @@
+#groupGenerateTrack:not([hidden]) {
+  display:block;
+  inline-size:100%;
+  min-block-size:56px;
+  margin-block:0 .25rem;
+  padding:.55rem .65rem .55rem clamp(50px,21%,76px);
+  border:1px solid #6ac2ad;
+  border-radius:8px;
+  background:#102a2a url('./generate-track-805.webp') center / 100% 100% no-repeat;
+  color:#f2fffc;
+  text-shadow:0 1px 3px #041311;
+  text-align:start;
+}
+#groupGenerateTrack span {display:grid;gap:.12rem}
+#groupGenerateTrack strong {font-size:.92rem;line-height:1.15;font-weight:850}
+#groupGenerateTrack small {color:#dcf4eb;font-size:.69rem;line-height:1.2;font-weight:650}
+#groupGenerateTrack:not(:disabled):hover {filter:brightness(1.16)}
+#groupGenerateTrack:focus-visible {outline:2px solid #b8ffdf;outline-offset:3px}
+#groupGenerateTrack[hidden],#roomMapAudioRow[hidden] {display:none!important}
+#roomMapAudioRow:not([hidden]) {display:grid;gap:.3rem}
+[data-song-file-drag="multiplayer"] #groupGenerateTrack:not([hidden]) {
+  outline:2px dashed #bfffe9;
+  outline-offset:3px;
+  filter:brightness(1.2);
+}
