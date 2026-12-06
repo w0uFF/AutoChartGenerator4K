@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>WuffBeat · Test multijoueur</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#20191a;color:#f8e6d9;font:1rem system-ui;line-height:1.55}main{max-width:28rem;padding:2rem}a{color:#f0bb9b}</style>
+</head><body><main><h1>WuffBeat · Test multijoueur</h1><p id="status" role="status">Chargement du salon de test…</p><p><a href="/">Retour à WuffBeat</a></p><noscript>Active JavaScript pour ouvrir cette version de test.</noscript></main>
+<script type="module">
+const version = "d83b117d66e34ff6107cdf91d3e8c90905967e40";
+const base = "https://cdn.jsdelivr.net/gh/w0uFF/AutoChartGenerator4K@" + version;
+const template = "https://raw.githubusercontent.com/w0uFF/AutoChartGenerator4K/" + version + "/beta/quick/index-template.html";
+const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2, "0")).join("");
+try {
+  const request = await fetch(template, { credentials: "omit", signal: AbortSignal.timeout(15000) });
+  if (!request.ok) throw new Error();
+  const bytes = await request.arrayBuffer();
+  if (hex(await crypto.subtle.digest("SHA-256", bytes)) !== "97da0570ecdcd14397b5d46fdafb0fd1cca4f263bf1b32ec5966d802cfcd60ea") throw new Error();
+  const html = new TextDecoder().decode(bytes)
+    .replace('src="__QUICK_RUNTIME__"', `src="${base}/beta/quick/game-exp6-81.js" integrity="sha256-iGCRtH3GyIgjbSxWsBeV/Q9yzL3RR+ovdul52iZ5sUo=" crossorigin="anonymous"`)
+    .replaceAll("__QUICK_ROOT__", base);
+  document.open();
+  document.write(html);
+  document.close();
+} catch {
+  document.getElementById("status").textContent = "Le test n’a pas pu se charger. Réessaie en rafraîchissant la page.";
+}
+</script></body></html>
