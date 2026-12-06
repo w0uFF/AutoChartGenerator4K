@@ -27,7 +27,7 @@ export function mountGroupBeta(bridge){
   const legacyButton=el("legacyCreateRoom");
   if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
-  let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false;
+  let shared="", sharedCodes="", confirmNickname=null, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
   function tellEntry(message){
     const target=entryNotice??el("groupInviteError");
@@ -415,6 +415,14 @@ export function mountGroupBeta(bridge){
     for(const row of view.queue??[])if(queuedSources.has(row.id))queuedSources.get(row.id).seen=true;
     const track=resolveTrack(view.track), rows=view.members??roster;
     const own=rows.find(p=>p.seat===seat);
+    if(own){
+      const allowed=own.canPickSong===true;
+      if(priorSongPermission!==null&&allowed!==priorSongPermission&&(view.hostSeat??0)!==seat){
+        const message=allowed?"The host gave you song access. You can now add, preview, or reorder songs.":"The host removed your song access.";
+        bridge.notify?.(message);
+      }
+      priorSongPermission=allowed;
+    }
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
     title.textContent=activeSong()?.title??track?.title??"Nothing selected yet";
     const artKey=trackArtworkId(track);
@@ -482,19 +490,35 @@ export function mountGroupBeta(bridge){
     paintLobbyAudio(view,own);
     if(view.mode!=="coop")paintSongs(view,own,isHost);
     paintInvite(view);
-    start.hidden=!isHost;
-    start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
-    ready.disabled=!isLobby||!options.length||!own?.connected||opening||(view.mode==="coop"&&(!selectedProfile||!own?.unlockedStages?.includes(view.track)));
-    ready.textContent=own?.ready?"Ready · Cancel":opening&&options.length?"Getting ready…":"Ready up";
+    if(start)start.hidden=true;
+    const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
+    const othersReady=rows.length>=2&&others.length===0;
+    const canReady=isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
+    const canStart=isLobby&&isHost&&own?.ready&&othersReady;
+    const waitingOnOthers=isLobby&&isHost&&own?.ready&&!othersReady;
+    if(autoStartRevision!==null&&(!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
+    if(canStart&&autoStartRevision!==null){
+      autoStartRevision=null;
+      queueMicrotask(()=>{
+        if(lastView?.phase==="lobby"&&lastView.revision===view.revision&&lastView.hostSeat===seat&&
+          lastView.members.length>=2&&lastView.members.every(p=>p.connected&&p.ready))coordinator?.startRound();
+      });
+    }
+    const label=canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
+      view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":own?.ready?"Ready · Cancel":
+      opening&&options.length?"Getting ready…":isHost&&othersReady?"Ready & start":"Ready up";
+    ready.disabled=waitingOnOthers||(!canStart&&!canReady);
+    if(ready.textContent!==label)ready.textContent=label;
+    ready.setAttribute("aria-label",!isHost&&own?.ready?"Cancel ready":label);
     ready.setAttribute("aria-pressed",String(Boolean(own?.ready)));
-    ready.setAttribute("aria-label",own?.ready?"Cancel ready":"Ready up");
-    ready.classList.toggle("primary",!own?.ready);
-    ready.classList.toggle("secondary",Boolean(own?.ready));
+    ready.classList.toggle("primary",!own?.ready||canStart);
+    ready.classList.toggle("secondary",Boolean(own?.ready)&&!canStart);
+    ready.toggleAttribute("data-waiting",Boolean(waitingOnOthers));
+    ready.toggleAttribute("data-start",Boolean(canStart));
     if(readyHelp){
-      readyHelp.hidden=!isLobby||!ready.disabled||opening;
+      readyHelp.hidden=!isLobby||!ready.disabled||opening||Boolean(waitingOnOthers);
       readyHelp.textContent=campaign&&!selectedProfile?"Choose your Campaign profile first.":!options.length?difficultyPrompt:"Waiting for the room to be ready.";
     }
-    const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
     const nextStep=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress.":
       campaign&&!selectedProfile?"Choose your Campaign profile to continue.":
       !track?difficultyPrompt:
@@ -739,7 +763,7 @@ export function mountGroupBeta(bridge){
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false){
     ++epoch;timersOff();
-    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;
+    confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
@@ -805,17 +829,28 @@ export function mountGroupBeta(bridge){
     paint();
   }
   if(legacyDifficulty)difficulty.onchange=()=>chooseDifficulty(difficulty.value);
-  start.onclick=()=>{if(!coordinator?.startRound())emit("All connected players must be ready.");};
+
   ready.onclick=async()=>{
     if(!coordinator||opening)return;
     const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=selectedDifficulty, token=epoch;
-    if(own?.ready){coordinator.setReady(selected,false);return;}
-    if(!view?.track)return;
+    if(view?.phase!=="lobby"||!own)return;
+    const isHost=view.hostSeat===seat;
+    const othersReady=view.members.length>=2&&view.members.every(p=>p.seat===seat||p.connected&&p.ready);
+    if(own.ready){
+      if(isHost){
+        if(othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");
+      }else coordinator.setReady(selected,false);
+      return;
+    }
+    if(!view.track)return;
+    autoStartRevision=isHost&&othersReady?view.revision:null;
     opening=true;paint();
     try{
       await bridge.prepare(resolveTrack(view.track),selected);
-      if(token===epoch&&lastView?.revision===view.revision)coordinator.setReady(selected,true);
-    }catch(error){if(token===epoch)emit(error.message);}
+      if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true)){
+        autoStartRevision=null;emit("The room changed. Ready up again.");
+      }
+    }catch(error){if(token===epoch){autoStartRevision=null;emit(error.message);}}
     finally{if(token===epoch){opening=false;paint();}}
   };
   function checkInviteAddress(){

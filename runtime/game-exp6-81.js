@@ -37504,7 +37504,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=780", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=782", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -41794,7 +41794,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=781");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=782");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -42024,6 +42024,7 @@ async function mountFourPlayerBeta() {
     createTransport,
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
+    notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
