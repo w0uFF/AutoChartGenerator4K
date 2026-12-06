@@ -29370,7 +29370,8 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 }
 
 // src/store.js
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: 80, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+const DEFAULT_STAGE_DOG_SIZE = 57;
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -34804,7 +34805,7 @@ function campaignSaveForGame(g) {
 }
 function normalizeReplayCompanion(value) {
   if (!value || !validCampaignCompanion(value.id)) return null;
-  return { id: stageDogId(value.id), ...(["off", "still", "animated"].includes(value.motion) ? { motion: value.motion } : {}), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size), hp: value.hp === true };
+  return { id: stageDogId(value.id), ...(["off", "still", "animated"].includes(value.motion) ? { motion: value.motion } : {}), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size, 80), hp: value.hp === true };
 }
 function stageDogForGame(g) {
   const choice = g?.dogPlacement?.stageDog ?? g?.replayDogLook?.id ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
@@ -34928,7 +34929,7 @@ function mountStageDogStudio(root, dialog) {
   const sprite = by("dogStudioDancer"), demo = by("dogStudioPlace"), enabled = by("dogStudioEnabled");
   const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
   const miss = by("dogStudioMiss"), tumble = by("dogStudioTumble"), sizeSlider = by("dogStudioSize"), sizeValue = by("dogStudioSizeValue");
-  let size = 80;
+  let size = DEFAULT_STAGE_DOG_SIZE;
   let dog = "beauceron", randomPreview = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity, reactionTier = 1;
   function paintChoice() {
     sizeSlider.value = size;
@@ -35015,7 +35016,7 @@ function mountStageDogStudio(root, dialog) {
   };
   for (const input of [enabled, still]) input.oninput = paintChoice;
   sizeSlider.oninput = () => { size = normalizeStageDogSize(Number(sizeSlider.value)); paintChoice(); };
-  by("dogStudioResetSize").onclick = () => { size = 80; paintChoice(); };
+  by("dogStudioResetSize").onclick = () => { size = DEFAULT_STAGE_DOG_SIZE; paintChoice(); };
   dialog.addEventListener("close", () => setActive(false), {once:true});
   return {
     active: setActive,
@@ -35047,8 +35048,8 @@ function receiveStageDogProgress(g, snapshot) {
     syncStageDog(g);
   }
 }
-function normalizeStageDogSize(value) {
-  return Number.isFinite(value) ? Math.min(100, Math.max(35, Math.round(value))) : 80;
+function normalizeStageDogSize(value, fallback = DEFAULT_STAGE_DOG_SIZE) {
+  return Number.isFinite(value) ? Math.min(100, Math.max(35, Math.round(value))) : fallback;
 }
 const DOG_PLATE_ROOM = 28;
 function stageDogYRange(track, dock, screenHeight) {
@@ -35614,10 +35615,13 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
   }
   if (sprite.hasAttribute("data-idle")) delete sprite.dataset.idle;
   const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id), phrase = bar + variation;
-  const extra = full ? 4 : 2;
-  let row = bar < 0 ? 0 : full ? [0, 0, 1, 0, 3, 0, 2, 0][phrase % 8] : phrase % 4 === 3 ? 1 : 0;
-  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? 3 : 1;
-  if (bar >= 0 && (phrase % 8 === 1 || !full && phrase % 8 === 6)) row = extra;
+  const extra = full ? 4 : 2, phase = phrase % 8;
+  const rear = bar >= 0 && full && (phase === 3 || phase === 6);
+  const opposite = id === "collie" ? 2 : 3;
+  let row = bar < 0 ? 0 : full ? phase === 2 ? 1 : phase === 4 ? opposite : 0 : phrase % 4 === 3 ? 1 : 0;
+  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? opposite : 1;
+  if (bar >= 0 && (phase === 1 || !full && phase === 6)) row = extra;
+  if (rear) row = id === "collie" ? 3 : 2;
   // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
   const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
   if (profile) {
