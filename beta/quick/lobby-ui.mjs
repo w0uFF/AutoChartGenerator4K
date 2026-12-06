@@ -17,7 +17,7 @@ export function mountGroupBeta(bridge){
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
     search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
     share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
-    difficultyHelp=el("groupDifficultyHelp"), difficultyLegend=el("groupDifficultyLegend"), difficultyNote=el("groupDifficultyNote"), readyHelp=el("groupReadyHelp"),
+    cancelReady=el("groupCancelReady"), difficultyHelp=el("groupDifficultyHelp"), difficultyLegend=el("groupDifficultyLegend"), difficultyNote=el("groupDifficultyNote"), readyHelp=el("groupReadyHelp"),
     modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"), copyInvite=el("groupBetaCopy"), refreshInvite=el("groupBetaRefresh"), inviteHint=el("groupBetaInviteHint"),
@@ -695,6 +695,8 @@ export function mountGroupBeta(bridge){
     const canReady=!wrongVersion&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
     const canStart=!wrongVersion&&isLobby&&isHost&&own?.ready&&othersReady;
     const waitingOnOthers=isLobby&&isHost&&own?.ready&&!othersReady;
+    const mayCancelReady=isLobby&&own?.connected&&own?.ready;
+    if(cancelReady)cancelReady.hidden=!(mayCancelReady&&isHost);
     if(autoStartRevision!==null&&(wrongVersion||!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
     if(canStart&&autoStartRevision!==null){
       autoStartRevision=null;
@@ -703,10 +705,10 @@ export function mountGroupBeta(bridge){
           lastView.members.length>=2&&lastView.members.every(p=>p.connected&&p.ready))coordinator?.startRound();
       });
     }
-    const label=wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
+    const label=mayCancelReady&&!isHost?"Cancel ready":wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
       view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":own?.ready?"Ready · Cancel":
       opening&&options.length?"Getting ready…":isHost&&othersReady?"Ready & start":"Ready up";
-    ready.disabled=waitingOnOthers||(!canStart&&!canReady);
+    ready.disabled=waitingOnOthers||(!canStart&&!canReady&&!(mayCancelReady&&!isHost));
     if(ready.textContent!==label)ready.textContent=label;
     ready.setAttribute("aria-label",!wrongVersion&&!isHost&&own?.ready?"Cancel ready":label);
     ready.setAttribute("aria-pressed",String(Boolean(own?.ready)));
@@ -1072,16 +1074,29 @@ export function mountGroupBeta(bridge){
   }
   if(legacyDifficulty)difficulty.onchange=()=>chooseDifficulty(difficulty.value);
 
+  function cancelOwnReady(){
+    const view=lastView, own=view?.members?.find(p=>p.seat===seat);
+    if(!coordinator||view?.phase!=="lobby"||!own?.connected||!own.ready)return;
+    autoStartRevision=null;
+    if(!coordinator.setReady(own.difficulty??selectedDifficulty,false)){
+      emit("Could not cancel ready. Check the room connection.");
+    }else if(view.hostSeat===seat){
+      ready.focus({preventScroll:true});
+    }
+  }
+  if(cancelReady)cancelReady.onclick=cancelOwnReady;
   ready.onclick=async()=>{
-    if(!coordinator||opening||versionStatus(lastView).older.length)return;
+    if(!coordinator||opening)return;
     const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=selectedDifficulty, token=epoch;
     if(view?.phase!=="lobby"||!own)return;
     const isHost=view.hostSeat===seat;
+    if(own.ready&&!isHost){cancelOwnReady();return;}
+    if(versionStatus(view).older.length)return;
     const othersReady=view.members.length>=2&&view.members.every(p=>p.seat===seat||p.connected&&p.ready);
     if(own.ready){
       if(isHost){
         if(othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");
-      }else coordinator.setReady(selected,false);
+      }
       return;
     }
     if(!view.track)return;
