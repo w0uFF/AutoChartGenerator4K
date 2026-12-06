@@ -24169,7 +24169,7 @@ var sourceNames = Object.freeze({
   vimeo: "Vimeo",
   dailymotion: "Dailymotion"
 });
-var disconnected = "Import music from YouTube or SoundCloud links with this optional desktop tool. Local files and beatmap packs do not need it.";
+var disconnected = "This optional desktop tool is only needed for importing from links. Local audio files and beatmap packs work without it.";
 function connectedBridgeDetails(platforms3) {
   const set2 = new Set(Array.isArray(platforms3) ? platforms3 : []);
   const experimental = Object.entries(sourceNames).filter(([id]) => id !== "youtube" && set2.has(id)).map(([, name]) => name);
@@ -24213,7 +24213,7 @@ function mountBridgeHome(root, {
   const render = (next, message2, details) => {
     state2 = next;
     root.dataset.state = next;
-    write(heading, state2 === "connected" ? "Local Bridge connected" : "Download Local Bridge (Optional)");
+    write(heading, state2 === "connected" ? "Local Bridge connected" : "Import from YouTube or SoundCloud: Download WuffBeat Local Bridge");
     write(status, message2);
     const device = browserSteamBridgeDevice();
     const install = state2 === "connected" ? "" : device === "frame" ? " Steam Frame (ARM64): use Desktop Mode to open the Flatpak from Dolphin \u2192 Downloads with Discover." : device === "deck" ? " On Steam Deck, open the Flatpak in Discover from Desktop Mode." : "";
