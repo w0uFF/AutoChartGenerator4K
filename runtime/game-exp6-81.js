@@ -38062,8 +38062,11 @@ document.addEventListener("dragover", event => {
   const button = $("groupGenerateTrack"), room = inSongDropRoom();
   const allowed = !busy && !game && (!room || button && !button.hidden && !button.disabled && !$("groupTrackField").hidden);
   event.dataTransfer.dropEffect = allowed ? "copy" : "none";
-  if (allowed) document.documentElement.dataset.songFileDrag = room ? "multiplayer" : "local";
-  else clearSongDrag();
+  if (allowed) {
+    document.documentElement.dataset.songFileDrag = room ? "multiplayer" : "local";
+    const hint = $("songFileDropHint"), copy = room ? "Drop to import and add to the playlist" : "Drop audio or a map to import";
+    if (hint.textContent !== copy) hint.textContent = copy;
+  } else clearSongDrag();
 });
 document.addEventListener("dragleave", event => { if (!event.relatedTarget) clearSongDrag(); });
 window.addEventListener("blur", clearSongDrag);
@@ -38649,7 +38652,7 @@ async function mountFourPlayerBeta() {
   }
   function openRoomGenerator({valid,onTrack,droppedFile=null,droppedAudio=null}){
     if(game||busy||modal.open||settingsModal.open||!valid())return;
-    let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", draftLink="", generated=null;
+    let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", draftLink="", generated=null, startOnDrop=Boolean(droppedFile);
     const permitted=()=>!game&&!busy&&tab==="multiplayer"&&valid();
     const showSources=()=>{
       if(!permitted()){closeModal();return;}
@@ -38657,7 +38660,7 @@ async function mountFourPlayerBeta() {
         <span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2 id="roomGenerateTitle">Generate a map</h2>
         <p>Generate four 4-key difficulties from audio or add an existing 4K map.</p>
         <div class="room-generate-drop" id="roomGenerateDrop">
-          <div class="room-generate-drop-copy"><strong>Drop an audio file or map here</strong><small>Audio, .osz, .osu or .pfmap</small></div>
+          <div class="room-generate-drop-copy"><strong>Drop a file to add it to the playlist</strong><small>Audio, .osz, .osu or .pfmap</small></div>
           <button class="secondary room-generate-browse" type="button" id="roomGenerateBrowse">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v2M3 19h16l3-9H6z"/></svg>Browse files
           </button>
@@ -38671,7 +38674,7 @@ async function mountFourPlayerBeta() {
         </div>
         <label for="roomGenerateName">Song title <small>(optional)</small></label>
         <input id="roomGenerateName" type="text" maxlength="120" placeholder="Use the audio title">
-        <p class="song-work-note">Songs are saved locally and added to the playlist. Only share content you have permission to share. Room packages must fit within 32 MiB.</p>
+        <p class="song-work-note">Dropping a file starts the import right away. Only share content you have permission to share. Room packages must fit within 32 MiB.</p>
         <p id="roomGenerateError" class="pf-media-error" role="alert" hidden></p>
         <div class="modal-actions"><button type="button" class="primary" id="roomGenerateSubmit" disabled>Generate &amp; add</button><button type="button" class="secondary" id="roomGenerateCancel">Cancel</button></div>
       </section>`,{
@@ -38701,7 +38704,7 @@ async function mountFourPlayerBeta() {
         openYouTubeImport({modal,show:modalOpen,close:closeModal,onBack:showSources,initialState:{url:draftLink,authorized:false},
           importFile:async(file,cover,kind)=>{
             if(!permitted())return;
-            inputFile=file;mapAudio=null;thumbnail=cover;source=kind;generated=null;draftLink="";showSources();
+            inputFile=file;mapAudio=null;thumbnail=cover;source=kind;generated=null;startOnDrop=false;draftLink="";showSources();
           }});
       }
       const syncSource=()=>{
@@ -38713,14 +38716,18 @@ async function mountFourPlayerBeta() {
         info.hidden=!inputFile;
         if(inputFile)$("roomGenerateSourceName").textContent=inputFile.name+(needsAudio&&mapAudio?" · "+mapAudio.name:"");
       };
-      function chooseRoomFile(file, accompanyingAudio=null){
+      function chooseRoomFile(file, accompanyingAudio=null, autoAdd=false){
         if(!file)return;
         if(!permitted()){showError("The room is no longer accepting songs.");return;}
         if(!isDroppedMap(file)&&!isDroppedAudio(file)){showError("Choose an audio file or a supported 4K map.");return;}
-        inputFile=file;mapAudio=accompanyingAudio;$("roomMapAudio").value="";thumbnail=null;source="file";generated=null;error.hidden=true;syncSource();
+        inputFile=file;mapAudio=accompanyingAudio;$("roomMapAudio").value="";thumbnail=null;source="file";generated=null;startOnDrop=autoAdd;error.hidden=true;syncSource();
+        startIfReady();
       }
       field.onchange=()=>{const file=field.files[0];field.value="";chooseRoomFile(file);};
-      $("roomMapAudio").onchange=event=>{mapAudio=event.currentTarget.files[0]??mapAudio;generated=null;error.hidden=true;syncSource();};
+      $("roomMapAudio").onchange=event=>{
+        if(!event.currentTarget.files[0])return;
+        mapAudio=event.currentTarget.files[0];generated=null;error.hidden=true;syncSource();startIfReady();
+      };
       dropSection.addEventListener("dragover",event=>{
         if(!songFileDrag(event)||event.target.closest?.('input[type="file"]'))return;
         event.preventDefault();event.stopPropagation();clearSongDrag();
@@ -38736,15 +38743,23 @@ async function mountFourPlayerBeta() {
         if(!permitted()){showError("The room is no longer accepting songs.");return;}
         const files=Array.from(event.dataTransfer.files), maps=files.filter(isDroppedMap), audio=files.filter(isDroppedAudio);
         if(files.length===2&&maps.length===1&&audio.length===1&&/\.osu$/i.test(maps[0].name)){
-          chooseRoomFile(maps[0],audio[0]);return;
+          chooseRoomFile(maps[0],audio[0],true);return;
         }
         if(files.length!==1){showError("Drop one file, or one .osu map with its original audio.");return;}
-        if(inputFile&&/\.osu$/i.test(inputFile.name)&&!mapAudio&&audio.length===1){chooseRoomFile(inputFile,audio[0]);return;}
-        chooseRoomFile(files[0]);
+        if(inputFile&&/\.osu$/i.test(inputFile.name)&&!mapAudio&&audio.length===1){chooseRoomFile(inputFile,audio[0],true);return;}
+        chooseRoomFile(files[0],null,true);
       });
       titleField.oninput=()=>{draftTitle=titleField.value;generated=null;};
       syncSource();
+      startIfReady();
+      function startIfReady(){
+        if(startOnDrop&&!submit.disabled&&permitted()){
+          startOnDrop=false;
+          void run();
+        }
+      }
       async function run(){
+        startOnDrop=false;
         if(!inputFile||!permitted()){
           error.hidden=false;error.textContent="Confirm your song permissions and make room in the playlist before generating.";
           return;
@@ -38758,9 +38773,10 @@ async function mountFourPlayerBeta() {
         const stop=new AbortController();
         const abort=()=>stop.abort();
         modal.addEventListener("close",abort,{once:true});
-        modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>${isMap?"Importing a map":"Generating a map"}</h2><p id="roomGenerateProgress" role="status">${isMap?"Reading map files…":"Decoding audio…"}</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
+        modalOpen(`<section class="group-generate-dialog"><span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2>${isMap?"Importing a map":"Generating a map"}</h2><p id="roomGenerateProgressName" class="song-work-note"></p><p id="roomGenerateProgress" role="status">${isMap?"Reading map files…":"Decoding audio…"}</p><div class="modal-actions"><button type="button" class="secondary" id="roomGenerateStop">Cancel</button></div></section>`,
           {roomGenerateStop:()=>{abort();closeModal();}});
         const progress=$("roomGenerateProgress");
+        $("roomGenerateProgressName").textContent=file.name;
         const active=()=>!stop.signal.aborted&&modal.open&&progress.isConnected;
         const checked=()=>{
           stop.signal.throwIfAborted();
