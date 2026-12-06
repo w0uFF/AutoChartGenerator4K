@@ -26738,30 +26738,46 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
     commit: (speed) => { if (speed !== preferences.read().speed) void preferences.save({ speed }); }
   });
   const skin = panel2.querySelector("#trackNoteSkin");
+  const controls = [...panel2.querySelectorAll("[data-track-view]")];
+  const hint = panel2.querySelector("#trackViewHint");
+  const skinLabel = panel2.querySelector('label[for="trackNoteSkin"]');
   let track, request3 = 0;
-  skin.addEventListener("change", async () => {
-    const id = skin.value;
-    skin.disabled = true;
-    try {
-      if (await preferences.save({ skinId: id }) === false) skin.value = preferences.read().skinId;
-    } finally {
-      skin.disabled = false;
-    }
+  let catalog = null;
+  function paintView() {
+    const { direction, skinId } = preferences.read();
+    const perspective = direction === "perspective";
+    for (const button of controls) button.setAttribute("aria-pressed", String((button.dataset.trackView === "perspective") === perspective));
+    hint.textContent = perspective ? "3D active. Choose Classic 2D to restore your previous 2D view and notes." : "Use Perspective 3D for the angled highway and 3D notes.";
+    skinLabel.textContent = perspective ? "3D note skin" : "2D note skin";
+    if (!catalog) return;
+    const available = preferences.compatibleSkins(catalog, direction);
+    const options = available.map(({ id, name }) => new Option(name, id));
+    if (!available.some((item) => item.id === skinId)) options.unshift(new Option("Current skin", skinId));
+    skin.replaceChildren(...options);
+    skin.value = skinId;
+    skin.disabled = false;
+  }
+  for (const button of controls) button.addEventListener("click", () => {
+    preferences.save({ view: button.dataset.trackView });
+    paintView();
+    position();
+  });
+  skin.addEventListener("change", () => {
+    preferences.save({ skinId: skin.value });
+    skin.value = preferences.read().skinId;
   });
   async function syncPreferences() {
     const token = ++request3;
-    const settings2 = preferences.read();
-    speedControl.set(settings2.speed);
+    speedControl.set(preferences.read().speed);
+    catalog = null;
     skin.disabled = true;
-    skin.replaceChildren(new Option("Loading skins\u2026", ""));
-    const catalog = await preferences.skins();
+    skin.replaceChildren(new Option("Loading skins…", ""));
+    paintView();
+    const entries = await preferences.skins();
     if (token !== request3 || panel2.hidden) return;
-    const id = preferences.read().skinId;
-    const options2 = catalog.map(({ id: id2, name }) => new Option(name, id2));
-    if (!catalog.some((item) => item.id === id)) options2.unshift(new Option("Current skin", id));
-    skin.replaceChildren(...options2);
-    skin.value = id;
-    skin.disabled = false;
+    catalog = entries;
+    paintView();
+    position();
   }
   function position() {
     const trigger = toggle.getBoundingClientRect();
@@ -26800,7 +26816,7 @@ function createTrackOptions(slot, toggle, panel2, preferences) {
     }
   });
   panel2.addEventListener("click", (e) => {
-    if (e.target.closest("button:not(:disabled)")) {
+    if (e.target.closest("button:not(:disabled):not([data-track-view])")) {
       close(document.activeElement === document.body || panel2.contains(document.activeElement));
     }
   });
@@ -30274,6 +30290,8 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
   const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  const healthProfile = soloHealthProfile(raw.settings?.healthProfile);
+  if (healthProfile && mode !== "multiplayer" && !settings2.noFail) settings2.healthProfile = healthProfile;
   if (keysAreValid(raw.settings?.keys)) {
     const bindings2 = normalizeKeyBindings(raw.settings.keys, raw.settings.altKeys);
     settings2.keys = bindings2.keys;
@@ -36399,17 +36417,34 @@ function openCampaignSaves() {
 var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsToggle"), $("trackOptions"), {
   read: () => ({ ...store.settings, skinId: compatibleNotes(store.settings.skinId, store.settings.direction) }),
   async skins() {
-    const [builtIn, imported] = await Promise.all([listSkins().catch(() => [ORIGINAL, { id: "arrow-neon", name: "Arrow Neon" }]), listManiaSkins().catch(() => [])]);
-    const perspective = store.settings.direction === "perspective";
-    return [...builtIn, ...imported].filter((item) => perspective ? notesRequirePerspective(item.id) : !item.procedural && campaignSkinSelectable(store, item.id, "notes"));
+    const [builtIn, imported] = await Promise.all([listSkins().catch(() => [ORIGINAL, { id: "arrow-neon", name: "Arrow Neon" }, { id: DEFAULT_3D_NOTES, name: "Starter Signal" }, ...Object.entries(EXTRA_3D_NOTES).map(([id, name]) => ({ id, name })), ...studioSkinEntries()]), listManiaSkins().catch(() => [])]);
+    return [...builtIn, ...imported];
   },
-  async save(patch) {
-    if (patch.skinId && (store.settings.direction === "perspective" ? !notesRequirePerspective(patch.skinId) : !campaignSkinSelectable(store, patch.skinId, "notes"))) return false;
-    if (notesRequirePerspective(patch.skinId) && store.settings.direction !== "perspective") {
-      if (!await confirmStarterPerspective() || game || busy) return false;
-      patch = { ...patch, flatNoteSkin: store.settings.skinId, direction: "perspective" };
+  compatibleSkins(catalog, direction) {
+    return catalog.filter((item) => direction === "perspective" ? notesRequirePerspective(item.id) : !notesRequirePerspective(item.id) && !item.procedural && campaignSkinSelectable(store, item.id, "notes"));
+  },
+  save(patch) {
+    if (game || busy) return false;
+    const settings = store.settings;
+    const perspective = settings.direction === "perspective";
+    if (patch.view) {
+      if ((patch.view === "perspective") === perspective) return true;
+      if (patch.view === "perspective") {
+        patch = {
+          direction: "perspective",
+          flatDirection: settings.direction,
+          flatNoteSkin: compatibleNotes(settings.skinId, settings.direction),
+          skinId: compatibleNotes(settings.trackOptions3DNoteSkin, "perspective")
+        };
+      } else {
+        const direction = normalizeScrollDirection(settings.flatDirection === "perspective" ? "down" : settings.flatDirection);
+        patch = { direction, skinId: compatibleNotes(settings.flatNoteSkin, direction), trackOptions3DNoteSkin: settings.skinId };
+      }
+    } else if (patch.skinId) {
+      if (perspective ? !notesRequirePerspective(patch.skinId) : notesRequirePerspective(patch.skinId) || !campaignSkinSelectable(store, patch.skinId, "notes")) return false;
+      patch = perspective ? { ...patch, trackOptions3DNoteSkin: patch.skinId } : { ...patch, flatNoteSkin: patch.skinId };
     }
-    Object.assign(store.settings, patch);
+    Object.assign(settings, patch);
     if (!save()) toast("Browser storage is unavailable. These settings last for this session only.");
     return true;
   }
@@ -36429,7 +36464,7 @@ if (soloHealthSelect) {
     const on = soloHealthSelect.value === "on";
     set("soloHealthSummary", on ? "HP On" : "HP Off · −50% score");
     set("soloLifeDetail", on
-      ? "Hits restore HP and misses drain it. At 0% HP, the run ends. There is no score penalty for keeping HP On."
+      ? "Hits restore HP and misses drain it. Easier difficulties are more forgiving. At 0% HP, the run ends."
       : "You can finish even with no HP. Your final score is reduced by 50% after timing adjustments, so the highest solo rank is E.");
   };
   paintHealthSummary();
@@ -36859,7 +36894,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=744", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=749", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38803,6 +38838,7 @@ async function start(options2 = {}) {
   const chart = t.charts[d], prefs = {
     modifier,
     ...noFail ? { noFail: true } : {},
+    ...healthOn ? { healthProfile: soloHealthProfile(d) ?? "normal" } : {},
     emptyPressScoring: replay ? replay.settings?.emptyPressScoring ?? null : online ? online.emptyPressScoring ?? null : GAP_TAP_SCORING,
     holdScoring: replay ? replay.settings?.holdScoring ?? null : online ? online.holdScoring ?? null : HOLD_SCORING,
     speed: replay?.settings?.speed ?? store.settings.speed,
@@ -38895,7 +38931,7 @@ async function start(options2 = {}) {
       chart,
       prefs,
       liveScrollSpeed: prefs.speed,
-      life: healthOn ? { max: 400, left: 400 } : null,
+      life: healthOn ? createSoloHealth(prefs.healthProfile) : null,
       nickname,
       online,
       studioReturn,
@@ -38919,7 +38955,7 @@ async function start(options2 = {}) {
       campaignSave,
       replayPreset,
       replayDogLook,
-      replayDogHealth: replayDogLook?.hp || replay?.failed ? { max: 400, left: 400 } : null,
+      replayDogHealth: replayDogLook?.hp || replay?.failed ? createSoloHealth(replay.settings?.healthProfile) : null,
       failedReplayEnd: replay?.failed && Number.isFinite(replay.endAt) ? Math.min(buffer.duration+.2, replay.endAt) : null,
       replayHitAudio,
       replay,
@@ -39776,11 +39812,23 @@ async function saveCompletedDuel(g) {
 }
 // Quarter-percent units preserve exact recovery and an unambiguous fail at zero.
 const SOLO_HP_DELTA = Object.freeze({ Marvelous: 10, Perfect: 8, Great: 4, Good: 2, Bad: 1, Miss: -40 });
+const SOLO_HP_PROFILES = Object.freeze({
+  easy: Object.freeze({ ...SOLO_HP_DELTA, Marvelous: 14, Perfect: 12, Great: 7, Good: 4, Bad: 2, Miss: -16 }),
+  normal: Object.freeze({ ...SOLO_HP_DELTA, Marvelous: 12, Perfect: 10, Great: 6, Good: 3, Bad: 2, Miss: -24 }),
+  hard: Object.freeze({ ...SOLO_HP_DELTA, Miss: -32 }),
+  expert: SOLO_HP_DELTA
+});
+function soloHealthProfile(value) {
+  return typeof value === "string" && Object.hasOwn(SOLO_HP_PROFILES, value) ? value : null;
+}
+function createSoloHealth(profile) {
+  return { max: 400, left: 400, delta: SOLO_HP_PROFILES[soloHealthProfile(profile) ?? "expert"] };
+}
 function applySoloHealth(life, events, paint = true) {
   const before = life.left;
   for (const { judge } of events) {
     if (life.left === 0) break;
-    life.left = Math.max(0, Math.min(life.max, life.left + (SOLO_HP_DELTA[judge] ?? 0)));
+    life.left = Math.max(0, Math.min(life.max, life.left + ((life.delta ?? SOLO_HP_DELTA)[judge] ?? 0)));
   }
   if (paint && life.left !== before) paintSoloLife(life);
 }
