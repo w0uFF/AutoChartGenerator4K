@@ -29376,7 +29376,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -29394,6 +29394,7 @@ s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
 s.stageDog = stageDogChoice(s.stageDog);
 s.stageDogMotion = stageDogMode(s.stageDogMotion);
+s.stageDogStillWhenShown = s.stageDogMotion === "still" || s.stageDogMotion === "off" && s.stageDogStillWhenShown === true;
 if (s.stageDogPosition?.x === .62 && s.stageDogPosition?.y === .5) s.stageDogPosition = { x: .62, y: 1 };
 s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
@@ -34893,11 +34894,11 @@ var stageDogStudioMarkup = `
   <header class="dog-studio-head">
    <div><h4>Stage Dogs</h4><p>Choose your default Stage Dog. Campaign profiles have their own companion.</p></div>
    <div class="dog-gameplay-toggle">
-    <label class="dog-toggle"><span>Show dogs during gameplay</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch" aria-describedby="dogStudioEnabledHelp"></label>
-    <p id="dogStudioEnabledHelp">The preview stays available when this is off.</p>
+    <label class="dog-toggle"><span>Show dogs during gameplay</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch" aria-describedby="dogStudioEnabledHelp" aria-controls="dogStudioBody"></label>
+    <p id="dogStudioEnabledHelp">Turn on to show the preview and dog settings.</p>
    </div>
   </header>
-  <div class="dog-studio-body">
+  <div class="dog-studio-body" id="dogStudioBody" hidden>
   <div class="dog-roster" role="group" aria-label="Choose your dog">
    ${STAGE_DOG_CHOICES.map(([id, name, style]) => `<button class="secondary dog-card" type="button" data-choice="${id}" aria-pressed="false">${id === "random" ? `<span class="dog-random-icon" aria-hidden="true">${stageDogShuffleIcon}</span>` : `<span class="dog-sprite" data-dog="${id}" data-idle="true" aria-hidden="true"></span>`}<strong>${name}</strong><small>${style}</small></button>`).join("")}
   </div>
@@ -34938,11 +34939,11 @@ function paintDogControlReason(hint, reason) {
 function mountStageDogStudio(root, dialog) {
   const by = (id) => root.querySelector("#" + id), cards = [...root.querySelectorAll(".dog-card")];
   const sprite = by("dogStudioDancer"), demo = by("dogStudioPlace"), enabled = by("dogStudioEnabled");
-  const still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
+  const body = by("dogStudioBody"), still = by("dogStudioStill"), song = by("dogStudioSong"), play = by("dogStudioPlay"), shuffle = by("dogStudioShuffle");
   const miss = by("dogStudioMiss"), tumble = by("dogStudioTumble"), sizeSlider = by("dogStudioSize"), sizeValue = by("dogStudioSizeValue");
   let size = DEFAULT_STAGE_DOG_SIZE;
   let dog = "beauceron", randomPreview = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity, reactionTier = 1;
-  const canAnimatePreview = () => (!enabled.checked || !still.checked) && !stageDogReducedMotion.matches;
+  const canAnimatePreview = () => enabled.checked && !still.checked && !stageDogReducedMotion.matches;
   function paintChoice() {
     sizeSlider.value = size;
     sizeValue.value = size + "%";
@@ -34952,7 +34953,14 @@ function mountStageDogStudio(root, dialog) {
     if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
     if (canAnimatePreview()) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); primeStageDogStance(previewDog); }
+    body.hidden = !enabled.checked;
     still.disabled = !enabled.checked;
+    if (!enabled.checked) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      missAt = -Infinity;
+      paintDogPose(sprite, 0, -1, false, 0, "still");
+    } else if (active && !raf) tick();
     miss.disabled = tumble.disabled = !canAnimatePreview();
     sprite.style.setProperty("--dog-x", "73%");
     sprite.style.setProperty("--dog-y", "45%");
@@ -34965,7 +34973,7 @@ function mountStageDogStudio(root, dialog) {
   }
   function tick() {
     raf = 0;
-    if (!active || !dialog.open || !root.isConnected) return;
+    if (!active || !enabled.checked || !dialog.open || !root.isConnected) return;
     const g = game && !game.ended ? game : null;
     const state = g ? null : songPreview.state();
     const track = g?.track ?? state?.track;
@@ -35011,7 +35019,8 @@ function mountStageDogStudio(root, dialog) {
     if (active === value) return;
     active = value;
     cancelAnimationFrame(raf);
-    if (!active) return;
+    raf = 0;
+    if (!active || !enabled.checked) return;
     if (!game && !songPreview.state().playing && !songPreview.state().pending) randomTrack();
     tick();
   }
@@ -35035,12 +35044,12 @@ function mountStageDogStudio(root, dialog) {
       dog = stageDogChoice(p.stageDog);
       if (dog === "random") randomPreview = pickRandomStageDog();
       const mode = stageDogMode(p.stageDogMotion);
-      enabled.checked = mode !== "off"; still.checked = mode === "still";
+      enabled.checked = mode !== "off"; still.checked = mode === "still" || mode === "off" && p.stageDogStillWhenShown === true;
       point = normalizeStageDogPosition(p.stageDogPosition);
       size = normalizeStageDogSize(p.stageDogSize);
       paintChoice();
     },
-    read() { return { stageDog: dog, stageDogMotion: !enabled.checked ? "off" : still.checked ? "still" : "animated", stageDogPosition: point, stageDogSize: size }; }
+    read() { return { stageDog: dog, stageDogMotion: !enabled.checked ? "off" : still.checked ? "still" : "animated", stageDogStillWhenShown: still.checked, stageDogPosition: point, stageDogSize: size }; }
   };
 }
 function stageDogId(value) {
