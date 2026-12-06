@@ -333,9 +333,10 @@ function initialSkinSettings(saved, existing = false) {
     gameplayBackgroundSkin: saved?.gameplayBackgroundSkin ?? base2.background
   };
 }
-const DEFAULT_3D_NOTES = "starter-signal";
+const STARTER_SIGNAL_3D_NOTES = "starter-signal";
+const DEFAULT_3D_NOTES = "stadium-frets-3d";
 const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D"});
-var notesRequirePerspective = (id) => id === DEFAULT_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
+var notesRequirePerspective = (id) => id === STARTER_SIGNAL_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
 const is3DNotesExtra = (id) => Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
 const uses3DNotes = (id, direction) => (direction === "perspective") === notesRequirePerspective(id);
 
@@ -395,6 +396,7 @@ function replaySkinSnapshot(appearance, startSkinIds) {
 var CLASSIC_HIGHWAY = "classic-copper";
 var DEFAULT_HIGHWAY = "graphite-copper";
 var FOUNDRY_HIGHWAY = "graphite-foundry";
+const DEFAULT_PERSPECTIVE_HIGHWAY = FOUNDRY_HIGHWAY;
 var palette = (surface, rail, edge, hit2, { opacity = [0.87, 0.84, 0.9], railAlpha = 0.8, edgeAlpha = 0.85, hitAlpha = 0.94, bridge = { top: surface[0], front: "#151619", side: "#29292c" }, beam = { top: edge, front: "#201a17", side: "#4b392f" }, accent = edge } = {}) => Object.freeze({ surface: Object.freeze(surface), rail, edge, hit: hit2, opacity: Object.freeze(opacity), railAlpha, edgeAlpha, hitAlpha, bridge: Object.freeze(bridge), beam: Object.freeze(beam), accent });
 var graphite = palette(["#17191b", "#202225", "#303335"], "#555457", "#ad7657", "#e4d8c6");
 var foundry = palette(["#171a20", "#1c2028", "#5f5953"], "#454c56", "#a77b51", "#ede6d9", { opacity: [0.88, 0.88, 0.25], railAlpha: 0.62, edgeAlpha: 0.84, hitAlpha: 0.84, accent: "#b68b65" });
@@ -2033,7 +2035,7 @@ function updateCampaignRewards(store2, tracks2) {
 }
 function campaignSkinSelectable(store2, id, role) {
   if (is3DNotesExtra(id)) return role === "notes";
-  if (id === DEFAULT_3D_NOTES && role === "notes" && store2.settings?.direction === "perspective") return true;
+  if (id === STARTER_SIGNAL_3D_NOTES && role === "notes" && store2.settings?.direction === "perspective") return true;
   const unlocked = Array.isArray(store2.campaignRewards?.unlocked) ? store2.campaignRewards.unlocked : [];
   if (progressiveIds.has(id)) {
     const reward2 = assetRewards.get(id + ":" + role);
@@ -3519,11 +3521,11 @@ function listSkins() {
 }
 function loadSkin(id) {
   const shape=studioNote(id);
-  if(shape) return loadSkin(DEFAULT_3D_NOTES).then(skin=>({...skin,id,name:shape.name,extruded:shape}));
+  if(shape) return loadSkin(STARTER_SIGNAL_3D_NOTES).then(skin=>({...skin,id,name:shape.name,extruded:shape}));
   if (id?.startsWith("osu-") || id?.startsWith("wb-")) return loadManiaSkin(id);
   if (cache2.has(id)) return cache2.get(id);
   const p = (async () => {
-    if (is3DNotesExtra(id)) return { ...await loadSkin(DEFAULT_3D_NOTES), id, name: EXTRA_3D_NOTES[id] };
+    if (is3DNotesExtra(id)) return { ...await loadSkin(STARTER_SIGNAL_3D_NOTES), id, name: EXTRA_3D_NOTES[id] };
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
@@ -28115,7 +28117,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
     if (Number.isFinite(tail) && n.end > n.t && p >= far && tail <= near) {
       const p0 = Math.max(far, tail), p1 = Math.min(near, p), half = clamp6(noteW / f.span * 0.25, 0.015, 0.065);
       if (p1 >= p0) {
-        if (starterSignal && noteStyle === DEFAULT_3D_NOTES && !model) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
+        if (starterSignal && noteStyle === STARTER_SIGNAL_3D_NOTES && !model) drawStarterSignalHold(painter, f, u, p0, p1, n.lane, color2, isHeld);
         else if (starterSignal) {
           const [shell,flank,satin,light] = perspectiveNoteFinish(noteStyle, n.lane);
           const w = (noteStyle === "backstage-pads-3d" ? .039 : noteStyle === "pawprint-3d" ? .026 : .021) * f.noteWidthScale;
@@ -29468,6 +29470,11 @@ s.autoRecordRuns = s.autoRecordRuns === true;
 s.autoRecordSkin = s.autoRecordSkin === "default" ? "default" : "player";
 s.showFPS = s.showFPS === true;
 s.highwaySkin = normalizeHighwaySkin(s.highwaySkin);
+if (s.direction === "perspective") {
+  s.perspectiveHighwaySkin = s.highwaySkin;
+} else {
+  s.flatHighwaySkin = s.highwaySkin;
+}
 s.gameplayBackgroundSkin = normalizeBackgroundSkin(s.gameplayBackgroundSkin);
 s.gameplayBackgroundOverrides = normalizeBackgroundOverrides(s.gameplayBackgroundOverrides);
 s.menuTheme = "calm";
@@ -33082,7 +33089,7 @@ var skinLibraryMarkup = `
   <p id="skinLocalStatus" role="status"></p>
   <p id="skinActionStatus" role="status"></p>
  </div>`;
-function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, flatNoteSkin, isPerspective = () => false, skinAllowed = () => true, onRemoved = () => {
+function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, flatNoteSkin, perspectiveNoteSkin, flatHighwaySkin, perspectiveHighwaySkin, initialPerspective, isPerspective = () => false, skinAllowed = () => true, onRemoved = () => {
 }, onNotesChanged = () => {
 }, applyNoteChoice = (_id, apply) => apply(), cameraView = () => null, onHighwayPreview = () => {} }) {
   const selectors = { notes: el("skinSelect"), hud: el("hudSelect") };
@@ -33092,7 +33099,19 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
   const highway = el("highwaySkin"), highwayPreview = el("highwayPreview"), presetChoice = el("appearancePreset");
   let choicesReady = false, acceptedNotes = notes;
   let previousFlat = notesRequirePerspective(notes) ? flatNoteSkin ?? DEFAULT_APPEARANCE_PRESET.notes : notes;
-  let previous3D = notesRequirePerspective(notes) ? notes : DEFAULT_3D_NOTES;
+  let previous3D = notesRequirePerspective(notes) ? notes : notesRequirePerspective(perspectiveNoteSkin) ? perspectiveNoteSkin : DEFAULT_3D_NOTES;
+  let deckPerspective = initialPerspective;
+  let previousFlatHighway = initialPerspective ? flatHighwaySkin ?? DEFAULT_APPEARANCE_PRESET.highway : highwaySkin;
+  let previous3DHighway = initialPerspective ? highwaySkin : perspectiveHighwaySkin ?? DEFAULT_PERSPECTIVE_HIGHWAY;
+  function syncHighwayView() {
+    const next = isPerspective();
+    if (deckPerspective === next) return;
+    if (deckPerspective) previous3DHighway = allowedHighway(highway.value);
+    else previousFlatHighway = allowedHighway(highway.value);
+    deckPerspective = next;
+    highway.value = allowedHighway(next ? previous3DHighway : previousFlatHighway);
+    refreshSelectMenus(highway);
+  }
   const syncNoteOptions = () => {
     for (const option of selectors.notes.options) {
       option.hidden = notesRequirePerspective(option.value);
@@ -33348,10 +33367,21 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     else [...selectors.notes.options].find(o=>o.value===record.id).textContent=record.name + " (local 3D)";
     selectors.notes.value=record.id;
     void previews();
-  }, selectView() {
+  }, syncHighwayView, selectView() {
+    syncHighwayView();
     if (choicesReady) void previews();
     else updateHighway();
-  }, flatNotes: () => previousFlat, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
+  }, flatNotes: () => previousFlat, perspectiveNotes: () => previous3D,
+    viewDecks: () => ({ flatHighwaySkin: !deckPerspective ? allowedHighway(highway.value) : previousFlatHighway,
+      perspectiveHighwaySkin: deckPerspective ? allowedHighway(highway.value) : previous3DHighway }),
+    resetViewDefaults() {
+      previous3D = DEFAULT_3D_NOTES;
+      previous3DHighway = DEFAULT_PERSPECTIVE_HIGHWAY;
+      previousFlatHighway = DEFAULT_APPEARANCE_PRESET.highway;
+      deckPerspective = isPerspective();
+      highway.value = deckPerspective ? previous3DHighway : previousFlatHighway;
+      updateHighway();
+    }, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
     highway.value = DEFAULT_APPEARANCE_PRESET.highway;
     updateHighway();
     refreshSelectMenus(el("skinSelect").closest("dialog"));
@@ -33473,7 +33503,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <div id="perspectiveActiveControls" hidden>
         <div class="perspective-tab-fields">
          <label for="perspectiveNoteStyle"><span>3D notes &amp; receptors</span>
-          <select id="perspectiveNoteStyle"><option value="${DEFAULT_3D_NOTES}">Starter Signal</option>${Object.entries(EXTRA_3D_NOTES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
+          <select id="perspectiveNoteStyle"><option value="${STARTER_SIGNAL_3D_NOTES}">Starter Signal</option>${Object.entries(EXTRA_3D_NOTES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
          <label for="perspectiveDeckStyle"><span>Highway surface</span><select id="perspectiveDeckStyle"></select></label>
         </div>
         <div class="note-studio-actions">
@@ -33635,6 +33665,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           gameplayBackgroundOverrides: gameplay.overrides,
           skinId: panel2.selected().notes,
           flatNoteSkin: panel2.flatNotes(),
+          trackOptions3DNoteSkin: panel2.perspectiveNotes(),
+          ...panel2.viewDecks(),
           hudId: panel2.selected().hud,
           keys: [...keys3],
           altKeys: [...altKeys],
@@ -33715,7 +33747,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       perspectiveDeck.value = highway;
       const id = skin?.id ?? el("skinSelect").value;
-      const available=[{id:DEFAULT_3D_NOTES,name:"Starter Signal"},...Object.entries(EXTRA_3D_NOTES).map(([id,name])=>({id,name})),...studioSkinEntries()];
+      const available=[{id:STARTER_SIGNAL_3D_NOTES,name:"Starter Signal"},...Object.entries(EXTRA_3D_NOTES).map(([id,name])=>({id,name})),...studioSkinEntries()];
       const stamp=JSON.stringify(available);
       if (perspectiveNotes.dataset.entries!==stamp) {
         perspectiveNotes.replaceChildren(...available.map(o=>new Option(o.name,o.id)));
@@ -33780,6 +33812,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     function setDirection(value) {
       directionInput.value = value;
       refreshSelectMenus(directionInput);
+      panel2.syncHighwayView();
       panel2.updateHighway();
     }
     const directionAlert = el("perspectiveNotesAlert");
@@ -33829,7 +33862,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       finishPerspective(false);
     });
     const dogStudio = mountStageDogStudio(el("customizationDogsPane"), modal2);
-    const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, isPerspective: () => directionInput.value === "perspective", flatNoteSkin: returnToHud?.flatNoteSkin ?? s2.flatNoteSkin, cameraView: () => {
+    const panel2 = mountSkinPanel({ applyNoteChoice, onNotesChanged: syncNoteDirection, isPerspective: () => directionInput.value === "perspective", flatNoteSkin: returnToHud?.flatNoteSkin ?? s2.flatNoteSkin,
+      perspectiveNoteSkin: returnToHud?.perspectiveNoteSkin ?? s2.trackOptions3DNoteSkin,
+      flatHighwaySkin: returnToHud?.flatHighwaySkin ?? s2.flatHighwaySkin,
+      perspectiveHighwaySkin: returnToHud?.perspectiveHighwaySkin ?? s2.perspectiveHighwaySkin,
+      initialPerspective: (returnToHud?.controls.optDirection ?? s2.direction) === "perspective", cameraView: () => {
       const view = cameraView();
       return view ? { ...view, time: .16 } : null;
     }, onHighwayPreview: (highway, skin) => {
@@ -33864,6 +33901,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       previewMusic: musicDraft(),
       skin: { ...panel2.selected() },
       flatNoteSkin: panel2.flatNotes(),
+      perspectiveNoteSkin: panel2.perspectiveNotes(),
+      ...panel2.viewDecks(),
       flatDirection,
       highwaySkin: panel2.highwaySkin(),
       gameplayBackground: panel2.gameplayBackground(),
@@ -34048,7 +34087,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         } else if (activeCustomization === 3) dogStudio.set(DEFAULT_SETTINGS);
         else if (activeCustomization === 4) {
           setCameraDraft(DEFAULT_PERSPECTIVE_CAMERA);
-          if (directionInput.value === "perspective") fromPerspectiveControl("skinSelect",DEFAULT_3D_NOTES);
+          if (directionInput.value === "perspective") {
+            fromPerspectiveControl("highwaySkin", DEFAULT_PERSPECTIVE_HIGHWAY);
+            fromPerspectiveControl("skinSelect", DEFAULT_3D_NOTES);
+          }
         } else restoreSkins();
       }
       refreshSelectMenus(modal2);
@@ -34061,6 +34103,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       onAudioMusicPreview(musicDraft());
       restoreControls();
       restoreDisplay();
+      panel2.resetViewDefaults();
       restoreSkins();
       calibration.stop();
       reportReset("All settings");
@@ -34536,6 +34579,9 @@ function confirmStarterPerspective() {
     modalOpen('<h2>Switch to Perspective highway?</h2><p>Starter Signal notes are 3D and only work in Perspective. Continue to switch the view. Your timing and scoring won\u2019t change.</p><div class="modal-actions"><button type="button" class="secondary" id="cancelStarterPerspective">Cancel</button><button type="button" class="primary" id="acceptStarterPerspective">Continue</button></div>', { cancelStarterPerspective: () => finish2(false), acceptStarterPerspective: () => finish2(true) });
     $("cancelStarterPerspective").focus({ preventScroll: true });
   });
+}
+function perspectiveHighway(store2, wanted = store2.settings.perspectiveHighwaySkin) {
+  return typeof wanted === "string" && Object.hasOwn(HIGHWAY_SKINS, wanted) && campaignSkinSelectable(store2, wanted, "highway") ? wanted : DEFAULT_PERSPECTIVE_HIGHWAY;
 }
 function compatibleNotes(id, direction) {
   if (direction === "perspective") return notesRequirePerspective(id) ? id : DEFAULT_3D_NOTES;
@@ -36473,7 +36519,7 @@ function openCampaignSaves() {
 var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsToggle"), $("trackOptions"), {
   read: () => ({ ...store.settings, skinId: compatibleNotes(store.settings.skinId, store.settings.direction) }),
   async skins() {
-    const [builtIn, imported] = await Promise.all([listSkins().catch(() => [ORIGINAL, { id: "arrow-neon", name: "Arrow Neon" }, { id: DEFAULT_3D_NOTES, name: "Starter Signal" }, ...Object.entries(EXTRA_3D_NOTES).map(([id, name]) => ({ id, name })), ...studioSkinEntries()]), listManiaSkins().catch(() => [])]);
+    const [builtIn, imported] = await Promise.all([listSkins().catch(() => [ORIGINAL, { id: "arrow-neon", name: "Arrow Neon" }, { id: STARTER_SIGNAL_3D_NOTES, name: "Starter Signal" }, ...Object.entries(EXTRA_3D_NOTES).map(([id, name]) => ({ id, name })), ...studioSkinEntries()]), listManiaSkins().catch(() => [])]);
     return [...builtIn, ...imported];
   },
   compatibleSkins(catalog, direction) {
@@ -36490,11 +36536,14 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
           direction: "perspective",
           flatDirection: settings.direction,
           flatNoteSkin: compatibleNotes(settings.skinId, settings.direction),
-          skinId: compatibleNotes(settings.trackOptions3DNoteSkin, "perspective")
+          skinId: compatibleNotes(settings.trackOptions3DNoteSkin, "perspective"),
+          flatHighwaySkin: settings.highwaySkin,
+          highwaySkin: perspectiveHighway(store)
         };
       } else {
         const direction = normalizeScrollDirection(settings.flatDirection === "perspective" ? "down" : settings.flatDirection);
-        patch = { direction, skinId: compatibleNotes(settings.flatNoteSkin, direction), trackOptions3DNoteSkin: settings.skinId };
+        patch = { direction, skinId: compatibleNotes(settings.flatNoteSkin, direction), trackOptions3DNoteSkin: settings.skinId,
+          perspectiveHighwaySkin: settings.highwaySkin, highwaySkin: normalizeHighwaySkin(settings.flatHighwaySkin ?? DEFAULT_APPEARANCE_PRESET.highway) };
       }
     } else if (patch.skinId) {
       if (perspective ? !notesRequirePerspective(patch.skinId) : notesRequirePerspective(patch.skinId) || !campaignSkinSelectable(store, patch.skinId, "notes")) return false;
@@ -38860,7 +38909,8 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false) {
   let backgroundSkin = normalizeBackgroundSkin(legacyReplay ? null : store.settings.gameplayBackgroundSkin);
   if (backgroundSkin !== DEFAULT_BACKGROUND && !campaignSkinSelectable(store, backgroundSkin, "background")) backgroundSkin = DEFAULT_BACKGROUND;
   const backgroundId = legacyReplay ? undefined : store.settings.gameplayBackgroundOverrides?.[backgroundSkin];
-  const highway = normalizeHighwaySkin(store.settings.highwaySkin);
+  const highway = notesRequirePerspective(notes) && store.settings.direction !== "perspective"
+    ? perspectiveHighway(store) : normalizeHighwaySkin(store.settings.highwaySkin);
   const highwaySkin = campaignSkinSelectable(store, highway, "highway") ? highway : DEFAULT_HIGHWAY;
   return normalizeReplayAppearance({
     notes,
@@ -38940,7 +38990,7 @@ async function start(options2 = {}) {
       toast("Starter Signal now uses Perspective. Select it in Options to switch.");
     const currentHud = campaignSkinSelectable(store, store.settings.hudId, "hud") ? store.settings.hudId : "arrow-neon";
     const savedModel = replayStudioModel(savedAppearance?.noteShape);
-    const replayNotes = savedModel ? loadSkin(DEFAULT_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
+    const replayNotes = savedModel ? loadSkin(STARTER_SIGNAL_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
     const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
     let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay));
     if (dogDraft) {
