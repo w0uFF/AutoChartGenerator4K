@@ -171,3 +171,24 @@ test("Campaign gives positive awards to every strong performer and only teases a
  assert.ok(soft.players[2].titles.includes("Emotional Support Rhythm"));
  assert.equal(campaignTeamResults([a,b,{...b,seat:2}]).players[2].playful,false);
 });
+
+test("only permitted room members can change the preview; it does not change the queue or readiness",()=>{
+ const {players:p,advance}=seed([0,24,49]);
+ assert.equal(p[0].chooseTrack("test"),true);
+ const packageMeta={title:"Preview",key:"f".repeat(64),audioKey:"a".repeat(64),setKey:"b".repeat(64),size:1024,levels:["normal"]};
+ const second="import:"+packageMeta.key;
+ assert.equal(p[0].editQueue("add",second,packageMeta),true);advance(100);
+ p[0].setReady("normal",true);
+ const before=p[0].getState();
+ assert.equal(p[1].choosePreview(second),false);
+ p[0].manage("grant",1);advance(100);
+ assert.equal(p[1].choosePreview(second),true);advance(100);
+ assert.ok(p.every(player=>player.getState().previewTrack===second));
+ assert.deepEqual(p[0].getState().queue,before.queue);
+ assert.equal(p[0].getState().revision,before.revision);
+ assert.equal(p[0].getState().members[0].ready,true);
+ assert.equal(p[0].choosePreview("not-in-queue"),false);
+ assert.equal(p[0].editQueue("remove",second),true);advance(100);
+ assert.ok(p.every(player=>player.getState().previewTrack===null));
+ p.forEach(c=>c.close());
+});

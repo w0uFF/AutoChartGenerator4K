@@ -1,6 +1,8 @@
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=769";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=775";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
+
+import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -16,6 +18,9 @@ export function mountGroupBeta(bridge){
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
     trackField=el("groupTrackField"), title=el("groupTrackName"), multiplayer=panel.closest("#multiplayerView");
+  const menu=panel.closest("main");
+  const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
+  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),preferences:()=>bridge.roomVolume?.()??.6}):null;
   const originalCreate=create.onclick;
   const legacyButton=el("legacyCreateRoom");
   if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
@@ -50,10 +55,22 @@ export function mountGroupBeta(bridge){
   const emit=(msg)=>status.textContent=msg;
   let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null, selectedProfile=null, shownMode=null;
   const downloaded=new Map(), queuedSources=new Map(), queuedFiles=new Map();
+  let previewTransfer=null, previewKey=null, previewOffer=null, previewRequested=false, previewMessage="";
+  const previewOffered=new Set();
   const resolveTrack=id=>downloaded.get(id)??queuedSources.get(id)??bridge.getTrack(id);
   const localLibrary=()=>bridge.listTracks();
   const importId=key=>"import:"+key;
   const activeSong=()=>lastView?.queue?.[0];
+  const overrideSong=()=>lastView?.queue?.find(row=>row.id===lastView?.previewTrack)??null;
+  function setDownloaded(meta,track){
+    const id=importId(meta.key);
+    if(!downloaded.has(id)&&downloaded.size>=2){
+      const keep=new Set([activeSong()?.id,overrideSong()?.id].filter(Boolean));
+      const discard=[...downloaded.keys()].find(value=>!keep.has(value))??downloaded.keys().next().value;
+      downloaded.delete(discard);
+    }
+    downloaded.set(id,track);
+  }
   const trackNotice=(message,canRetry=false)=>{share.textContent=message;retry.hidden=!canRetry;};
   function showOffer(offer){
     pendingDownload=offer;
@@ -70,12 +87,12 @@ export function mountGroupBeta(bridge){
   dialog.addEventListener("cancel",e=>{e.preventDefault();finishOffer(false);});
   el("groupDownloadAccept").onclick=()=>finishOffer(true);
   el("groupDownloadDecline").onclick=()=>finishOffer(false);
-  function routePacket(to,packet){
+  function routePacket(to,packet,preview=false){
     if(!transport||seat===null||seat===to)return false;
-    return transport.send(seat===0?to:0,{protocol:"wuffbeat-group-1",op:"track-packet",via:seat,to,packet});
+    return transport.send(seat===0?to:0,{protocol:"wuffbeat-group-1",op:preview?"preview-packet":"track-packet",via:seat,to,packet});
   }
-  function receiveTransfer(from,m){
-    const row=activeSong();
+  function receiveTransfer(from,m,preview=false){
+    const row=preview?overrideSong():activeSong(), channel=preview?previewTransfer:transfer;
     if(!row?.import||lastView?.phase!=="lobby"||!Number.isInteger(m.to)||m.to<0||m.to>3||!m.packet||
        (m.packet.key??m.packet.meta?.key)!==row.import.key)return;
     const source=seat===0?from:m.via;
@@ -86,8 +103,8 @@ export function mountGroupBeta(bridge){
       if(seat===0)transport?.send(m.to,{...m,via:source});
       return;
     }
-    if(m.packet.protocol==="wuffbeat-group-request-1"&&row.owner===seat)transfer?.offer(source,row.import.key);
-    else transfer?.receive(source,m.packet);
+    if(m.packet.protocol==="wuffbeat-group-request-1"&&row.owner===seat)channel?.offer(source,row.import.key);
+    else channel?.receive(source,m.packet);
   }
   retry.onclick=()=>{
     const row=activeSong();
@@ -116,6 +133,57 @@ export function mountGroupBeta(bridge){
         for(const peer of lastView.members)if(peer.seat!==seat&&peer.connected&&!offered.has(peer.id)&&transfer.offer(peer.seat,identity))offered.add(peer.id);
       }).catch(error=>{if(session===epoch)emit(error.message);}).finally(()=>{if(session===epoch&&restoring===identity)restoring=null;});
     }
+  }
+  function paintLobbyAudio(view,own){
+    if(!lobbyAudio)return;
+    const preview=overrideSong(), row=preview??activeSong(), identity=preview?.import?.key??null;
+    if(identity!==previewKey){
+      previewOffer?.decline();
+      for(const player of view.members??[])if(player.seat!==seat)previewTransfer?.cancelPeer(player.seat);
+      previewKey=identity;previewOffer=null;previewRequested=false;previewMessage="";previewOffered.clear();
+    }
+    const visible=!multiplayer.hidden&&!menu?.hidden&&view.phase==="lobby";
+    const track=resolveTrack(row?.id??view.track);
+    if(visible)lobbyAudio.update(track);
+    else lobbyAudio.stop();
+    const text=preview?"Preview: "+preview.title:row?.title??track?.title??"Waiting for a song";
+    if(audioTitle.textContent!==text)audioTitle.textContent=text;
+    audioReset.hidden=!preview||!own?.canPickSong||view.mode==="coop";
+    audioReset.disabled=!visible;
+    const missing=Boolean(preview?.import&&!track);
+    audioLoad.hidden=!visible||!missing||previewRequested;
+    audioLoad.textContent=previewOffer?"Download to listen ("+Math.max(.1,preview.import.size/1048576).toFixed(1)+" MiB)":"Request audio preview";
+    audioOffer.textContent=visible&&missing?(previewMessage||"This imported song is not on your device yet."):"";
+    audioOffer.hidden=!audioOffer.textContent;
+    if(visible&&identity&&preview.owner===seat&&previewTransfer){
+      const file=queuedFiles.get(preview.id), round=epoch;
+      const peers=view.members.filter(member=>member.connected&&member.seat!==seat&&!previewOffered.has(member.id));
+      for(const peer of peers)previewOffered.add(peer.id);
+      if(file&&peers.length)void previewTransfer.register(file,preview.import).then(()=>{
+        if(round!==epoch||identity!==previewKey)return;
+        for(const peer of peers)previewTransfer?.offer(peer.seat,identity);
+      }).catch(()=>{for(const peer of peers)previewOffered.delete(peer.id);});
+    }
+  }
+  if(audioReset)audioReset.onclick=()=>coordinator?.choosePreview?.(null);
+  if(audioLoad)audioLoad.onclick=()=>{
+    const row=overrideSong();if(!row?.import||previewRequested)return;
+    previewRequested=true;previewMessage=previewOffer?"Downloading the preview…":"Waiting for the preview offer…";
+    if(previewOffer){previewOffer.accept();previewOffer=null;}
+    else if(!routePacket(row.owner,{protocol:"wuffbeat-group-request-1",key:row.import.key},true))previewRequested=false;
+    else {
+      const session=epoch, requested=previewKey;
+      setTimeout(()=>{
+        if(session!==epoch||requested!==previewKey||!previewRequested||previewOffer||previewMessage!=="Waiting for the preview offer…")return;
+        previewRequested=false;previewMessage="Preview offer not received. Try again.";paint();
+      },10000);
+    }
+    paint();
+  };
+  if(lobbyAudio){
+    const observeAudio=new MutationObserver(()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));});
+    for(const element of [multiplayer,menu])if(element)observeAudio.observe(element,{attributes:true,attributeFilter:["hidden"]});
+    multiplayer.addEventListener("roomvolumeupdate",()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));});
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
   let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="";
@@ -203,7 +271,7 @@ export function mountGroupBeta(bridge){
     const matches=entries.map(({track,stars})=>({track,meta:bridge.songMeta?.(track,stars)??(track.official?"Built-in":"Imported")}));
     const estimating=entries.some(row=>row.pending);
     const queueTracks=rows.map(row=>resolveTrack(row.id));
-    const key=JSON.stringify([rows,queueTracks.map(trackArtworkId),canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta,trackArtworkId(track)])]);
+    const key=JSON.stringify([rows,view.previewTrack,queueTracks.map(trackArtworkId),canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta,trackArtworkId(track)])]);
     if(key===libraryKey)return;
     libraryKey=key;
     if(count)count.textContent=estimating?"Estimating difficulty…":matches.length+" of "+catalog.length;
@@ -231,6 +299,13 @@ export function mountGroupBeta(bridge){
     el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query||scope!=="all"?"No matching songs.":"No more songs to add.";
     playlist.replaceChildren(...rows.map((row,i)=>{
       const controls=[];
+      if(canPick&&lobbyAudio&&coordinator?.choosePreview) {
+        const active=(view.previewTrack??rows[0]?.id)===row.id;
+        const listen=action("▶","Preview "+row.title+" for the room",()=>coordinator.choosePreview(row.id));
+        listen.className="group-preview-track-button";
+        listen.setAttribute("aria-pressed",String(active));
+        controls.push(listen);
+      }
       if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
       if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
       if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
@@ -355,6 +430,7 @@ export function mountGroupBeta(bridge){
       generator.title=own?.ready?"Cancel ready before generating a map.":!hasSpace()?"Remove a song to make room in the playlist.":"Generate charts from an audio file or link without leaving this room.";
     }
     paintCampaign(view,own,isHost);
+    paintLobbyAudio(view,own);
     if(view.mode!=="coop")paintSongs(view,own,isHost);
     inviteRow.hidden=!isHost;
     start.hidden=!isHost;
@@ -447,6 +523,7 @@ export function mountGroupBeta(bridge){
     tellEntry("");
     consumeInvite();
     opening=true;create.disabled=true;join.disabled=!backgroundJoin;name.disabled=false;
+    if(lobbyAudio)bridge.quietMenuPreview?.();
     multiplayer.setAttribute("data-group-room-active","");
     panel.hidden=false;
     form.hidden=kind==="create";
@@ -458,11 +535,25 @@ export function mountGroupBeta(bridge){
       inspect:(blob,meta)=>bridge.unpack(blob,meta),
       resolveLocal:meta=>bridge.findLocal(meta),
       onOffer:showOffer,
-      onReady({meta,track}){if(downloaded.size>=2)downloaded.delete(downloaded.keys().next().value);downloaded.set(importId(meta.key),track);if(activeKey===meta.key){trackNotice("");paint();}},
+      onReady({meta,track}){setDownloaded(meta,track);if(activeKey===meta.key){trackNotice("");paint();}},
       onStatus({meta,state,received=0,total=0}) {
         if(activeKey===meta?.key&&activeSong()?.owner!==seat&&["receiving","accepting","downloading"].includes(state))trackNotice(total>0?"Downloading song… "+Math.floor(received*100/total)+"%":"Downloading song…");
       },
       onError({meta,error}){if(activeKey===meta?.key&&activeSong()?.owner!==seat)trackNotice(error?.message??"Could not download the song.",true);}
+    });
+    if(lobbyAudio)previewTransfer=createGroupTrackTransfer({
+      send:(to,packet)=>routePacket(to,packet,true),
+      authorize(from,meta){const row=overrideSong();return row?.owner===from&&row.import?.key===meta.key&&row.import.audioKey===meta.audioKey&&row.import.setKey===meta.setKey;},
+      inspect:(blob,meta)=>bridge.unpack(blob,meta),
+      resolveLocal:meta=>downloaded.get(importId(meta.key))??bridge.findLocal(meta),
+      onOffer(offer){
+        if(offer.meta.key!==previewKey){offer.decline();return;}
+        if(previewRequested){previewMessage="Downloading the preview…";offer.accept();paint();return;}
+        previewOffer=offer;paint();
+      },
+      onReady({meta,track}){setDownloaded(meta,track);if(meta.key===previewKey){previewRequested=false;previewOffer=null;previewMessage="";paint();}},
+      onStatus({meta,state}){if(meta?.key===previewKey&&["fail","decline","cancel"].includes(state)){previewOffer=null;previewRequested=false;previewMessage="Preview unavailable. Request it again to retry.";paint();}},
+      onError({meta}){if(meta?.key===previewKey){previewOffer=null;previewRequested=false;previewMessage="Could not download the preview. Try again.";paint();}}
     });
     transport=bridge.createTransport({
       onRoster(view){
@@ -531,13 +622,13 @@ export function mountGroupBeta(bridge){
           return;
         }
         connections.set(remote,phase);coordinator?.peerState(remote,phase);
-        if(phase==="closed"||phase==="failed")transfer?.cancelPeer(remote);
+        if(phase==="closed"||phase==="failed"){transfer?.cancelPeer(remote);previewTransfer?.cancelPeer(remote);}
         if(phase==="open"){
           timersOff();
           emit("");
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
-      onData(remote,data){if(token!==epoch)return;if(data.op==="track-packet")receiveTransfer(remote,data);else coordinator?.receive(remote,data);},
+      onData(remote,data){if(token!==epoch)return;if(data.op==="track-packet")receiveTransfer(remote,data);else if(data.op==="preview-packet")receiveTransfer(remote,data,true);else coordinator?.receive(remote,data);},
       onError(error){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
@@ -560,6 +651,7 @@ export function mountGroupBeta(bridge){
     const old=transport;
     transport=null;
     coordinator?.close();coordinator=null;
+    lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
     localPick="";localRevision=null;rosterPaint="";openPlayer=null;shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;

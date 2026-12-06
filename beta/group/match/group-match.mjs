@@ -82,14 +82,14 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   let view = null, hostSeat = 0;
   const songEditors = new Set(), removed = new Set();
-  let queue=[], savedQueue=[], mode="ffa";
+  let queue=[], savedQueue=[], mode="ffa", previewTrack=null;
   const stageAccess=new Map();
   const coop=()=>mode==="coop";
   const canPlay=(p)=>!coop()||Boolean(track&&stageAccess.get(p)?.includes(track.id));
   const wire = (to, op, data = {}) => !closed && send(to, { protocol:"wuffbeat-group-1",op,...data });
   const publish = () => {
     if (host) {
-      view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, queue:queue.map(p=>({...p})),
+      view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
         members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
@@ -114,6 +114,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   }
   function applyQueue(){
     const row=queue[0];
+    if(previewTrack===row?.id||!queue.some(song=>song.id===previewTrack))previewTrack=null;
     if(track?.id!==row?.id){
       track=row?(row.import?{id:row.id,levels:row.import.levels}:localTrack(row.id)):null;
       revision++;
@@ -124,7 +125,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   function applyMode(from,value){
     if(!canAct(from)||from!==hostSeat||!["ffa","coop"].includes(value)||value===mode)return false;
     [queue,savedQueue]=[savedQueue,queue];
-    mode=value;stageAccess.clear();
+    mode=value;previewTrack=null;stageAccess.clear();
     if(!coop())queue=queue.filter(row=>!row.import||row.owner===0||channels.has(row.owner));
     revision++;players.clear();track=null;
     applyQueue();
@@ -146,6 +147,18 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     if(host)return installCampaignAccess(seat,ids);
     if(view?.mode!=="coop"||view.phase!=="lobby")return false;
     return view.teamScoring===true&&wire(0,"campaign-team-access",{ids});
+  }
+  function applyPreview(from,id){
+    if(!canAct(from)||coop()||(from!==hostSeat&&!songEditors.has(from))||
+       (id!==null&&(!mapIdOk(id)||!queue.some(row=>row.id===id))))return false;
+    previewTrack=id===queue[0]?.id?null:id;
+    publish();
+    return true;
+  }
+  function choosePreview(id){
+    if(host)return applyPreview(seat,id);
+    if(view?.phase!=="lobby"||view.mode==="coop"||!view.members.find(row=>row.seat===seat)?.canPickSong)return false;
+    return wire(0,"preview-track",{id});
   }
   function applyTrack(from,action,id,meta){
     if(!canAct(from)||!mapIdOk(id)||(from!==hostSeat&&!songEditors.has(from)))return false;
@@ -318,6 +331,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     round=null;
     for(const [key,p] of players)players.set(key,{...p,ready:false});
     onResults(rows);
+    previewTrack=null;
     if(!coop()&&queue.length>1)queue.shift();
     queue=queue.filter(p=>!p.import||p.owner===0||channels.has(p.owner));
     applyQueue();
@@ -375,6 +389,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
       else if(m.op==="choose"&&m.revision===revision)applyTrack(from,"add",m.track,null);
       else if(m.op==="mode")applyMode(from,m.value);
       else if(m.op==="campaign-team-access")installCampaignAccess(from,m.ids);
+      else if(m.op==="preview-track")applyPreview(from,m.id);
       else if(m.op==="queue")applyTrack(from,m.action,m.track,m.meta);
       else if(m.op==="manage")applyManage(from,m.action,m.target,m.id);
       else if(m.op==="launch"&&m.revision===revision)startRoundFor(from);
@@ -407,5 +422,5 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     timers.clearTimeout(finishTimer);
     closed=true;round=null;channels.clear();players.clear();
   }
-  return {chooseTrack, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }
