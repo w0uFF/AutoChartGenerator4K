@@ -709,9 +709,18 @@ function recommendedBridge(nav = globalThis.navigator, clientHints) {
 var architectureHints;
 var browserBridge = () => recommendedBridge(globalThis.navigator, architectureHints);
 var downloadLabel = (item, device) => `Download for ${item === bridgeDownloads["linux-arm64"] && device === "frame" ? "Steam Frame (ARM64)" : item.name}${item.format ? " (" + item.format + ")" : ""}`;
+function windowsBridgeLaunchAvailable(os=browserBridge()){
+  return os==="windows"&&(document.documentElement.dataset.windowsBridgeLaunch==="enabled"||new URLSearchParams(location.search).get("preview")==="bridge-launch");
+}
+function bridgeLaunchMarkup(os=browserBridge()){
+  return windowsBridgeLaunchAvailable(os)?'<a class="primary" data-bridge-launch href="wuffbeat-bridge://launch">Launch Bridge</a>':"";
+}
+function bridgeLaunchHelp(os=browserBridge()){
+  return windowsBridgeLaunchAvailable(os)?'<p class="bridge-launch-help">Requires a compatible Windows Bridge with “Launch from website” enabled in its tray menu. The regular download doesn’t enable this test. If it doesn’t open, launch the Bridge manually and check the connection.</p>':"";
+}
 function bridgeDownloadMarkup(os = browserBridge(), device = browserSteamBridgeDevice()) {
   const selection = Object.hasOwn(bridgeDownloads, os) ? bridgeDownloads[os] : null;
-  return selection ? `<a class="primary" data-bridge-download href="${selection.file}" download>${downloadLabel(selection, device)} <span aria-hidden="true">\u2193</span></a>` : '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
+  return selection ? `<a class="${windowsBridgeLaunchAvailable(os)?"secondary":"primary"}" data-bridge-download href="${selection.file}" download>${downloadLabel(selection, device)} <span aria-hidden="true">\u2193</span></a>` : '<button class="primary" type="button" data-bridge-download data-bridge-versions aria-haspopup="dialog">Choose a version</button>';
 }
 function bridgeVersionsButton() {
   return '<button class="secondary" type="button" data-bridge-versions aria-haspopup="dialog">All versions</button>';
@@ -722,6 +731,10 @@ function mountBridgeDownloads(doc = document) {
     if (!home) return;
     const { hidden } = home, focused = doc.activeElement === home;
     home.outerHTML = bridgeDownloadMarkup();
+    const launchHost=doc.querySelector("#landingBridgeLaunch");
+    const launchHelp=doc.querySelector("#landingBridgeLaunchHelp");
+    if(launchHost)launchHost.innerHTML=bridgeLaunchMarkup();
+    if(launchHelp)launchHelp.innerHTML=bridgeLaunchHelp();
     const updated = doc.querySelector("#landingBridge [data-bridge-download]");
     updated.hidden = hidden;
     if (focused) updated.focus({ preventScroll: true });
@@ -21224,7 +21237,8 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
   <p id="youtubeStatus" role="status">Checking which sources are available\u2026</p>
   <div class="youtube-setup" id="youtubeSetup" hidden>
    ${device === "frame" ? "<p>Steam Frame \xB7 ARM64. Install the Flatpak in Desktop Mode. See About Local Bridge below for the Dolphin and Discover steps.</p>" : ""}
-   <div class="youtube-setup-actions">${bridgeDownloadMarkup()}${build ? bridgeVersionsButton() : ""}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
+   <div class="youtube-setup-actions">${bridgeLaunchMarkup(os)}${bridgeDownloadMarkup()}${build ? bridgeVersionsButton() : ""}<button class="secondary" id="youtubeConnect" type="button">Check connection</button></div>
+   ${bridgeLaunchHelp(os)}
   </div>
   <details class="youtube-help youtube-about" id="youtubeAbout" hidden>
    <summary>About Local Bridge &amp; download</summary>
@@ -21357,6 +21371,7 @@ function mountBridgeHome(root, {
     return;
   }
   const connected = get("connected");
+  const launch=root.querySelector("#landingBridgeLaunch"), launchHelp=root.querySelector("#landingBridgeLaunchHelp");
   let state2 = "idle", busy2 = false, disposed = false, explicitSuccess = false, interval = null, controller = null;
   const write = (el, value) => {
     if (el.textContent !== value) el.textContent = value;
@@ -21372,6 +21387,8 @@ function mountBridgeHome(root, {
     const download = get("download");
     if (download) download.hidden = state2 === "connected";
     if (connected) connected.hidden = state2 !== "connected";
+    if(launch)launch.hidden=state2==="connected";
+    if(launchHelp)launchHelp.hidden=state2==="connected";
     write(button, state2 === "connected" ? "Check status" : "Check connection");
   };
   const idle = () => render("idle", "", disconnected);
