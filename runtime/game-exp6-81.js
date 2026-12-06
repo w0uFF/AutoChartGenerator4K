@@ -37503,7 +37503,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=767", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=768", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37731,6 +37731,7 @@ var libraryRatingsUnavailable = false;
 var ratings = makeLibraryRatings({
   onUpdate: () => {
     if (game) return;
+    if (tab === "multiplayer") $("groupSongSort")?.dispatchEvent(new Event("ratingsupdate"));
     if (tab === "free") renderFreeSortChange();
     else if (tab === "campaign") renderDifficultyRatings();
     else if (tab === "studio") studioLibrary.onRatings();
@@ -41781,7 +41782,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=767");
+  const { mountGroupBeta } = await import("../beta/quick/lobby-ui.mjs?v=768");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41898,7 +41899,22 @@ async function mountFourPlayerBeta() {
     profileSnapshot,
     chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
     closeProfile(){if(modal.open&&$("roomChooseProfileTitle"))closeModal();},
-    listTracks:listGroupTracks,getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
+    listTracks:listGroupTracks,
+    songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
+    sortSongs(catalog,query,scope,sort){
+      const rows=searchLibrary(catalog,{query,scope}), byStars=isDifficultySort(sort);
+      if(byStars)for(const {track} of rows)ratings.ensure(track);
+      const rating=track=>byStars&&!libraryRatingsUnavailable?libraryReferenceRating(track,ratings.get(track)?.ratings,true):null;
+      return sortLibraryRows(rows,sort,rating).map(({track})=>({
+        track, stars:rating(track)?.stars, pending:byStars&&ratings.get(track)?.pending
+      }));
+    },
+    songArtwork:drawArtwork,
+    songMeta(track,stars){
+      const chart=track.charts[libraryReferenceSlot(track)]??Object.values(track.charts)[0];
+      return [chart?.duration>0?fmt(chart.duration):"",chart?.bpm>0?Math.round(chart.bpm)+" BPM est.":"",Number.isFinite(stars)?starsLabel(stars):"",track.official?"Built-in":"Imported"].filter(Boolean).join(" · ");
+    },
+    getTrack:groupTrack,canEnter:()=>!game&&!busy&&!partyInfo&&!multiplayerRoom?.hasSession(),
     nickname:()=>playerName(store.settings.nickname),
     async pack(track){
       const audio=await studioSourceFile(track);

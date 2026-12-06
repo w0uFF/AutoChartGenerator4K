@@ -17,8 +17,9 @@ export function mountGroupBeta(bridge){
   const originalCreate=create.onclick;
   const legacyButton=el("legacyCreateRoom");
   if(legacyButton)legacyButton.onclick=event=>originalCreate?.call(create,event);
-  const shared=new URLSearchParams(location.hash.slice(1)).get("group")??"";
-  const sharedCodes=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/.test(shared)?shared.split(".").join(" / "):"";
+  const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+  let shared=new URLSearchParams(location.hash.slice(1)).get("group")??"";
+  let sharedCodes=groupCode.test(shared)?shared.split(".").join(" / "):"";
   if(sharedCodes){
     multiplayer.setAttribute("data-group-room-active","");
     panel.hidden=false;
@@ -96,29 +97,65 @@ export function mountGroupBeta(bridge){
       }).catch(error=>{if(session===epoch)emit(error.message);}).finally(()=>{if(session===epoch&&restoring===identity)restoring=null;});
     }
   }
-  let libraryKey="";
+  const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
+  let libraryKey="", scopeKey="";
+  function artwork(track){
+    const art=document.createElement("span");
+    art.className="group-song-art miniart";
+    art.setAttribute("aria-hidden","true");
+    art.textContent="♪";
+    const image=document.createElement("img");
+    image.className="mini-cover-image";
+    image.alt="";image.hidden=true;image.loading="lazy";image.decoding="async";
+    art.append(image);
+    if(track){
+      art.style.setProperty("--song-accent",track.color||"#b68e75");
+      bridge.songArtwork?.(art,image,track);
+    }
+    return art;
+  }
+  function changeFilters(){
+    library.scrollTop=0;
+    paint();
+  }
   function paintSongs(view,own,isHost){
     const rows=view.queue??[], canPick=view.phase==="lobby"&&own?.canPickSong;
-    const query=search.value.trim().normalize("NFC").toLocaleLowerCase();
-    const catalog=localLibrary();
-    const key=JSON.stringify([rows,canPick,isHost,packing,query,catalog.map(({id,title})=>[id,title])]);
-    if(key===libraryKey)return;
-    libraryKey=key;
+    const query=search.value.trim();
+    const scopes=[["all","All songs"],["built-in","Built-in"],["my-songs","My songs"],...(bridge.songScopes?.()??[])];
+    const nextScopeKey=JSON.stringify(scopes);
+    if(scopeFilter&&scopeKey!==nextScopeKey){
+      scopeKey=nextScopeKey;
+      const selected=scopeFilter.value;
+      scopeFilter.replaceChildren(...scopes.map(([value,label])=>new Option(label,value)));
+      if(scopes.some(([value])=>value===selected))scopeFilter.value=selected;
+    }
+    const scope=scopeFilter?.value||"all", sort=sortFilter?.value||"library";
     const inQueue=new Set(rows.map(row=>row.id));
     const localSourceIds=new Set([...queuedSources.entries()].filter(([id])=>inQueue.has(id)).map(([,track])=>track.sourceId));
-    const matches=catalog.filter(t=>!inQueue.has(t.id)&&!localSourceIds.has(t.id)&&
-       (t.title+" "+(t.subtitle??"")).normalize("NFC").toLocaleLowerCase().includes(query));
-    function songRow(name,actionNodes,highlight=false,sub="",leading=false){
+    const catalog=localLibrary().filter(t=>!inQueue.has(t.id)&&!localSourceIds.has(t.id));
+    const entries=bridge.sortSongs?.(catalog,query,scope,sort)??catalog.filter(t=>(t.title+" "+(t.subtitle??"")).toLowerCase().includes(query.toLowerCase())).map(track=>({track}));
+    const matches=entries.map(({track,stars})=>({track,meta:bridge.songMeta?.(track,stars)??(track.official?"Built-in":"Imported")}));
+    const estimating=entries.some(row=>row.pending);
+    const key=JSON.stringify([rows,canPick,isHost,packing,query,scope,sort,estimating,matches.map(({track,meta})=>[track.id,track.title,meta])]);
+    if(key===libraryKey)return;
+    libraryKey=key;
+    if(count)count.textContent=estimating?"Estimating difficulty…":matches.length+" of "+catalog.length;
+    function songRow(name,actionNodes,highlight=false,sub="",leading=false,track=null){
       const li=document.createElement("li"), copy=document.createElement("div"), strong=document.createElement("strong");
       strong.textContent=name;strong.title=name;copy.append(strong);
       if(sub){const tag=document.createElement("small");tag.textContent=sub;copy.append(tag);}
-      if(leading)li.append(...actionNodes,copy);else li.append(copy,...actionNodes);if(highlight)li.dataset.nextSong="";
+      if(leading)li.append(...actionNodes,artwork(track),copy);
+      else {
+        li.append(artwork(track),copy,...actionNodes);
+        if(highlight)li.dataset.nextSong="";
+      }
       return li;
     }
     function action(text,label,onClick,disabled=false){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.title=label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=onClick;return b;
     }
-    library.replaceChildren(...matches.map(t=>songRow(t.title,[action("+","Add "+t.title+" to playlist",async ()=>{
+    library.replaceChildren(...matches.map(({track:t,meta})=>{
+      const add=action("+","Add "+t.title+" to playlist",async ()=>{
       if(packing||!canPick)return;
       if(t.official){if(!coordinator?.editQueue("add",t.id))emit("The playlist could not be updated.");return;}
       if(!window.confirm("Share "+t.title+" with this private room when it plays? Only share music you have permission to share."))return;
@@ -137,19 +174,28 @@ export function mountGroupBeta(bridge){
         if(!coordinator?.editQueue("add",id,meta)){queuedSources.delete(id);queuedFiles.delete(id);emit("The playlist could not be updated.");}
       }catch(error){if(session===epoch)emit(error.message);}
       finally{if(session===epoch){packing=false;paint();}}
-    },!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT)],false,t.official?"":"Imported",true)));
+    },!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
+      const li=songRow(t.title,[add],false,meta,true,t);
+      li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
+      return li;
+    }));
     el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
-    el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query?"No matching songs.":"No more songs to add.";
+    el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query||scope!=="all"?"No matching songs.":"No more songs to add.";
     playlist.replaceChildren(...rows.map((row,i)=>{
       const controls=[];
       if(canPick&&isHost&&i>0)controls.push(action("↑","Move "+row.title+" up",()=>coordinator?.editQueue("up",row.id)));
       if(canPick&&isHost&&i<rows.length-1)controls.push(action("↓","Move "+row.title+" down",()=>coordinator?.editQueue("down",row.id)));
       if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
-      return songRow(row.title,controls,i===0,i===0?"Up next":"");
+      return songRow(row.title,controls,i===0,i===0?"Up next":"",resolveTrack(row.id));
     }));
     el("groupQueueEmpty").hidden=rows.length>0;
   }
-  search.oninput=()=>paint();
+  search.oninput=changeFilters;
+  if(scopeFilter)scopeFilter.onchange=changeFilters;
+  if(sortFilter){
+    sortFilter.onchange=changeFilters;
+    sortFilter.addEventListener("ratingsupdate",()=>{if(sortFilter.value==="hardest"||sortFilter.value==="easiest")paint();});
+  }
   ffa.onclick=()=>coordinator?.changeMode("ffa");
   coop.onclick=()=>coordinator?.changeMode("coop");
   const pickProfile=()=>bridge.chooseProfile?.(profile=>{
@@ -402,7 +448,7 @@ export function mountGroupBeta(bridge){
     transport=null;
     coordinator?.close();coordinator=null;
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
-    pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";trackNotice("");
+    pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
     localPick="";localRevision=null;rosterPaint="";openPlayer=null;shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=false;multiplayer.removeAttribute("data-group-room-active");
@@ -417,6 +463,36 @@ export function mountGroupBeta(bridge){
   el("groupLobbyCancel").onclick=()=>void disconnect();
   const back=el("roomJoin");
   back.addEventListener("click",()=>{if(!panel.hidden)void disconnect();}, {capture:true});
+  const inviteEntry=el("groupInviteEntry"), inviteInput=el("groupInviteInput"), inviteError=el("groupInviteError");
+  if(inviteEntry){
+    const tellInvite=message=>{
+      inviteError.hidden=!message;inviteError.textContent=message;
+      if(message)inviteInput.setAttribute("aria-invalid","true");else inviteInput.removeAttribute("aria-invalid");
+    };
+    inviteInput.oninput=()=>tellInvite("");
+    inviteEntry.onsubmit=event=>{
+      event.preventDefault();
+      if(opening||transport)return;
+      const value=inviteInput.value.trim();
+      let target;
+      try{target=new URL(value);}catch{}
+      const targetGroup=target?.origin===location.origin?new URLSearchParams(target.hash.slice(1)).get("group")??"":"";
+      if(!groupCode.test(targetGroup)){
+        tellInvite("Paste the full WuffBeat invite link. If you have a classic code, open Older two-player room below.");
+        inviteInput.focus();
+        return;
+      }
+      if(!bridge.canEnter()){tellInvite("Leave your current room before joining another.");return;}
+      tellInvite("");
+      shared=targetGroup;
+      sharedCodes=shared.split(".").join(" / ");
+      name.value=bridge.nickname();
+      const url=new URL(location.href);
+      url.hash=new URLSearchParams({group:shared}).toString();
+      history.replaceState(history.state,"",url);
+      void connect("join");
+    };
+  }
   form.onsubmit=e=>{e.preventDefault();void connect("join");};
   leave.onclick=()=>void disconnect();
   el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
