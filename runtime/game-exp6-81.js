@@ -8023,22 +8023,35 @@ function searchLibrary(tracks2, { query: query4 = "", scope: scope2 = "all" } = 
 }
 
 // src/studio-library-list.js
-function browseStudioLibrary(tracks2, query4 = "") {
-  return searchLibrary(tracks2, { query: query4 }).map(({ track }) => ({ track, slots: Object.keys(track.charts ?? {}).filter((key) => Boolean(track.charts[key])) })).filter(({ slots: slots4 }) => slots4.length);
-}
-function createStudioLibraryList(root, { difficultyName: difficultyName2, drawArtwork: drawArtwork2, onEdit, canRemove = () => false, onRemove = () => {
-} }) {
+function createStudioLibraryList(root, { difficultyName: difficultyName2, drawArtwork: drawArtwork2, onEdit, canRemove = () => false, onRemove = () => {} }) {
   const doc = root.ownerDocument;
-  const query4 = root.querySelector("#studioLibraryQuery"), results = root.querySelector("#studioLibraryRows");
-  const status = root.querySelector("#studioLibraryCount"), more = root.querySelector("#studioLibraryMore");
-  const clear = root.querySelector("#studioLibraryClear");
+  const toolbar = root.querySelector("#studioLibraryToolbar"), sortBar = toolbar.querySelector(".library-sort");
+  const sourceBar = toolbar.querySelector(".library-filters"), query = toolbar.querySelector("#studioLibraryQuery");
+  const results = root.querySelector("#studioLibraryRows"), status = root.querySelector("#studioLibraryCount");
+  const more = root.querySelector("#studioLibraryMore"), clear = toolbar.querySelector("#studioLibraryClear");
+  const sortHint = root.querySelector("#studioLibrarySortHint");
+  const directions = Object.fromEntries(Object.entries(sortDirections).map(([key, rule]) => [key, { ...rule, current: 0 }]));
+  const state = { query: "", scope: "all", sort: DEFAULT_LIBRARY_SORT };
   const pageSize = 24;
   let tracks2 = [], limit3 = pageSize;
+  const observeToolbar = new ResizeObserver(() => root.style.setProperty("--studio-toolbar-height", toolbar.offsetHeight + "px"));
+  observeToolbar.observe(toolbar);
   function render() {
-    const rows = browseStudioLibrary(tracks2, query4.value);
+    const buttons = sourceBar.querySelectorAll("[data-library-scope]");
+    for (const button of buttons) button.setAttribute("aria-pressed", String(state.scope === button.dataset.libraryScope));
+    syncLibrarySortButtons(sortBar, state.sort, directions);
+    const candidates = searchLibrary(tracks2, state).map((row) => ({
+      ...row, slots: Object.keys(row.track.charts ?? {}).filter((key) => Boolean(row.track.charts[key]))
+    })).filter(({ slots }) => slots.length);
+    const byDifficulty = isDifficultySort(state.sort);
+    if (byDifficulty) for (const { track } of candidates) ratings.ensure(track);
+    const rows = sortLibraryRows(candidates, state.sort, (track) => libraryRatingsUnavailable ? null : libraryReferenceRating(track, ratings.get(track)?.ratings, true));
     const batch = rows.slice(0, limit3);
-    clear.hidden = !query4.value;
-    status.textContent = rows.length ? batch.length < rows.length ? `Showing ${batch.length} of ${rows.length} songs` : `${rows.length} ${rows.length === 1 ? "song" : "songs"}` : query4.value.trim() ? "No songs match your search." : "No charts in your library yet.";
+    clear.hidden = !query.value;
+    sortHint.hidden = state.sort === DEFAULT_LIBRARY_SORT;
+    sortHint.textContent = byDifficulty ? libraryRatingsUnavailable ? "Star estimates unavailable. Library order is unchanged." : "Sorted by estimated Hard ★ (Expert if there is no Hard chart). Unrated songs stay last." :
+      state.sort === "newest" || state.sort === "oldest" ? "Songs without an import date stay last." : "Sorted by song title.";
+    status.textContent = rows.length ? batch.length < rows.length ? `Showing ${batch.length} of ${rows.length} songs` : `${rows.length} ${rows.length === 1 ? "song" : "songs"}` : state.query.trim() ? "No songs match your search." : state.scope === "my-songs" ? "Songs you import or create will appear here." : state.scope !== "all" ? "No charts match this filter." : "No charts in your library yet.";
     more.hidden = batch.length === rows.length;
     const fragment = doc.createDocumentFragment();
     for (const { track, slots: slots4 } of batch) {
@@ -8076,16 +8089,40 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
       }
       fragment.append(row);
     }
+    const focused = results.contains(doc.activeElement) ? doc.activeElement : null;
+    const focusID = focused?.closest("[data-studio-song]")?.dataset.studioSong;
+    const focusSlot = focused?.dataset.studioSlot;
     results.replaceChildren(fragment);
+    if (focusID) {
+      const row = [...results.children].find((item) => item.dataset.studioSong === focusID);
+      const button = focusSlot ? [...(row?.querySelectorAll("[data-studio-slot]") ?? [])].find((item) => item.dataset.studioSlot === focusSlot) : row?.querySelector(".studio-library-remove");
+      button?.focus({ preventScroll: true });
+    }
   }
-  query4.oninput = () => {
+  function refilter() {
     limit3 = pageSize;
     render();
+  }
+  query.oninput = () => {
+    state.query = query.value;
+    refilter();
   };
   clear.onclick = () => {
-    query4.value = "";
-    query4.focus({ preventScroll: true });
-    query4.oninput();
+    query.value = "";
+    query.focus({ preventScroll: true });
+    query.oninput();
+  };
+  sortBar.onclick = (event) => {
+    const button = event.target.closest("[data-sort-kind]");
+    if (!button) return;
+    state.sort = nextLibrarySort(state.sort, directions[button.dataset.sortKind]);
+    refilter();
+  };
+  sourceBar.onclick = (event) => {
+    const button = event.target.closest("[data-library-scope]");
+    if (!button) return;
+    state.scope = button.dataset.libraryScope;
+    refilter();
   };
   more.onclick = () => {
     const firstNew = limit3;
@@ -8093,10 +8130,16 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
     render();
     results.children[firstNew]?.querySelector("button")?.focus();
   };
-  return { render(next) {
-    tracks2 = next;
-    render();
-  }, focusSearch: () => query4.focus({ preventScroll: true }) };
+  return {
+    render(next) {
+      tracks2 = next;
+      renderOfficialFilters(sourceBar, results.id);
+      if (state.scope.startsWith("chapter:") && ![...sourceBar.querySelectorAll("[data-library-scope]")].some((button) => button.dataset.libraryScope === state.scope)) state.scope = "all";
+      render();
+    },
+    onRatings() { if (isDifficultySort(state.sort)) render(); },
+    focusSearch: () => { query.scrollIntoView({ block: "nearest" }); query.focus({ preventScroll: true }); }
+  };
 }
 
 // src/replay-scene.js
@@ -37124,6 +37167,7 @@ var ratings = makeLibraryRatings({
     if (game) return;
     if (tab === "free") renderFreeSortChange();
     else if (tab === "campaign") renderDifficultyRatings();
+    else if (tab === "studio") studioLibrary.onRatings();
   },
   onUnavailable: () => {
     libraryRatingsUnavailable = true;
@@ -37135,10 +37179,10 @@ var sortDirections = {
   difficulty: { choices: ["hardest", "easiest"], name: "Difficulty", order: ["Hardest first", "Easiest first"], arrows: ["\u2193", "\u2191"], current: 0 },
   title: { choices: ["title-az", "title-za"], name: "Title", order: ["A\u2013Z", "Z\u2013A"], arrows: ["\u2191", "\u2193"], current: 0 }
 };
-function syncSortButtons() {
-  for (const button of librarySort.querySelectorAll("button[data-sort-kind]")) {
-    const kind = button.dataset.sortKind, rule = sortDirections[kind];
-    const active = rule ? librarySearchState.sort === rule.choices[rule.current] : librarySearchState.sort === DEFAULT_LIBRARY_SORT;
+function syncLibrarySortButtons(root, sort, directions) {
+  for (const button of root.querySelectorAll("button[data-sort-kind]")) {
+    const kind = button.dataset.sortKind, rule = directions[kind];
+    const active = rule ? sort === rule.choices[rule.current] : sort === DEFAULT_LIBRARY_SORT;
     button.setAttribute("aria-pressed", String(active));
     if (!rule) continue;
     const direction = rule.order[rule.current];
@@ -37147,16 +37191,20 @@ function syncSortButtons() {
     button.title = active ? direction + " \xB7 Click to reverse" : direction;
   }
 }
+function syncSortButtons() {
+  syncLibrarySortButtons(librarySort, librarySearchState.sort, sortDirections);
+}
+function nextLibrarySort(current, rule) {
+  if (!rule) return DEFAULT_LIBRARY_SORT;
+  if (current === rule.choices[rule.current]) rule.current = 1 - rule.current;
+  return rule.choices[rule.current];
+}
 librarySort.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sort-kind]");
   if (!button || !librarySort.contains(button) || busy) return;
   const kind = button.dataset.sortKind, rule = sortDirections[kind];
   saveFreeScroll();
-  if (!rule) librarySearchState.sort = DEFAULT_LIBRARY_SORT;
-  else {
-    if (librarySearchState.sort === rule.choices[rule.current]) rule.current = 1 - rule.current;
-    librarySearchState.sort = rule.choices[rule.current];
-  }
+  librarySearchState.sort = nextLibrarySort(librarySearchState.sort, rule);
   syncSortButtons();
   renderFreeSortChange();
   saveFreeScroll();
@@ -37189,9 +37237,9 @@ sourceFilters.addEventListener("click", (event) => {
   librarySearchState.scope = button.dataset.libraryScope;
   renderFreeFilterChange();
 });
-function renderOfficialFilters() {
+function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList") {
   const chapters = publishedChapters(tracks);
-  const current = Array.from(sourceFilters.querySelectorAll("[data-official-chapter]"));
+  const current = Array.from(filterBar.querySelectorAll("[data-official-chapter]"));
   if (chapters.length === current.length && chapters.every((chapter, i) => current[i].dataset.officialChapter === chapter.id)) return;
   current.forEach((button) => button.remove());
   for (const chapter of chapters) {
@@ -37199,9 +37247,9 @@ function renderOfficialFilters() {
     button.type = "button";
     button.dataset.officialChapter = chapter.id;
     button.dataset.libraryScope = "chapter:" + chapter.id;
-    button.setAttribute("aria-controls", "trackList");
+    button.setAttribute("aria-controls", controlled);
     button.textContent = chapter.title;
-    sourceFilters.append(button);
+    filterBar.append(button);
   }
 }
 function renderMenu() {

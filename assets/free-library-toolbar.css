@@ -1,4 +1,4 @@
-#menu > #freeLibraryToolbar {
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) {
  display:grid;
  grid-template-columns:minmax(210px,1fr) minmax(0,2fr);
  align-items:center;
@@ -10,63 +10,63 @@
  border-radius:12px;
  background:var(--chrome-panel,#302623);
 }
-#menu #freeLibraryToolbar :is(.library-search-field,.library-filters){min-inline-size:0;}
-#menu #freeLibraryToolbar .library-filters button{
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) :is(.library-search-field,.library-filters){min-inline-size:0;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters button{
  min-block-size:44px;
  max-inline-size:100%;
  white-space:normal;
  overflow-wrap:anywhere;
 }
 @media (max-width:860px){
- #menu > #freeLibraryToolbar{grid-template-columns:minmax(0,1fr);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar){grid-template-columns:minmax(0,1fr);}
 }
 
-#menu > #freeLibraryToolbar:not([hidden]) {
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]) {
  position:sticky;inset-block-start:var(--quick-header-height,60px);z-index:10;
  grid-template-columns:minmax(200px,1.25fr) minmax(160px,.95fr) minmax(0,2.65fr);
  background:var(--chrome-panel,#302623);box-shadow:0 6px 12px #100a0740;
 }
-#menu #freeLibraryToolbar .library-sort {display:flex;align-items:center;gap:7px;min-width:0;}
-#menu #freeLibraryToolbar .library-sort > label {font-size:.84rem;font-weight:650;color:var(--chrome-muted,#dbc7b4);}
-#menu #freeLibraryToolbar .library-sort .pf-select {flex:1;min-width:0;}
-#menu #freeLibraryToolbar .library-filters {justify-content:flex-end;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort {display:flex;align-items:center;gap:7px;min-width:0;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort > label {font-size:.84rem;font-weight:650;color:var(--chrome-muted,#dbc7b4);}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort .pf-select {flex:1;min-width:0;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {justify-content:flex-end;}
 @media (max-width:1180px){
- #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(160px,.45fr);}
- #menu #freeLibraryToolbar .library-filters {grid-column:1/-1;justify-content:flex-start;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(160px,.45fr);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {grid-column:1/-1;justify-content:flex-start;}
 }
 @media (max-width:640px){
- #menu > #freeLibraryToolbar:not([hidden]){gap:6px;grid-template-columns:minmax(0,1fr) minmax(109px,.72fr);}
- #menu #freeLibraryToolbar .library-sort>label {
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]){gap:6px;grid-template-columns:minmax(0,1fr) minmax(109px,.72fr);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort>label {
   position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;
  }
- #menu #freeLibraryToolbar .library-sort .pf-select-trigger {min-height:44px;}
- #menu #freeLibraryToolbar .library-search-field {grid-template-columns:16px minmax(0,1fr) auto;gap:2px;padding-inline:5px 1px;}
- #menu #freeLibraryToolbar .library-search-field button:not([hidden]) {width:34px;}
- #menu #freeLibraryToolbar .library-search-field input::placeholder {font-size:.77rem;}
- #menu #freeLibraryToolbar .library-filters {gap:4px;}
- #menu #freeLibraryToolbar .library-filters button {min-block-size:32px;padding:4px 7px;font-size:.73rem;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort .pf-select-trigger {min-height:44px;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-search-field {grid-template-columns:16px minmax(0,1fr) auto;gap:2px;padding-inline:5px 1px;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-search-field button:not([hidden]) {width:34px;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-search-field input::placeholder {font-size:.77rem;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {gap:4px;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters button {min-block-size:32px;padding:4px 7px;font-size:.73rem;}
 }
 
-#menu #freeLibraryToolbar .library-sort {
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort {
  display:flex;flex-wrap:wrap;gap:4px;
 }
-#menu #freeLibraryToolbar .library-sort button {
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort button {
  min-height:40px;padding:4px 7px;white-space:nowrap;box-shadow:none;
  color:var(--chrome-muted,#dbc7b4);background:var(--chrome-well,#251c17);border:1px solid var(--chrome-line-strong,#765b49);
  border-radius:6px;font-size:.78rem;
 }
-#menu #freeLibraryToolbar .library-sort button[aria-pressed=true] {
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort button[aria-pressed=true] {
  color:var(--chrome-text,#fff1e6);border-color:var(--chrome-primary,#deaf88);background:var(--reading-selected,#4e3627);
 }
-#menu #freeLibraryToolbar .library-sort button span {color:var(--chrome-primary,#deaf88);padding-inline-start:1px;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort button span {color:var(--chrome-primary,#deaf88);padding-inline-start:1px;}
 @media (min-width:1181px) {
- #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(200px,1.05fr) minmax(265px,1.2fr) minmax(0,2fr);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]){grid-template-columns:minmax(200px,1.05fr) minmax(265px,1.2fr) minmax(0,2fr);}
 }
 @media (max-width:1180px){
- #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(265px,auto);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(265px,auto);}
 }
 @media (max-width:640px){
- #menu > #freeLibraryToolbar:not([hidden]){grid-template-columns:minmax(0,1fr);}
- #menu #freeLibraryToolbar .library-filters {grid-column:1;}
- #menu #freeLibraryToolbar .library-sort button {min-height:36px;font-size:.75rem;padding-inline:6px;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]){grid-template-columns:minmax(0,1fr);}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {grid-column:1;}
+ #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-sort button {min-height:36px;font-size:.75rem;padding-inline:6px;}
 }
