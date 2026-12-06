@@ -833,7 +833,7 @@ function mobileRenderScale(width, height, reduced) {
 }
 
 // src/lobby-song-list.js
-function songList(root, groups, { name, selected: selected2, artwork, onSelect, empty, resetScroll = false }) {
+function songList(root, groups, { name, selected: selected2, artwork, onSelect, onDoubleClick, empty, resetScroll = false }) {
   const doc = root.ownerDocument, scroll = resetScroll ? 0 : root.scrollTop;
   const active = root.contains(doc.activeElement) ? doc.activeElement.value : null;
   const fragment = doc.createDocumentFragment();
@@ -850,6 +850,10 @@ function songList(root, groups, { name, selected: selected2, artwork, onSelect, 
     if (label2) section.append(element("p", "lobby-library-group-label", label2));
     for (const song of songs) {
       const row = element("label", "lobby-library-row");
+      if (onDoubleClick) row.ondblclick = (event) => {
+        event.preventDefault();
+        onDoubleClick(song);
+      };
       const input = element("input");
       input.type = "radio";
       input.name = name;
@@ -5790,11 +5794,23 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       status("The host transfer timed out. Try again.");
     }, 8e3);
   }
-  let setlist = createMultiplayerSetlist(), setlistPeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
+  let setlist = createMultiplayerSetlist(), setlistPeer = false, guestRemovePeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
   let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null, nextLocalChoice = null;
   const otherRole = () => role === "host" ? "guest" : "host";
   const controller = () => leaderRole === "host" ? role : otherRole();
-  const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && (leaderRole === "host" || lobbyPolicy === "both");
+  const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && !continuation && (leaderRole === "host" || lobbyPolicy === "both");
+  function removeQueuedSong(id, requester = role) {
+    if (leaderRole !== "host" || roomBusy() || continuation) return false;
+    const entry = setlist.queue.find(item => item.id === id);
+    if (!entry || requester !== role && entry.owner !== requester) return false;
+    const next = removeSetlistTrack(setlist, id, { actor: role, leader: controller() });
+    if (next === setlist) return false;
+    setlist = next;
+    setlistSources.delete(id);
+    sendLobby("queue-remove", { id });
+    repaint();
+    return true;
+  }
   function repaintSetlist() {
     if (!q("roomSetlist")) return;
     q("roomSetlist").hidden = !connected() || !setlistPeer;
@@ -5803,27 +5819,25 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     q("roomSetlistPlay").hidden = leaderRole !== "host" || !setlist.queue.length;
     q("roomSetlistPlay").disabled = roomBusy() || Boolean(continuation);
     const items2 = setlist.queue.map((entry) => {
-      const row = document.createElement("li"), text3 = document.createElement("span");
-      text3.textContent = entry.title;
-      row.append(text3);
-      if (leaderRole === "host") {
+      const row = document.createElement("li"), content = document.createElement("div"), label = document.createElement("span");
+      content.className = "lobby-setlist-row";
+      label.textContent = entry.title;
+      content.append(label);
+      row.append(content);
+      if (leaderRole === "host" || guestRemovePeer && entry.owner === role) {
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "secondary";
-        remove.textContent = "Remove";
-        remove.setAttribute("aria-label", "Remove " + entry.title);
+        remove.className = "secondary lobby-setlist-remove";
+        remove.innerHTML = '<svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+        remove.setAttribute("aria-label", "Remove " + entry.title + " from playlist");
+        remove.title = "Remove from playlist";
         remove.disabled = roomBusy() || Boolean(continuation) || setlist.round?.track.id === entry.id;
-        remove.onclick = () => {
-          if (roomBusy()) return;
-          const next = removeSetlistTrack(setlist, entry.id, { actor: role, leader: controller() });
-          if (next !== setlist) {
-            setlist = next;
-            setlistSources.delete(entry.id);
-            sendLobby("queue-remove", { id: entry.id });
-            repaint();
-          }
-        };
-        row.append(remove);
+        remove.onclick = () => void action(() => {
+          if (roomBusy() || continuation || setlist.round?.track.id === entry.id) return;
+          if (leaderRole === "host") removeQueuedSong(entry.id);
+          else if (guestRemovePeer && entry.owner === role) sendLobby("queue-remove-request", { id: entry.id });
+        });
+        content.append(remove);
       }
       return row;
     });
@@ -5930,13 +5944,14 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   }
   function handleQueue(op, m) {
     if (op === "setlist-hello" || op === "setlist-ack") {
-      const first = !setlistPeer;
+      const changed = !setlistPeer || !guestRemovePeer && m.guestRemove === true;
       setlistPeer = true;
-      if (op === "setlist-hello") sendLobby("setlist-ack");
-      if (first) repaint();
+      guestRemovePeer ||= m.guestRemove === true;
+      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true });
+      if (changed) repaint();
       return true;
     }
-    if (!["queue-add", "queue-insert", "queue-remove", "queue-grant", "next-plan", "next-ready", "next-commit", "next-cancel"].includes(op)) return false;
+    if (!["queue-add", "queue-insert", "queue-remove", "queue-remove-request", "queue-remove-denied", "queue-grant", "next-plan", "next-ready", "next-commit", "next-cancel"].includes(op)) return false;
     if (!setlistPeer || !validId3(m.id)) return true;
     if ((op === "queue-add" || op === "queue-insert") && !roomBusy() && !continuation) {
       if (op === "queue-add" && (leaderRole !== "host" || lobbyPolicy !== "both") || op === "queue-insert" && leaderRole !== "guest") return true;
@@ -5948,6 +5963,11 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         if (op === "queue-add") sendLobby("queue-insert", { id: track.id, track });
         repaint();
       }
+    } else if (op === "queue-remove-request" && leaderRole === "host") {
+      const guest = otherRole(), ownEntry = setlist.queue.find(item => item.id === m.id && item.owner === guest);
+      if (ownEntry && !removeQueuedSong(ownEntry.id, guest)) sendLobby("queue-remove-denied", { id: ownEntry.id });
+    } else if (op === "queue-remove-denied" && leaderRole === "guest") {
+      if (setlist.queue.some(item => item.id === m.id && item.owner === role)) status("That song cannot be removed while a round is loading or playing.");
     } else if (op === "queue-remove" && leaderRole === "guest" && !continuation) {
       setlist = removeSetlistTrack(setlist, m.id, { actor: controller(), leader: controller() });
       setlistSources.delete(m.id);
@@ -6251,6 +6271,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     q("roomLibrary").replaceChildren();
     setlist = createMultiplayerSetlist();
     setlistPeer = false;
+    guestRemovePeer = false;
     setlistSources.clear();
     addingToSetlist = false;
     currentRound = null;
@@ -6670,7 +6691,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     availableSongs = listTracks();
     renderRoomSongs();
     updateControls();
-    sendLobby("setlist-hello");
+    sendLobby("setlist-hello", { guestRemove: true });
     sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
     if (!downloadPeer) downloadPeerTimer = setTimeout(() => {
       if (token === epoch && connected() && !downloadPeer) status("Both players need the latest WuffBeat version to share songs. Refresh the game, then reconnect.");
@@ -7003,6 +7024,14 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       artwork: trackThumbnail,
       resetScroll,
       empty: query4 ? "No songs match your search." : "No playable songs in your library.",
+      onDoubleClick: (track) => {
+        if (!allowQueue() || addingToSetlist || setlist.queue.length >= 24) return;
+        if (selectedSongId !== track.id) {
+          selectedSongId = track.id;
+          renderRoomDifficulty();
+        }
+        queueSelectedSong();
+      },
       onSelect: (track) => {
         selectedSongId = track.id;
         renderRoomDifficulty();
@@ -7147,9 +7176,9 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       cancelDownload();
     }
   });
-  if (q("roomSetlistAdd")) q("roomSetlistAdd").onclick = () => void action(async () => {
+  const queueSelectedSong = () => void action(async () => {
     const selected2 = selectedSong(), slot = q("roomPickDifficulty").value;
-    if (!allowQueue() || addingToSetlist || !roomDifficulties(selected2).includes(slot)) return;
+    if (!allowQueue() || addingToSetlist || setlist.queue.length >= 24 || !roomDifficulties(selected2).includes(slot)) return;
     addingToSetlist = true;
     repaint();
     const token = epoch;
@@ -7170,6 +7199,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         setlist = next;
         sendLobby("queue-insert", { id: entry.id, track: entry });
       } else sendLobby("queue-add", { id: entry.id, track: entry });
+      q("roomSetlist").open = true;
       status("Added to the playlist: " + entry.title + ".");
     } finally {
       if (token === epoch) {
@@ -7178,6 +7208,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       }
     }
   });
+  if (q("roomSetlistAdd")) q("roomSetlistAdd").onclick = queueSelectedSong;
   if (q("roomSetlistPlay")) q("roomSetlistPlay").onclick = () => void action(() => {
     const track = setlist.queue[0];
     if (!track || leaderRole !== "host" || roomBusy() || continuation) return;
