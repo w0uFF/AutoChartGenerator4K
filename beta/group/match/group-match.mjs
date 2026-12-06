@@ -1,3 +1,4 @@
+import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";
 export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
 const LIMIT = 1_000_000;
@@ -251,17 +252,19 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   }
   function launch(sync){
     if(pending!==sync)return;
-    const deadline=clock()+3500;
+    const timing=localTrack(track.id)?.charts?.[track.levels[0]]?.bpm;
+    const step=countdownStep(timing);
+    const deadline=clock()+Math.max(3500,step*3000+850);
     const roster=sync.roster.map(p=>({...p,difficulty:players.get(p.seat).difficulty}));
     for(const entry of roster){
       if(entry.seat===0)continue;
       const best=[...sync.guests.get(entry.seat).samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
       const offset=best[Math.floor(best.length/2)].offset;
-      wire(entry.seat,"start",{id:sync.id,revision,track:track.id,mode,roster,deadline:deadline+offset});
+      wire(entry.seat,"start",{id:sync.id,revision,track:track.id,mode,roster,deadline:deadline+offset,countdownStep:step});
     }
     timers.clearTimeout(sync.timer);
     pending=null;
-    beginRound(sync.id,track.id,roster,deadline,mode);
+    beginRound(sync.id,track.id,roster,deadline,mode,step);
     publish();
   }
   function startRoundFor(from){
@@ -283,7 +286,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if(view?.phase!=="lobby"||view.hostSeat!==seat||view.members.length<2||!view.members.every(p=>p.connected&&p.ready))return false;
     return wire(0,"launch",{revision:view.revision});
   }
-  function beginRound(id, song, roster, deadline, roundMode="ffa"){
+  function beginRound(id, song, roster, deadline, roundMode="ffa", step=1){
     round={id,song,roster,deadline,mode:roundMode,results:new Map(),lastProgress:new Map(),positions:new Map(),disconnected:new Set()};
     lastSent=-Infinity;
     if(host){
@@ -291,7 +294,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       const timeout=Math.min(3_600_000,Math.max(30_000,Number.isFinite(seconds)?seconds*1000+25_000:900_000));
       finishTimer=timers.setTimeout(()=>endRound(),Math.max(0,deadline-clock())+timeout);
     }
-    onStart({id,track:song,roster,deadline,seat,mode:roundMode});
+    onStart({id,track:song,roster,deadline,seat,mode:roundMode,countdownStep:step});
   }
   function acceptStart(m){
     if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster) ||
@@ -302,7 +305,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       return;
     }
     guestRound=m.id;
-    beginRound(m.id,m.track,m.roster,m.deadline,m.mode===view.mode&&m.mode==="coop"?"coop":"ffa");
+    beginRound(m.id,m.track,m.roster,m.deadline,m.mode===view.mode&&m.mode==="coop"?"coop":"ffa",validCountdownStep(m.countdownStep));
   }
   function relayProgress(from, value, id) {
     if (!host||id!==round?.id||!round.roster.some(p=>p.seat===from)||round.results.has(from)||round.disconnected.has(from)||!progressOk(value))return false;

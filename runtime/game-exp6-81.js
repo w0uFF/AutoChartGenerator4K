@@ -1,4 +1,4 @@
-import {countdownVoice, countdownLength, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=4";
+import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
 // src/options-window.js
@@ -28610,7 +28610,7 @@ function videoIntroSeconds({ replay = false, recording = false, preferred = 3 } 
 function drawVideoIntro(ctx2, { title: title2, difficulty, nickname, kind }, intro) {
   const left = Math.max(0, intro.remaining), total = Math.max(1, intro.total ?? 3);
   const progress = intro.preparing ? 0 : Math.max(0, Math.min(1, 1 - left / total));
-  const seconds = Math.ceil(left);
+  const seconds = Math.ceil(left / validCountdownStep(intro.step));
   panel(ctx2, 154, 96, 972, 528, "#241929f4", "#785774");
   ctx2.textAlign = "center";
   ctx2.textBaseline = "middle";
@@ -30988,10 +30988,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        ${timingCalibrationMarkup}
-       <label class="settingrow"><span class="settings-label">Solo start countdown</span><select id="optCountdown">${Array.from({ length: 10 }, (_, i) => `<option value="${i+1}">${i+1} second${i ? "s" : ""}</option>`).join("")}</select></label>
+       <label class="settingrow"><span class="settings-label">Solo countdown length</span><select id="optCountdown">${Array.from({ length: 10 }, (_, i) => `<option value="${i+1}">${i+1} count${i ? "s" : ""}</option>`).join("")}</select></label>
        <label class="settingrow"><span class="settings-label">Countdown voice</span><select id="optCountdownVoice"><option value="1">Voice 1</option><option value="2">Voice 2</option><option value="3">Voice 3</option><option value="4">Voice 4 (default)</option><option value="off">Off</option></select></label>
        <button class="secondary" type="button" id="optCountdownListen">Preview countdown</button>
-       <p id="countdownVoiceStatus" class="muted" role="status">Voices use the gameplay effects volume. Multiplayer keeps a shared start.</p>
+       <p id="countdownVoiceStatus" class="muted" role="status">Matches the song tempo. Voices use the gameplay effects volume. Multiplayer keeps a shared start.</p>
       </div>
      `)}
      ${settingsPane(3, `
@@ -31188,9 +31188,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         cancelCountdownPreview?.();
         const choice = countdownVoice(el("optCountdownVoice").value);
         const seconds = countdownLength(Number(el("optCountdown").value));
+        const previewTrack = previewTrackForBanner();
+        const step = countdownStep(game?.chart?.bpm ?? selected?.charts?.[diff]?.bpm ?? previewTrack?.charts?.[roomDifficulties(previewTrack)[0]]?.bpm);
         const status = el("countdownVoiceStatus");
         const volume = soundOptions.read().gameVolume;
-        const help = "Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
+        const help = "Matches the song tempo. Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
         const current = () => status.isConnected && ticket === countdownPreviewId && modal2.open;
         const audible = choice !== "off" && volume > 0;
         let context = null, buffer = null;
@@ -31203,14 +31205,14 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         }
         if (!current()) return;
         const audio = audible && context?.state === "running";
-        const at = audio ? context.currentTime + seconds + .06 : null;
-        const stopAudio = audio ? playCountdownVoice(context, buffer, { at, seconds, volume }) : () => {};
+        const at = audio ? context.currentTime + seconds * step + .06 : null;
+        const stopAudio = audio ? playCountdownVoice(context, buffer, { at, seconds, volume, step }) : () => {};
         const stopChime = audio ? playStartChime(context, at, volume) : () => {};
-        const end = performance.now() + seconds * 1000;
+        const end = performance.now() + seconds * step * 1000;
         let frameId;
         const tick = () => {
           if (!current()) return;
-          const left = Math.min(seconds, Math.ceil(audio ? at - context.currentTime : (end - performance.now()) / 1000));
+          const left = Math.min(seconds, Math.ceil((audio ? at - context.currentTime : (end - performance.now()) / 1000) / step));
           const sinceStart = audio ? context.currentTime - at : (performance.now() - end) / 1000;
           if (sinceStart >= .55) {
             status.textContent = audible && !buffer ? "The voice could not be played. Try again." : help;
@@ -34277,7 +34279,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=816", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=818", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36308,7 +36310,7 @@ function prepareImage(url) {
 }
 function armCountdown(g, at, seconds, chime = true) {
   g.cancelCountdownVoice?.();
-  const stopVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume });
+  const stopVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume, step: g.countdownStep });
   const stopChime = chime && g.countdownSoundOn ? playStartChime(g.clock.ctx, at, g.countdownVolume) : () => {};
   g.cancelCountdownVoice = () => { stopVoice(); stopChime(); };
 }
@@ -36318,7 +36320,7 @@ async function warmPlayfield(g, audio, deadline) {
   g.stage.draw(g.engine.notes, at, g.liveScrollSpeed, g.pressed, keys, g.engine.holds, g.beatGuides);
   g.group?.board?.draw(-1);
   // Avoid advancing the chart, phase, or audio clock. Extra asset work must not move the LAN/online deadline.
-  const budget = deadline == null ? 850 : Math.min(850, Math.max(0, deadline - performance.now() - 1500));
+  const budget = deadline == null ? 850 : Math.min(850, Math.max(0, deadline - performance.now() - Math.max(1500, 3 * g.countdownStep * 1000 - 100)));
   if (budget <= 0 || document.hidden) return;
   const assets = [];
   if (audio) assets.push(audio);
@@ -36475,6 +36477,7 @@ async function start(options2 = {}) {
       engine: new JudgeEngine(chart, { modifier, holdScoring: prefs.holdScoring, emptyPressScoring: prefs.emptyPressScoring }),
       clock,
       countdownVoice: null,
+      countdownStep: group ? validCountdownStep(group.countdownStep) : countdownStep(chart.bpm),
       countdownSoundOn: countdownChoice !== "off",
       countdownVolume: store.settings.soundFx.gameVolume,
       stage,
@@ -36663,12 +36666,13 @@ async function start(options2 = {}) {
         } else {
           current.video = video;
           if (document.hidden || !document.hasFocus()) throw Error("Keep this tab visible and focused to record.");
-          const lead2 = online ? -clock.now() : videoIntroSeconds({ replay: Boolean(replay), recording: true, preferred: store.settings.countdown });
+          const introCount = videoIntroSeconds({ replay: Boolean(replay), recording: true, preferred: store.settings.countdown });
+          const lead2 = online ? -clock.now() : introCount * current.countdownStep;
           if (online && lead2 < 0.25) throw Error("Recording could not start before the match. You can export the replay from History.");
           current.videoLead = lead2;
           set("videoProgress", "Starting recorder\u2026");
-          const card = { intro: { remaining: lead2, total: lead2 } };
-          set("countdown", Math.ceil(lead2));
+          const card = { intro: { remaining: lead2, total: lead2, step: current.countdownStep } };
+          set("countdown", Math.ceil(lead2 / current.countdownStep));
           current.stage.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           current.recordingStage?.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           if (online) online.stage?.draw(performance.now(), -lead2);
@@ -36709,14 +36713,15 @@ async function start(options2 = {}) {
     if (online || group) {
       const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
       if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
-      current.countdownLead = Math.max(1, Math.min(3, Math.floor(remaining+.03)));
+      current.countdownLead = 3;
       clock.start(-remaining);
       armCountdown(current, clock.anchor, current.countdownLead);
       frame();
       if (autoVideo) void prepareVideo();
       return;
     }
-    clock.start(-lead);
+    current.countdownLead = lead;
+    clock.start(-lead * current.countdownStep);
     armCountdown(current, clock.anchor, lead);
     if (!videoFormat && settingsModal.open) {
       pause(false, { showMenu: false });
@@ -36930,7 +36935,7 @@ function frame() {
   }
   g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const displayTime = g.countdownLead ?? 10;
-  const count2 = now < 0 ? -now > displayTime + .025 ? "" : String(Math.min(g.replay ? REPLAY_COUNTDOWN : displayTime, Math.ceil(-now))) :
+  const count2 = now < 0 ? -now > displayTime * g.countdownStep + .025 ? "" : String(Math.min(displayTime, Math.ceil(-now / g.countdownStep))) :
     now < (g.countdownGoUntil ?? .55) ? "GO" : "";
   textIfChanged($("countdown"), count2);
   const refreshHud = !g.mobileRender || g.video || g.hudPaintAt == null || now - g.hudPaintAt >= 0.065;
@@ -36992,7 +36997,7 @@ function frame() {
           pressed: g.pressed,
           time: now,
           duration,
-          intro: now < 0 ? { remaining: -now, total: g.videoLead } : null,
+          intro: now < 0 ? { remaining: -now, total: g.videoLead, step: g.countdownStep } : null,
           direction: g.appearance.direction,
           judgment: g.liveJudgment
         });
@@ -37157,7 +37162,7 @@ function showPauseMenu(g) {
     <small id="pauseDifficultyHint">Restart to apply the selected difficulty.</small>
   </div>` : "";
   modalOpen(`${pauseMenuHeader(g.replay ? "REPLAY PAUSED" : "SESSION PAUSED", "Take a moment.")}
-  <p>${g.replay ? "Replay resumes after a three-second countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
+  <p>${g.replay ? "Replay resumes after a three-count countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
   ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p>${difficultyControl}<div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: () => restart($("pauseDifficulty")?.value), quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);
   $("pauseSkinNotice").hidden = !g.liveSkinNotice;
@@ -37235,15 +37240,16 @@ function resume() {
   if (!g || !g.paused || g.ended || g.resumeDeadline != null) return;
   closeModal();
   const resumeCount = g.replay ? REPLAY_COUNTDOWN : countdownLength(store.settings.countdown);
-  g.resumeDeadline = performance.now() + resumeCount * 1e3;
-  armCountdown(g, g.clock.ctx.currentTime + resumeCount, resumeCount, false);
+  const slot = g.countdownStep;
+  g.resumeDeadline = performance.now() + resumeCount * slot * 1e3;
+  armCountdown(g, g.clock.ctx.currentTime + resumeCount * slot, resumeCount, false);
   const tick = (now) => {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
     const left = g.resumeDeadline - now;
     const t = g.clock.position + g.prefs.offset / 1e3, keys3 = g.controllerLabels ?? g.prefs.keys.map(keyName);
     if (left > 0) {
-      const count2 = Math.ceil(left / 1e3);
+      const count2 = Math.ceil(left / (slot * 1e3));
       if ($("countdown").textContent !== String(count2)) set("countdown", count2);
       g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
       drawStageDog(g, g.clock.position, -left / 1e3);
@@ -38707,7 +38713,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=815");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=818");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
