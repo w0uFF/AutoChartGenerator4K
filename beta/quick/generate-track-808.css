@@ -1,0 +1,42 @@
+#groupGenerateTrack:not([hidden]) {
+  position:relative;
+  display:grid;
+  place-items:center;
+  inline-size:100%;
+  min-block-size:48px;
+  padding:0;
+  overflow:hidden;
+  border:0;
+  border-radius:8px;
+  background:#2b201e;
+  color:#f6eadb;
+  isolation:isolate;
+}
+#groupGenerateTrack img {display:block;inline-size:100%;block-size:auto}
+#groupGenerateTrack::after {
+  content:"";
+  position:absolute;
+  inset:1px;
+  border-radius:inherit;
+  pointer-events:none;
+  transition:box-shadow 110ms ease;
+}
+#groupGenerateTrack:not(:disabled):hover::after {
+  box-shadow:inset 0 0 0 1px #e6bf84a0, inset 0 0 16px #f4c38a20;
+}
+#groupGenerateTrack:not(:disabled):active::after {
+  box-shadow:inset 0 0 0 1px #edc38e, inset 0 0 16px #110c0980;
+}
+#groupGenerateTrack:focus-visible {
+  outline:2px solid #edc38e;
+  outline-offset:3px;
+}
+#groupGenerateTrack[hidden],#roomMapAudioRow[hidden] {display:none!important}
+#roomMapAudioRow:not([hidden]) {display:grid;gap:.3rem}
+[data-song-file-drag="multiplayer"] #groupGenerateTrack:not([hidden]) {
+  outline:2px dashed #e6be88;
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #groupGenerateTrack::after {transition:none}
+}
