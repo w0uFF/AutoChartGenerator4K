@@ -1025,9 +1025,9 @@ function modifierCardChoice(id, card) {
 function modifierPercent(p) {
   return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`;
 }
-function mountModifierCards(root, { solo = false, change } = {}) {
+function mountModifierCards(root, { solo = false, change, totalsHost = null } = {}) {
   if (!root) return { update() {} };
-  const totals = root.querySelector(".modifier-totals"), summary = root.querySelector("[data-mod-summary]"),
+  const totals = totalsHost ?? root.querySelector(".modifier-totals"), summary = root.querySelector("[data-mod-summary]"),
     foot = root.querySelector(".modifier-foot"), groups = root.querySelector(".modifier-groups");
   let state = {};
   const cards = new Map();
@@ -5665,7 +5665,7 @@ function createRoomTrackExchange(channel, { role, party = false, canOffer = () =
 // src/multiplayer-room.js
 function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = () => [], packTrack, findRoomTrack, prepareMatch, startMatch, onPeerResult, onPeerProgress, onPeerReplay, onPeerDisconnect, onPeerAbort, onPartyChange, onPartyNotice, onLobbyMode, getTrackCover = async () => null, trackThumbnail = () => "", onMapChosen, onNextSong, canContinueCampaign = () => false, getNickname = () => "" } = {}) {
   const q = (id) => root.querySelector("#" + id);
-  const roomModifiers = mountModifierCards(q("roomGameplayModifiers"), { change(next) {
+  const roomModifiers = mountModifierCards(q("roomGameplayModifiers"), { totalsHost: q("roomModifierTotals"), change(next) {
     if (match && map && !roomBusy()) match.configureModifier?.(next);
   } });
   let peer = null, exchange = null, epoch = 0, role = null, match = null, map = null, prepared = null, opponent = null;
