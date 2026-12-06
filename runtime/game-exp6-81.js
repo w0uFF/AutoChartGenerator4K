@@ -34885,7 +34885,10 @@ var stageDogStudioMarkup = `
  <div class="dog-studio">
   <header class="dog-studio-head">
    <div><h4>Stage Dogs</h4><p>Choose your default Stage Dog. Campaign profiles have their own companion.</p></div>
-   <label class="dog-toggle"><span>Show dogs</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch"></label>
+   <div class="dog-gameplay-toggle">
+    <label class="dog-toggle"><span>Show dogs during gameplay</span><input id="dogStudioEnabled" type="checkbox" class="settings-switch" aria-describedby="dogStudioEnabledHelp"></label>
+    <p id="dogStudioEnabledHelp">The preview stays available when this is off.</p>
+   </div>
   </header>
   <div class="dog-studio-body">
   <div class="dog-roster" role="group" aria-label="Choose your dog">
@@ -34931,6 +34934,7 @@ function mountStageDogStudio(root, dialog) {
   const miss = by("dogStudioMiss"), tumble = by("dogStudioTumble"), sizeSlider = by("dogStudioSize"), sizeValue = by("dogStudioSizeValue");
   let size = DEFAULT_STAGE_DOG_SIZE;
   let dog = "beauceron", randomPreview = "beauceron", raf = 0, active = false, source = null, dance = null, point = normalizeStageDogPosition(), missAt = -Infinity, reactionTier = 1;
+  const canAnimatePreview = () => (!enabled.checked || !still.checked) && !stageDogReducedMotion.matches;
   function paintChoice() {
     sizeSlider.value = size;
     sizeValue.value = size + "%";
@@ -34939,10 +34943,9 @@ function mountStageDogStudio(root, dialog) {
     const previewDog = dog === "random" ? randomPreview : dog;
     if (sprite.dataset.dog !== previewDog) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
     sprite.dataset.dog = previewDog;
-    if (enabled.checked && !still.checked && !stageDogReducedMotion.matches) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); primeStageDogStance(previewDog); }
-    sprite.hidden = !enabled.checked;
+    if (canAnimatePreview()) { primeStageDogReaction(previewDog); primeStageDogTumble(previewDog); primeStageDogFlow(previewDog); primeStageDogStance(previewDog); }
     still.disabled = !enabled.checked;
-    miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
+    miss.disabled = tumble.disabled = !canAnimatePreview();
     sprite.style.setProperty("--dog-x", "73%");
     sprite.style.setProperty("--dog-y", "45%");
   }
@@ -34971,7 +34974,7 @@ function mountStageDogStudio(root, dialog) {
     explainDisabledDogControl(shuffle,audioReason,audioHint);
     paintDogControlReason(audioHint,audioReason);
     let col = 0, bar = -1;
-    if (playing && track && enabled.checked && !still.checked && !stageDogReducedMotion.matches && !document.hidden) {
+    if (playing && track && canAnimatePreview() && !document.hidden) {
       if (source !== clock || dance?.track !== track) {
         source = clock;
         const chart = g?.chart ?? track.charts?.normal ?? track.charts?.hard ?? Object.values(track.charts ?? {})[0];
@@ -34979,9 +34982,9 @@ function mountStageDogStudio(root, dialog) {
       }
       ({ col, bar } = stageDogCue(dance, clock.now()));
     }
-    miss.disabled = tumble.disabled = !enabled.checked || still.checked || stageDogReducedMotion.matches;
-    const motionReason = !enabled.checked ? "Turn on Show dogs to preview reactions." : still.checked ? "Turn off Keep dogs still to preview reactions." :
-      stageDogReducedMotion.matches ? "Your device’s reduced-motion preference disables animated reactions." : "";
+    miss.disabled = tumble.disabled = !canAnimatePreview();
+    const motionReason = stageDogReducedMotion.matches ? "Your device’s reduced-motion preference disables animated reactions." :
+      enabled.checked && still.checked ? "Turn off Keep dogs still to preview reactions." : "";
     const motionHint = by("dogMotionReason");
     explainDisabledDogControl(miss,motionReason,motionHint);
     explainDisabledDogControl(tumble,motionReason,motionHint);
@@ -36760,7 +36763,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=734", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=739", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
