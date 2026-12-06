@@ -35624,14 +35624,14 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
     return;
   }
   if (sprite.hasAttribute("data-idle")) delete sprite.dataset.idle;
-  const full = ["beauceron", "malinois", "beagle", "collie", "staffie"].includes(id), phrase = bar + variation;
-  const extra = full ? 4 : 2, phase = phrase % 8;
-  const rear = bar >= 0 && full && (phase === 3 || phase === 6);
-  const opposite = id === "collie" ? 2 : 3;
-  let row = bar < 0 ? 0 : full ? phase === 2 ? 1 : phase === 4 ? opposite : 0 : phrase % 4 === 3 ? 1 : 0;
-  if (bar >= 0 && accent && phrase % 2 === 1) row = full ? opposite : 1;
-  if (bar >= 0 && (phase === 1 || !full && phase === 6)) row = extra;
-  if (rear) row = id === "collie" ? 3 : 2;
+  const full = stageDogHasFullChoreo(id);
+  const extra = full ? 4 : 2, phase = (bar + variation) % 12;
+  // Hold a facing for the full measure; musical accents only vary front-facing steps.
+  const row = bar < 0 ? 0
+    : phase === 1 ? 1
+    : phase === 7 ? full ? (id === "collie" ? 2 : 3) : 1
+    : phase === 10 && full ? (id === "collie" ? 3 : 2)
+    : phase === 4 || phase === 9 && accent ? extra : 0;
   // Older profile poses with shut eyes are omitted so the face does not flicker on the beat.
   const profile = row === 1 || full && (id === "collie" ? row === 2 : row === 3);
   if (profile) {
