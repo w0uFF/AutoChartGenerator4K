@@ -569,6 +569,7 @@ export function mountGroupBeta(bridge){
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
     rosterPaint=rosterKey;openPlayer=null;
+    const showActionColumn=isHost&&isLobby&&rows.some(player=>player.connected&&player.seat!==seat);
     rosterList.replaceChildren(...rows.map(p=>{
       const li=document.createElement("li"), label=document.createElement("strong"), badge=document.createElement("small");
       const host=(view.hostSeat??0)===p.seat;
@@ -579,7 +580,8 @@ export function mountGroupBeta(bridge){
         icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.classList.add("group-host-crown");
         crown.setAttribute("d","m2 6 5 4 5-6 5 6 5-4-3 12H5z");icon.append(crown);
         const hostLabel=document.createElement("span");hostLabel.className="group-sr-only";hostLabel.textContent="Host: ";
-        li.append(icon);label.append(hostLabel);
+        if(showActionColumn)li.append(icon);else label.append(icon);
+        label.append(hostLabel);
       }
       label.append(p.name+(p.seat===seat?" (you)":""));
       badge.textContent=!p.connected?"Connecting":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
