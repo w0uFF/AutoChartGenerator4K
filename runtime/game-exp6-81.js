@@ -27430,11 +27430,15 @@ async function query3(mode, operation) {
     tx.onabort = () => reject(tx.error ?? request3.error ?? new Error("Local storage transaction aborted."));
   });
 }
-function updateSong(id, patch, { create = false } = {}) {
+function updateSong(id, patch, { create = false, keepExisting = false } = {}) {
   return database5().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(TABLE2, "readwrite"), store2 = tx.objectStore(TABLE2), read = store2.get(id);
-    let writeError;
+    let writeError, existing;
     read.onsuccess = () => {
+      if (keepExisting && read.result) {
+        existing = read.result;
+        return;
+      }
       if (!read.result && !create) {
         tx.abort();
         return;
@@ -27446,11 +27450,11 @@ function updateSong(id, patch, { create = false } = {}) {
         tx.abort();
       }
     };
-    tx.oncomplete = resolve;
+    tx.oncomplete = () => resolve(existing);
     tx.onabort = () => reject(writeError ?? tx.error ?? Error("Local song no longer exists."));
   }));
 }
-function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt, customTitle }, file) {
+function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt, customTitle }, file, { keepExisting = false } = {}) {
   return updateSong(id, {
     ...cleanImportedSongTitle(customTitle) ? { customTitle: cleanImportedSongTitle(customTitle) } : {},
     title: title2,
@@ -27464,7 +27468,7 @@ function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, s
     ...source2 === "osu" || source2 === "native" ? { subtitle, osuDifficulties, chartNames } : {},
     ...sourceArtwork === void 0 ? {} : { sourceArtwork },
     ...artworkOverride === void 0 ? {} : { artworkOverride }
-  }, { create: true });
+  }, { create: true, keepExisting });
 }
 var saveSongArtwork = (id, patch) => updateSong(id, patch);
 async function removeSongs(ids3) {
@@ -38495,7 +38499,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=802");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=804");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -38520,6 +38524,47 @@ async function mountFourPlayerBeta() {
     }
     return null;
   }
+  const roomLibraryWrites = new Map();
+  function saveRoomLibraryTrack(candidate, file) {
+    const earlier = custom.find(track => track.id === candidate.id && track.persisted);
+    if (earlier) return Promise.resolve(earlier);
+    if (roomLibraryWrites.has(candidate.id)) return roomLibraryWrites.get(candidate.id);
+    const task = (async () => {
+      const row = {...candidate,sourceFile:file,addedAt:candidate.addedAt??Date.now(),imported:true,official:false,artScanned:true};
+      try {
+        const existing = await saveSong(row,file,{keepExisting:true});
+        if(existing){
+          const {file:storedFile,...saved}=existing;
+          Object.assign(row,saved);
+          row.title=cleanImportedSongTitle(saved.customTitle)||saved.title||row.title;
+        }
+        row.persisted=true;
+        delete row.sourceFile;
+        delete row.saveIssue;
+      } catch(error) {
+        row.persisted=false;
+        row.saveIssue=localSaveIssue(error);
+      }
+      const current=custom.find(track=>track.id===row.id);
+      if(current?.persisted)return current;
+      if(current)Object.assign(current,row);
+      else custom.push(row);
+      $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
+      if(tab==="free"&&!game&&!busy)renderMenu();
+      else if(tab==="studio"&&!game&&!busy)renderStudioLauncher();
+      return current??row;
+    })().finally(()=>roomLibraryWrites.delete(candidate.id));
+    roomLibraryWrites.set(candidate.id,task);
+    return task;
+  }
+  async function keepRoomDownload(track, meta) {
+    if(track.sourceId)return track;
+    const id="native-room-"+await digest(encode.encode(meta.audioKey+":"+meta.setKey));
+    const charts=Object.fromEntries(DIFF.map(level=>[level,track.charts[level]??blankStudioChart(track.duration)]));
+    const local=await saveRoomLibraryTrack({id,title:track.title,color:track.color,
+      charts,chartNames:track.chartNames,subtitle:track.subtitle,source:"native",artworkOverride:track.artworkOverride},track.duelAudio);
+    return {...track,sourceId:local.id,roomSaveIssue:local.saveIssue};
+  }
   function openRoomGenerator({valid,onTrack}){
     if(game||busy||modal.open||settingsModal.open||!valid())return;
     let inputFile=null, thumbnail=null, source="file", draftTitle="", generated=null;
@@ -38528,7 +38573,7 @@ async function mountFourPlayerBeta() {
       if(!permitted()){closeModal();return;}
       modalOpen(`<section class="group-generate-dialog">
         <span class="eyebrow">MULTIPLAYER · AUTO CHARTS</span><h2 id="roomGenerateTitle">Generate a map</h2>
-        <p>Generate four 4-key difficulties without leaving the room.</p>
+        <p>Generate four 4-key difficulties, save the song to your library, and add it to the room.</p>
         <label for="roomGenerateFile">Audio file</label>
         <input id="roomGenerateFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4,.webm">
         <button class="secondary" type="button" id="roomGenerateLink">YouTube or SoundCloud · WuffBridge</button>
@@ -38593,12 +38638,15 @@ async function mountFourPlayerBeta() {
             generated={id,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
               sourceFile:file,imported:true,official:false,source,embeddedArtwork,sourceArtwork};
           }
-          progress.textContent="Adding the song to the room playlist…";
-          const queued=await onTrack(generated,active);
+          progress.textContent="Saving the song to your library…";
+          const local=await saveRoomLibraryTrack(generated,file);
           if(!active())return;
-          if(!queued)throw Error("Couldn’t add the song. Check your permissions and playlist space.");
-          if(!custom.some(track=>track.id===generated.id))custom.push({...generated,addedAt:Date.now(),artScanned:true});
+          progress.textContent="Adding the song to the room playlist…";
+          const queued=await onTrack(local,active);
+          if(!active())return;
+          if(!queued)throw Error(local.persisted?"Saved to your library, but the room playlist could not be updated.":"Couldn’t add the song. Check your permissions and playlist space.");
           closeModal();
+          toast(local.persisted?"Saved to your library and added to the room.":"Added to the room, but not saved permanently. "+local.saveIssue);
         }catch(error2){
           if(!active())return;
           if(!permitted()){closeModal();toast(error2?.message||"The room is no longer accepting songs.");return;}
@@ -38718,7 +38766,7 @@ async function mountFourPlayerBeta() {
       roomTrackMetadata(file);
       return {file,levels,audioKey:await roomAudioKey(audio),setKey:await roomChartSetKey(track)};
     },
-    unpack:unpackGroupTrack,findLocal:findLocalGroupTrack,
+    unpack:unpackGroupTrack,findLocal:findLocalGroupTrack,keepDownload:keepRoomDownload,
     async prepare(track,slot){
       if(!track?.charts[slot]?.notes?.length)throw Error("Download the song and select an available difficulty.");
       const [,buffer]=await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);

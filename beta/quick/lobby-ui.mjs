@@ -150,6 +150,19 @@ export function mountGroupBeta(bridge){
     downloaded.set(id,track);
   }
   const trackNotice=(message,canRetry=false)=>{share.textContent=message;retry.hidden=!canRetry;};
+  function keepDownloaded(meta,track,preview=false){
+    const session=epoch;
+    const ready=saved=>{
+      if(session!==epoch)return;
+      setDownloaded(meta,saved);
+      if(saved.roomSaveIssue)bridge.notify?.("Song available in this session, but not saved. "+saved.roomSaveIssue);
+      if(preview&&meta.key===previewKey){previewRequested=false;previewOffer=null;previewMessage="";paint();}
+      if(!preview&&activeKey===meta.key){trackNotice("");paint();}
+    };
+    void Promise.resolve().then(()=>bridge.keepDownload?.(track,meta)??track).then(ready,()=>{
+      ready({...track,roomSaveIssue:"This browser could not save the song."});
+    });
+  }
   function showOffer(offer){
     pendingDownload=offer;
     el("groupDownloadTitle").textContent=offer.meta.title;
@@ -231,7 +244,7 @@ export function mountGroupBeta(bridge){
     const missing=Boolean(preview?.import&&!track);
     audioLoad.hidden=!visible||!missing||previewRequested;
     audioLoad.textContent=previewOffer?"Download to listen ("+Math.max(.1,preview.import.size/1048576).toFixed(1)+" MiB)":"Request audio preview";
-    audioOffer.textContent=visible&&missing?(previewMessage||"This imported song is not on your device yet."):"";
+    audioOffer.textContent=visible&&missing?(previewMessage||"Download to listen and save this song to your library."):"";
     audioOffer.hidden=!audioOffer.textContent;
     if(visible&&identity&&preview.owner===seat&&previewTransfer){
       const file=queuedFiles.get(preview.id), round=epoch;
@@ -787,7 +800,7 @@ export function mountGroupBeta(bridge){
       inspect:(blob,meta)=>bridge.unpack(blob,meta),
       resolveLocal:meta=>bridge.findLocal(meta),
       onOffer:showOffer,
-      onReady({meta,track}){setDownloaded(meta,track);if(activeKey===meta.key){trackNotice("");paint();}},
+      onReady({meta,track}){keepDownloaded(meta,track);},
       onStatus({meta,state,received=0,total=0}) {
         if(activeKey===meta?.key&&activeSong()?.owner!==seat&&["receiving","accepting","downloading"].includes(state))trackNotice(total>0?"Downloading song… "+Math.floor(received*100/total)+"%":"Downloading song…");
       },
@@ -803,7 +816,7 @@ export function mountGroupBeta(bridge){
         if(previewRequested){previewMessage="Downloading the preview…";offer.accept();paint();return;}
         previewOffer=offer;paint();
       },
-      onReady({meta,track}){setDownloaded(meta,track);if(meta.key===previewKey){previewRequested=false;previewOffer=null;previewMessage="";paint();}},
+      onReady({meta,track}){keepDownloaded(meta,track,true);},
       onStatus({meta,state}){if(meta?.key===previewKey&&["fail","decline","cancel"].includes(state)){previewOffer=null;previewRequested=false;previewMessage="Preview unavailable. Request it again to retry.";paint();}},
       onError({meta}){if(meta?.key===previewKey){previewOffer=null;previewRequested=false;previewMessage="Could not download the preview. Try again.";paint();}}
     });
