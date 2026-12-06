@@ -3,7 +3,7 @@ import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/m
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=783";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=784";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=775";
 
 const el=id=>document.getElementById(id);
@@ -263,7 +263,16 @@ export function mountGroupBeta(bridge){
   function reorderSong(id,target,after){
     if(!coordinator?.editQueue("move",id,{target,after}))emit("The playlist order could not be updated.");
   }
-  if(picker)mountPlaylistDrag({picker,playlist,enabled:isSongPicker,canAdd:()=>!packing&&hasSpace(),
+  function canRemoveSong(id){
+    if(!isSongPicker())return false;
+    const row=lastView.queue.find(entry=>entry.id===id);
+    return Boolean(row&&((lastView.hostSeat??0)===seat||row.owner===seat));
+  }
+  function removeSong(id){
+    if(canRemoveSong(id)&&!coordinator?.editQueue("remove",id))emit("The song could not be removed from the playlist.");
+  }
+  if(picker)mountPlaylistDrag({picker,libraryZone:trackField,playlist,enabled:isSongPicker,canAdd:()=>!packing&&hasSpace(),
+    canRemove:canRemoveSong,onRemove:removeSong,
     onAdd:id=>{const track=localLibrary().find(song=>song.id===id);if(track)void enqueueSong(track).catch(error=>emit(error.message));},
     onMove:reorderSong
   });
@@ -333,11 +342,12 @@ export function mountGroupBeta(bridge){
         listen.setAttribute("aria-pressed",String(active));
         controls.push(listen);
       }
-      if(canPick&&(isHost||row.owner===seat))controls.push(action("×","Remove "+row.title+" from playlist",()=>coordinator?.editQueue("remove",row.id)));
+      const removable=canPick&&(isHost||row.owner===seat);
+      if(removable)controls.push(action("×","Remove "+row.title+" from playlist",()=>removeSong(row.id)));
       const li=songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i],queueGrades[i]);
       li.dataset.queueId=row.id;
-      if(canPick&&rows.length>1){
-        const grip=action("⠿","Reorder "+row.title+" (drag or use arrow keys)",null);
+      if(canPick&&(rows.length>1||removable)){
+        const grip=action("⠿",rows.length>1?"Reorder "+row.title+" (drag or use arrow keys)":"Drag "+row.title+" back to the library",null);
         grip.dataset.queueGrip="";grip.className="group-queue-grip";
         li.prepend(grip);
       }

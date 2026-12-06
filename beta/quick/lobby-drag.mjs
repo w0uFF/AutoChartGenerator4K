@@ -1,4 +1,4 @@
-export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove}){
+export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,canRemove,onAdd,onRemove,onMove}){
   let drag=null, frame=0, ghost=null, marked=null;
   const zone=playlist.closest("section");
   function mark(row,side){
@@ -8,7 +8,9 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
   }
   function hitAt(x,y){
     const target=document.elementFromPoint(x,y);
-    if(!target||!zone.contains(target))return null;
+    if(!target)return null;
+    if(libraryZone&&!libraryZone.hidden&&libraryZone.contains(target))return {library:true};
+    if(!zone.contains(target))return null;
     const row=target.closest("li[data-queue-id]");
     return {row,after:!row||y>row.getBoundingClientRect().top+row.offsetHeight/2};
   }
@@ -16,15 +18,16 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
     frame=0;
     if(!drag?.moved)return;
     const {x,y,id,kind}=drag, hit=hitAt(x,y);
-    const valid=hit&&(kind==="library"?canAdd():hit.row?.dataset.queueId!==id);
-    zone.toggleAttribute("data-drag-target",Boolean(valid));
+    const valid=hit&&enabled()&&(hit.library?kind==="queue"&&canRemove(id):kind==="library"?canAdd():hit.row?.dataset.queueId!==id);
+    zone.toggleAttribute("data-drag-target",Boolean(valid&&!hit.library));
+    libraryZone?.toggleAttribute("data-drag-target",Boolean(valid&&hit.library));
     mark(valid?hit.row:null,hit?.after?"after":"before");
     const left=Math.max(0,Math.min(innerWidth-drag.width,x-drag.grabX));
     const top=Math.max(0,Math.min(innerHeight-drag.height,y-drag.grabY));
     ghost.style.transform="translate3d("+left+"px,"+top+"px,0)";
     let delta=0;
     const bounds=playlist.getBoundingClientRect();
-    if(hit&&playlist.scrollHeight>playlist.clientHeight){
+    if(hit&&!hit.library&&playlist.scrollHeight>playlist.clientHeight){
       if(y>bounds.bottom-26&&y<=bounds.bottom&&playlist.scrollTop+playlist.clientHeight<playlist.scrollHeight)delta=8;
       if(y<bounds.top+26&&y>=bounds.top&&playlist.scrollTop>0)delta=-8;
     }
@@ -69,14 +72,16 @@ export function mountPlaylistDrag({picker,playlist,enabled,canAdd,onAdd,onMove})
   });
   function clear(){
     cancelAnimationFrame(frame);frame=0;
-    ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;mark(null);delete zone.dataset.dragTarget;delete picker.dataset.dragging;
+    ghost?.remove();ghost=null;drag?.row.removeAttribute("data-drag-source");drag=null;mark(null);delete zone.dataset.dragTarget;if(libraryZone)delete libraryZone.dataset.dragTarget;delete picker.dataset.dragging;
   }
   window.addEventListener("pointerup",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
     const current=drag, hit=current.moved&&hitAt(event.clientX,event.clientY);
     clear();
     if(!hit||!enabled())return;
-    if(current.kind==="library"&&canAdd())onAdd(current.id);
+    if(hit.library){
+      if(current.kind==="queue"&&canRemove(current.id))onRemove(current.id);
+    }else if(current.kind==="library"&&canAdd())onAdd(current.id);
     else if(current.kind==="queue"){
       const target=hit.row?.dataset.queueId??playlist.lastElementChild?.dataset.queueId;
       if(target&&target!==current.id)onMove(current.id,target,hit.after);
