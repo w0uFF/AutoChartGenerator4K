@@ -38624,8 +38624,14 @@ function openPlayModes() {
     return;
   }
   if (busy || game) return;
+  const modes = Object.entries(GAME_MODES);
+  if (modes.length === 1) {
+    setGameMode(modes[0][0]);
+    tabTo("free", { restoreFree: true });
+    return;
+  }
   modalOpen(`<section class="library-modal play-mode-dialog"><span class="eyebrow">WUFFBEAT</span><h2 id="playModesTitle">Choose a game mode</h2>
-  <div class="play-mode-list">${Object.entries(GAME_MODES).map(([id, mode]) => `
+  <div class="play-mode-list">${modes.map(([id, mode]) => `
    <button id="playMode-${id}" type="button" class="play-mode-choice secondary">
     ${mode.art ? `<span class="mode-art" aria-hidden="true" style="--mode-art:url('${new URL(mode.art, document.baseURI).href}')"></span>` : ""}
     <strong>${mode.label}</strong><small>${mode.description}</small><span aria-hidden="true">\u2192</span>
@@ -40526,13 +40532,20 @@ $("campaignExportSave").onclick = () => {
 for (const [id, mode] of Object.entries(GAME_MODES)) $("libraryGameMode").add(new Option(mode.label, id));
 $("libraryGameMode").value = activeGameMode;
 $("libraryGameMode").onchange = (e) => setGameMode(e.target.value);
-$("landingFree").onclick = openPlayModes;
+const landingPlayHasChoices = Object.keys(GAME_MODES).length > 1;
+const landingPlay = $("landingFree");
+landingPlay.onclick = openPlayModes;
+if (landingPlayHasChoices) {
+  landingPlay.setAttribute("aria-haspopup", "dialog");
+  landingPlay.querySelector("small").textContent = "Choose a mode and open your song library.";
+}
 if (multiplayerDraft) {
   document.body.dataset.multiplayerDraft = "";
   $("landingMultiplayer").hidden = false;
   document.querySelector('#nav [data-tab="multiplayer"]').hidden = false;
   $("landingMultiplayer").onclick = () => tabTo("multiplayer");
-  $("landingFree").querySelector("small").textContent = "Play solo and open your song library.";
+  landingPlay.querySelector("small").textContent = landingPlayHasChoices
+    ? "Choose a mode and play solo." : "Play solo in Free Play.";
 }
 $("landingHistory").onclick = () => tabTo("scores");
 $("replayPresetButton").onclick = openReplayPreset;
