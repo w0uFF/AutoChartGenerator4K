@@ -1755,8 +1755,13 @@ $('osuAudioFile').onchange=()=>{
  if(!audio||!file)return;
  pendingOsuMap=null;void importOsu(file,audio);
 };
+function mapImportView(){return tab==='free'||tab==='studio';}
+function renderAfterMapImport(){
+ renderMenu();
+ if(tab==='studio')studioLibrary.render([...tracks,...custom]);
+}
 async function importOsu(file,audio,batch=null,packed=null){
- if((!file&&!packed)||(busy&&!batch)||game||tab!=='free')return;
+ if((!file&&!packed)||(busy&&!batch)||game||!mapImportView())return;
  const native=/\.pfmap$/i.test(file?.name??'');
  if(!batch){busy=true;songPreview.release();renderSelection();}
  const progress=batch??openSongWork(native?'native':'osu');
@@ -1823,14 +1828,14 @@ async function importOsu(file,audio,batch=null,packed=null){
   message(`Imported ${count} ${mapType} ${count===1?'chart':'charts'}.${skipped?` Skipped ${skipped} incompatible ${skipped===1?'map':'maps'}.`:''}${added.some(t=>!t.persisted)?' Some songs are session only.':' Saved in Free Play.'}`);
   toast(`${count} ${mapType} ${count===1?'chart':'charts'} ready.${skipped?` ${skipped} skipped.`:''}`);
  }catch(e){if(batch)throw e;message('Map import failed.');toast(e.message||'Could not read the beatmap.');}
- finally{if(!batch){progress.done();busy=false;renderMenu();}}
+ finally{if(!batch){progress.done();busy=false;renderAfterMapImport();}}
 }
 $('osuFolder').onchange=()=>{
  const input=$('osuFolder'),files=[...input.files];input.value='';
  if(files.length)void scanOsuFolder(files);
 };
 async function scanOsuFolder(files){
- if(busy||game||tab!=='free')return;
+ if(busy||game||!mapImportView())return;
  busy=true;songPreview.release();renderSelection();
  const controller=new AbortController();
  modalOpen('<section class="library-modal"><span class="eyebrow">OSU!STABLE · LOCAL FOLDER</span><h2>Finding 4K maps</h2><p id="folderImportStatus" role="status">Reading maps from the folder you selected…</p><div class="modal-actions"><button type="button" class="secondary" id="stopFolderScan">Cancel</button></div></section>',{stopFolderScan:()=>{controller.abort();closeModal();}});
@@ -1843,15 +1848,22 @@ async function scanOsuFolder(files){
   }});
   if(controller.signal.aborted||!status.isConnected)return;
   showOsuFolderMaps(result);
- }catch(e){if(!controller.signal.aborted){closeModal();toast(e.message||'Could not read the selected osu! folder.');}}
+ }catch(e){if(!controller.signal.aborted)showOsuFolderError(e);}
  finally{modal.removeEventListener('close',onClose);dismissButton.onclick=dismissModal;busy=false;renderSelection();}
+}
+function showOsuFolderError(error) {
+  modalOpen('<section class="library-modal"><span class="eyebrow">OSU!STABLE · LOCAL FOLDER</span><h2>Could not import this folder</h2><p id="osuFolderError" role="alert"></p><div class="modal-actions"><button type="button" class="primary" id="retryOsuFolder">Choose another folder</button><button type="button" class="secondary" id="closeOsuFolderError">Close</button></div></section>', {
+    retryOsuFolder: () => $("osuFolder").click(),
+    closeOsuFolderError: closeModal
+  });
+  set("osuFolderError", error?.message || "Could not read the selected osu! folder.");
 }
 function showOsuFolderMaps(result){
  const tracks=result.songs;
  modalOpen('<section class="library-modal"><span class="eyebrow">OSU!STABLE · LOCAL FOLDER</span><h2>Choose 4K maps to import</h2><p id="folderImportSummary"></p><div class="bulk-map-controls"><button type="button" class="secondary" id="selectFolderMaps">Select first 20</button><button type="button" class="secondary" id="clearFolderMaps">Clear</button><span id="folderSelected" role="status"></span></div><div class="bulk-map-list" id="folderMapChoices"></div><div class="modal-actions"><button type="button" class="primary" id="confirmFolderMaps">Import selected</button><button type="button" class="secondary" id="cancelFolderMaps">Cancel</button></div></section>',{
   selectFolderMaps:()=>{rows.forEach((row,i)=>{row.checked=i<20;});sync();},
   clearFolderMaps:()=>{rows.forEach(row=>{row.checked=false;});sync();},
-  confirmFolderMaps:()=>{const songs=tracks.filter((_,i)=>rows[i].checked);if(songs.length<=20&&songs.length)void importOsu(null,null,null,{songs,skipped:0});},
+  confirmFolderMaps:()=>{const songs=tracks.filter((_,i)=>rows[i].checked);if(songs.length<=20&&songs.length)void importOsu(null,null,null,{songs,skipped:result.skipped.length});},
   cancelFolderMaps:closeModal
  });
  const list=$('folderMapChoices'),rows=[];
@@ -1901,7 +1913,7 @@ async function importBatch(picked,options={}){
  }finally{
   busy=false;
   if(first){selected=first;diff=studioDifficulty(selected,'normal');}
-  renderMenu();
+  renderAfterMapImport();
  }
  const unprocessed=total-successful-errors.length;
  const summary=[`${successful} of ${total} files accepted`,errors.length?`${errors.length} failed`:'',skipped?`${skipped} incompatible maps skipped`:'',sessionOnly?`${sessionOnly} session only`:'',unprocessed?`${unprocessed} cancelled`:''].filter(Boolean).join(' · ');
