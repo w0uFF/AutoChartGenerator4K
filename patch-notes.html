@@ -32,6 +32,7 @@
     </div>
 
     <nav class="patch-index" aria-label="Versions">
+      <a href="#v7-95">7.95 Beta</a>
       <a href="#v7-92">7.92 Beta</a>
       <a href="#v7-88">7.88 Beta</a>
       <a href="#v7-83">7.83 Beta</a>
@@ -77,6 +78,15 @@
     </nav>
 
     <!-- Add a link and an article for each meaningful batch of player-facing changes, newest first. Keep existing version anchors. -->
+    <article class="patch-entry" id="v7-95" aria-labelledby="patch-795-title">
+      <div class="patch-meta"><span class="patch-version">7.95 Beta</span><time datetime="2026-12-06">6 December 2026</time></div>
+      <h2 id="patch-795-title">Keep the lobby on the same game version</h2>
+      <div class="patch-overview"><h3>At a glance</h3><ul class="patch-changes">
+       <li><span class="patch-tag patch-tag-added">Added</span><span>Multiplayer checks for an update before creating or joining a lobby. If it needs to reload, the invite is kept.</span></li>
+       <li><span class="patch-tag patch-tag-added">Added</span><span>A lobby warning names players whose reported version is older. Players with a known mismatch must update before starting a new round.</span></li>
+      </ul></div>
+      <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body"><p>Games already in progress are not interrupted. Tabs running a version from before this check cannot report their version and may need a manual refresh.</p></div></details>
+    </article>
     <article class="patch-entry" id="v7-92" aria-labelledby="patch-792-title">
       <div class="patch-meta"><span class="patch-version">7.92 Beta</span><time datetime="2026-12-06">6 December 2026</time></div>
       <h2 id="patch-792-title">A proper preview for lobby invites</h2>

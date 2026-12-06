@@ -1,5 +1,6 @@
+import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=794";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=795";
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -32,6 +33,79 @@ export function mountGroupBeta(bridge){
   }
   const cleanInviteHost=value=>[...String(value??"").replace(/[\p{Cc}\p{Cf}]/gu,"").trim()].slice(0,24).join("");
   const inviteCaption=form.querySelector("[data-invite-caption]");
+  const localBuild=readLobbyBuild(document);
+  const liveBuildCheck=location.hostname==="wuffbeat.org"&&["/","/index.html"].includes(location.pathname);
+  const updateWarning=el("groupVersionWarning"), olderList=el("groupOlderBuilds"), updateButton=el("groupVersionReload");
+  let sharedInviter="", checkingEntry=false, knownBuild=null, buildCheck=null, roomMadeAt=0, lastMemberCount=0, versionTimer=null;
+  function checkBuild(){
+    if(!localBuild||!liveBuildCheck)return Promise.resolve(null);
+    return buildCheck??=(publishedLobbyBuild(location.href).then(value=>{
+      if(value&&(!knownBuild||compareBuild(value,knownBuild)>0))knownBuild=value;
+      return knownBuild;
+    }).finally(()=>{buildCheck=null;}));
+  }
+  const actionKey="wuffbeat:lobby-resume-build";
+  function updateAddress(version,kind){
+    const target=new URL(location.href);
+    target.searchParams.set("view","multiplayer");
+    target.searchParams.set("wbBuild",version);
+    target.searchParams.set("wbReload",String(Date.now()));
+    target.hash="";
+    if(kind==="join"&&shared){
+      const params=new URLSearchParams({group:shared});
+      if(sharedInviter)params.set("host",sharedInviter);
+      target.hash=params.toString();
+    }
+    if(kind==="create")try{sessionStorage.setItem(actionKey,version);}catch{}
+    location.replace(target.href);
+  }
+  async function checkLobbyEntry(kind){
+    if(!localBuild||!liveBuildCheck)return true;
+    create.disabled=true;tellEntry("Checking for a game update…");
+    const current=new URL(location.href), expected=cleanBuild(current.searchParams.get("wbBuild"));
+    const found=await checkBuild();
+    const version=compareBuild(found,expected)>=0?found:expected;
+    if(!version||compareBuild(version,localBuild)<=0)return true;
+    if(expected===version){
+      if(kind==="join"&&shared){
+        const params=new URLSearchParams({group:shared});
+        if(sharedInviter)params.set("host",sharedInviter);
+        current.hash=params.toString();history.replaceState(history.state,"",current);
+      }
+      tellEntry("A game update is available, but this tab hasn’t loaded it yet. Refresh before joining.");
+      return false;
+    }
+    tellEntry("Loading WuffBeat "+version+"…");
+    updateAddress(version,kind);
+    return false;
+  }
+  function versionStatus(view){
+    const rows=(view?.members??[]).map(row=>row.seat===seat?{...row,build:localBuild}:row);
+    return lobbyBuildStatus(rows,knownBuild);
+  }
+  function paintVersionWarning(view){
+    const {latest,older,unknown}=versionStatus(view);
+    const unverified=localBuild&&performance.now()-roomMadeAt>2200?unknown:[];
+    const visible=Boolean(older.length||unverified.length);
+    if(updateWarning)updateWarning.hidden=!visible;
+    if(olderList){
+      const lines=[];
+      for(const player of older)lines.push(player.name+" has "+player.build+" Beta. Update to "+latest+" Beta.");
+      for(const player of unverified)lines.push(player.name+"’s version could not be verified. Ask them to refresh.");
+      const message=lines.join("\n");
+      if(olderList.textContent!==message)olderList.textContent=message;
+    }
+    if(updateButton)updateButton.hidden=!older.some(row=>row.seat===seat);
+    return older.length>0;
+  }
+  if(updateButton)updateButton.onclick=async()=>{
+    if(lastView?.phase!=="lobby")return;
+    if(!window.confirm("Leave this room and load the latest version? The host may need to send a new invite."))return;
+    await disconnect();
+    const url=new URL(location.href);
+    url.searchParams.set("wbReload",String(Date.now()));
+    location.replace(url.href);
+  };
   function consumeInvite(){
     const url=new URL(location.href), params=new URLSearchParams(url.hash.slice(1));
     if(params.has("group")){params.delete("group");params.delete("host");url.hash=params.toString();}
@@ -47,6 +121,7 @@ export function mountGroupBeta(bridge){
       return;
     }
     const inviter=cleanInviteHost(host);
+    sharedInviter=inviter;
     if(inviteCaption)inviteCaption.textContent=inviter?"You’ve been invited to join "+inviter+"’s lobby.":"You’ve been invited to a WuffBeat multiplayer room.";
     shared=value;sharedCodes=shared.split(".").join(" / ");
     name.value=bridge.nickname();
@@ -526,13 +601,20 @@ export function mountGroupBeta(bridge){
     paintLobbyAudio(view,own);
     if(view.mode!=="coop")paintSongs(view,own,isHost);
     paintInvite(view);
+    const membersNow=rows.filter(row=>row.connected).length;
+    if(isLobby&&membersNow>lastMemberCount&&membersNow>1){
+      const current=epoch, captured=knownBuild;
+      void checkBuild().then(found=>{if(found!==captured&&current===epoch&&lastView?.phase==="lobby")paint();});
+    }
+    lastMemberCount=membersNow;
+    const wrongVersion=paintVersionWarning(view);
     if(start)start.hidden=true;
     const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
     const othersReady=rows.length>=2&&others.length===0;
-    const canReady=isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
-    const canStart=isLobby&&isHost&&own?.ready&&othersReady;
+    const canReady=!wrongVersion&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
+    const canStart=!wrongVersion&&isLobby&&isHost&&own?.ready&&othersReady;
     const waitingOnOthers=isLobby&&isHost&&own?.ready&&!othersReady;
-    if(autoStartRevision!==null&&(!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
+    if(autoStartRevision!==null&&(wrongVersion||!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
     if(canStart&&autoStartRevision!==null){
       autoStartRevision=null;
       queueMicrotask(()=>{
@@ -540,12 +622,12 @@ export function mountGroupBeta(bridge){
           lastView.members.length>=2&&lastView.members.every(p=>p.connected&&p.ready))coordinator?.startRound();
       });
     }
-    const label=canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
+    const label=wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
       view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":own?.ready?"Ready · Cancel":
       opening&&options.length?"Getting ready…":isHost&&othersReady?"Ready & start":"Ready up";
     ready.disabled=waitingOnOthers||(!canStart&&!canReady);
     if(ready.textContent!==label)ready.textContent=label;
-    ready.setAttribute("aria-label",!isHost&&own?.ready?"Cancel ready":label);
+    ready.setAttribute("aria-label",!wrongVersion&&!isHost&&own?.ready?"Cancel ready":label);
     ready.setAttribute("aria-pressed",String(Boolean(own?.ready)));
     ready.classList.toggle("primary",!own?.ready||canStart);
     ready.classList.toggle("secondary",Boolean(own?.ready)&&!canStart);
@@ -677,13 +759,22 @@ export function mountGroupBeta(bridge){
       if(!panel.hidden)emit(message);else el("roomStatus").textContent=message;
       return;
     }
+    if(checkingEntry)return;
     const token=++epoch;
+    checkingEntry=true;
+    const upToDate=await checkLobbyEntry(kind);
+    checkingEntry=false;
+    if(token!==epoch)return;
+    create.disabled=false;
+    if(!upToDate)return;
     const pick=name.value.trim()||bridge.nickname();
     const nicknameGate=backgroundJoin?new Promise(resolve=>{confirmNickname=resolve;}):null;
     nicknameAccepted=!backgroundJoin;
     tellEntry("");
     consumeInvite();
     opening=true;create.disabled=true;join.disabled=!backgroundJoin;name.disabled=false;
+    roomMadeAt=performance.now();lastMemberCount=0;
+    clearTimeout(versionTimer);versionTimer=setTimeout(()=>{if(token===epoch&&lastView)paint();},2300);
     if(lobbyAudio)bridge.quietMenuPreview?.();
     multiplayer.setAttribute("data-group-room-active","");
     panel.hidden=false;
@@ -721,7 +812,7 @@ export function mountGroupBeta(bridge){
         if(token!==epoch)return;
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         if(!coordinator){
-          coordinator=createGroupMatch({seat,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
+          coordinator=createGroupMatch({seat,build:localBuild,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>void disconnect("The host removed you from the room."),
@@ -811,7 +902,7 @@ export function mountGroupBeta(bridge){
   }
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false){
-    ++epoch;timersOff();
+    ++epoch;timersOff();clearTimeout(versionTimer);versionTimer=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;
     const old=transport;
     transport=null;
@@ -823,7 +914,7 @@ export function mountGroupBeta(bridge){
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     create.disabled=join.disabled=name.disabled=false;
     multiplayer.removeAttribute("data-group-room-active");
-    shared=sharedCodes="";freshCodes=null;codeValue="";renewingInvite=false;
+    shared=sharedCodes=sharedInviter="";freshCodes=null;codeValue="";renewingInvite=false;
     if(!pageExit){
       consumeInvite();
       tellEntry(message);
@@ -879,7 +970,7 @@ export function mountGroupBeta(bridge){
   if(legacyDifficulty)difficulty.onchange=()=>chooseDifficulty(difficulty.value);
 
   ready.onclick=async()=>{
-    if(!coordinator||opening)return;
+    if(!coordinator||opening||versionStatus(lastView).older.length)return;
     const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=selectedDifficulty, token=epoch;
     if(view?.phase!=="lobby"||!own)return;
     const isHost=view.hostSeat===seat;
@@ -907,5 +998,16 @@ export function mountGroupBeta(bridge){
   }
   window.addEventListener("hashchange",checkInviteAddress);
   window.addEventListener("pagehide",()=>void disconnect("",true));
+  const launchUrl=new URL(location.href), resumeBuild=launchUrl.searchParams.get("wbBuild");
+  let resumeCreate=false;
+  try{
+    resumeCreate=Boolean(resumeBuild&&sessionStorage.getItem(actionKey)===resumeBuild);
+    if(resumeCreate&&localBuild&&compareBuild(localBuild,resumeBuild)>=0)sessionStorage.removeItem(actionKey);
+  }catch{}
+  if(resumeBuild&&localBuild&&compareBuild(localBuild,resumeBuild)>=0){
+    launchUrl.searchParams.delete("wbBuild");launchUrl.searchParams.delete("wbReload");
+    history.replaceState(history.state,"",launchUrl);
+  }
   checkInviteAddress();
+  if(resumeCreate&&!new URLSearchParams(location.hash.slice(1)).has("group")&&!checkingEntry)void connect("create");
 }

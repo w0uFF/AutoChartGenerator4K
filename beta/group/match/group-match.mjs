@@ -1,3 +1,4 @@
+import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";
 export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
 const LIMIT = 1_000_000;
 export const GROUP_QUEUE_LIMIT = 12;
@@ -74,7 +75,7 @@ function sanitizedProgress(value) {
   return {...snap(value),time:value.time,...(stage&&{stage})};
 }
 
-export function createGroupMatch({seat, send, getTrack, clock = () => performance.now(), timers = globalThis, onState = () => {},
+export function createGroupMatch({seat, send, getTrack, build, clock = () => performance.now(), timers = globalThis, onState = () => {},
   onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
@@ -83,14 +84,14 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   let view = null, hostSeat = 0;
   const songEditors = new Set(), removed = new Set();
   let queue=[], savedQueue=[], mode="ffa", previewTrack=null;
-  const stageAccess=new Map();
+  const stageAccess=new Map(), builds=new Map([[seat,cleanBuild(build)]]);
   const coop=()=>mode==="coop";
   const canPlay=(p)=>!coop()||Boolean(track&&stageAccess.get(p)?.includes(track.id));
   const wire = (to, op, data = {}) => !closed && send(to, { protocol:"wuffbeat-group-1",op,...data });
   const publish = () => {
     if (host) {
       view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
-        members:members.map(p=>({ ...p, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
+        members:members.map(p=>({ ...p, build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:p.seat===hostSeat||songEditors.has(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
       for(let to of channels) wire(to, "lobby", { view });
@@ -264,7 +265,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     publish();
   }
   function startRoundFor(from){
-    if(!canAct(from) || from!==hostSeat || !track || members.length<2 ||
+    if(!canAct(from) || from!==hostSeat || !track || members.length<2 || lobbyBuildStatus(view?.members??[]).older.length ||
        !members.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
     const current={id:++roundSerial,roster:members.map(p=>({...p})),guests:new Map(),timer:null};
     pending=current;
@@ -354,7 +355,7 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
       channels.delete(old.seat);
-      players.delete(old.seat);
+      players.delete(old.seat);builds.delete(old.seat);
       songEditors.delete(old.seat);stageAccess.delete(old.seat);
       if(hostSeat===old.seat)hostSeat=0;
       if(host && round?.roster.some(p=>p.seat===old.seat&&p.id===old.id)) round.disconnected.add(old.seat);
@@ -374,11 +375,11 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
     if(state==="open"){
       if(channels.has(remote))return;
       channels.add(remote);
-      if(!host)wire(0,"hello");
+      if(!host)wire(0,"hello",{build:builds.get(seat)});
     }
     else if(state==="closed"||state==="failed"){
       if(!channels.delete(remote))return;
-      players.delete(remote);
+      players.delete(remote);builds.delete(remote);
       songEditors.delete(remote);stageAccess.delete(remote);
       if(hostSeat===remote)hostSeat=0;
       if(host&&pending)stopSync("A player lost connection. Ready up again.");
@@ -394,7 +395,10 @@ export function createGroupMatch({seat, send, getTrack, clock = () => performanc
   function receive(from,m){
     if(closed||!channels.has(from)||m?.protocol!=="wuffbeat-group-1")return;
     if(host){
-      if(m.op==="hello")publish();
+      if(m.op==="hello"){
+        if(members.some(p=>p.seat===from))builds.set(from,cleanBuild(m.build));
+        publish();
+      }
       else if(m.op==="choose"&&m.revision===revision)applyTrack(from,"add",m.track,null);
       else if(m.op==="mode")applyMode(from,m.value);
       else if(m.op==="campaign-team-access")installCampaignAccess(from,m.ids);
