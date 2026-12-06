@@ -5794,11 +5794,45 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       status("The host transfer timed out. Try again.");
     }, 8e3);
   }
-  let setlist = createMultiplayerSetlist(), setlistPeer = false, guestRemovePeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
+  let setlist = createMultiplayerSetlist(), setlistPeer = false, guestRemovePeer = false, queueToolsPeer = false, addingToSetlist = false, setlistSources = /* @__PURE__ */ new Map();
+  const setlistPacks = new Map(), promotedIds = new Set();
   let continuation = null, currentRound = null, roundVerified = false, continuationCandidate = null, nextLocalChoice = null;
   const otherRole = () => role === "host" ? "guest" : "host";
   const controller = () => leaderRole === "host" ? role : otherRole();
   const allowQueue = () => connected() && setlistPeer && downloadPeer && !roomBusy() && !continuation && (leaderRole === "host" || lobbyPolicy === "both");
+  function forgetQueuedSong(id) {
+    setlistSources.delete(id);
+    setlistPacks.delete(id);
+    promotedIds.delete(id);
+  }
+  function seedPlaylistFromSelection() {
+    if (!queueToolsPeer || setlist.queue.length || !peerHasMap || !map?.queueEligible || map.kind !== "duel" ||
+        !mapFile2 || !validActor(map.queueOwner) || !selectedKey) return null;
+    const slot = q("roomMatchDifficulty").value;
+    if (!map.charts[slot]) return null;
+    const track = normalizeSetlistTrack({ id: crypto.randomUUID(), owner: map.queueOwner, key: selectedKey, slot, slots: map.difficulties, title: map.title });
+    const next = enqueueSetlistTrack(setlist, track, { actor: map.queueOwner, leader: controller(), allowGuest: true });
+    if (next === setlist) return null;
+    setlist = next;
+    promotedIds.add(track.id);
+    if (track.owner === role) setlistPacks.set(track.id, mapFile2);
+    sendLobby("queue-insert", { id: track.id, track, promoted: true });
+    return track;
+  }
+  function moveQueuedSong(id, neighbor) {
+    if (setlist.round) return false;
+    const from = setlist.queue.findIndex(entry => entry.id === id), to = setlist.queue.findIndex(entry => entry.id === neighbor);
+    if (from < 0 || to < 0 || Math.abs(from - to) !== 1) return false;
+    const queue = [...setlist.queue];
+    [queue[from], queue[to]] = [queue[to], queue[from]];
+    setlist = Object.freeze({ ...setlist, queue: Object.freeze(queue) });
+    return true;
+  }
+  function reorderQueuedSong(id, neighbor) {
+    if (leaderRole !== "host" || roomBusy() || continuation || !moveQueuedSong(id, neighbor)) return;
+    if (queueToolsPeer) sendLobby("queue-move", { id, neighbor });
+    repaint();
+  }
   function removeQueuedSong(id, requester = role) {
     if (leaderRole !== "host" || roomBusy() || continuation) return false;
     const entry = setlist.queue.find(item => item.id === id);
@@ -5806,7 +5840,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     const next = removeSetlistTrack(setlist, id, { actor: role, leader: controller() });
     if (next === setlist) return false;
     setlist = next;
-    setlistSources.delete(id);
+    forgetQueuedSong(id);
     sendLobby("queue-remove", { id });
     repaint();
     return true;
@@ -5818,16 +5852,39 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     q("roomSetlistAdd").disabled = !allowQueue() || addingToSetlist || !roomDifficulties(selectedSong()).length || setlist.queue.length >= 24;
     q("roomSetlistPlay").hidden = leaderRole !== "host" || !setlist.queue.length;
     q("roomSetlistPlay").disabled = roomBusy() || Boolean(continuation);
-    const items2 = setlist.queue.map((entry) => {
+    const list2 = q("roomSetlistSongs"), activeAction = list2.contains(document.activeElement) ? document.activeElement : null;
+    const canReorder = queueToolsPeer && (leaderRole === "host" || lobbyPolicy === "both");
+    const items2 = setlist.queue.map((entry, index) => {
       const row = document.createElement("li"), content = document.createElement("div"), label = document.createElement("span");
       content.className = "lobby-setlist-row";
       label.textContent = entry.title;
       content.append(label);
       row.append(content);
+      row.dataset.queueId = entry.id;
+      const actions = document.createElement("div");
+      actions.className = "lobby-setlist-actions";
+      if (canReorder && setlist.queue.length > 1) for (const step of [-1, 1]) {
+        const button = document.createElement("button"), neighbor = setlist.queue[index + step];
+        const moveLabel = step < 0 ? "Move up" : "Move down";
+        button.type = "button";
+        button.className = "secondary lobby-setlist-remove lobby-setlist-move";
+        button.dataset.queueAction = step < 0 ? "up" : "down";
+        button.innerHTML = step < 0 ? "↑" : "↓";
+        button.setAttribute("aria-label", moveLabel + ": " + entry.title);
+        button.title = moveLabel;
+        button.disabled = !neighbor || roomBusy() || Boolean(continuation || setlist.round);
+        button.onclick = () => void action(() => {
+          if (!neighbor || roomBusy() || continuation || setlist.round || leaderRole !== "host" && lobbyPolicy !== "both") return;
+          if (leaderRole === "host") reorderQueuedSong(entry.id, neighbor.id);
+          else sendLobby("queue-move-request", { id: entry.id, neighbor: neighbor.id });
+        });
+        actions.append(button);
+      }
       if (leaderRole === "host" || guestRemovePeer && entry.owner === role) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "secondary lobby-setlist-remove";
+        remove.dataset.queueAction = "remove";
         remove.innerHTML = '<svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
         remove.setAttribute("aria-label", "Remove " + entry.title + " from playlist");
         remove.title = "Remove from playlist";
@@ -5837,15 +5894,20 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
           if (leaderRole === "host") removeQueuedSong(entry.id);
           else if (guestRemovePeer && entry.owner === role) sendLobby("queue-remove-request", { id: entry.id });
         });
-        content.append(remove);
+        actions.append(remove);
       }
+      if (actions.childElementCount) content.append(actions);
       return row;
     });
-    const list2 = q("roomSetlistSongs");
     const signature2 = JSON.stringify(items2.map((item) => item.outerHTML));
     if (signature2 !== list2.dataset.signature) {
       list2.dataset.signature = signature2;
+      const activeId = activeAction?.closest("li")?.dataset.queueId, actionId = activeAction?.dataset.queueAction;
       list2.replaceChildren(...items2);
+      if (activeId && actionId) {
+        const row = items2.find(item => item.dataset.queueId === activeId);
+        (row?.querySelector(`[data-queue-action="${actionId}"]:not(:disabled)`) ?? row?.querySelector("button:not(:disabled)") ?? q("roomSetlist").querySelector("summary"))?.focus({ preventScroll: true });
+      }
     }
     q("roomSetlistEmpty").hidden = items2.length > 0;
   }
@@ -5895,12 +5957,12 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   async function startQueuedTrack(next) {
     const { track, kind, fromRound } = next;
     if (track.owner === role) {
-      const source2 = setlistSources.get(track.id);
+      const source2 = setlistSources.get(track.id), queuedFile = setlistPacks.get(track.id);
       try {
-        if (!source2) throw Error("The next song is no longer available.");
-        const sent = await offerRoomTrack(false, { kind, trackId: source2, level: track.slot, queueTrack: track, proposalId: leaderRole === "guest" ? track.id : void 0 });
+        if (!source2 && !queuedFile) throw Error("The next song is no longer available.");
+        const sent = await offerRoomTrack(false, { kind, trackId: source2, level: track.slot, queueTrack: track, queuedFile, proposalId: leaderRole === "guest" ? track.id : void 0 });
         if (!sent) throw Error("Could not offer the next song.");
-        setlistSources.delete(track.id);
+        forgetQueuedSong(track.id);
       } catch (error2) {
         if (continuation === next) failNext(error2.message);
       }
@@ -5944,25 +6006,46 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
   }
   function handleQueue(op, m) {
     if (op === "setlist-hello" || op === "setlist-ack") {
-      const changed = !setlistPeer || !guestRemovePeer && m.guestRemove === true;
+      const changed = !setlistPeer || (!guestRemovePeer && m.guestRemove === true) || (!queueToolsPeer && m.queueTools === true);
       setlistPeer = true;
       guestRemovePeer ||= m.guestRemove === true;
-      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true });
+      queueToolsPeer ||= m.queueTools === true;
+      if (op === "setlist-hello") sendLobby("setlist-ack", { guestRemove: true, queueTools: true });
       if (changed) repaint();
       return true;
     }
-    if (!["queue-add", "queue-insert", "queue-remove", "queue-remove-request", "queue-remove-denied", "queue-grant", "next-plan", "next-ready", "next-commit", "next-cancel"].includes(op)) return false;
+    if (!["queue-add", "queue-insert", "queue-remove", "queue-remove-request", "queue-remove-denied", "queue-move-request", "queue-move", "queue-skip", "queue-grant", "next-plan", "next-ready", "next-commit", "next-cancel"].includes(op)) return false;
     if (!setlistPeer || !validId3(m.id)) return true;
     if ((op === "queue-add" || op === "queue-insert") && !roomBusy() && !continuation) {
       if (op === "queue-add" && (leaderRole !== "host" || lobbyPolicy !== "both") || op === "queue-insert" && leaderRole !== "guest") return true;
       const track = normalizeSetlistTrack(m.track), actor = op === "queue-add" ? otherRole() : track?.owner;
-      if (!track?.key || track.id !== m.id) return true;
+      if (!track?.key || track.id !== m.id || track.owner !== actor || setlist.seenIds.includes(track.id)) return true;
+      if (op === "queue-insert" && m.promoted === true &&
+          (!queueToolsPeer || track.key !== selectedKey || track.owner !== map?.queueOwner || map?.kind !== "duel")) return true;
+      if (op === "queue-add" && !setlist.queue.length && setlist.seenIds.length < SETLIST_MAX_INSERTIONS - 1) {
+        const pinned = seedPlaylistFromSelection();
+        if (pinned?.key === track.key) {
+          sendLobby("queue-skip", { id: track.id });
+          repaint();
+          return true;
+        }
+      }
       const next = enqueueSetlistTrack(setlist, track, { actor, leader: controller(), allowGuest: true });
       if (next !== setlist) {
         setlist = next;
         if (op === "queue-add") sendLobby("queue-insert", { id: track.id, track });
+        else if (m.promoted === true) {
+          promotedIds.add(track.id);
+          if (track.owner === role && mapFile2) setlistPacks.set(track.id, mapFile2);
+        }
         repaint();
       }
+    } else if (op === "queue-skip" && leaderRole === "guest") {
+      if (!setlist.queue.some(entry => entry.id === m.id)) forgetQueuedSong(m.id);
+    } else if (op === "queue-move-request" && leaderRole === "host" && queueToolsPeer && lobbyPolicy === "both") {
+      if (validId3(m.neighbor)) reorderQueuedSong(m.id, m.neighbor);
+    } else if (op === "queue-move" && leaderRole === "guest" && queueToolsPeer) {
+      if (validId3(m.neighbor) && moveQueuedSong(m.id, m.neighbor)) repaint();
     } else if (op === "queue-remove-request" && leaderRole === "host") {
       const guest = otherRole(), ownEntry = setlist.queue.find(item => item.id === m.id && item.owner === guest);
       if (ownEntry && !removeQueuedSong(ownEntry.id, guest)) sendLobby("queue-remove-denied", { id: ownEntry.id });
@@ -5970,7 +6053,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       if (setlist.queue.some(item => item.id === m.id && item.owner === role)) status("That song cannot be removed while a round is loading or playing.");
     } else if (op === "queue-remove" && leaderRole === "guest" && !continuation) {
       setlist = removeSetlistTrack(setlist, m.id, { actor: controller(), leader: controller() });
-      setlistSources.delete(m.id);
+      forgetQueuedSong(m.id);
       repaint();
     } else if (op === "next-plan" && leaderRole === "guest" && m.round === currentRound?.id && m.id === "round-" + m.round && m.mode === currentRound.kind) {
       const track = normalizeSetlistTrack(m.track);
@@ -5992,7 +6075,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       }
     } else if (op === "queue-grant" && leaderRole === "guest") {
       const supplied = normalizeSetlistTrack(m.track), track = m.round ? continuation?.track : setlist.queue[0];
-      if (!track || !supplied || track.id !== m.id || supplied.key !== track.key || track.owner !== role || !setlistSources.has(track.id)) return true;
+      if (!track || !supplied || track.id !== m.id || supplied.key !== track.key || track.owner !== role || !setlistSources.has(track.id) && !setlistPacks.has(track.id)) return true;
       if (m.round && continuation?.fromRound !== m.round) return true;
       if (!m.round && roomBusy()) return true;
       if (!m.round) {
@@ -6272,7 +6355,10 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     setlist = createMultiplayerSetlist();
     setlistPeer = false;
     guestRemovePeer = false;
+    queueToolsPeer = false;
     setlistSources.clear();
+    setlistPacks.clear();
+    promotedIds.clear();
     addingToSetlist = false;
     currentRound = null;
     nextLocalChoice = null;
@@ -6436,6 +6522,13 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
         continuationCandidate = null;
         roundVerified = false;
         currentRound = { id, kind: map?.kind, difficulty };
+        if (map) map.queueEligible = false;
+        const playingEntry = setlist.queue.find(entry => promotedIds.has(entry.id) && entry.key === selectedKey);
+        if (playingEntry) {
+          const leader = controller();
+          setlist = removeSetlistTrack(setlist, playingEntry.id, { actor: leader, leader });
+          forgetQueuedSong(playingEntry.id);
+        }
         nextLocalChoice = null;
         resultsNext();
         onPartyNotice?.({ kind: "remove", slot: "offer" });
@@ -6647,7 +6740,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
           receivingKey = null;
           refreshCovers();
           peerHasMap = true;
-          map = { ...received, kind: meta.choice?.kind === "coop" ? "coop" : "duel", trackId: meta.choice?.trackId || "" };
+          map = { ...received, kind: meta.choice?.kind === "coop" ? "coop" : "duel", trackId: meta.choice?.trackId || "",
+            queueOwner: otherRole(), queueEligible: !continuation && !(grant && meta.proposalId === grant) };
           const level = renderMap(meta.choice?.slot);
           match.select(key, level, Object.keys(map.charts), undefined, holdDifficulties(map.charts));
           receiveBusy = false;
@@ -6691,7 +6785,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     availableSongs = listTracks();
     renderRoomSongs();
     updateControls();
-    sendLobby("setlist-hello", { guestRemove: true });
+    sendLobby("setlist-hello", { guestRemove: true, queueTools: true });
     sendLobby("download-hello", { version: 1, holdScoring: HOLD_SCORING, emptyPressScoring: EMPTY_PRESS_SCORING, gapTapScoring: GAP_TAP_SCORING });
     if (!downloadPeer) downloadPeerTimer = setTimeout(() => {
       if (token === epoch && connected() && !downloadPeer) status("Both players need the latest WuffBeat version to share songs. Refresh the game, then reconnect.");
@@ -7040,7 +7134,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     renderRoomDifficulty(selectedSongId === previous);
   }
   q("roomLibrarySearch").oninput = () => renderRoomSongs(true);
-  async function offerRoomTrack(fromFile, { kind = "duel", trackId = selectedSongId, level = q("roomPickDifficulty").value, proposalId, queueTrack, direct = false } = {}) {
+  async function offerRoomTrack(fromFile, { kind = "duel", trackId = selectedSongId, level = q("roomPickDifficulty").value, proposalId, queueTrack, queuedFile, direct = false } = {}) {
     const fromGrant = Boolean(proposalId && leaderRole === "guest" && grant === proposalId && !fromFile && kind === "duel");
     const fromDirect = Boolean(direct && leaderRole === "guest" && lobbyPolicy === "both" && !fromFile && kind === "duel" && !continuation);
     if (connected() && !downloadPeer) throw Error("Both players need the latest WuffBeat version to share songs.");
@@ -7052,8 +7146,8 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     publishParty();
     try {
       status("Checking the audio and chart\u2026");
-      const source2 = fromFile ? null : await packTrack(trackId, level);
-      const file = source2?.file ?? q("roomTrackFile").files[0];
+      const source2 = fromFile || queuedFile ? null : await packTrack(trackId, level);
+      const file = queuedFile ?? source2?.file ?? q("roomTrackFile").files[0];
       roomTrackMetadata(file);
       const [verified, key] = await Promise.all([verify(file), roomMapKey(file)]);
       if (queueTrack && key !== queueTrack.key) throw Error("The queued song changed. Add it again to play the new version.");
@@ -7081,7 +7175,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       offeredMapKey = key;
       clearRound();
       q("roomMatch").hidden = true;
-      map = { ...verified, kind, trackId: identity?.trackId || "" };
+      map = { ...verified, kind, trackId: identity?.trackId || "", queueOwner: role, queueEligible: !queueTrack };
       prepared = null;
       opponent = null;
       const requested = renderMap(level);
@@ -7191,6 +7285,13 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
       if (!entry) return;
       setlistSources.set(entry.id, selected2.id);
       if (leaderRole === "host") {
+        const pinned = !setlist.queue.length && setlist.seenIds.length < SETLIST_MAX_INSERTIONS - 1 ? seedPlaylistFromSelection() : null;
+        if (pinned?.key === entry.key) {
+          forgetQueuedSong(entry.id);
+          q("roomSetlist").open = true;
+          status("This song is already first in the playlist.");
+          return;
+        }
         const next = enqueueSetlistTrack(setlist, entry, { actor: role, leader: controller() });
         if (next === setlist) {
           setlistSources.delete(entry.id);
@@ -7213,6 +7314,14 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     const track = setlist.queue[0];
     if (!track || leaderRole !== "host" || roomBusy() || continuation) return;
     setlist = removeSetlistTrack(setlist, track.id, { actor: role, leader: controller() });
+    if (promotedIds.has(track.id) && selectedKey === track.key && peerHasMap) {
+      forgetQueuedSong(track.id);
+      if (map) map.queueEligible = false;
+      sendLobby("queue-remove", { id: track.id });
+      status("First song loaded. Both players can ready up.");
+      repaint();
+      return;
+    }
     if (track.owner === role) sendLobby("queue-remove", { id: track.id });
     const next = continuation = { track, kind: "duel", fromRound: 0, starting: false };
     repaint();
