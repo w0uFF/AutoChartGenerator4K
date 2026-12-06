@@ -34548,6 +34548,7 @@ var songPreview = setupSongPreview({
 });
 var freePreviewOrder = [];
 var lastFreeSelection = null;
+var hasOpenedFreePlay = false;
 var initialBannerTrack = null;
 var bannerPreview = makeBannerPreview({
   onToggle: toggleBannerPreview,
@@ -36846,6 +36847,9 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   }
   if (tab === "home" && t !== "home") saveLandingProfile();
   const pageChanged = tab !== t;
+  const startupFreeTrack = tab === "home" && t === "free" && restoreFree && !hasOpenedFreePlay
+    ? previewTrackForBanner() : null;
+  if (t === "free") hasOpenedFreePlay = true;
   if (pageChanged && tab === "patch-notes") {
     const url2 = new URL(location.href);
     if (url2.searchParams.get("view") === "patch-notes") url2.searchParams.delete("view");
@@ -36936,7 +36940,10 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     void refreshRunVideos();
     return;
   }
-  if (pageChanged && t === "free" && restoreFree && lastFreeSelection && available().includes(lastFreeSelection.track)) {
+  if (startupFreeTrack && available().includes(startupFreeTrack)) {
+    selected = startupFreeTrack;
+    diff = studioDifficulty(selected, diff);
+  } else if (pageChanged && t === "free" && restoreFree && lastFreeSelection && available().includes(lastFreeSelection.track)) {
     selected = lastFreeSelection.track;
     diff = lastFreeSelection.difficulty;
   }
