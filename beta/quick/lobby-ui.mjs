@@ -273,6 +273,17 @@ export function mountGroupBeta(bridge){
     onAdd:id=>{const track=localLibrary().find(song=>song.id===id);if(track)void enqueueSong(track).catch(error=>emit(error.message));},
     onMove:reorderSong
   });
+  const measureSongTitle=title=>{
+    const text=title?.firstElementChild;
+    if(!text)return;
+    const labelWidth=text.getBoundingClientRect().width, travel=labelWidth+24;
+    title.toggleAttribute("data-overflow",title.clientWidth>0&&labelWidth>title.clientWidth+1);
+    title.style.setProperty("--title-travel",travel+"px");
+    title.style.setProperty("--title-speed",Math.max(6,travel/23)+"s");
+  };
+  const titleObserver=typeof ResizeObserver==="function"?new ResizeObserver(entries=>{
+    for(const entry of entries)measureSongTitle(entry.target.closest(".group-song-title"));
+  }):null;
   function paintSongs(view,own,isHost){
     const rows=view.queue??[], canPick=view.phase==="lobby"&&own?.canPickSong;
     const query=search.value.trim();
@@ -330,18 +341,27 @@ export function mountGroupBeta(bridge){
     el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
     el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query||scope!=="all"?"No matching songs.":"No more songs to add.";
     const focusedGrip=playlist.contains(document.activeElement)?document.activeElement?.closest("[data-queue-grip]")?.closest("li")?.dataset.queueId:null;
+    titleObserver?.disconnect();
     playlist.replaceChildren(...rows.map((row,i)=>{
       const controls=[];
       if(canPick&&lobbyAudio&&coordinator?.choosePreview) {
         const active=(view.previewTrack??rows[0]?.id)===row.id;
         const listen=action("▶","Preview "+row.title+" for the room",()=>coordinator.choosePreview(row.id));
-        listen.className="group-preview-track-button";
+        listen.className="group-song-icon group-preview-track-button";
+        listen.textContent="";
         listen.setAttribute("aria-pressed",String(active));
         controls.push(listen);
       }
       const removable=canPick&&(isHost||row.owner===seat);
-      if(removable)controls.push(action("×","Remove "+row.title+" from playlist",()=>removeSong(row.id)));
+      if(removable){
+        const remove=action("","Remove "+row.title+" from playlist",()=>removeSong(row.id));
+        remove.className="group-song-icon group-remove-track-button";
+        controls.push(remove);
+      }
       const li=songRow(row.title,controls,i===0,i===0?"Up next":"",false,queueTracks[i],queueGrades[i]);
+      const title=li.querySelector("strong"), moving=document.createElement("span");
+      moving.textContent=title.textContent;moving.dataset.repeat=title.textContent;
+      title.className="group-song-title";title.replaceChildren(moving);
       li.dataset.queueId=row.id;
       if(canPick&&(rows.length>1||removable)){
         const grip=action("⠿",rows.length>1?"Reorder "+row.title+" (drag or use arrow keys)":"Drag "+row.title+" back to the library",null);
@@ -350,6 +370,11 @@ export function mountGroupBeta(bridge){
       }
       return li;
     }));
+    for(const title of playlist.querySelectorAll(".group-song-title")){
+      measureSongTitle(title);
+      titleObserver?.observe(title);
+      titleObserver?.observe(title.firstElementChild);
+    }
     if(focusedGrip)Array.from(playlist.children).find(row=>row.dataset.queueId===focusedGrip)?.querySelector("[data-queue-grip]")?.focus({preventScroll:true});
     el("groupQueueEmpty").hidden=rows.length>0;
     el("groupQueueEmpty").textContent=canPick?"Use +, double-click, or drag a song here.":"Waiting for the host to add a song.";
