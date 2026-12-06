@@ -1,5 +1,10 @@
 export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,canRemove,onAdd,onRemove,onMove}){
-  let drag=null, frame=0, ghost=null;
+  let drag=null, frame=0, ghost=null, previousTap=null, lastDouble=null;
+  function doubleAdd(id,now=performance.now()){
+    if(!enabled()||!canAdd()||lastDouble?.id===id&&now-lastDouble.at<160)return;
+    previousTap=null;lastDouble={id,at:now};
+    onAdd(id);
+  }
   const zone=playlist.closest("section");
   function hitAt(x,y){
     const target=document.elementFromPoint(x,y);
@@ -82,21 +87,24 @@ export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,ca
   picker.addEventListener("pointerdown",event=>{
     if(!event.isPrimary||event.button!==0||!enabled()||drag)return;
     const row=event.target.closest("[data-queue-id],[data-library-song]");
-    if(!row||!picker.contains(row))return;
+    if(!row||!picker.contains(row)){previousTap=null;return;}
     const kind=row.dataset.queueId?"queue":"library";
     if(kind==="queue"&&(!row.querySelector("[data-queue-grip]")||event.target.closest("button:not([data-queue-grip])")||event.pointerType==="touch"&&!event.target.closest("[data-queue-grip],.group-song-art")))return;
-    if(kind==="library"&&(!canAdd()||event.target.closest("button")||event.pointerType==="touch"&&!event.target.closest(".group-song-art")))return;
+    if(kind==="library"&&(!canAdd()||event.target.closest("button")||event.pointerType==="touch"&&!event.target.closest(".group-song-art"))){previousTap=null;return;}
+    if(kind==="queue")previousTap=null;
     const id=row.dataset.queueId??row.dataset.librarySong;
     const rect=row.getBoundingClientRect();
     drag={pointer:event.pointerId,kind,id,row,width:rect.width,height:rect.height,
       grabX:event.clientX-rect.left,grabY:event.clientY-rect.top,
-      originX:event.clientX,originY:event.clientY,x:event.clientX,y:event.clientY,moved:false};
+      originX:event.clientX,originY:event.clientY,x:event.clientX,y:event.clientY,moved:false,startedAt:performance.now()};
   });
   window.addEventListener("pointermove",event=>{
     if(!drag||event.pointerId!==drag.pointer)return;
     drag.x=event.clientX;drag.y=event.clientY;
     if(!drag.moved){
-      if(Math.hypot(drag.x-drag.originX,drag.y-drag.originY)<7)return;
+      const threshold=drag.kind==="library"?12:7;
+      if(Math.hypot(drag.x-drag.originX,drag.y-drag.originY)<threshold)return;
+      previousTap=null;
       drag.moved=true;
       try{picker.setPointerCapture(event.pointerId);}catch{}
       ghost=document.createElement("ul");ghost.className="group-drag-ghost";
@@ -123,13 +131,31 @@ export function mountPlaylistDrag({picker,libraryZone,playlist,enabled,canAdd,ca
     const current=drag, hit=current.moved&&hitAt(event.clientX,event.clientY);
     const slot=hit&&!hit.library?slotAt(event.clientY,current.kind):null;
     clear();
+    if(!current.moved&&current.kind==="library"&&event.pointerType!=="touch"){
+      const target=document.elementFromPoint(event.clientX,event.clientY);
+      if(!enabled()||!canAdd()||target?.closest("button")||target?.closest("[data-library-song]")?.dataset.librarySong!==current.id){
+        previousTap=null;return;
+      }
+      const now=performance.now();
+      if(now-current.startedAt>330){previousTap=null;return;}
+      if(previousTap?.id===current.id&&now-previousTap.at<=460&&Math.hypot(event.clientX-previousTap.x,event.clientY-previousTap.y)<=16){
+        doubleAdd(current.id,now);
+      }else previousTap={id:current.id,at:now,x:event.clientX,y:event.clientY};
+      return;
+    }
     if(!hit||!enabled())return;
     if(hit.library){
       if(current.kind==="queue"&&canRemove(current.id))onRemove(current.id);
     }else if(current.kind==="library"&&canAdd())onAdd(current.id,slot?.target?.dataset.queueId??null);
     else if(slot&&slot.from!==slot.to)onMove(current.id,slot.target.dataset.queueId,slot.after);
   });
-  window.addEventListener("pointercancel",clear);
+  picker.addEventListener("dblclick",event=>{
+    const row=event.target.closest("[data-library-song]");
+    if(row&&!event.target.closest("button")&&!drag?.moved)doubleAdd(row.dataset.librarySong);
+  });
+  const resetPointer=()=>{previousTap=null;clear();};
+  window.addEventListener("pointercancel",resetPointer);
+  window.addEventListener("blur",resetPointer);
   picker.addEventListener("lostpointercapture",clear);
   picker.addEventListener("keydown",event=>{
     const grip=event.target.closest("[data-queue-grip]");

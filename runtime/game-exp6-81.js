@@ -38584,7 +38584,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=805");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=812");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=802");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);

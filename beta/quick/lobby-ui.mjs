@@ -4,7 +4,7 @@ import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/m
 export {campaignTeamResults};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
-import {mountPlaylistDrag} from "./lobby-drag.mjs?v=794";
+import {mountPlaylistDrag} from "./lobby-drag.mjs?v=812";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=802";
 
 const el=id=>document.getElementById(id);
@@ -430,13 +430,29 @@ export function mountGroupBeta(bridge){
     function action(text,label,onClick,disabled=false){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.title=label;b.setAttribute("aria-label",label);b.disabled=disabled;b.onclick=onClick;return b;
     }
-    library.replaceChildren(...matches.map(({track:t,meta,grade})=>{
-      const add=action("+","Add "+t.title+" to playlist",()=>void enqueueSong(t).catch(error=>emit(error.message)),!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT);
-      const li=songRow(t.title,canPick?[add]:[],false,meta,true,t,grade);
-      if(canPick&&!add.disabled)li.dataset.librarySong=t.id;
-      if(canPick)li.ondblclick=event=>{if(!event.target.closest("button"))add.click();};
-      return li;
-    }));
+    const visibleIds=new Set(matches.map(({track})=>track.id));
+    const previousRows=new Map();
+    for(const row of [...library.children]){
+      if(visibleIds.has(row.dataset.trackKey))previousRows.set(row.dataset.trackKey,row);
+      else row.remove();
+    }
+    let anchor=library.firstElementChild;
+    for(const {track:t,meta,grade} of matches){
+      const disabled=!canPick||packing||rows.length>=GROUP_QUEUE_LIMIT;
+      const rowKey=JSON.stringify([t.title,meta,grade,trackArtworkId(t),canPick,disabled]);
+      let li=previousRows.get(t.id);
+      if(!li||li.dataset.renderKey!==rowKey){
+        const add=action("+","Add "+t.title+" to playlist",()=>void enqueueSong(t).catch(error=>emit(error.message)),disabled);
+        const next=songRow(t.title,canPick?[add]:[],false,meta,true,t,grade);
+        if(li)li.replaceChildren(...next.children);
+        else li=next;
+        li.dataset.trackKey=t.id;li.dataset.renderKey=rowKey;
+        if(!disabled)li.dataset.librarySong=t.id;
+        else delete li.dataset.librarySong;
+      }
+      if(li!==anchor)library.insertBefore(li,anchor);
+      anchor=li.nextElementSibling;
+    }
     el("groupSongEmpty").hidden=matches.length>0&&rows.length<GROUP_QUEUE_LIMIT;
     el("groupSongEmpty").textContent=rows.length>=GROUP_QUEUE_LIMIT?"Playlist full. Remove a song to add another.":query||scope!=="all"?"No matching songs.":"No more songs to add.";
     const focusedGrip=playlist.contains(document.activeElement)?document.activeElement?.closest("[data-queue-grip]")?.closest("li")?.dataset.queueId:null;
