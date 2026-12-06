@@ -11,6 +11,7 @@ export function mountGroupBeta(bridge){
     name=el("groupBetaName"), ready=el("groupBetaReady"), difficulty=el("groupBetaDifficulty"),
     search=el("groupSongSearch"), library=el("groupSongList"), playlist=el("groupSongQueue"),
     share=el("groupShareStatus"), retry=el("groupRequestTrack"), dialog=el("groupDownloadDialog"), start=el("groupBetaStart"), link=el("groupBetaInvite"), leave=el("groupBetaLeave"), status=el("groupBetaStatus"),
+    difficultyHelp=el("groupDifficultyHelp"), readyHelp=el("groupReadyHelp"),
     modeBar=el("groupRoomModes"), ffa=el("groupModeFfa"), coop=el("groupModeCoop"),
     profilePanel=el("groupCampaignProfile"), profileButton=el("groupCampaignChooseProfile"), stagePicker=el("groupCampaignStage"),
     rosterList=el("groupBetaRoster"), waiting=el("groupBetaWaiting"), room=el("groupBetaRoom"), inviteRow=el("groupBetaInviteRow"),
@@ -99,7 +100,8 @@ export function mountGroupBeta(bridge){
     }
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
-  let libraryKey="", scopeKey="", artworkSerial=0;
+  let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="";
+  const legacyDifficulty=difficulty.tagName==="SELECT";
   const artworkIds=new WeakMap();
   function trackArtworkId(track){
     if(!track)return 0;
@@ -203,7 +205,7 @@ export function mountGroupBeta(bridge){
   if(sortFilter){
     sortFilter.onchange=changeFilters;
     sortFilter.addEventListener("catalogupdate",()=>paint());
-    sortFilter.addEventListener("ratingsupdate",()=>{if(sortFilter.value==="hardest"||sortFilter.value==="easiest")paint();});
+    sortFilter.addEventListener("ratingsupdate",()=>{if(room&&!room.hidden)paint();});
   }
   ffa.onclick=()=>coordinator?.changeMode("ffa");
   coop.onclick=()=>coordinator?.changeMode("coop");
@@ -268,15 +270,39 @@ export function mountGroupBeta(bridge){
     const own=rows.find(p=>p.seat===seat);
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
     title.textContent=activeSong()?.title??track?.title??"Nothing selected yet";
-    const options=levels(track);
-    const signature=JSON.stringify(options);
+    const options=levels(track), isLobby=view.phase==="lobby";
+    const choices=options.length?bridge.difficultyCards?.(track)??{}:{};
+    const signature=JSON.stringify(options.map(id=>[id,choices[id]?.name]));
+    selectedDifficulty=[localPick,own?.difficulty,"normal",options[0]].find(p=>options.includes(p))??"";
+    const canChoose=isLobby&&Boolean(own?.connected)&&!own?.ready&&!opening;
     if(difficulty.dataset.options!==signature){
-      difficulty.replaceChildren(...options.map(id=>new Option(id[0].toUpperCase()+id.slice(1),id)));
       difficulty.dataset.options=signature;
+      if(legacyDifficulty)difficulty.replaceChildren(...options.map(id=>new Option(choices[id]?.name??id,id)));
+      else difficulty.replaceChildren(...options.map(id=>{
+        const button=document.createElement("button"), word=document.createElement("span"), label=document.createElement("span"), stars=document.createElement("span");
+        const standardName=id[0].toUpperCase()+id.slice(1), name=choices[id]?.name??standardName;
+        button.type="button";button.dataset.diff=id;button.dataset.uiHover="";
+        if(name.toLowerCase()===standardName.toLowerCase()){word.dataset.wordmark=id;label.className="word-copy";}
+        else label.className="group-custom-difficulty-name";
+        label.textContent=name;stars.className="difficulty-stars";
+        word.append(label);button.append(word,stars);
+        button.onclick=()=>chooseDifficulty(id);
+        return button;
+      }));
     }
-    const selected=[localPick,own?.difficulty,"normal",options[0]].find(p=>options.includes(p));
-    if(selected)difficulty.value=selected;
-    const isLobby=view.phase==="lobby";
+    if(legacyDifficulty){difficulty.value=selectedDifficulty;difficulty.disabled=!canChoose||!options.length;}
+    else for(const button of difficulty.querySelectorAll("button[data-diff]")){
+      const id=button.dataset.diff, selected=id===selectedDifficulty, mark=button.querySelector(".difficulty-stars"), estimate=choices[id]?.stars??"";
+      button.disabled=!canChoose;
+      button.classList.toggle("active",selected);
+      button.setAttribute("aria-pressed",String(selected));
+      mark.hidden=!estimate;
+      if(mark.textContent!==estimate)mark.textContent=estimate;
+    }
+    if(difficultyHelp){
+      difficultyHelp.hidden=options.length>0;
+      difficultyHelp.textContent=activeSong()?"Waiting for this song’s charts.":"Choose a song to see its difficulties.";
+    }
     const isHost=(view.hostSeat??0)===seat;
     trackField.hidden=!own?.canPickSong;
     paintCampaign(view,own,isHost);
@@ -284,9 +310,16 @@ export function mountGroupBeta(bridge){
     inviteRow.hidden=!isHost;
     start.hidden=!isHost;
     start.disabled=!isLobby||rows.length<2||!rows.every(p=>p.connected&&p.ready);
-    difficulty.disabled=!isLobby||!options.length||!own?.connected||Boolean(own?.ready);
     ready.disabled=!isLobby||!options.length||!own?.connected||opening||(view.mode==="coop"&&(!selectedProfile||!own?.unlockedStages?.includes(view.track)));
-    ready.textContent=own?.ready?"Cancel ready":"Ready up";
+    ready.textContent=own?.ready?"Ready · Cancel":opening&&options.length?"Getting ready…":"Ready up";
+    ready.setAttribute("aria-pressed",String(Boolean(own?.ready)));
+    ready.setAttribute("aria-label",own?.ready?"Cancel ready":"Ready up");
+    ready.classList.toggle("primary",!own?.ready);
+    ready.classList.toggle("secondary",Boolean(own?.ready));
+    if(readyHelp){
+      readyHelp.hidden=!isLobby||!ready.disabled||opening;
+      readyHelp.textContent=!options.length?"Pick a song and difficulty first.":"Choose your Campaign profile to ready up.";
+    }
     waiting.textContent=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress":!track?(view.mode==="coop"?"The host chooses a Campaign stage.":activeSong()?"Accept the song download to ready up.":"Add a song to the playlist."):"Each player chooses their difficulty and readies up.";
     const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong,unlockedStages})=>[seat,id,name,connected,ready,canPickSong,Boolean(unlockedStages)])]);
     if(rosterKey===rosterPaint)return;
@@ -505,11 +538,17 @@ export function mountGroupBeta(bridge){
   form.onsubmit=e=>{e.preventDefault();void connect("join");};
   leave.onclick=()=>void disconnect();
   el("groupBetaCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link.value);emit("Invite link copied.");}catch{link.focus();link.select();}};
-  difficulty.onchange=()=>{localPick=difficulty.value;coordinator?.setReady(localPick,false);};
+  function chooseDifficulty(id){
+    if(!levels(resolveTrack(lastView?.track)).includes(id))return;
+    localPick=id;selectedDifficulty=id;
+    coordinator?.setReady(id,false);
+    paint();
+  }
+  if(legacyDifficulty)difficulty.onchange=()=>chooseDifficulty(difficulty.value);
   start.onclick=()=>{if(!coordinator?.startRound())emit("All connected players must be ready.");};
   ready.onclick=async()=>{
     if(!coordinator||opening)return;
-    const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=difficulty.value, token=epoch;
+    const view=lastView, own=view?.members?.find(p=>p.seat===seat), selected=selectedDifficulty, token=epoch;
     if(own?.ready){coordinator.setReady(selected,false);return;}
     if(!view?.track)return;
     opening=true;paint();

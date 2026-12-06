@@ -41783,7 +41783,7 @@ void loadRunSummaryArchive();
  */
 
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=771");
+  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=772");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs");
   const groupRoot = $("game");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -41908,6 +41908,14 @@ async function mountFourPlayerBeta() {
       const rating=track=>byStars&&!libraryRatingsUnavailable?libraryReferenceRating(track,ratings.get(track)?.ratings,true):null;
       return sortLibraryRows(rows,sort,rating).map(({track})=>({
         track, stars:rating(track)?.stars, pending:byStars&&ratings.get(track)?.pending
+      }));
+    },
+    difficultyCards(track){
+      ratings.ensure(track);
+      const estimates=ratings.get(track)?.ratings??[];
+      return Object.fromEntries(roomDifficulties(track).map(id=>{
+        const entry=estimates.find(row=>row.slot===id);
+        return [id,{name:difficultyName(track,id),stars:entry?starFormat.format(entry.stars)+" ★":""}];
       }));
     },
     songArtwork:drawArtwork,
