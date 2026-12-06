@@ -31824,7 +31824,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (id === "optPreviewVolume") previewVolumeChanged = true;
       onAudioMusicPreview(musicDraft());
     };
-    return { back() {
+    return { back({ closeWindow = false } = {}) {
       if (perspectiveDialog.open) {
         finishPerspective(false);
         return true;
@@ -31834,7 +31834,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         closeReset();
         return true;
       }
-      if (sectionPath.length === 1) return false;
+      if (closeWindow || sectionPath.length === 1) return false;
       sectionPath.pop();
       activate(sectionPath.at(-1), true, { record: false });
       return true;
@@ -33549,7 +33549,7 @@ function closeSettings({ retainTrackContext = false } = {}) {
   }
 }
 function settingsBack() {
-  if (!settingsNav?.back()) closeSettings();
+  if (!settingsNav?.back({ closeWindow: true })) closeSettings();
 }
 settingsDismiss.onclick = closeSettings;
 var settingsBackdropPointer = null;
@@ -38280,11 +38280,11 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape") {
     e.preventDefault();
     if (e.repeat) return;
-    if (trackOptions.close(true)) return;
     if (settingsModal.open) {
       settingsBack();
       return;
     }
+    if (trackOptions.close(true)) return;
     if (game?.dogPlacement && liveDogPlacementClose) {
       liveDogPlacementClose(false);
       return;
