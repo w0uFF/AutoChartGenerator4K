@@ -6739,7 +6739,7 @@ function mountMultiplayerRoom(root, { makePeer = createRoomPeer, listTracks = ()
     relayTimer = setTimeout(() => {
       relayTimer = null;
       void action(() => startRelay(true));
-    }, 15e3);
+    }, 9e3);
   }
   async function startRelay(request3) {
     if (!relayEnabled || !access || chosen || relayStarting) return;

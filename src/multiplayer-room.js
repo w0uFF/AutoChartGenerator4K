@@ -466,7 +466,7 @@ export function mountMultiplayerRoom(root,{makePeer=createRoomPeer,listTracks=()
  }
  function scheduleRelay(){
   if(!relayEnabled||!access||chosen||relayTimer||relayStarting)return;
-  relayTimer=setTimeout(()=>{relayTimer=null;void action(()=>startRelay(true));},15000);
+  relayTimer=setTimeout(()=>{relayTimer=null;void action(()=>startRelay(true));},9000);
  }
  async function startRelay(request){
   if(!relayEnabled||!access||chosen||relayStarting)return;
