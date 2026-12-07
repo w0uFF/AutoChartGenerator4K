@@ -1,0 +1,70 @@
+/* Keep each live/replay track header legible without taking space from the chart. */
+#game#game[data-group-board] .wb-group-rail .wb-group-track-head {
+  gap:.17rem .3rem;
+  padding:.19rem .46rem .23rem;
+  grid-template-rows:auto minmax(0,1fr);
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.78fr) minmax(0,1.07fr);
+}
+#game#game[data-group-board] .wb-group-track-id {
+  min-height:1em;
+  font-size:clamp(.65rem,1vw,.77rem);
+}
+#game#game[data-group-board] .wb-group-stat {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:flex-start;
+  min-width:0;
+  gap:.11rem;
+}
+#game#game[data-group-board] .wb-group-stat small {
+  display:block;
+  color:var(--p835-muted,#c6cbd0);
+  font-size:clamp(.5rem,.75vw,.67rem);
+  line-height:1;
+  white-space:nowrap;
+}
+#game#game[data-group-board] .wb-group-stat strong {
+  max-width:100%;
+  color:var(--p835-ink,#f6f2ec);
+  font-size:clamp(.58rem,.83vw,.78rem);
+  line-height:1;
+  white-space:nowrap;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-track-head {
+  padding-inline:.2rem;
+  column-gap:.15rem;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-stat + .wb-group-stat {
+  border-inline-start:0;
+  padding-inline-start:0;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-compact-stats] .wb-group-stat :is(small,strong) {
+  font-size:clamp(.49rem,.7vw,.66rem);
+}
+@media (max-height:410px) {
+  #game#game[data-group-board] .wb-group-rail .wb-group-track-head {row-gap:0;padding-block:0;}
+}
+#game#game[data-group-board] .wb-group-state:empty,
+#game#game[data-group-board] .wb-group-rail[data-peer-live] .wb-group-state { visibility:hidden; }
+#game#game[data-group-board] .wb-group-rail[data-group-disconnected] .wb-group-state {visibility:visible;}
+#game#game[data-group-board] .wb-group-cue {
+  gap:.15rem;
+  text-shadow:0 2px 3px #000,0 0 7px #000;
+}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment {
+  max-width:92%;
+  color:var(--p835-ink,#f6f2ec);
+  background:#10151ceb;
+}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment[data-grade="Marvelous"] {color:#b4fae3;}
+#game#game[data-group-board] .wb-group-cue .duel-peer-judgment[data-grade="Miss"] {color:#ffa3a7;}
+#game#game[data-group-board] .wb-group-rail .wb-group-track-head {
+  min-block-size:0;
+  block-size:100%;
+  border-block-end:0;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-track-head {
+  grid-template-columns:1.04fr .90fr 1.06fr;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-stat small {font-size:.5rem;}

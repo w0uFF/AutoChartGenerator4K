@@ -3801,6 +3801,7 @@ function validOpponentSnapshot(p) {
   const int = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
+const compactPeerScore = new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
 function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, onStageAppearance, groupFeedback = false, view } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
@@ -3810,7 +3811,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
   const liveCombo = groupFeedback ? root.querySelector(".wb-group-live-combo") : null;
   const badge = !replay ? root.querySelector(".duel-peer-judgment") : null;
-  let liveHud = null, badgeKey = "", highway = DEFAULT_HIGHWAY;
+  let liveHud = null, badgeKey = "", highway = DEFAULT_HIGHWAY, presentedPeerGrade = null;
   let drawHolds = noHolds;
   const liveVisible = (items, time, lead) => {
     const out = [];
@@ -3902,7 +3903,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   function draw(stamp, localTime) {
     if (closed || !ctx2) return;
     const compact = !replay && (globalThis.innerWidth ?? 1024) <= 800;
-    if (stamp - lastFrame < (replay ? 30 : compact ? 31 : 14)) return;
+    if (stamp - lastFrame < (replay ? 30 : compact ? 31 : groupFeedback ? 6 : 14)) return;
     lastFrame = stamp;
     const [width, height] = size2 ?? [board.clientWidth, board.clientHeight];
     const dpr = Math.min(globalThis.devicePixelRatio || 1, compact ? 1 : 2);
@@ -3932,7 +3933,10 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         }
         const judgment = publicDuelJudgment(shown.stageJudgment?.kind, shown.stageJudgment?.t, shown.t);
         const freshJudgment = judgment && judgment.t > stageJudgmentTime;
-        if (freshJudgment) stageJudgmentTime = judgment.t;
+        if (freshJudgment) {
+          stageJudgmentTime=judgment.t;
+          if(groupFeedback)presentedPeerGrade={kind:judgment.kind,until:at+.65};
+        }
         if ((deltaMisses && (stageMissStreak > 0 || !freshJudgment || !hitGrades.has(judgment.kind))) || freshJudgment && judgment.kind === "Miss") {
           onStageMiss?.(at, Math.max(1, stageMissStreak || deltaMisses));
         } else if (freshJudgment && hitGrades.has(judgment.kind)) {
@@ -3945,14 +3949,29 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       if (live.shown && live.shown !== shown) {
         shown = live.shown;
         gone = new Set(shown.judged);
-        write(score, shown.score.toLocaleString());
-        write(combo, String(shown.combo));
-        write(accuracy, opponentAccuracy(shown.accuracy));
+        if(!groupFeedback){
+          write(score, shown.score.toLocaleString());
+          write(combo, String(shown.combo));
+          write(accuracy, opponentAccuracy(shown.accuracy));
+        }
       }
-      write(state2, root.closest("[data-replay][data-group-board]") ? (shown ? "" : "Waiting for replay data") : shown ? live.stale ? "Waiting for update" : "Live" : "Waiting for opponent");
+      if(groupFeedback && shown){
+        const compactStats=root.hasAttribute("data-group-narrow-stats");
+        const fullScore=shown.score.toLocaleString(), fullAccuracy=opponentAccuracy(shown.accuracy);
+        write(score,compactStats && fullScore.length>5 ? compactPeerScore.format(shown.score) : fullScore);
+        write(combo,String(shown.combo));
+        write(accuracy,fullAccuracy);
+        if(score && score.title!==fullScore)score.title=fullScore;
+        if(accuracy && accuracy.title!==fullAccuracy)accuracy.title=fullAccuracy;
+      }
+      const groupReplay=groupFeedback && Boolean(root.closest("[data-replay][data-group-board]"));
+      write(state2, groupReplay ? (shown ? "" : "Waiting for replay data") : shown ? live.stale ? "Waiting for update" : "Live" : "Waiting for opponent");
+      if(groupFeedback)root.toggleAttribute("data-peer-live",Boolean(shown && !live.stale));
       if (badge) {
         const age = Math.round(live.time * 1e3);
-        const j = !live.stale ? publicDuelJudgment(shown?.stageJudgment?.kind, shown?.stageJudgment?.t, age) : null;
+        const j=live.stale ? null : groupFeedback
+          ? presentedPeerGrade?.until>localTime ? presentedPeerGrade : null
+          : publicDuelJudgment(shown?.stageJudgment?.kind,shown?.stageJudgment?.t,age);
         if(groupFeedback)write(liveCombo, !live.stale && shown?.combo > 0 ? String(shown.combo) : "");
         const key = j ? liveHud?.id + ":" + j.kind : "";
         if (key !== badgeKey) {
@@ -3982,7 +4001,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       drawHolds = live.holds ?? noHolds;
       drawProjectedField(painter, {
         width, height, direction, camera: specific.camera,
-        notes, time: (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
+        notes, time: groupReplay && localTime<0 ? 0 : (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
         pressed: [Boolean(live.lit & 1), Boolean(live.lit & 2), Boolean(live.lit & 4), Boolean(live.lit & 8)],
         keys: [], active: [], visible: liveVisible, skin: noteSkin?.sprites ? noteSkin : null,
         highwaySkin: highway, doc: root.ownerDocument, guides, responsiveNotes:responsiveLiveNotes(root)
@@ -34365,7 +34384,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=835", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=836", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35072,7 +35091,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=834");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=836");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37725,7 +37744,7 @@ function frame() {
     }
   }
   if (g.group) {
-    g.group.board?.draw(now);
+    g.group.board?.draw(now, stamp);
     publishGroupFrame(g, now, t, stamp);
   }
   drawStageDog(g, now);
@@ -39451,7 +39470,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,
-      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,
+      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,readLocalCombo:()=>g.engine.combo,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
           groupFeedback:true,
@@ -39513,7 +39532,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=836");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=834");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=836");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=825");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;

@@ -14,9 +14,10 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const outer = width < 550 ? 8 : 13;
   const legacyCap = perspective && count > 1 ? 1280 : 1150;
   const wideDesktop = wide && count > 1 && !horizontal && width >= 1280 && height >= 570;
-  const cap = wideDesktop ? Math.max(legacyCap, Math.floor(Math.min(width * .86, height * 1.95))) : legacyCap;
+  const widthShare = count===4 ? .79 : .85;
+  const cap = wideDesktop ? Math.max(legacyCap, Math.floor(Math.min(width * widthShare, height * 1.95))) : legacyCap;
   const limit = Math.min(cap, width - outer * 2);
-  const labelHeight = height < 410 ? 28 : width < 520 ? 35 : 40;
+  const labelHeight = height < 410 ? 29 : width < 620 ? 39 : 52;
   const compact = width < 520 || height < 410;
   const minBoardHeight = horizontal ? 44 : 68;
   const peers = Array.from({length: count}, (_, seat) => seat).filter(seat => seat !== localIndex);
@@ -34,18 +35,20 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   if (sideBySide) {
     // Use equally sized side zones so the controlling board stays physically centered.
     const sideCount = Math.ceil(peers.length / 2);
-    const focusBoost = count === 1 ? 1 : perspective ? 2.08 : 1.76;
+    const focusBoost = count === 1 ? 1 : perspective ? 2.30 : count===4 ? 2.10 : 1.90;
     const gaps = sideCount * 2 * gutter;
     trackWidth = Math.floor((limit - gaps) / (sideCount * 2 + focusBoost));
     const localWidth = Math.floor(trackWidth * focusBoost);
     trackHeight = freeHeight - labelHeight;
     const focusX = Math.floor((width - localWidth) / 2);
     const y = boardY;
-    const peerHeight = Math.max(minBoardHeight, Math.floor(trackHeight * (perspective ? (compact ? .8 : .72) : (compact ? .87 : .81))));
+    const peerHeight = Math.max(minBoardHeight, Math.floor(trackHeight * (perspective ? (compact ? .8 : .74) : (compact ? .87 : .81))));
     boards.push({seat:localIndex, x:focusX, y, width:localWidth, height:trackHeight, labelHeight});
     peers.forEach((seat,index) => {
       const col = index < sideCount ? index - sideCount : index - sideCount + 1;
-      const x = col < 0 ? focusX + col * (trackWidth + gutter) : focusX + localWidth + gutter + (col - 1) * (trackWidth + gutter);
+      const nearX = col < 0 ? focusX + col * (trackWidth + gutter) : focusX + localWidth + gutter + (col - 1) * (trackWidth + gutter);
+      // Keep the focus rail centered. Fill the unpaired side as a centered single rail.
+      const x=nearX+(count===4 && peers.length===3 && index===2 ? Math.floor((trackWidth+gutter)/2) : 0);
       boards.push({seat,x,y:y+(direction === "up" ? 0 : trackHeight-peerHeight),width:trackWidth,height:peerHeight,labelHeight});
     });
   } else {

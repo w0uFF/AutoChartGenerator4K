@@ -1,10 +1,10 @@
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=834";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=836";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, createPeerStage, createPeerDog}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, readLocalCombo, createPeerStage, createPeerDog}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 2 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -17,7 +17,9 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
 
   const doc = gameRoot.ownerDocument, win = doc.defaultView;
   const rails = new Map(), aliases = new Map(), moved = [];
-  const localStats = [[gameRoot.querySelector("#score"), null], [gameRoot.querySelector("#maxCombo"), null], [gameRoot.querySelector("#accuracy"), null]];
+  const statSources=["#score","#maxCombo","#accuracy"].map(selector=>gameRoot.querySelector(selector));
+  const localStats=statSources.map((source,index)=>({target:null,
+    read:index===1 && typeof readLocalCombo==="function" ? ()=>String(readLocalCombo()) : ()=>source?.textContent}));
   let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0;
   let mode = direction, companions = dogs, size = dogSize;
 
@@ -49,6 +51,15 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     return value;
   }
 
+  const abbreviated = new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
+  function compactValue(target,full){
+    if (!target.closest("[data-group-narrow-stats]"))return full;
+    if(target.hasAttribute("data-opponent-score") && full.length>5){
+      const score=Number(full.replace(/\D/g,""));
+      return Number.isFinite(score) ? abbreviated.format(score) : full;
+    }
+    return full;
+  }
   gameRoot.setAttribute("data-group-board", "");
   gameRoot.dataset.groupPlayers = String(members.length);
   const strip = element("div", "wb-group-dog-strip");
@@ -61,7 +72,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       root.dataset.groupSeat = String(currentSeat);
       root.dataset.groupLocal = String(own);
       root.setAttribute("aria-label", `Player ${currentSeat + 1}: ${name}`);
-      const header = element("header", "wb-group-track-head");
+      const header = element("div", "wb-group-track-head");
       const identity = element("span", "wb-group-track-id");
       const number = element("strong", "wb-group-seat", `P${currentSeat+1}${own ? " · YOU" : ""}`);
       const nickname = element("span", "wb-group-name", name);
@@ -76,7 +87,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       for (const id of [member.id, member.playerId, member.clientId]) if (id != null) aliases.set(id, item);
       root.append(header);
       if (own) {
-        stats.forEach((value,i) => { localStats[i][1] = value; });
+        stats.forEach((value,i) => { localStats[i].target = value; });
         move(localSlot, root);
       } else {
         const board = element("canvas", "wb-group-canvas");
@@ -126,8 +137,15 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if (ended) return;
     const rect = gameRoot.getBoundingClientRect();
     const availableWidth = Math.floor(Math.min(rect.width || win.innerWidth, win.innerWidth));
-    const total = [...gameRoot.children].filter(el=>el.matches(".game-top,.game-bottom")).reduce((h,el)=>h+el.getBoundingClientRect().height,0);
-    const availableHeight = Math.floor(Math.max(212, win.innerHeight-total));
+    const dock=gameRoot.querySelector(":scope > .game-top");
+    const dockBox=dock?.getBoundingClientRect();
+    const layoutTop=Math.max(0,layout.getBoundingClientRect().top);
+    const footerHeight=gameRoot.querySelector(":scope > .game-bottom")?.getBoundingClientRect().height ?? 0;
+    const footerDock=dockBox && dockBox.top>layoutTop+155 && dockBox.bottom>win.innerHeight*.68 && dockBox.height>0;
+    const detachedDock=dock && ["fixed","absolute"].includes(win.getComputedStyle(dock).position);
+    const fallbackBottom=win.innerHeight-footerHeight-(footerDock && !detachedDock ? dockBox.height : 0);
+    const boardBottom=footerDock && detachedDock ? Math.min(fallbackBottom,dockBox.top-6) : fallbackBottom;
+    const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
       direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay")};
     const serialized = JSON.stringify(inputs);
@@ -142,6 +160,8 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     for (const box of geometry.boards) {
       const {root, dogRoot} = rails.get(members[box.seat].groupSeat);
       place(root,{...box,height:box.height+box.labelHeight});
+      root.toggleAttribute("data-group-compact-stats",box.width<154 || box.labelHeight<44);
+      root.toggleAttribute("data-group-narrow-stats",box.width<132);
       root.style.setProperty("--wb-group-label-h", box.labelHeight+"px");
       const dogBox = geometry.companions.find(item=>item.seat===box.seat);
       if (dogRoot) {
@@ -177,7 +197,12 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if (ended) return;
     if (stamp-lastDisplay >= 40) {
       lastDisplay = stamp;
-      for (const [source, target] of localStats) if (source && target && source.textContent !== target.textContent) target.textContent = source.textContent;
+      for (const {read,target} of localStats) {
+        const full=read();if(full==null || !target)continue;
+        const value=compactValue(target,full);
+        if(target.textContent!==value)target.textContent=value;
+        if(target.title!==full)target.title=full;
+      }
       if (typeof mode === "function" || typeof companions === "function" || typeof size === "function") refresh();
     }
     for (const row of rails.values()) {
