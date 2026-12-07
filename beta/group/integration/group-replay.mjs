@@ -57,13 +57,13 @@ export function createGroupReplayPlayer(group, validateStage, charts, ownDifficu
   if (!seen.has(group.seat)) return null;
   return {
     roster, seat: group.seat, showDogs: group.showDogs === true,
-    draw(board, time) {
+    draw(board, time, stamp) {
       for (const peer of timelines) {
         while (peer.cursor < peer.frames.length && peer.frames[peer.cursor].at <= time * 1000) {
-          board.update(peer.seat, peer.frames[peer.cursor++].stage);
+          board.update(peer.seat, peer.frames[peer.cursor++].stage, stamp);
         }
       }
-      board.draw(time);
+      board.draw(time, stamp);
     }
   };
 }

@@ -156,9 +156,9 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if ("dogSize" in next) size = next.dogSize;
     refresh();
   }
-  function update(from, snapshot) {
+  function update(from, snapshot, stamp) {
     const item = aliases.get(from);
-    if (ended || !item || item.own || item.disconnected || item.stage?.update(snapshot) === false) return false;
+    if (ended || !item || item.own || item.disconnected || item.stage?.update(snapshot, stamp) === false) return false;
     return true;
   }
   function setConnected(from, connected) {

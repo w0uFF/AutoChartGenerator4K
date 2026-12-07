@@ -594,10 +594,20 @@ export function mountGroupBeta(bridge){
   const number=new Intl.NumberFormat();
   const dogs=el("groupBetaShowDogs");
   const dogsKey="wuffbeat-group-show-dogs";
-  try{dogs.checked=localStorage.getItem(dogsKey)!=="off";}catch{dogs.checked=true;}
-  dogs.onchange=()=>{try{localStorage.setItem(dogsKey,dogs.checked?"on":"off");}catch{}};
+  let dogsOverride;
+  try {
+    const saved = localStorage.getItem(dogsKey);
+    if (saved === "on" || saved === "off") dogsOverride = saved === "on";
+  } catch {}
+  const syncDogsToggle=()=>{dogs.checked=dogsOverride ?? (bridge.defaultShowDogs?.() !== false);};
+  syncDogsToggle();
+  dogs.onchange=()=>{
+    dogsOverride=dogs.checked;
+    try{localStorage.setItem(dogsKey,dogsOverride?"on":"off");}catch{}
+  };
   const levels=track=>["easy","normal","hard","expert"].filter(id=>track?.charts?.[id]?.notes?.length);
   function paint(view=lastView){
+    syncDogsToggle();
     lastView=view;
     if(!view||seat===null)return;
     updateTransfers(view);
@@ -915,6 +925,7 @@ export function mountGroupBeta(bridge){
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
               latestProgress.clear();latestResults=null;
+              syncDogsToggle();
               try{
                 await bridge.begin(round,{
                   active:()=>token===epoch,

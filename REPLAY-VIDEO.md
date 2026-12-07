@@ -1,6 +1,6 @@
 # Replay video export
 
-Use **Export video** in the results of a completed run or beside a replay in **History**. Select a format and keep the tab visible while the game records the replay. This takes about as long as the track, plus the intro.
+Use **Export video** in the results of a completed run or beside a replay in **History**. Select a **Background** MP4 or WebM option when available. WuffBeat renders locally without playing the replay in real time. Switch tabs if you like, but keep WuffBeat open. This works for saved solo and multiplayer replays with songs up to ten minutes, on browsers with supported encoders. Use **Real-time** if background export is unavailable; that option takes roughly the length of the track and needs the tab visible and focused.
 
 At the end, **History → Latest video → Download video** retrieves the file. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
 
@@ -28,7 +28,7 @@ Watch Replay and new recordings use the same WuffBeat presentation, including th
 
 Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again to get the new intro; redownloading the cached video does not add one.
 
-The video indexing worker uses [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
+The background encoder and video indexing worker use [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
 Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The header keeps WuffBeat PulseFour, the song, difficulty, and player name visible. Solo auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
 

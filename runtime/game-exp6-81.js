@@ -5980,7 +5980,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       return;
     }
     const image2 = images.get(urlFrom(style.backgroundImage));
-    if (image2 && element.matches(".game-side:not(.rightside)")) {
+    if (image2?.naturalWidth && element.matches(".game-side:not(.rightside)")) {
       ctx2.save();
       ctx2.beginPath();
       const edge = Math.max(0, number(style.borderTopWidth));
@@ -32587,7 +32587,7 @@ function stageDogForGame(g) {
   return stageDogId(choice);
 }
 function starterCompanionSnapshot(g) {
-  return normalizeReplayCompanion({ id: stageDogForGame(g), motion: store.settings.stageDogMotion,
+  return normalizeReplayCompanion({ id: stageDogForGame(g), motion: g.group ? liveGroupDogMotion(g.group.showDogs) : store.settings.stageDogMotion,
     point: store.settings.stageDogPosition, size: store.settings.stageDogSize, hp: Boolean(g.life) });
 }
 function replayPeerCompanion(g) {
@@ -32986,11 +32986,17 @@ function placeSoloStageDog(g, sprite) {
   g.placeStageDog = place;
   place();
 }
+function liveGroupDogMotion(showDogs) {
+  const { stageDogMotion, stageDogStillWhenShown } = store.settings;
+  const mode = stageDogMode(stageDogMotion);
+  if (!(showDogs ?? (mode !== "off"))) return "off";
+  return mode === "still" || (mode === "off" && stageDogStillWhenShown) ? "still" : "animated";
+}
 function syncStageDog(g) {
   const sprite = $("stageDog"), peer = $("peerStageDog");
   if (!sprite || !peer) return;
   const mode = g?.groupPlayback ? (g.groupPlayback.showDogs ? (g.replayDogLook?.motion === "still" ? "still" : "animated") : "off") :
-    g?.group || g?.online ? ((g.group?.showDogs ?? store.settings.stageDogMotion !== "off") ? (store.settings.stageDogMotion === "still" ? "still" : "animated") : "off") :
+    g?.group || g?.online ? liveGroupDogMotion(g.group?.showDogs) :
     stageDogMode(g?.dogPlacement?.stageDogMotion ?? g?.replayDogLook?.motion ?? store.settings.stageDogMotion);
   const otherDog = g?.online?.stageDog ?? replayPeerCompanion(g);
   sprite.hidden = !g || Boolean(g.editorPreview && !g.dogPlacement) || mode === "off" && !g.dogPlacement;
@@ -34325,7 +34331,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=824", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=825", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -34979,15 +34985,15 @@ async function startStoredReplay(run, videoFormat) {
   }
   loadingDuel = true;
   try {
-    await audioContext();
+    if (!videoFormat?.offline) await audioContext();
     const entry = sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id);
     if (!entry || chartFingerprint(entry.chart) !== run.fingerprint) throw Error("This replay is no longer available on this device.");
     if (run.roomMode) {
-      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs");
+      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=825");
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=825");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -35045,9 +35051,177 @@ function openReplayPreset() {
   $("replayPresetPreview").disabled = !recent;
   if (!recent) set("replayPresetHint", hint + " Finish one run to preview the look here.");
 }
-function offerVideoExport(run, preferredFormat) {
-  if (busy || game || !run || run.failed || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
-  const formats = replayVideoFormats();
+const BACKGROUND_EXPORT_LIMIT = 600;
+let activeBackgroundVideo = null, availableBackgroundFormats = [];
+function replayRenderWorker(signal) {
+  const worker = new Worker(new URL("./replay-export-825.worker.mjs", import.meta.url), {type:"module"});
+  let next = 0, pending = null, closed = false;
+  function close(error = new DOMException("Export cancelled.", "AbortError")) {
+    if (closed) return;
+    closed = true;
+    signal?.removeEventListener("abort", abort);
+    worker.terminate();
+    pending?.reject(error);
+    pending = null;
+  }
+  const abort = () => close(signal.reason);
+  signal?.addEventListener("abort", abort, {once:true});
+  if (signal?.aborted) abort();
+  worker.onmessage = ({data}) => {
+    if (!pending || data.id !== pending.id) return;
+    const task = pending; pending = null;
+    if (data.error) task.reject(Error(data.error));
+    else task.resolve(data.result);
+  };
+  worker.onerror = event => close(Error(event.message || "Video encoder could not start."));
+  worker.onmessageerror = () => close(Error("The video encoder returned an unreadable response."));
+  return {
+    close,
+    request(op, body = {}, transfer = []) {
+      if (closed || pending) return Promise.reject(signal?.reason || Error("The video encoder is not ready."));
+      return new Promise((resolve,reject) => {
+        pending = {id:++next,resolve,reject};
+        try { worker.postMessage({id:next,op,...body},transfer); }
+        catch(error) { pending=null;reject(error); }
+      });
+    }
+  };
+}
+async function probeBackgroundReplayFormats() {
+  if (typeof VideoFrame !== "function" || typeof Worker !== "function" || typeof OfflineAudioContext !== "function") return [];
+  let worker, timer;
+  try {
+    worker = replayRenderWorker();
+    const timeout = new Promise(resolve => {timer=setTimeout(()=>resolve([]),5000);});
+    const result = await Promise.race([worker.request("probe"),timeout]);
+    return availableBackgroundFormats = result;
+  } catch { return []; }
+  finally {clearTimeout(timer);worker?.close();}
+}
+let backgroundFormatProbe;
+function backgroundProgress(label, ratio = 0) {
+  const info = $("backgroundVideoStatus");
+  if (info.textContent !== label) info.textContent = label;
+  $("backgroundVideoProgress").value = ratio;
+}
+function beginBackgroundVideo(run,format) {
+  if(activeBackgroundVideo) return;
+  const controller = new AbortController();
+  activeBackgroundVideo = {controller,run,format};
+  $("backgroundVideoExport").hidden = false;
+  backgroundProgress("Preparing replay…");
+  $("cancelBackgroundVideo").focus({preventScroll:true});
+  void startStoredReplay(run,format).finally(()=>{
+    if(activeBackgroundVideo?.controller===controller) {
+      activeBackgroundVideo=null;
+      $("backgroundVideoExport").hidden=true;
+    }
+  });
+}
+$("cancelBackgroundVideo").onclick = () => {
+  if (!activeBackgroundVideo) return;
+  activeBackgroundVideo.controller.abort();
+  backgroundProgress("Cancelling…");
+};
+async function backgroundAudio(g, lead, duration, signal) {
+  const rate=48000, out=new OfflineAudioContext(2,Math.ceil(rate*(lead+duration)),rate);
+  const src=out.createBufferSource();
+  src.buffer=g.clock.buffer;src.connect(out.destination);src.start(lead);
+  const preset=g.replayPreset, config=normalizeSoundFx(store.settings.soundFx);
+  if(config.gameVolume && (preset.hitSound || preset.missSound)) {
+    const effects=createSoundEffects();
+    const choose=(normalize,raw,fallback)=>{const v=normalize(raw);return v==="gameplay"?fallback:v;};
+    const [hit,miss]=await Promise.all([
+      preset.hitSound && effects.preloadHit(out,choose(normalizeReplayHitVoice,preset.hitVoice,config.hitVoice)),
+      preset.missSound && effects.preloadMiss(out,choose(normalizeReplayMissVoice,preset.missVoice,config.missVoice))
+    ]);
+    const queue=createReplayQueue(g.replay.events,{useRecordedAdvance:g.replay.useRecordedAdvance});
+    const engine=new JudgeEngine(g.chart,{modifier:g.modifier,emptyPressScoring:g.prefs.emptyPressScoring,holdScoring:g.prefs.holdScoring});
+    const last=new Map();
+    for(let i=0;i<Math.ceil(duration*FPS);i++){
+      const now=i/FPS;
+      queue.advance(engine,now+g.prefs.offset/1e3);
+      const events=engine.events.splice(0), heads=queue.takeHoldHeads();
+      for(const {event,endpoint} of gameplaySoundCues(events,heads.some(grade=>hitGrades.has(grade)))){
+        const clip=event==="hit"?hit:miss, cue=endpoint??event;
+        if(!clip||now-(last.get(cue)?.at??-Infinity)<cooldown[event]/1000)continue;
+        const source=out.createBufferSource(), gain=out.createGain();
+        gain.gain.value=config.gameVolume*cueTrim[event];
+        source.buffer=clip;source.connect(gain);gain.connect(out.destination);
+        const start=lead+now;
+        const old=last.get(cue);
+        if(old && old.end>start)old.source.stop(start);
+        source.start(start);
+        last.set(cue,{at:now,source,end:start+clip.duration});
+      }
+    }
+  }
+  signal.throwIfAborted();
+  const result=await out.startRendering();
+  signal.throwIfAborted();
+  return [result.getChannelData(0),result.getChannelData(1)].map(ch=>ch.slice());
+}
+async function renderBackgroundReplay(g,hudSkin) {
+  const job=activeBackgroundVideo;
+  if(!job)throw Error("Background export was cancelled.");
+  const {signal}=job.controller, duration=g.clock.buffer.duration;
+  if(duration>BACKGROUND_EXPORT_LIMIT)throw Error("For tracks over 10 minutes, use the real-time export option.");
+  const worker=replayRenderWorker(signal);
+  try {
+    const intro=videoIntroSeconds({replay:true,recording:true,preferred:store.settings.countdown});
+    const lead=intro*g.countdownStep;
+    g.countdownLead=intro;
+    const stageSource=$("renderHost").querySelector("canvas");
+    const actors=Object.assign(()=>g.groupPlayback?[...$("game").querySelectorAll(".wb-group-dog")]:[g.stageDogSprite,g.peerStageDogSprite],{
+      dogIds:g.groupPlayback?.dogIds,
+      motion:()=>g.stageDogMode,appearance:()=>g.appearance,position:()=>g.replayDogLook?.point??store.settings.stageDogPosition,
+      size:()=>g.replayDogLook?.size??store.settings.stageDogSize
+    });
+    const sprites=hudSkin.native?[]:[...new Set([...Object.values(hudSkin.hud),...Object.values(hudSkin.judgments)])].filter(k=>hudSkin.sprites[k]).map(k=>[skinSpriteURL(hudSkin,k),hudSkin.sprites[k]]);
+    const [scene,pcm]=await Promise.all([
+      makeReplayScene($("game"),{sprites,stageSource,stageDogs:actors}),
+      backgroundAudio(g,lead,duration,signal)
+    ]);
+    signal.throwIfAborted();
+    if(game!==g)throw new DOMException("Export cancelled.","AbortError");
+    await worker.request("open",{format:g.videoFormat,pcm},pcm.map(ch=>ch.buffer));
+    const canvas=document.createElement("canvas");
+    canvas.width=WIDTH2;canvas.height=HEIGHT2;
+    const context=canvas.getContext("2d",{alpha:false});
+    if(!context)throw Error("Replay canvas is unavailable.");
+    g.groupPlayback?.board?.refresh();
+    const totalFrames=Math.ceil((lead+duration)*FPS);
+    for(let i=0;i<totalFrames;i++){
+      signal.throwIfAborted();
+      g.clock.position=i/FPS-lead;
+      g.offlineStamp=1000+i*1000/FPS;
+      frame();
+      scene(context,WIDTH2,HEIGHT2,{});
+      const timestamp=Math.round(i*1e6/FPS), next=Math.round((i+1)*1e6/FPS);
+      const image=new VideoFrame(canvas,{timestamp,duration:next-timestamp});
+      try { await worker.request("frame",{index:i,frame:image},[image]); } finally {image.close();}
+      if(i%10===0)backgroundProgress("Rendering video · "+Math.floor((i+1)*100/totalFrames)+"%",(i+1)/totalFrames);
+    }
+    backgroundProgress("Finishing video…",1);
+    const data=await worker.request("finish");
+    signal.throwIfAborted();
+    const extension=g.videoFormat.extension, type="video/"+extension;
+    const video={blob:new Blob([data],{type}),extension,mime:type,filename:filenameFor(g.track.title,difficultyName(g.track,g.diff),extension),
+      title:g.track.title,date:new Date().toISOString(),finishedAt:new Date().toISOString()};
+    videoIssue=null;
+    setLastVideo(video,null,"replay");
+    busy=false;
+    toExportHistory();
+    try {await saveLastVideo(video);updateLastVideoStorage(video,true);}
+    catch {updateLastVideoStorage(video,false);}
+    renderVideoExports();
+  } finally {worker.close();}
+}
+async function offerVideoExport(run, preferredFormat) {
+  if (busy || game || activeBackgroundVideo || !run || run.failed || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
+  const realtime = replayVideoFormats();
+  const formats = [...await (backgroundFormatProbe ??= probeBackgroundReplayFormats()), ...realtime];
+  if (busy || game || activeBackgroundVideo) return;
   if (!formats.length) {
     toast("This browser does not support local video recording.");
     return;
@@ -35055,21 +35229,26 @@ function offerVideoExport(run, preferredFormat) {
   const top = formats[0], mp4 = formats.find((f) => f.extension === "mp4");
   modalOpen(`<span class="eyebrow">LOCAL VIDEO EXPORT</span><h2>Export replay video</h2>
   <p>Records the playfield and song at 720p, including a 3\u20112\u20111 countdown before the music.</p>
-  <p class="settings-note"><strong>Stay on this tab and keep it focused.</strong> Switching tabs, minimizing or clicking another window cancels the recording. This warning won\u2019t appear in the video.</p>
+  <p class="settings-note" id="videoModeHint"></p>
   <label class="settingrow">Recording format <select id="videoFormat"></select></label>
   <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">Start export</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`, {
     startVideoExport: () => {
       const selectedFormat = formats[Number($("videoFormat").value)] ?? top;
       closeModal();
-      void startStoredReplay(run, selectedFormat);
+      if(selectedFormat.offline)beginBackgroundVideo(run,selectedFormat);
+      else void startStoredReplay(run, selectedFormat);
     },
     closeVideoExport: closeModal
   });
   const select = $("videoFormat");
-  select.replaceChildren(...formats.map((f, i) => new Option(f.label ?? (f.extension === "mp4" ? "MP4" : "WebM"), String(i))));
-  const preferred = formats.find((f) => f.extension === preferredFormat) || mp4;
+  select.replaceChildren(...formats.map((f, i) => new Option((f.label ?? f.extension.toUpperCase()) + (f.offline ? " · Background" : " · Real-time"), String(i))));
+  const preferred = formats.find((f) => f.extension === preferredFormat) || formats.find(f=>f.offline) || mp4;
   if (preferred) select.value = String(formats.indexOf(preferred));
-  const explain = () => set("videoFormatHint", (formats[Number(select.value)] ?? top).extension === "mp4" ? "Saves an MP4 on this device. Nothing is sent to YouTube." : "This browser uses WebM for this selection. The video is not uploaded.");
+  const explain = () => {
+    const selectedFormat=formats[Number(select.value)] ?? top;
+    set("videoModeHint",selectedFormat.offline?"Switch tabs while WuffBeat renders locally. Keep this tab open. Background export supports tracks up to 10 minutes.":"Keep this tab visible and focused until the real-time recording finishes.");
+    set("videoFormatHint","Saves a "+selectedFormat.extension.toUpperCase()+" on this device. Nothing is uploaded.");
+  };
   select.onchange = explain;
   explain();
   refreshSelectMenus(modal);
@@ -35094,8 +35273,8 @@ function renderVideoExports() {
   }
   if (videoIssue) {
     set("videoExportError", videoIssue.reason);
-    const webm = videoIssue.extension === "mp4" && replayVideoFormats().some((f) => f.extension === "webm");
-    retry.hidden = !videoIssue.run || !replayTrack(videoIssue.run);
+    const webm = videoIssue.extension === "mp4" && [...availableBackgroundFormats,...replayVideoFormats()].some((f) => f.extension === "webm");
+    retry.hidden = !videoIssue.run || !(videoIssue.run.mode === "multiplayer" ? duelAvailable(videoIssue.run) : replayTrack(videoIssue.run));
     retry.textContent = webm ? "Retry with WebM" : "Retry export";
     retry.onclick = () => offerVideoExport(videoIssue.run, webm ? "webm" : videoIssue.extension);
   }
@@ -35296,8 +35475,8 @@ async function audioContext() {
 }
 var decodedTrack = null;
 var decodedPromise = null;
-async function decode(t) {
-  const ac = await audioContext();
+async function decode(t, offline = false) {
+  const ac = offline ? (ctx ??= new AudioContext()) : await audioContext();
   if (t.buffer) return t.buffer;
   if (t.duelAudio) return decodeRoomAudio(t.duelAudio).then((buffer) => [...Object.values(t.charts), t.duelOpponentChart].filter(Boolean).reduce((audio, chart) => matchBuffer(ac, audio, chart), buffer));
   let task = decodedTrack === t ? decodedPromise : null;
@@ -36390,6 +36569,7 @@ async function warmPlayfield(g, audio, deadline) {
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
   const online = options2.online ?? null, group = options2.group ?? null, groupPlayback = options2.groupPlayback ?? null;
+  const offline = videoFormat?.offline===true, exportSignal=offline?activeBackgroundVideo?.controller.signal:null;
   const soloHealthRun = !online && !group && !replay && !studioReturn && !editorPreview && !videoFormat &&
     ["free", "campaign"].includes(mode);
   const healthOn = soloHealthRun && store.settings.soloHealthEnabled;
@@ -36423,7 +36603,8 @@ async function start(options2 = {}) {
       if (!document.hidden) await new Promise(resolve => setTimeout(resolve, 0));
       if (token !== loadToken || group?.active?.()===false) return;
     }
-    const buffer = await decode(t);
+    const buffer = await decode(t,offline);
+    exportSignal?.throwIfAborted();
     if (token !== loadToken || group?.active?.()===false) return;
     if (options2.campaignHandoff) closeModal();
     const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
@@ -36476,7 +36657,7 @@ async function start(options2 = {}) {
     }
     const replayPreset = normalizeReplayPreset(store.settings.replayPreset);
     const recordingSkinPreset = autoVideo && store.settings.autoRecordSkin === "default" ? DEFAULT_APPEARANCE_PRESET : null;
-    const replayHitAudio = replay || autoVideo ? makeReplayHitAudio(ctx, clock, replayPreset, Boolean(videoFormat || autoVideo), store.settings.soundFx, Boolean(replay)) : null;
+    const replayHitAudio = !offline && (replay || autoVideo) ? makeReplayHitAudio(ctx, clock, replayPreset, Boolean(videoFormat || autoVideo), store.settings.soundFx, Boolean(replay)) : null;
     applyGameSkin(hudSkin, appearance.hallway);
     $("game").dataset.notes = skin.id;
     $("game").dataset.highwaySkin = replayHighwaySkin(appearance);
@@ -36495,7 +36676,7 @@ async function start(options2 = {}) {
     applyReplayPreset($("game"), replayPreset);
     playfieldPosition.set(appearance.playfieldPosition);
     applyGameDirection(appearance.direction);
-    const stageRenderer = (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
+    const stageRenderer = offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     const perfParam = new URLSearchParams(location.search);
     const frameBudget = mobileRender ? mobileFrameBudget(perfParam.get("perf") === "low") : null;
@@ -36515,6 +36696,7 @@ async function start(options2 = {}) {
       online,
       group,
       groupPlayback,
+      offlineRender:offline,
       studioReturn,
       editorPreview,
       dogPlacement: dogDraft ? { ...dogDraft.stageDogs } : null,
@@ -36664,6 +36846,12 @@ async function start(options2 = {}) {
     syncGameHud(game);
     window.scrollTo(0, 0);
     const current = game;
+    if(offline){
+      exportSignal?.throwIfAborted();
+      $("videoExportBanner").hidden=true;
+      await renderBackgroundReplay(current,hudSkin);
+      return;
+    }
     const prepareVideo = async () => {
       set("videoProgress", "Preparing local video\u2026");
       try {
@@ -36785,6 +36973,7 @@ async function start(options2 = {}) {
   } catch (e) {
     if (!game) backgroundArt?.revoke();
     if (options2.campaignHandoff) closeModal();
+    if(offline && e.name==="AbortError"){busy=false;toExportHistory();return;}
     console.error("PulseFour could not start the play session:", e);
     if (videoFormat) {
       busy = false;
@@ -36990,7 +37179,7 @@ function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
   const background = Boolean(g.group && document.hidden);
-  if (!background) g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
+  if (!background && !g.offlineRender) g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
   const elapsed = g.clock.now();
   const now = g.failedReplayEnd == null ? elapsed : Math.min(elapsed,g.failedReplayEnd);
   const t = now + g.prefs.offset / 1e3;
@@ -37046,9 +37235,9 @@ function frame() {
       $("bar").style.width = `${Math.max(0, Math.min(100, now / Math.max(.001,g.failedReplayEnd ?? g.clock.buffer.duration) * 100))}%`;
     }
   }
-  const stamp = performance.now();
+  const stamp = g.offlineStamp ?? performance.now();
   g.opponentReplayStage?.draw(stamp, now);
-  if (g.groupPlayback?.board) g.groupPlayback.draw(g.groupPlayback.board, now);
+  if (g.groupPlayback?.board) g.groupPlayback.draw(g.groupPlayback.board, now, stamp);
   if (g.online) {
     g.online.stage?.draw(stamp, now);
     if (!g.online.progressBlocked && stamp - g.online.lastReport >= 125) {
@@ -37099,6 +37288,7 @@ function frame() {
       stopAutoVideo(g, e.message);
     }
   }
+  if(g.offlineRender)return;
   if (elapsed >= (g.failedReplayEnd ?? g.clock.buffer.duration + .2)) {
     if (g.editorPreview) {
       setHudEditorTransport(false);
@@ -37286,7 +37476,7 @@ function pause(lostFocus = false, { showMenu = true } = {}) {
     return;
   }
   const g = game;
-  if (!g || g.ended) return;
+  if (!g || g.ended || g.offlineRender) return;
   if (g.videoFormat) {
     if (lostFocus === true) cancelVideo("Recording cancelled because the tab lost focus. Stay on this tab while exporting.");
     return;
@@ -38509,7 +38699,7 @@ function handleGameFocusLost() {
   }
   mouseLaneInput.clear();
   quietMouse.clear();
-  if (!game || game.dogPlacement || game.ended) return;
+  if (!game || game.dogPlacement || game.ended || game.offlineRender) return;
   if (liveHudEditor) {
     if (game.editorPreview) setHudEditorTransport(false);
     else if (game.autoVideo && !game.videoNotice) stopAutoVideo(game, "Recording stopped because the game tab lost focus.");
@@ -38848,9 +39038,9 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=824");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
-  const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=825");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=825");
+  const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=825");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
@@ -39147,6 +39337,7 @@ async function mountFourPlayerBeta() {
     quietMenuPreview:()=>songPreview.release(),
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
+    defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
     chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
