@@ -1,8 +1,9 @@
+import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=843";
 import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room-places.mjs?v=839";
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=839";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=843";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -117,7 +118,7 @@ export function mountGroupBeta(bridge){
     return false;
   }
   function versionStatus(view){
-    const rows=(view?.members??[]).map(row=>row.seat===seat?{...row,build:localBuild}:row);
+    const rows=(view?.members??[]).filter(row=>!row.bot).map(row=>row.seat===seat?{...row,build:localBuild}:row);
     return lobbyBuildStatus(rows,knownBuild);
   }
   function paintVersionWarning(view){
@@ -255,7 +256,7 @@ export function mountGroupBeta(bridge){
     if(!row?.import||lastView?.phase!=="lobby"||!Number.isInteger(m.to)||m.to<0||m.to>3||!m.packet||
        (m.packet.key??m.packet.meta?.key)!==row.import.key)return;
     const source=seat===0?from:m.via;
-    const linked=lastView.members?.filter(p=>p.connected).map(p=>p.seat)??[];
+    const linked=lastView.members?.filter(p=>p.connected&&!p.bot).map(p=>p.seat)??[];
     if(!linked.includes(source)||!linked.includes(m.to)||source===m.to||
        (row.owner!==source&&row.owner!==m.to))return;
     if(m.to!==seat){
@@ -275,21 +276,21 @@ export function mountGroupBeta(bridge){
     const row=activeSong(), identity=row?.import?.key??null;
     if(activeKey!==identity){
       if(pendingDownload){pendingDownload.decline();pendingDownload=null;if(dialog.open)dialog.close();}
-      if(activeKey)for(const p of view.members??[])if(p.seat!==seat)transfer?.cancelPeer(p.seat);
+      if(activeKey)for(const p of view.members??[])if(p.seat!==seat&&!p.bot)transfer?.cancelPeer(p.seat);
       activeKey=identity;offered.clear();
       for(const [id,t] of downloaded)if(t?.buffer&&id!==row?.id)delete t.buffer;
       trackNotice(identity&&row.owner!==seat&&!resolveTrack(row.id)?"Waiting for the song offer…":"");
     }
     if(!identity||row.owner!==seat||view.phase!=="lobby")return;
     for(const p of view.members??[]){
-      if(p.seat===seat||!p.connected||offered.has(p.id))continue;
+      if(p.seat===seat||p.bot||!p.connected||offered.has(p.id))continue;
       if(transfer?.offer(p.seat,identity)){offered.add(p.id);continue;}
       const saved=queuedFiles.get(row.id);
       if(!saved||restoring===identity)continue;
       const session=epoch;restoring=identity;
       void transfer.register(saved,row.import).then(()=>{
         if(session!==epoch||activeKey!==identity)return;
-        for(const peer of lastView.members)if(peer.seat!==seat&&peer.connected&&!offered.has(peer.id)&&transfer.offer(peer.seat,identity))offered.add(peer.id);
+        for(const peer of lastView.members)if(peer.seat!==seat&&!peer.bot&&peer.connected&&!offered.has(peer.id)&&transfer.offer(peer.seat,identity))offered.add(peer.id);
       }).catch(error=>{if(session===epoch)emit(error.message);}).finally(()=>{if(session===epoch&&restoring===identity)restoring=null;});
     }
   }
@@ -849,7 +850,7 @@ export function mountGroupBeta(bridge){
     const audience=el("groupBetaSpectators"), audienceTitle=el("groupSpectatorsTitle"), swapBox=el("groupPlaceSwap");
     if(audienceTitle)audienceTitle.textContent="Spectators ("+(rows.length-playing.length)+"/2)";
     const mySwap=(view.swaps??[]).find(p=>p.from===own?.id||p.to===own?.id);
-    const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,mySwap,rows.map(({seat,id,place,name,connected,ready,canPickSong,coHost,unlockedStages})=>[seat,id,place,name,connected,ready,canPickSong,coHost,Boolean(unlockedStages)])]);
+    const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,mySwap,rows.map(({seat,id,place,name,connected,ready,canPickSong,coHost,unlockedStages,dogId,strength})=>[seat,id,place,name,connected,ready,canPickSong,coHost,Boolean(unlockedStages),dogId,strength])]);
     if(rosterKey===rosterPaint)return;
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
@@ -885,7 +886,25 @@ export function mountGroupBeta(bridge){
         button.append(counter,label,action);
         button.disabled=!isLobby||!own?.connected||Boolean(mySwap);
         button.onclick=()=>{if(!coordinator?.choosePlace(place))emit("That place is no longer available.");};
-        empty.append(button);return empty;
+        empty.append(button);
+        if(play&&isHost&&isLobby&&view.mode!=="coop"&&bridge.dogRoster?.length){
+          const add=document.createElement("button");add.type="button";add.className="secondary group-bot-action";add.textContent="Add bot";
+          add.setAttribute("aria-label","Add bot to "+numbered);
+          add.onclick=()=>{
+            const menu=document.createElement("span");menu.className="group-bot-setup";
+            const makeSelect=(text, options)=>{const select=document.createElement("select");select.setAttribute("aria-label",text);select.append(...options.map(([id,label])=>new Option(label,id)));return select;};
+            const used=new Set(rows.map(row=>row.dogId).filter(Boolean));
+            const dog=makeSelect("Dog", [["","Any dog"],...bridge.dogRoster.filter(row=>!used.has(row.id)).map(row=>[row.id,row.name+" · "+(practiceSpecialty(row.id)?.[0]??"Rhythm")])]);
+            const level=makeSelect("Bot difficulty", [["easy","Easy"],["normal","Normal"],["hard","Hard"],["expert","Expert"]]);level.value="normal";
+            const confirm=document.createElement("button");confirm.type="button";confirm.className="primary";confirm.textContent="Add";
+            confirm.onclick=()=>{if(!coordinator?.addBot(place,level.value,dog.value||null))emit("That dog or place is no longer available.");};
+            const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
+            cancel.onclick=()=>{menu.replaceWith(add);add.focus();};
+            menu.append(dog,level,confirm,cancel);add.replaceWith(menu);dog.focus();
+          };
+          empty.append(add);
+        }
+        return empty;
       }
       const li=document.createElement("li"), label=document.createElement("strong"), badge=document.createElement("small");
       const host=(view.hostSeat??0)===p.seat;
@@ -913,6 +932,20 @@ export function mountGroupBeta(bridge){
       badge.dataset.playerReady="";
       badge.dataset.state=!p.connected?"connecting":!isPlayerPlace(place)?"watching":p.ready?"ready":"not-ready";
       li.append(label,badge);
+      if(p.bot){
+        const level=(p.strength??"normal").replace(/^./,ch=>ch.toUpperCase());
+        const [specialty,description]=practiceSpecialty(p.dogId)??["Rhythm","Practice opponent"];
+        badge.textContent="Bot · "+level;
+        badge.title=description;
+        label.title=p.name+" · "+specialty;
+        if(isLobby&&isHost){
+          const remove=document.createElement("button");remove.type="button";remove.className="secondary group-bot-action";
+          remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.name);
+          remove.onclick=()=>{if(!coordinator?.removeBot(place))emit("That bot is no longer in the room.");};
+          li.append(remove);
+        }
+        return li;
+      }
       if(isLobby&&p.connected&&p.seat!==seat){
         const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
         detail.className="group-player-actions";detail.dataset.playerId=p.id;
@@ -973,14 +1006,14 @@ export function mountGroupBeta(bridge){
       url.hash=params.toString();
     }
     link.value=codes.length?url.href:"";
-    link.placeholder=view.members.length>=ROOM_CAPACITY?"Room full (4 players + 2 spectators)":"Preparing the next free invite…";
+    link.placeholder=view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"Room full (4 players + 2 spectators)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
-    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=ROOM_CAPACITY;
-    if(inviteHint)inviteHint.textContent=view.members.length>=ROOM_CAPACITY?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY;
+    if(inviteHint)inviteHint.textContent=view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
   }
   async function renewInvite(remote=seat){
     const view=lastView, round=epoch;
-    if(!view||view.phase!=="lobby"||view.hostSeat!==remote||view.members.length>=ROOM_CAPACITY)return;
+    if(!view||view.phase!=="lobby"||view.hostSeat!==remote||view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY)return;
     if(seat!==0){
       if(!transport?.send(0,{protocol:"wuffbeat-group-1",op:"refresh-invite"}))emit("Could not request an invite refresh.");
       else emit("Refreshing the invite…");
@@ -1088,7 +1121,7 @@ export function mountGroupBeta(bridge){
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
-          coordinator=createGroupMatch({seat,build:localBuild,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
+          coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>void disconnect("The host removed you from the room."),
@@ -1103,6 +1136,9 @@ export function mountGroupBeta(bridge){
                   campaignProfile:round.mode==="coop"?selectedProfile:null,
                   showDogs:dogs.checked,
                   progress:snap=>coordinator?.reportProgress(snap),
+                  botAuthority:seat===0,
+                  botProgress:(from,snap)=>coordinator?.reportBotProgress(from,snap),
+                  botFinish:(from,result)=>coordinator?.finishBot(from,result),
                   result(value){bridge.waitForResults();coordinator?.reportResult(value);},
                   latest:()=>latestProgress,
                   watchDone:()=>{if(token===epoch)bridge.waitForResults();},

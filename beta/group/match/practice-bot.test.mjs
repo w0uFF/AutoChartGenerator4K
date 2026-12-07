@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { createPracticeBotRun, createPracticeBotTimeline, pickPracticeBotDog, preparePracticeBot } from "./practice-bot.mjs";
+
+const runtime = readFileSync(process.env.WUFFBEAT_RUNTIME || new URL("../../../runtime/game-exp6-81.js", import.meta.url), "utf8");
+const judgeSource = runtime.slice(runtime.indexOf("var WINDOWS ="), runtime.indexOf("var AudioClock ="));
+const JudgeEngine = runInNewContext(judgeSource + "; JudgeEngine", {
+  GAMEPLAY_MODIFIERS: { standard: { id: "standard", windowScale: 1, releaseGrace: 0.1 } },
+  gameplayModifier: () => "standard",
+});
+const chart = {
+  notes: Array.from({ length: 720 }, (_, i) => ({
+    lane: i % 4, t: 0.2 + i * 0.05, ...(i % 40 === 0 && { end: 0.2 + i * 0.05 + 0.15 }),
+  })),
+};
+
+function run(difficulty, seed, budget = 128) {
+  const actions = preparePracticeBot(chart.notes, { difficulty, seed });
+  const judge = new JudgeEngine(chart, { emptyPressScoring: "gap-taps-v2" });
+  const sim = createPracticeBotTimeline(actions, judge, { maxActionsPerTick: budget });
+  let state;
+  do { state = sim.advance(37); } while (!state.caughtUp);
+  return JSON.parse(JSON.stringify(judge.result()));
+}
+
+test("dog picks leave occupied IDs alone and return null when all are occupied", () => {
+  const dogs = [{ id: "beauceron" }, { id: "staffie" }, { id: "collie" }];
+  assert.equal(pickPracticeBotDog(dogs, ["staffie", "beauceron"]).id, "collie");
+  assert.equal(pickPracticeBotDog(dogs, dogs.map(d => d.id)), null);
+});
+
+test("seeds, strengths and real tap/hold judgements are deterministic", () => {
+  assert.deepEqual(run("regular", 99), run("regular", 99, 1));
+  assert.notDeepEqual(run("regular", 98), run("regular", 99));
+  const scores = ["casual", "regular", "expert"].map(level => run(level, 99));
+  assert.ok(scores[0].score < scores[1].score && scores[1].score < scores[2].score);
+  assert.ok(scores.every(r => r.completedHolds > 0 && Object.values(r.counts).reduce((a,b) => a+b, 0) === 720));
+});
+
+test("catch-up never judges future inputs nor advances past the available budget", () => {
+  const calls = [];
+  const judge = Object.fromEntries(["hit", "release", "advance"].map(key => [key, (...args) => calls.push([key, ...args])]));
+  const sim = createPracticeBotTimeline([
+    { t: 1, lane: 0, down: true }, { t: 1.05, lane: 0, down: false }, { t: 2, lane: 1, down: true },
+  ], judge, { maxActionsPerTick: 1 });
+  assert.equal(sim.advance(0.5).done, false);
+  assert.deepEqual(calls, [["advance", 0.5]]);
+  assert.equal(sim.advance(1.5).caughtUp, false);
+  assert.deepEqual(calls.at(-1), ["hit", 0, 1]);
+  assert.equal(sim.advance(1.5).pressed, 0);
+  assert.deepEqual(calls.at(-1), ["advance", 1.5]);
+  assert.equal(sim.advance(1.4).caughtUp, false);
+  assert.equal(sim.advance(2).pressed, 2);
+});
+
+test("bot adapter reads real judges, dog skin, held lanes and monotonic progress", () => {
+  const bot = createPracticeBotRun({ notes: [{ lane: 0, t: 0.1, end: 1 }] }, {
+    difficulty: "expert", seed: 1, dogId: "beauceron",
+  }, {
+    JudgeEngine,
+    snapshot: (engine, t, pressed, pulses, index, appearance, dog, kind, lastTime, streak) => ({
+      t, pressed, pulses, dog, kind, hold: index.get(engine.holds[0]), streak,
+    }),
+  });
+  const held = bot.advance(0.5);
+  assert.equal(held.stage.hold, 0);
+  assert.equal(held.stage.dog, "beauceron");
+  assert.equal(held.stage.pressed[0], true);
+  assert.equal(bot.advance(1.2).stage.kind, "Perfect");
+  assert.equal(bot.finish().completedHolds, 1);
+});

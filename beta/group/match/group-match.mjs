@@ -1,11 +1,17 @@
+import {pickPracticeBotDog} from "./practice-bot.mjs?v=843";
 import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
 import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";
 export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
+export const PRACTICE_BOT_STRENGTHS = Object.freeze(["easy","normal","hard","expert"]);
 const LIMIT = 1_000_000;
 export const GROUP_QUEUE_LIMIT = 12;
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const seatOk = isRoomPlace;
+const botSeatOk = value => Number.isInteger(value) && value >= ROOM_CAPACITY && value < ROOM_CAPACITY + PLAYER_PLACES;
+const roomSeatOk = item => item.bot === true
+  ? botSeatOk(item.seat) && isPlayerPlace(item.place) && mapIdOk(item.dogId) && PRACTICE_BOT_STRENGTHS.includes(item.strength)
+  : seatOk(item.seat);
 const mapIdOk = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(id);
 const hashOk = value => typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export function groupImportMeta(meta){
@@ -55,8 +61,8 @@ const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.sc
   finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT &&
   (v.counts===undefined||countsOk(v.counts));
 const progressOk = v => v && resultOk(v) && finite(v.time) && v.time >= -10 && v.time < 36_000;
-const rosterOk = (roster, round = false) => Array.isArray(roster) && roster.length >= 1 && roster.length <= (round ? PLAYER_PLACES : ROOM_CAPACITY) && roster.every(item =>
-  item && seatOk(item.seat) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
+const rosterOk = (roster, round = false, allowBots = round) => Array.isArray(roster) && roster.length >= 1 && roster.length <= (round ? PLAYER_PLACES : ROOM_CAPACITY) && roster.every(item =>
+  item && (allowBots ? roomSeatOk(item) : seatOk(item.seat) && !item.bot) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
   typeof item.name === "string" && item.name.length <= 64
 ) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && (round || roster.some(item=>item.seat===0));
 const snap = result => ({score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo});
@@ -81,23 +87,69 @@ function watchView(value){
   const within=(n,min,max,base)=>finite(n)?Math.min(max,Math.max(min,n)):base;
   return {direction:value.direction,speed:within(value.speed,.5,3,1.55),offset:within(value.offset,-250,250,0),
     visualOffset:within(value.visualOffset,-250,250,0),
-    camera:{tilt:within(value.camera?.tilt,-100,200,80),depth:within(value.camera?.depth,-100,200,80),width:within(value.camera?.width,75,145,120)}};
+    ...(mapIdOk(value.dogId)&&{dogId:value.dogId}),camera:{tilt:within(value.camera?.tilt,-100,200,80),depth:within(value.camera?.depth,-100,200,80),width:within(value.camera?.width,75,145,120)}};
 }
 function sanitizedProgress(value) {
   const stage = stageSnapshot(value.stage);
   return {...snap(value),time:value.time,...(stage&&{stage})};
 }
 
-export function createGroupMatch({seat, send, getTrack, build, clock = () => performance.now(), timers = globalThis, onState = () => {},
+export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], clock = () => performance.now(), timers = globalThis, onState = () => {},
   onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
   let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   let view = null, hostSeat = 0;
-  let places = new Map(), swapSerial = 0;
+  let places = new Map(), swapSerial = 0, botSerial = 0;
+  const dogs = [...new Map(dogRoster.filter(dog=>mapIdOk(dog?.id)&&typeof dog.name==="string"&&dog.name.trim()).map(dog=>[dog.id,dog])).values()];
+  const bots = new Map();
+  const participants = () => [...members,...bots.values()];
+  const viable = list => list.filter(p=>!p.bot&&p.connected).length>=2 || list.some(p=>p.bot);
+  const rosterMatches = (a,b) => a.seat===b.seat&&a.id===b.id&&Boolean(a.bot)===Boolean(b.bot)&&(!a.bot||(a.strength===b.strength&&a.dogId===b.dogId));
+  const chartForBot = () => track?.levels.includes("normal")?"normal":track?.levels[0];
+  const botDogAssignments = () => {
+    const used = new Set(members.flatMap(p=>p.dogId?[p.dogId]:[]));
+    const assigned = new Map();
+    const assign = (bot,dog) => {
+      used.add(dog.id);
+      assigned.set(bot.seat,{...bot,name:dog.name.slice(0,58)+" (Bot)",dogId:dog.id});
+    };
+    for(const bot of bots.values()){
+      const dog=dogs.find(dog=>dog.id===bot.dogId&&!used.has(dog.id));
+      if(dog)assign(bot,dog);
+    }
+    for(const bot of bots.values()){
+      if(assigned.has(bot.seat))continue;
+      const dog=pickPracticeBotDog(dogs,used);
+      if(!dog)break;
+      assign(bot,dog);
+    }
+    return assigned;
+  };
+  function addBot(place,strength="normal",dogId=null){
+    if(!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength)||
+       [...places.values()].includes(place)||bots.size>=PLAYER_PLACES)return false;
+    const id = "practice-bot-"+(++botSerial);
+    let virtual=ROOM_CAPACITY;
+    while(bots.has(virtual))virtual++;
+    if(dogId&&(!dogs.some(dog=>dog.id===dogId)||[...botDogAssignments().values()].some(bot=>bot.dogId===dogId)||members.some(p=>p.dogId===dogId)))return false;
+    bots.set(virtual,{seat:virtual,id,bot:true,strength,dogId});
+    if(botDogAssignments().size!==bots.size){bots.delete(virtual);return false;}
+    places.set(id,place);
+    publish();
+    return true;
+  }
+  function removeBot(place){
+    if(!host||hostSeat!==seat||!canAct(seat)||!isPlayerPlace(place))return false;
+    const bot=[...bots.values()].find(p=>places.get(p.id)===place);
+    if(!bot)return false;
+    bots.delete(bot.seat);places.delete(bot.id);
+    publish();
+    return true;
+  }
   const swaps = new Map();
-  const active = () => members.filter(p=>isPlayerPlace(places.get(p.id))).sort((a,b)=>places.get(a.id)-places.get(b.id));
+  const active = () => participants().filter(p=>isPlayerPlace(places.get(p.id))).sort((a,b)=>places.get(a.id)-places.get(b.id));
   const activeView = () => view?.members.filter(p=>isPlayerPlace(p.place)) ?? [];
   const clearSwap = request => { timers.clearTimeout(request.timer); swaps.delete(request.id); };
   const cancelSwaps = (...ids) => { for(const request of swaps.values())if(!ids.length||ids.includes(request.from)||ids.includes(request.to))clearSwap(request); };
@@ -112,7 +164,8 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     const member=members.find(p=>p.seat===from);
     const fromPlace=places.get(member.id);
     if(fromPlace===place||!isRoomPlace(fromPlace))return false;
-    const target=members.find(p=>places.get(p.id)===place);
+    const target=participants().find(p=>places.get(p.id)===place);
+    if(target?.bot)return false;
     if(!target){const next=moveRoomMember(places,member.id,place);if(!next)return false;commitPlaces(next,member.id);return true;}
     if(target.seat!==0&&!channels.has(target.seat))return false;
     if([...swaps.values()].some(p=>[p.from,p.to].some(id=>id===member.id||id===target.id)))return false;
@@ -154,10 +207,13 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   const wire = (to, op, data = {}) => !closed && send(to, { protocol:"wuffbeat-group-1",op,...data });
   const publish = () => {
     if (host) {
+      const botRows = botDogAssignments();
+      for(const row of botRows.values())bots.get(row.seat).dogId=row.dogId;
       view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
         swaps:[...swaps.values()].map(({timer,...request})=>request),
         members:members.map(p=>({ ...p, place:places.get(p.id), build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:mayChooseSongs(p.seat), coHost:isCoHost(p.seat), connected:p.seat===0||channels.has(p.seat),
-          difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
+          difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })).concat(
+          [...botRows.values()].map(bot=>({...bot,place:places.get(bot.id),connected:true,difficulty:chartForBot()??null,ready:Boolean(chartForBot())}))),
         phase:pending?"syncing":round?"playing":"lobby" };
       for(let to of channels) wire(to, "lobby", { view });
     }
@@ -190,6 +246,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   }
   function applyMode(from,value){
     if(!canAct(from)||!controlsLobby(from)||!["ffa","coop"].includes(value)||value===mode)return false;
+    if(value==="coop"){for(const bot of bots.values())places.delete(bot.id);bots.clear();}
     [queue,savedQueue]=[savedQueue,queue];
     mode=value;previewTrack=null;stageAccess.clear();
     if(!coop())queue=queue.filter(row=>!row.import||row.owner===0||channels.has(row.owner));
@@ -294,7 +351,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       const departing=members.find(p=>p.seat===target);
       if(departing)cancelSwaps(departing.id);
       members=members.filter(p=>p.seat!==target);
-      places=reconcileRoomPlaces(members,places);
+      places=reconcileRoomPlaces(participants(),places);
       onKick(target);
       dropImports(target);
     }else return false;
@@ -310,7 +367,12 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if (!host || !track || pending || round || revision!==against || !track.levels.includes(difficulty) ||
       !active().some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean" ||
       ready&&!canPlay(from)) return false;
-    players.set(from,{difficulty,ready,look:ready?watchView(look):null});
+    const member=members.find(p=>p.seat===from);
+    const chosen=watchView(look);
+    const priorDog=member.dogId;
+    if(chosen?.dogId)member.dogId=chosen.dogId;
+    if(botDogAssignments().size!==bots.size){member.dogId=priorDog;return false;}
+    players.set(from,{difficulty,ready,look:ready?chosen:null});
     publish();
     return true;
   }
@@ -325,7 +387,10 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     const timing=localTrack(track.id)?.charts?.[track.levels[0]]?.bpm;
     const step=countdownStep(timing);
     const deadline=clock()+Math.max(3500,step*3000+850);
-    const roster=sync.roster.map(p=>({...p,place:places.get(p.id),difficulty:players.get(p.seat).difficulty,look:players.get(p.seat).look}));
+    const assigned=botDogAssignments();
+    const roster=sync.roster.map(p=>p.bot
+      ? {...assigned.get(p.seat),place:places.get(p.id),difficulty:chartForBot(),look:null}
+      : {...p,place:places.get(p.id),difficulty:players.get(p.seat).difficulty,look:players.get(p.seat).look});
     for(const [remote,guest] of sync.guests){
       const best=[...guest.samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
       const offset=best[Math.floor(best.length/2)]?.offset;
@@ -338,8 +403,8 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   }
   function startRoundFor(from){
     const playing=active();
-    if(!canAct(from) || !controlsLobby(from) || !track || !playing.length || members.filter(p=>p.seat===0||channels.has(p.seat)).length<2 ||
-       lobbyBuildStatus(view?.members??[]).older.length || !playing.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
+    if(!canAct(from) || !controlsLobby(from) || !track || !playing.length || !viable(view?.members??[]) ||
+       lobbyBuildStatus(view?.members.filter(p=>!p.bot)??[]).older.length || !playing.every(p=>p.bot ? Boolean(chartForBot()) : (p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
     cancelSwaps();
     const current={id:++roundSerial,roster:playing.map(p=>({...p})),guests:new Map(),timer:null};
     pending=current;
@@ -355,7 +420,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   }
   function startRound(){
     if(host)return startRoundFor(seat);
-    if(view?.phase!=="lobby"||!clientControlsLobby()||view.members.filter(p=>p.connected).length<2||!activeView().length||!activeView().every(p=>p.connected&&p.ready))return false;
+    if(view?.phase!=="lobby"||!clientControlsLobby()||!viable(view.members)||!activeView().length||!activeView().every(p=>p.connected&&p.ready))return false;
     return wire(0,"launch",{revision:view.revision});
   }
   function beginRound(id, song, roster, deadline, roundMode="ffa", step=1){
@@ -371,7 +436,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   function acceptStart(m){
     const playing=activeView(), watching=!playing.some(p=>p.seat===seat);
     if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster,true) ||
-      m.roster.length!==playing.length || !m.roster.every(p=>playing.some(v=>v.seat===p.seat&&v.id===p.id&&v.place===p.place)))return;
+      m.roster.length!==playing.length || !m.roster.every(p=>playing.some(v=>rosterMatches(v,p)&&v.place===p.place)))return;
     const deadline=m.deadline==null&&watching&&finite(m.remaining)?clock()+m.remaining:m.deadline;
     const choice=localTrack(m.track), left=deadline-clock();
     if(!choice || !m.roster.every(p=>choice.levels.includes(p.difficulty))||!finite(left)||left<600||left>8000){
@@ -429,7 +494,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
-    const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
+    const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name,...(members.find(old=>old.id===p.id)?.dogId&&{dogId:members.find(old=>old.id===p.id).dogId})})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
       channels.delete(old.seat);cancelSwaps(old.id);
       players.delete(old.seat);builds.delete(old.seat);
@@ -439,7 +504,13 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     }
     const changed=JSON.stringify(list)!==JSON.stringify(members);
     members=list;
-    if(host)places=reconcileRoomPlaces(members,places);
+    if(host){
+      while(members.length+bots.size>ROOM_CAPACITY){
+        const bot=[...bots.values()].at(-1);
+        bots.delete(bot.seat);places.delete(bot.id);
+      }
+      places=reconcileRoomPlaces(participants(),places);
+    }
     if(host&&changed){
       if(pending)stopSync("The room changed. Ready up again.");
       if(round)checkFinish();
@@ -499,14 +570,14 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     }
     if(from!==0)return;
     if(m.op==="removed"){onRemoved();return;}
-    if(m.op==="lobby"&&Number.isSafeInteger(m.view?.version)&&m.view.version>(view?.version??0)&&rosterOk(m.view.members)&&m.view.members.some(p=>p.seat===seat)){
+    if(m.op==="lobby"&&Number.isSafeInteger(m.view?.version)&&m.view.version>(view?.version??0)&&rosterOk(m.view.members,false,true)&&m.view.members.some(p=>p.seat===seat)){
       view=m.view;
       publish();
     }
     else if(m.op==="ping"&&Number.isSafeInteger(m.id)&&m.id>guestRound&&Number.isInteger(m.i)&&m.i>=0&&m.i<5)wire(0,"pong",{id:m.id,i:m.i,stamp:clock()});
     else if(m.op==="start")acceptStart(m);
     else if(m.op==="progress"&&round&&m.id===round.id&&m.seat!==seat&&round.roster.some(p=>p.seat===m.seat)&&progressOk(m.progress))onProgress(m.seat,sanitizedProgress(m.progress));
-    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>r.seat===p.seat&&r.id===p.id)&&(p.result===null||resultOk(p.result)))){
+    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>rosterMatches(r,p))&&(p.result===null||resultOk(p.result)))){
       round=null;onResults(m.rows);
     }
   }
@@ -514,7 +585,9 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if(closed)return;
     stopSync();
     timers.clearTimeout(finishTimer);
-    cancelSwaps();closed=true;round=null;channels.clear();players.clear();
+    cancelSwaps();closed=true;round=null;channels.clear();players.clear();bots.clear();
   }
-  return {choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  const reportBotProgress = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&relayProgress(virtual,value,round.id);
+  const finishBot = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&receiveResult(virtual,value,round.id);
+  return {addBot,removeBot,reportBotProgress,finishBot,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }

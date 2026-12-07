@@ -34535,7 +34535,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=842", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=843", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37390,7 +37390,7 @@ async function start(options2 = {}) {
     };
     if (!replay && !studioReturn && !editorPreview) {
       const choice = campaignDogId(campaignSaveForGame(game));
-      if (choice === "random") game.randomStageDog = pickRandomStageDog();
+      if (choice === "random") game.randomStageDog = group?.practiceDog ?? pickRandomStageDog();
       game.initialStageDog = stageDogForGame(game);
       game.runStageCompanion = starterCompanionSnapshot(game);
     }
@@ -37802,6 +37802,20 @@ function syncPerformanceReadout(g) {
   else g.fpsMeter ??= mobileFrameBudget(true);
   if (show) paintPerformanceReadout(g, element);
 }
+function drivePracticeBots(g, now, final = false) {
+  const group=g.group;
+  if(!group?.botRuns?.length || group.botsFinished || now<0)return;
+  if(!final&&now<(group.nextBotReport??0))return;
+  group.nextBotReport=now+.125;
+  for(const {seat,run} of group.botRuns){
+    const packet=run.advance(now);
+    if(packet)group.botProgress?.(seat,packet);
+  }
+  if(final){
+    group.botsFinished=true;
+    for(const {seat,run} of group.botRuns)group.botFinish?.(seat,run.finish());
+  }
+}
 function publishGroupFrame(g, now, t, stamp = performance.now(), final = false) {
   if(g.group.spectating)return;
   if (stamp - g.group.lastReport < (final ? 40 : 125)) return;
@@ -37864,6 +37878,7 @@ function frame() {
     if (g.engine.events.length > events) g.recorder.record("advance", t);
   }
   processEvents(g, t, { background });
+  drivePracticeBots(g, now);
   sampleResultTimeline(g, now);
   if (background) {
     // Background tabs can stop requesting paint frames while the group song keeps playing.
@@ -38534,7 +38549,7 @@ function finish() {
   if (!g || g.ended) return;
   if(g.group?.spectating){
     sampleResultTimeline(g,g.clock.now(),true);
-    g.ended=true;g.clock.pause();g.group.watchDone?.();return;
+    g.ended=true;g.clock.pause();g.group.watchDone?.();drivePracticeBots(g,g.clock.now(),true);return;
   }
   if (g.failedReplayEnd == null) g.queue?.advance(g.engine, Infinity);
   const r = g.engine.result(g.failedReplayEnd == null), cleared = r.accuracy >= 75;
@@ -38548,6 +38563,7 @@ function finish() {
   if (g.group) {
     const now=g.clock.now();
     publishGroupFrame(g,now,now+g.prefs.offset/1e3,performance.now(),true);
+    drivePracticeBots(g,now,true);
     g.group.campaignResult=r;
     g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,counts:Object.fromEntries(JUDGES.map(name=>[name,r.counts?.[name]??0]))});
     return;
@@ -39792,9 +39808,10 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=841");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=843");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=843");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
@@ -40087,6 +40104,7 @@ async function mountFourPlayerBeta() {
   };
   mountGroupBeta({
     createTransport,
+    dogRoster:STAGE_DOGS.map(([id,name])=>({id,name})),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
     notify:message=>toast(message),
@@ -40141,7 +40159,7 @@ async function mountFourPlayerBeta() {
       return true;
     },
     watchLook:()=>({direction:normalizeScrollDirection(store.settings.direction),speed:store.settings.speed,offset:store.settings.offset,
-      visualOffset:store.settings.visualOffset,camera:store.settings.perspectiveCamera}),
+      visualOffset:store.settings.visualOffset,camera:store.settings.perspectiveCamera,dogId:stageDogChoice(store.settings.stageDog)==="random"?pickRandomStageDog():stageDogId(store.settings.stageDog)}),
     nickname:()=>playerName(store.settings.nickname),
     async pack(track){
       const audio=await studioSourceFile(track);
@@ -40182,8 +40200,16 @@ async function mountFourPlayerBeta() {
       round={...round,seat:wireToPlace.get(local.seat),roster:round.roster.map(row=>({...row,seat:wireToPlace.get(row.seat)}))};
       const track=callbacks.roomTrack??groupTrack(round.track), difficulty=local.difficulty;
       if(!track?.charts[difficulty])throw Error("Download the song before watching or playing this round.");
+      const practice=networkRound.roster.some(row=>row.bot);
+      const botRuns=callbacks.botAuthority ? networkRound.roster.filter(row=>row.bot).map(row=>{
+        const seed=[...String(round.id)+":"+row.seat].reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0),0);
+        const run=createPracticeBotRun(track.charts[row.difficulty],{difficulty:row.strength,seed,dogId:row.dogId},
+          {JudgeEngine,snapshot:opponentSnapshot,scoring:{holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
+        return {seat:row.seat,run};
+      }):[];
+      const practiceDog=!round.spectating&&practice?local.look?.dogId:null;
       if(tab!=="multiplayer")tabTo("multiplayer");
-      await start({track,difficulty,group:{...callbacks,...round,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard)}});
+      await start({track,difficulty,group:{...callbacks,...round,practice,practiceDog,botRuns,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard)}});
       if(!game?.group)throw Error("Could not start the group test.");
     },
     update(from,snapshot){
@@ -40205,7 +40231,7 @@ async function mountFourPlayerBeta() {
       const myPlace=g.group.spectating?-1:g.group.wireToPlace?.get(seat)??seat;
       rows=rows.map(row=>({...row,seat:g.group.wireToPlace?.get(row.seat)??row.seat}));
       const mine=rows.find(row=>row.seat===myPlace&&row.state==="finished"&&row.result);
-      if(mine&&!g.group.personalRunSaved){
+      if(mine&&!g.group.practice&&!g.group.personalRunSaved){
         g.group.personalRunSaved=true;
         const id=g.track.sourceId??g.track.id;
         const saved = saveRun({trackId:id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),nickname:mine.name,
@@ -40232,7 +40258,7 @@ async function mountFourPlayerBeta() {
       }
       const retry=isCoop&&!passed&&!g.group.spectating;
       const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
-      const modeLabel=isCoop?"CAMPAIGN CO-OP":"FREE-FOR-ALL";
+      const modeLabel=isCoop?"CAMPAIGN CO-OP":g.group.practice?"FREE-FOR-ALL · BOT PRACTICE":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
       modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?"Stage cleared":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
         ${isCoop?`<div class="group-team-stats" aria-label="Team results">
@@ -40252,7 +40278,7 @@ async function mountFourPlayerBeta() {
       const dogMotion=liveGroupDogMotion(g.group.showDogs), remote=g.group.latest?.();
       const placeToWire=new Map([...(g.group.wireToPlace??[])].map(([wire,place])=>[place,wire]));
       for(const row of scoreboard.players){
-        const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog):null;
+        const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):(row.bot?row.dogId:remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog)):null;
         appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion);
       }
       sampleResultTimeline(g,g.clock.now(),true);

@@ -1,0 +1,126 @@
+import { DOG_SPECIALTY, classifyPracticePatterns } from "./practice-patterns.mjs?v=843";
+const LEVELS = Object.freeze({
+  easy: Object.freeze({ miss: .18, jitter: .145, release: .16 }),
+  normal: Object.freeze({ miss: .08, jitter: .092, release: .075 }),
+  hard: Object.freeze({ miss: .032, jitter: .060, release: .032 }),
+  expert: Object.freeze({ miss: .009, jitter: .038, release: .012 }),
+});
+export const practiceBotLevels = Object.freeze(Object.keys(LEVELS));
+
+export function pickPracticeBotDog(roster, usedIds) {
+  const used = new Set(usedIds);
+  return roster.find(dog => dog?.id && !used.has(dog.id)) ?? null;
+}
+
+function randomStream(seed) {
+  let state = (((seed >>> 0) ^ 0x9e3779b9) >>> 0) || 0x6d2b79f5;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+
+export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm } = {}) {
+  const profile = Object.hasOwn(LEVELS, difficulty) ? LEVELS[difficulty] : difficulty==="casual" ? LEVELS.easy : LEVELS.normal;
+  const random = randomStream(seed), specialty=DOG_SPECIALTY[dogId], patterns=specialty?classifyPracticePatterns(notes,bpm):null;
+  const factor = Number.isFinite(windowScale) ? Math.min(1, Math.max(0, windowScale)) : 1;
+  const lanes = [[], [], [], []];
+  for (const note of notes) {
+    if (!Number.isInteger(note?.lane) || !lanes[note.lane] || !Number.isFinite(note.t) || note.t < 0) continue;
+    lanes[note.lane].push(note);
+  }
+  const actions = [];
+  for (let lane = 0; lane < lanes.length; lane++) {
+    const row = lanes[lane].sort((a, b) => a.t - b.t);
+    let holdUntil = -Infinity;
+    for (let i = 0; i < row.length; i++) {
+      const note = row[i], before = row[i - 1], after = row[i + 1];
+      const favorite=patterns?.get(note)?.has(specialty);
+      const skip = random() < profile.miss*(favorite ? .42 : 1);
+      const offset = (random() + random() - 1) * profile.jitter * factor * (favorite ? .67 : 1);
+      const releaseRoll=random();
+      if (skip || note.t < holdUntil || before?.t === note.t) continue;
+      // Stay on the intended side of adjacent heads so jitter cannot steal a neighboring note.
+      const min = Math.max(0, before ? before.t + (note.t - before.t) * 0.51 : 0, holdUntil);
+      const hold = Number.isFinite(note.end) && note.end > note.t;
+      const boundary = after ? note.t + (after.t - note.t) * 0.49 : Infinity;
+      const max = Math.min(boundary, hold ? (note.t + note.end) / 2 : Infinity);
+      const t = Math.max(min, Math.min(max, note.t + offset));
+      actions.push({ t, lane, down: true });
+      const drop=hold&&releaseRoll<profile.release*(favorite ? .4 : 1);
+      const release = hold ? drop?Math.max(t+.012,(t+note.end)/2):note.end : Math.min(t + 0.016, boundary);
+      actions.push({ t: release, lane, down: false });
+      if (hold) holdUntil = release;
+    }
+  }
+  return actions.sort((a, b) => a.t - b.t);
+}
+
+export function createPracticeBotTimeline(actions, judge, { maxActionsPerTick = 128, onJudge = () => {} } = {}) {
+  if (!Number.isSafeInteger(maxActionsPerTick) || maxActionsPerTick < 1) throw new RangeError("Invalid bot action budget.");
+  let cursor = 0, time = -Infinity, pressed = 0;
+  return {
+    advance(target) {
+      if (!Number.isFinite(target) || target < time) return { time, pressed, caughtUp: false, done: cursor === actions.length };
+      const end = cursor + maxActionsPerTick;
+      for (; cursor < end && cursor < actions.length && actions[cursor].t <= target; cursor++) {
+        const { t, lane, down } = actions[cursor];
+        time = t;
+        if (down) {
+          pressed |= 1 << lane;
+          const kind = judge.hit(lane, t);
+          onJudge(t, kind, lane);
+        } else {
+          pressed &= ~(1 << lane);
+          const kind = judge.release(lane, t);
+          onJudge(t, kind, lane);
+        }
+      }
+      const caughtUp = cursor === actions.length || actions[cursor].t > target;
+      // Advancing the judge beyond a queued hit would turn that hit into a false miss.
+      if (caughtUp) {
+        time = target;
+        judge.advance(time);
+        onJudge(time, null, null);
+      }
+      return { time, pressed, caughtUp, done: cursor === actions.length };
+    },
+  };
+}
+
+
+export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scoring, maxActionsPerTick } = {}) {
+  const engine = new JudgeEngine(chart, scoring);
+  const index = new Map(engine.notes.map((note, i) => [note, i]));
+  const actions = preparePracticeBot(chart.notes, {...bot,bpm:chart.bpm});
+  let events = 0, lastKind = null, lastTime = -Infinity, streak = 0, pulses = 0;
+  const timeline = createPracticeBotTimeline(actions, engine, {
+    maxActionsPerTick,
+    onJudge(t, judgment, lane) {
+      if (judgment === "Hold" && lane !== null) pulses |= 1 << lane;
+      while (events < engine.events.length) {
+        const event = engine.events[events++];
+        lastKind = event.judge;
+        lastTime = t;
+        if (lastKind === "Miss") streak = Math.min(256, streak + 1);
+        else {
+          streak = 0;
+          pulses |= 1 << event.lane;
+        }
+      }
+    },
+  });
+  return {
+    advance(t) {
+      const state = timeline.advance(t);
+      if (!Number.isFinite(state.time)) return null;
+      const pressed = engine.holds.map((_, lane) => Boolean(state.pressed & (1 << lane)));
+      const stage = snapshot(engine, state.time, pressed, pulses, index, undefined, bot.dogId, lastKind, lastTime, streak);
+      pulses = 0;
+      return { time: state.time, score: engine.score, accuracy: engine.accuracy, maxCombo: engine.maxCombo, stage };
+    },
+    finish() { return engine.result(); },
+  };
+}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createGroupMatch,campaignTeamResults,roundScoreboard} from "./group-match.mjs";
 const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
+const dogRoster=["beauceron","staffie","collie","husky","beagle","swiss","aussie","malinois"].map((id,i)=>({id,name:"Dog "+i}));
 function seed(offsets=[0,130,-210,480]){
  let now=1000, serial=0;
  const jobs=new Map(),starts=[],results=[],progress=[];
@@ -16,7 +17,7 @@ function seed(offsets=[0,130,-210,480]){
   }
   now=end;
  };
- const players=offsets.map((offset,seat)=>createGroupMatch({seat,clock:()=>now+offset,timers,
+ const players=offsets.map((offset,seat)=>createGroupMatch({seat,dogRoster,clock:()=>now+offset,timers,
   getTrack:id=>id==="test"?{charts,duration:20}:null,
   send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
   onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows})}));
@@ -376,4 +377,75 @@ test("host can watch while one player plays without creating a host score",()=>{
  assert.ok(p[1].reportResult({score:70,accuracy:77,maxCombo:10}));advance(350);
  assert.equal(results.length,2);assert.ok(results.every(x=>x.rows.map(r=>r.seat).join()==="1"));
  p.forEach(c=>c.close());
+});
+
+test("host can spectate four dogs, guests can see bots but cannot forge their virtual seats",()=>{
+ const {players:p,starts,results,progress,advance}=seed([0,24]);
+ assert.ok(p[0].choosePlace(4));
+ assert.ok(p[1].choosePlace(5));advance(140);
+ assert.equal(p[1].addBot(0),false);
+ assert.equal(p[0].addBot(0,"unknown"),false);
+ assert.equal(p[0].addBot(4,"easy"),false);
+ assert.ok(p[0].addBot(0,"easy"));
+ assert.ok(p[0].addBot(1));
+ assert.ok(p[0].addBot(2,"hard"));
+ assert.ok(p[0].addBot(3,"expert"));
+ assert.equal(p[0].addBot(3),false);
+ assert.ok(p[0].chooseTrack("test"));advance(120);
+ assert.deepEqual(p[1].getState().members.filter(m=>m.bot).map(m=>m.place),[0,1,2,3]);
+ assert.ok(p[0].startRound());advance(800);
+ assert.equal(starts.length,2);
+ assert.ok(starts.every(round=>round.spectating&&round.roster.every(bot=>bot.bot&&bot.seat>=6)));
+ assert.deepEqual(starts[0].roster.map(bot=>bot.strength),["easy","normal","hard","expert"]);
+ assert.equal(new Set(starts[0].roster.map(bot=>bot.dogId)).size,4);
+ assert.equal(p[0].removeBot(0),false);
+ const value={score:200,accuracy:90,maxCombo:1,time:0};
+ assert.equal(p[1].reportBotProgress(6,value),false);
+ assert.equal(p[0].reportBotProgress(0,value),false);
+ p[0].peerState(6,"open");p[0].receive(6,{protocol:"wuffbeat-group-1",op:"progress",id:1,progress:value});
+ p[0].receive(1,{protocol:"wuffbeat-group-1",op:"progress",id:1,seat:6,progress:value});
+ assert.equal(progress.length,0);
+ assert.ok(p[0].reportBotProgress(6,value));advance(4000);
+ assert.deepEqual(progress.map(row=>row.from),[6,6]);
+ assert.equal(p[1].finishBot(6,value),false);
+ for(const bot of starts[0].roster)assert.ok(p[0].finishBot(bot.seat,value));
+ advance(260);
+ assert.equal(results.length,2);
+ assert.ok(results.every(entry=>entry.rows.length===4&&entry.rows.every(row=>row.bot&&row.state==="finished")));
+ assert.ok(p[0].removeBot(2));
+ assert.deepEqual(p[0].getState().members.filter(m=>m.bot).map(m=>m.place),[0,1,3]);
+ assert.equal(p[0].getState().members.find(m=>m.place===3).dogId,starts[0].roster[3].dogId);
+});
+
+test("one human can practice with a dog; human dog selection takes precedence and campaign excludes bots",()=>{
+ const {players:[p],starts,advance}=seed([0]);
+ assert.ok(p.chooseTrack("test"));
+ assert.ok(p.setReady("hard",true,{direction:"down",dogId:"beauceron"}));
+ assert.equal(p.startRound(),false);
+ assert.ok(p.addBot(1));
+ assert.equal(p.getState().members.find(m=>m.bot).dogId,"staffie");
+ assert.ok(p.startRound());advance(5000);
+ assert.equal(starts.length,1);
+ assert.equal(starts[0].spectating,false);
+ const result={score:300,accuracy:85,maxCombo:1};
+ assert.ok(p.reportResult(result));
+ assert.ok(p.finishBot(6,result));
+ assert.ok(p.changeMode("coop"));
+ assert.ok(p.getState().members.every(m=>!m.bot));
+ assert.equal(p.addBot(1),false);
+});
+
+
+test("a human takes precedence when the lobby fills without breaking the current bot round",()=>{
+ const {players:[p],starts,results,advance}=seed([0]);
+ assert.ok(p.choosePlace(4));
+ for(let i=0;i<4;i++)assert.ok(p.addBot(i));
+ assert.ok(p.chooseTrack("test"));
+ assert.ok(p.startRound());advance(5000);
+ assert.equal(starts[0].roster.length,4);
+ const arrivals=Array.from({length:6},(_,seat)=>({seat,id:"player-"+seat,name:"A "+seat}));
+ assert.ok(p.roster(arrivals));
+ assert.equal(p.getState().members.filter(m=>m.bot).length,0);
+ for(const bot of starts[0].roster)assert.ok(p.finishBot(bot.seat,{score:100,accuracy:90,maxCombo:1}));
+ assert.ok(results[0].rows.every(row=>row.bot&&row.state==="finished"));
 });
