@@ -2,7 +2,7 @@
 
 Use **Export video** beside a replay in **History** or after a completed solo run. Choose MP4 or WebM, depending on browser support. Follow progress or cancel from the bottom-right corner of WuffBeat. Keep the game tab open; it does not need to stay active. You can browse WuffBeat or start another run, although rendering may slow down while you play. Background export supports songs up to ten minutes. Real-time capture is only used for live Auto-record.
 
-Add up to four more videos from History while a video is rendering. Exports render in order, one at a time. Open the queue to remove a waiting video without stopping the current one. When a video is ready, WuffBeat starts the browser download automatically. If you are playing, it waits until the run ends so a browser save prompt cannot interrupt it. If your browser blocks downloads, use the links in the export card or **History → Latest video → Download video**. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
+Add up to four more videos from History while a video is rendering. Exports render in order, one at a time. Open the queue to remove a waiting video without stopping the current one. When a video is ready, WuffBeat starts the browser download automatically. If you are playing, it waits until the run ends so a browser save prompt cannot interrupt it. If your browser blocks downloads, use the links in the export card or **History → Latest video → Download video**. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. New replay exports also show **Download video** next to their run in History. When storage allows it, this stays available after reopening the page. A new export for the same run replaces its cached copy, not files that you already downloaded. If browser storage is full, download from the current page before closing it.
 
 If encoding fails, History shows the error and a retry. MP4 is preferred where the browser supports it, with an explicit WebM fallback. Recording or retrying never changes the run, scores, or campaign progress.
 
@@ -18,7 +18,7 @@ Turn on **Settings → General → Auto-record runs** to capture your next solo 
 
 During live auto-recording, switching away stops the recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal solo in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
 
-The browser keeps up to five auto-recordings, within a 512 MiB cache, separate from the latest manual export. Download files you want to keep. Clearing site data removes the cached copies.
+The browser keeps up to five videos linked to runs, within a 512 MiB cache shared by live recordings and new replay exports. Download files you want to keep. Clearing site data removes the cached copies.
 
 ## Playing or downloading a video
 

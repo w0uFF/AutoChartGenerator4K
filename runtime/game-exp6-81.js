@@ -34339,7 +34339,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=831", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=832", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35345,15 +35345,16 @@ window.addEventListener("message",async event=>{
     if(info.textContent!==message.label)set("exportJobText",message.label);
     if(Number.isFinite(message.ratio) && message.ratio>0)$("exportJobProgress").value=Math.min(1,message.ratio);
   } else if(message.type==="done"){
-    const video=message.video;
-    if(!(video?.blob instanceof Blob) || !video.blob.size || !["mp4","webm"].includes(video.extension) || typeof video.filename!=="string")return;
+    const received=message.video;
+    if(!(received?.blob instanceof Blob) || !received.blob.size || !["mp4","webm"].includes(received.extension) || typeof received.filename!=="string")return;
+    const video={...received,runId:job.run.id,source:"replay",seekable:true};
     videoIssue=null;
     setLastVideo(video,null,"replay");
     const deferred=gameplayHasPriority() || Boolean(exportDownloadTimer);
     stopOpenExport(gameplayHasPriority()?"Video ready · download starts after this run.":deferred?"Video ready · download queued.":"Video ready. Download sent to your browser.",video);
     playVideoReadySound();
     if(!deferred)toast("Video ready. Download sent to your browser.");
-    void saveLastVideo(video).then(()=>updateLastVideoStorage(video,true),()=>updateLastVideoStorage(video,false));
+    void persistReplayVideo(job.run,video);
   } else if(message.type==="cancelled")stopOpenExport("Video export cancelled.");
   else if(message.type==="error")stopOpenExport(typeof message.reason==="string"?message.reason:"Video export failed.");
 });
@@ -35506,7 +35507,7 @@ function renderVideoExports() {
     link.download = lastVideo.filename;
     set("videoExportTitle", lastVideo.title);
     const size2 = (lastVideo.blob.size / (1024 * 1024)).toFixed(1);
-    const storage = videoSaved === true ? lastVideoSource === "auto" ? "Kept with this run until newer recordings replace it." : "Kept in this browser until the next successful replay export." : videoSaved === false ? "Download it before closing this page. Browser storage could not keep a copy." : "Saving a copy in this browser\u2026";
+    const storage = videoSaved === true ? lastVideoSource === "auto" || lastVideo.runId ? "Kept with this run until newer videos replace it." : "Kept in this browser until the next successful replay export." : videoSaved === false ? "Download it before closing this page. Browser storage could not keep a copy." : "Saving a copy in this browser\u2026";
     set("videoExportDetails", `${lastVideoSource === "auto" ? "Auto-recorded run" : "Replay export"} \xB7 ${lastVideo.extension.toUpperCase()} \xB7 ${size2} MB. ${storage}`);
   }
   if (videoIssue) {
@@ -35554,10 +35555,10 @@ async function refreshRunVideos() {
     const rows = await readRunVideoIndex();
     if (request3 !== videoIndexRequest) return;
     savedRunVideos = new Set(rows.map((row) => row.id));
-    const [replay, auto] = await Promise.all([manual, readNewestRunVideo(rows).catch(() => null)]);
+    const [replay, latestRun] = await Promise.all([manual, readNewestRunVideo(rows).catch(() => null)]);
     if (request3 !== videoIndexRequest) return;
     setLastVideo(replay, true, "replay");
-    setLastVideo(auto, true, "auto");
+    setLastVideo(latestRun, true, latestRun?.source==="replay"?"replay":"auto");
     if (tab === "scores" && !game) renderScores();
   } catch {
     const replay = await manual;
@@ -35590,9 +35591,29 @@ $("videoDownload").addEventListener("click", (e) => {
   e.preventDefault();
   void downloadIndexed(lastVideo);
 });
+function sessionReplayVideo(id) {
+  return exportDownloads.findLast(entry=>entry.video.runId===id)?.video;
+}
+async function persistReplayVideo(run,video) {
+  pendingRunVideos.set(run.id,video);
+  showResultVideo(run,"Video ready. Keeping a copy in this browser…",true);
+  if(tab==="scores" && !game)renderScores();
+  try {
+    await saveRunVideo(run.id,video);
+    savedRunVideos.add(run.id);
+    updateLastVideoStorage(video,true);
+    showResultVideo(run,"Video ready to download. You can also find it in History.",true);
+  } catch {
+    updateLastVideoStorage(video,false);
+    showResultVideo(run,"Download the video before closing this page. Browser storage could not keep a copy.",true);
+  } finally {
+    if(pendingRunVideos.get(run.id)===video)pendingRunVideos.delete(run.id);
+    void refreshRunVideos();
+  }
+}
 async function downloadRunVideo(run) {
   try {
-    const video = pendingRunVideos.get(run.id) ?? (sessionRunVideo?.id === run.id ? sessionRunVideo.video : await readRunVideo(run.id));
+    const video = pendingRunVideos.get(run.id) ?? sessionReplayVideo(run.id) ?? (sessionRunVideo?.id === run.id ? sessionRunVideo.video : await readRunVideo(run.id));
     if (!video?.blob) throw Error("This recording is no longer available on this device.");
     await downloadIndexed(video);
   } catch (e) {
@@ -35701,7 +35722,7 @@ function renderScores() {
     hasReplay: (run) => run.mode === "multiplayer" ? duelAvailable(run) : Array.isArray(run.events),
     canWatch: (run) => run.mode === "multiplayer" ? duelAvailable(run) : Boolean(replayTrack(run)),
     canExport: () => true,
-    hasVideo: (run) => savedRunVideos.has(run.id) || pendingRunVideos.has(run.id) || sessionRunVideo?.id === run.id,
+    hasVideo: (run) => savedRunVideos.has(run.id) || pendingRunVideos.has(run.id) || sessionRunVideo?.id === run.id || Boolean(sessionReplayVideo(run.id)),
     onDownload: downloadRunVideo
   });
   enhanceSelectMenus($("scoreTable"));
@@ -36784,13 +36805,36 @@ function armCountdown(g, at, seconds, chime = true) {
   const stopChime = chime && g.countdownSoundOn ? playStartChime(g.clock.ctx, at, g.countdownVolume) : () => {};
   g.cancelCountdownVoice = () => { stopVoice(); stopChime(); };
 }
+function settleWarmPaint(g, budget, draw) {
+  return new Promise(resolve => {
+    let raf=0, timer=0, last=null, steady=0, painted=false;
+    const finish=()=>{clearTimeout(timer);cancelAnimationFrame(raf);resolve();};
+    const step=stamp=>{
+      if(game!==g || document.hidden || g.group?.active?.()===false){finish();return;}
+      if(last!=null)steady=stamp-last<=(g.mobileRender?46:34)?steady+1:0;
+      last=stamp;
+      if(!painted){
+        painted=true;
+        try {draw();} catch (error) {console.warn("Playfield warm-up paint skipped:",error);finish();return;}
+      }
+      if(steady>=4){finish();return;}
+      raf=requestAnimationFrame(step);
+    };
+    timer=setTimeout(finish,budget);
+    raf=requestAnimationFrame(step);
+  });
+}
 async function warmPlayfield(g, audio, deadline) {
   const keys = g.controllerLabels ?? g.prefs.keys.map(keyName);
   const at = Math.max(0, (g.engine.notes[0]?.t ?? 0) - Math.min(.25, g.liveScrollSpeed / 2));
-  g.stage.draw(g.engine.notes, at, g.liveScrollSpeed, g.pressed, keys, g.engine.holds, g.beatGuides);
-  g.group?.board?.draw(-1);
-  // Avoid advancing the chart, phase, or audio clock. Extra asset work must not move the LAN/online deadline.
-  const budget = deadline == null ? 850 : Math.min(850, Math.max(0, deadline - performance.now() - Math.max(1500, 3 * g.countdownStep * 1000 - 100)));
+  const draw=()=>{
+    g.stage.draw(g.engine.notes, at, g.liveScrollSpeed, g.pressed, keys, g.engine.holds, g.beatGuides);
+    g.group?.board?.draw(-1);
+  };
+  draw();
+  // Leave the synced countdown alone. Solo can wait briefly for the render thread to settle.
+  const cutoff=deadline==null?Infinity:deadline-Math.max(1500,3*g.countdownStep*1000-100);
+  const budget=Math.min(850,cutoff-performance.now());
   if (budget <= 0 || document.hidden) return;
   const assets = [];
   if (audio) assets.push(audio);
@@ -36804,6 +36848,10 @@ async function warmPlayfield(g, audio, deadline) {
   try {
     await Promise.race([Promise.allSettled(assets), new Promise(resolve => { timer = setTimeout(resolve, budget); })]);
   } finally { clearTimeout(timer); }
+  const paintBudget=Math.min(360,cutoff-performance.now());
+  if(paintBudget<45 || document.hidden || game!==g || g.group?.active?.()===false)return;
+  showPlayPreparation("Warming up the playfield…");
+  await settleWarmPaint(g,paintBudget,draw);
 }
 async function start(options2 = {}) {
   const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
