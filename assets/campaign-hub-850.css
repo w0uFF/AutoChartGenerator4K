@@ -61,7 +61,8 @@
 #campaignWizard :is(#campaignProfileStatus,#campaignBackupStatus,#rivalsDifficultyStatus,.campaign-profile-empty) { text-align: center; }
 #campaignWizard .campaign-profile-edit { border:0; max-width: 41rem; margin: 0 auto; padding: 0; background: none; }
 #campaignWizard .campaign-profile-edit > :is(h2,p,.campaign-dog-step) { display:block; text-align:center; }
-#campaignWizard .campaign-profile-edit :is(#campaignNameForm,.campaign-profile-actions) { max-width: 26rem; margin-inline: auto; }
+#campaignWizard .campaign-profile-edit :is(#campaignNameForm:not(.campaign-create-form),.campaign-profile-name-controls,.campaign-profile-actions) { max-width: 26rem; margin-inline: auto; }
+#campaignWizard .campaign-create-form > .campaign-dog-picker { margin: 1rem 0; }
 #campaignWizard .campaign-profile-edit .campaign-profile-actions { justify-content:center; flex-wrap:wrap; }
 #campaignWizard .campaign-dog-picker .campaign-dog-art { --companion-art-width: 2.1rem; }
 #sectionIntro[data-campaign-wizard-banner-only] > .page-banner-context { display: none; }

@@ -25204,8 +25204,7 @@ function planCampaignBackupImport(store2, text3) {
 // src/campaign-profile-page.js
 const CAMPAIGN_WIZARD_COPY = Object.freeze({
   profiles:["CAMPAIGN · STEP 1 OF 2","Choose a saved profile, create one, or import a backup. Next, pick how you want to play."],
-  new:["CAMPAIGN · NEW PROFILE","Choose a name to save your progress under."],
-  "new-dog":["CAMPAIGN · COMPANION","Choose the Stage Dog who’ll join this profile’s Campaign runs."],
+  new:["CAMPAIGN · NEW PROFILE","Name your profile and choose a Stage Dog."],
   rename:["CAMPAIGN · MANAGE SAVES","Rename this profile without changing its progress."],
   remove:["CAMPAIGN · MANAGE SAVES","Review the selected profile before deleting it."],
   "campaign-modes":["CAMPAIGN · STEP 2 OF 2","Choose Collections or challenge the Stage Dogs in Rivals."],
@@ -25260,7 +25259,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   const el = (id) => id==="campaignProfileTitle" ? $("pageTitle") : page.querySelector("#" + id) ?? container.closest("#campaignProfilesView").querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
   const list2 = el("campaignSaveList"), action = el("campaignProfileAction"), choices=el("campaignProfileChoices");
-  let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "", managing=false;
+  let mode = "default", returnFocus = null, rows, importing = false, managing=false;
   function paintManage(){
     page.classList.toggle("campaign-managing",managing);
     el("campaignBackupPanel").hidden=!managing;
@@ -25384,28 +25383,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
       (element ?? el("campaignProfileTitle")).focus({ preventScroll: true });
     }
   }
-  function pickNewCompanion(nickname) {
-    mode = "new-dog";
-    showForm(true);
-    draftNickname = nickname;
-    updateBackupControls();
-    action.innerHTML = `<span class="campaign-dog-step">NEW PROFILE · COMPANION</span><h2 id="campaignProfileActionTitle">Choose your companion</h2>
-      <p>Your dog will join you on this profile’s Campaign runs. You can change them whenever you like.</p>
-      <form id="newCampaignCompanionForm">${campaignDogChoices("")}
-        <div class="campaign-profile-actions"><button type="submit" class="primary">Create profile</button><button type="button" class="secondary" id="backCampaignName">Back</button></div>
-        <p id="newCampaignCompanionStatus" role="status"></p>
-      </form>`;
-    el("backCampaignName").onclick = () => edit("new", null, draftNickname);
-    const form = el("newCampaignCompanionForm");
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      try { create(draftNickname, new FormData(form).get("companion")); }
-      catch (error2) { el("newCampaignCompanionStatus").textContent = error2.message; }
-    };
-    form.querySelector('input[type="radio"]').focus({ preventScroll: true });
-    action.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }
-  function edit(kind, slot, savedDraft) {
+  function edit(kind, slot) {
     showReset(false);
     mode = kind;
     showForm(true);
@@ -25435,20 +25413,23 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
       return;
     }
     const editing = kind === "rename";
-    action.innerHTML = `${editing ? "" : '<span class="campaign-dog-step">NEW PROFILE · NAME</span>'}<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "Name your profile"}</h2>
-   <p>${editing ? "Only the name changes. Your campaign progress stays the same." : "Start at the first stage with your own independent campaign progress."}</p>
-   <form id="campaignNameForm">
-    <label for="campaignNickname">Campaign nickname</label>
-    <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${editing ? "" : "required"} placeholder="Player">
+    action.innerHTML = `<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "New profile"}</h2>
+   <p>${editing ? "Only the name changes. Your campaign progress stays the same." : "Choose the companion who’ll join your Campaign runs."}</p>
+   <form id="campaignNameForm"${editing ? "" : ' class="campaign-create-form"'}>
+    <div class="campaign-profile-name-controls">
+     <label for="campaignNickname">Campaign nickname</label>
+     <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${editing ? "" : "required"} placeholder="Player">
+    </div>
+    ${editing ? "" : campaignDogChoices("")}
     <div class="campaign-profile-actions">
-     <button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Choose a companion"}</button>
+     <button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Create profile"}</button>
      <button type="button" class="secondary" id="backCampaignSaves">Back</button>
     </div><p id="campaignNameStatus" role="status"></p>
    </form>`;
-    const input = el("campaignNickname");
-    input.value = slot?.nickname ?? savedDraft ?? read().nickname;
+    const input = el("campaignNickname"), form = el("campaignNameForm");
+    input.value = slot?.nickname ?? read().nickname;
     el("backCampaignSaves").onclick = () => clearAction();
-    el("campaignNameForm").onsubmit = (e) => {
+    form.onsubmit = (e) => {
       e.preventDefault();
       try {
         if (editing) {
@@ -25457,8 +25438,11 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
           (rows.get(slot.id)?.load ?? el("campaignProfileTitle")).focus({ preventScroll: true });
         } else {
           const nickname = normalizeNickname(input.value);
-          if (!nickname) throw Error("Enter a name for your Campaign profile.");
-          pickNewCompanion(nickname);
+          if (!nickname) {
+            input.focus();
+            throw Error("Enter a name for your Campaign profile.");
+          }
+          create(nickname, new FormData(form).get("companion"));
         }
       } catch (error2) {
         el("campaignNameStatus").textContent = error2.message;
@@ -25541,7 +25525,6 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     escape() {
       if (mode === "default") return false;
       if (mode === "hard-reset") cancelReset();
-      else if (mode === "new-dog") edit("new", null, draftNickname);
       else clearAction();
       return true;
     }
@@ -34953,7 +34936,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=859", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=860", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
