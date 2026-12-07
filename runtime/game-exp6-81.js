@@ -25227,49 +25227,57 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   page.setAttribute("aria-labelledby", "campaignSaveListTitle");
   page.innerHTML = `
   <div id="campaignProfileChoices">
-  <div class="campaign-profile-panel-heading"><h2 id="campaignSaveListTitle">Saved profiles</h2></div>
+  <div class="campaign-profile-panel-heading campaign-saves-heading">
+    <h2 id="campaignSaveListTitle">Saved profiles</h2>
+    <div class="campaign-save-transfer" aria-label="Campaign backups">
+      <button type="button" class="secondary" id="campaignBackupExport" aria-label="Export Campaign backup">Export</button>
+      <button type="button" class="secondary" id="campaignBackupImport" aria-label="Import Campaign backup">Import</button>
+    </div>
+  </div>
   <ul id="campaignSaveList" class="campaign-profile-list" aria-label="Campaign profiles"></ul>
   <p id="campaignEmptyProfiles" class="campaign-profile-empty" hidden>No profiles yet. Create one to play the first stage.</p>
   <p id="campaignProfileStatus" role="status"></p>
-  <div class="campaign-hub-actions">
-   <button type="button" class="secondary" id="campaignBackupImport">Import backup</button>
-   <button type="button" class="secondary" id="campaignManageProfiles" aria-expanded="false" aria-controls="campaignBackupPanel">Manage saves</button>
-  </div>
   <p id="campaignBackupStatus" role="status"></p>
-  <section class="campaign-backup-panel" id="campaignBackupPanel" aria-labelledby="campaignBackupTitle" hidden>
-    <h2 id="campaignBackupTitle">Campaign backup</h2>
-    <p>Your progress saves automatically in this browser. Download a JSON backup to recover it or move it to another browser.</p>
-    <p class="campaign-backup-scope">Includes profiles, companions, stage clears, medals, best scores and automatically unlocked rewards. Medal purchases stay in this browser. Excludes music, run history, replays and Free Play. Import adds copies and skips identical profiles.</p>
-    <button type="button" class="secondary" id="campaignBackupExport">Export backup</button>
-     <input id="campaignBackupFile" type="file" accept=".json,application/json" hidden>
-     <div class="campaign-hard-reset">
-      <button type="button" class="secondary campaign-profile-danger" id="openCampaignHardReset" aria-expanded="false" aria-controls="campaignResetConfirm">Reset all Campaign progress</button>
-      <section id="campaignResetConfirm" aria-labelledby="campaignResetTitle" hidden>
-       <h3 id="campaignResetTitle">Reset every Campaign profile?</h3>
-       <p>Clears, medals, Campaign best scores and Campaign skins earned or bought with medals will be removed from this browser. Profile names, companions and selected profile stay. Songs, settings, Free Play history and recordings are not reset.</p>
-       <p>This cannot be undone. Export a backup first if you might want your progress back.</p>
-       <div class="campaign-profile-actions">
-        <button id="cancelCampaignHardReset" type="button" class="secondary">Cancel</button>
-        <button id="confirmCampaignHardReset" type="button" class="secondary campaign-profile-danger">Reset all progress</button>
-       </div>
-       <p id="campaignResetStatus" role="status"></p>
-      </section>
-     </div>
-  </section>
+  <input id="campaignBackupFile" type="file" accept=".json,application/json" hidden>
+  <div class="campaign-saves-footer">
+    <button type="button" class="secondary campaign-profile-danger" id="openCampaignHardReset" aria-haspopup="dialog">Reset Progress</button>
+  </div>
+  <dialog class="campaign-save-confirm" id="campaignResetConfirm" aria-labelledby="campaignResetTitle">
+    <h3 id="campaignResetTitle">Reset every Campaign profile?</h3>
+    <p>Clears, medals, Campaign best scores and Campaign skins earned or bought with medals will be removed. Profile names, companions, songs, settings and Free Play history stay.</p>
+    <p>This cannot be undone. Export a backup first if you want to keep a copy.</p>
+    <div class="campaign-profile-actions">
+      <button id="cancelCampaignHardReset" type="button" class="secondary" autofocus>Cancel</button>
+      <button id="confirmCampaignHardReset" type="button" class="secondary campaign-profile-danger">Reset all progress</button>
+    </div><p id="campaignResetStatus" role="status"></p>
+  </dialog>
+  <dialog class="campaign-save-confirm" id="campaignDeleteDialog" aria-labelledby="campaignDeleteTitle">
+    <h3 id="campaignDeleteTitle">Delete this profile?</h3>
+    <strong id="campaignDeleteSummary"></strong>
+    <p>This permanently removes this profile and its Campaign progress. Other profiles and Free Play stay unchanged.</p>
+    <div class="campaign-profile-actions">
+      <button id="cancelCampaignDeletion" type="button" class="secondary" autofocus>Cancel</button>
+      <button id="confirmCampaignDeletion" class="secondary campaign-profile-danger" type="button">Delete profile</button>
+    </div><p id="campaignDeleteStatus" role="status"></p>
+  </dialog>
   </div>
   <div id="campaignProfileAction" class="campaign-profile-edit" hidden></div>`;
   container.prepend(page);
   const el = (id) => id==="campaignProfileTitle" ? $("pageTitle") : page.querySelector("#" + id) ?? container.closest("#campaignProfilesView").querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
   const list2 = el("campaignSaveList"), action = el("campaignProfileAction"), choices=el("campaignProfileChoices");
-  let mode = "default", returnFocus = null, rows, importing = false, managing=false;
-  function paintManage(){
-    page.classList.toggle("campaign-managing",managing);
-    el("campaignBackupPanel").hidden=!managing;
-    el("campaignManageProfiles").setAttribute("aria-expanded",String(managing));
-    el("campaignManageProfiles").textContent=managing?"Done managing":"Manage saves";
-  }
-  el("campaignManageProfiles").onclick=()=>{if(mode==="hard-reset")cancelReset();managing=!managing;paintManage();};
+  let mode = "default", returnFocus = null, rows, importing = false;
+  const deleteDialog = el("campaignDeleteDialog");
+  const cancelDeletion = () => {
+    const trigger = rows.get(returnFocus?.id)?.remove;
+    deleteDialog.close();
+    mode = "default";
+    returnFocus = null;
+    updateBackupControls();
+    trigger?.focus({preventScroll:true});
+  };
+  deleteDialog.addEventListener("cancel", e => {e.preventDefault();cancelDeletion();});
+  el("cancelCampaignDeletion").onclick = cancelDeletion;
   function showForm(on){choices.hidden=on;action.hidden=!on;page.setAttribute("aria-labelledby",on?"campaignProfileActionTitle":"campaignSaveListTitle");updateCampaignWizardCopy(on?mode:"profiles");}
   const backupInput = el("campaignBackupFile");
   const backupStatus = (text3) => {
@@ -25286,8 +25294,8 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     resetTrigger.disabled = !data.canResetCampaign || importing || mode !== "default" && mode !== "hard-reset";
   }
   function showReset(open2) {
-    resetConfirm.hidden = !open2;
-    resetTrigger.setAttribute("aria-expanded", String(open2));
+    if (open2 && !resetConfirm.open) resetConfirm.showModal();
+    if (!open2 && resetConfirm.open) resetConfirm.close();
     resetStatus("");
   }
   function cancelReset() {
@@ -25309,6 +25317,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     updateBackupControls();
     el("cancelCampaignHardReset").focus();
   };
+  resetConfirm.addEventListener("cancel", e => {e.preventDefault();cancelReset();});
   el("cancelCampaignHardReset").onclick = cancelReset;
   el("confirmCampaignHardReset").onclick = () => {
     if (mode !== "hard-reset" || importing || page.hidden) return;
@@ -25394,24 +25403,21 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     returnFocus = slot ? { id: slot.id, kind } : null;
     status();
     if (kind === "remove") {
-      action.innerHTML = `<h2 id="campaignProfileActionTitle">Delete this profile?</h2>
-    <strong id="campaignDeleteSummary"></strong>
-    <p>This permanently removes this profile\u2019s progress, medals and campaign best scores. Other profiles, run history and Free Play stay unchanged.</p>
-    <div class="campaign-profile-actions">
-     <button id="cancelCampaignDeletion" type="button" class="secondary">Keep profile</button>
-     <button id="confirmCampaignDeletion" class="secondary campaign-profile-danger" type="button">Delete profile</button>
-    </div><p id="campaignDeleteStatus" role="status"></p>`;
+      showForm(false);
       el("campaignDeleteSummary").textContent = summarize(slot, read());
-      el("cancelCampaignDeletion").onclick = () => clearAction();
+      el("campaignDeleteStatus").textContent = "";
       el("confirmCampaignDeletion").onclick = () => {
+        if (mode !== "remove" || !deleteDialog.open || page.hidden) return;
         try {
           remove(slot.id);
+          deleteDialog.close();
           render(`Deleted ${playerName(slot.nickname)}.`);
-          (el("newCampaignSave") ?? el("campaignProfileTitle")).focus({ preventScroll: true });
+          (rows.values().next().value?.load ?? el("newCampaignSave")).focus({ preventScroll: true });
         } catch (error2) {
           el("campaignDeleteStatus").textContent = error2.message;
         }
       };
+      deleteDialog.showModal();
       el("cancelCampaignDeletion").focus();
       return;
     }
@@ -25473,7 +25479,6 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     rows = /* @__PURE__ */ new Map();
     const data = read(), { slots: slots4, activeId, limit: limit3, backLabel } = data;
     showForm(false);
-    paintManage();
     el("leaveCampaignProfiles").textContent = backLabel;
     el("campaignEmptyProfiles").hidden = slots4.length > 0;
     list2.replaceChildren();
@@ -25500,11 +25505,13 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
         render(saved?"Companion saved.":"");
         rows.get(slot.id)?.dog?.focus({preventScroll:true});
       }));
-      const renameButton=button("Rename",()=>edit("rename",slot)),deleteButton=button("Delete",()=>edit("remove",slot));
+      const renameButton=button("Rename",()=>edit("rename",slot)),deleteButton=button("×",()=>edit("remove",slot),"secondary campaign-card-delete");
       renameButton.setAttribute("aria-label","Rename: "+name.textContent);
       deleteButton.setAttribute("aria-label","Delete save: "+name.textContent);
-      controls.className="campaign-card-manage";controls.append(dogButton,renameButton,deleteButton);
-      item.append(loadButton,controls);list2.append(item);
+      deleteButton.setAttribute("aria-haspopup","dialog");
+      deleteButton.title="Delete profile";
+      controls.className="campaign-card-quick-actions";controls.append(dogButton,renameButton);
+      item.append(loadButton,deleteButton,controls);list2.append(item);
       rows.set(slot.id,{load:loadButton,rename:renameButton,remove:deleteButton,dog:dogButton,meta});
     }
     const addTile=document.createElement("li"),add=button("",()=>edit("new",null),"secondary campaign-profile-card campaign-profile-new");
@@ -25518,7 +25525,6 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     page,
     show(focus) {
       page.hidden = false;
-      managing=false;
       backupStatus("");
       render();
       if (focus) el("campaignProfileTitle").focus({ preventScroll: true });
@@ -25526,6 +25532,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     hide() {
       page.hidden = true;
       mode = "default";
+      if(deleteDialog.open)deleteDialog.close();
       showReset(false);
       returnFocus = null;
     },
@@ -25541,6 +25548,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     escape() {
       if (mode === "default") return false;
       if (mode === "hard-reset") cancelReset();
+      else if (mode === "remove") cancelDeletion();
       else clearAction();
       return true;
     }
@@ -34892,12 +34900,6 @@ $("campaignChangeMode").onclick=()=>{
   enterCampaign(slot);
 };
 $("rivalsBack").onclick = () => tabTo("campaign-rivals-difficulty");
-$("campaignLegacyAccess").onclick=()=>{
-  const slot=activeCampaignSave(store);
-  if(!slot)return;
-  campaignPageChoice.select(slot.id);
-  tabTo("campaign-modes");
-};
 var campaignProfilePage = mountCampaignProfilePage($("campaignWizardPanel"), {
   read: () => ({
     ...campaignSlots(),
@@ -35157,7 +35159,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=861", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=862", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35304,7 +35306,6 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   mountBannerPreview(t);
   if (profiles) {
     campaignProfilePage.show(focus);
-    $("campaignLegacyOptions").hidden=!activeCampaignSave(store);
     return;
   }
   campaignProfilePage.hide();
