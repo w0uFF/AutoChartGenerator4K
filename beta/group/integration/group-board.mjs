@@ -99,6 +99,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       aliases.set(currentSeat, item);
       aliases.set(String(currentSeat), item);
       for (const id of [member.id, member.playerId, member.clientId]) if (id != null) aliases.set(id, item);
+      if(own)header.dataset.hudGroupStats="";
       root.append(header);
       if (own) {
         localRank = rank;
