@@ -27607,18 +27607,18 @@ function setupSongPreview({ element, decode: decode2, getContext, preferences, a
 var DEFAULT_CHART_MODE = "layered";
 var LEGACY_FULL_VERSION = "pulse-four-audited-holds-55";
 var CHART_MODES = Object.freeze({
-  layered: Object.freeze({ version: "pulse-four-layered-holds-568", label: "Stable \xB7 Full", holds: true, description: "Taps and long notes shaped around each difficulty" }),
-  exp3: Object.freeze({ version: "pulse-four-transient-3", label: "Beta \xB7 Tap only", holds: false, description: "Taps, no long notes" })
+  layered: Object.freeze({ version: "pulse-four-layered-holds-851", label: "Stable \xB7 Full", holds: true, description: "Taps and long notes shaped around each difficulty" }),
+  exp3: Object.freeze({ version: "pulse-four-transient-851", label: "Beta \xB7 Tap only", holds: false, description: "Taps, no long notes" })
 });
 function chartMode(value) {
   return Object.hasOwn(CHART_MODES, value) ? value : DEFAULT_CHART_MODE;
 }
 function chartTitle(base2, version) {
-  const suffix = version === CHART_MODES.exp3.version ? " \xB7 Tap only" : "";
+  const suffix = (version === "pulse-four-transient-3" || version === CHART_MODES.exp3.version) ? " \xB7 Tap only" : "";
   return suffix && !base2.endsWith(suffix) ? base2 + suffix : base2;
 }
 function legacyChartTitle(title2, version) {
-  if (version === CHART_MODES.exp3.version) return chartTitle(title2.replace(/ · Beta · Tap only$/, ""), version);
+  if ((version === "pulse-four-transient-3" || version === CHART_MODES.exp3.version)) return chartTitle(title2.replace(/ · Beta · Tap only$/, ""), version);
   if (version === LEGACY_FULL_VERSION) return title2.replace(/ · (?:Stable · Full|Full(?: \(guide\))?)$/, "");
   return title2;
 }
@@ -34864,7 +34864,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=850", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=851", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36485,7 +36485,7 @@ async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuff
   }
   signal?.throwIfAborted();
   progress("generate");
-  const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-568.js", import.meta.url) : new URL("../runtime/chart-exp5-16.js", import.meta.url), { type: "module" });
+  const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-851.js", import.meta.url) : new URL("../runtime/chart-taps-851.js", import.meta.url), { type: "module" });
   const charts = await new Promise((resolve, reject) => {
     const complete=(error, value)=>{
       signal?.removeEventListener("abort", cancel);
