@@ -34581,7 +34581,7 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=857"),
-    import("../beta/group/match/practice-bot.mjs?v=850"),
+    import("../beta/group/match/practice-bot.mjs?v=859"),
     import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
@@ -34590,8 +34590,9 @@ async function startRivalsRun(profileId,level,index){
   const roster=[{seat:0,id:"rival-player",name:playerName(activeCampaignSave(store).nickname),difficulty:level},...stage.dogs.map((dogId,i)=>({
     seat:i+1,id:"rival-"+dogId,name:rivalTitle(dogId)+" (Bot)",difficulty:level,bot:true,dogId,strength:level
   }))];
+  const attempt=crypto.getRandomValues(new Uint32Array(1))[0]+1;
   const botRuns=roster.slice(1).map(row=>({seat:row.seat,run:botModule.createPracticeBotRun(chart,
-    {difficulty:level,seed:rivalsModule.rivalSeed(track.id,row.dogId,level),dogId:row.dogId},
+    {difficulty:level,seed:rivalsModule.rivalSeed(track.id,row.dogId,level),dogId:row.dogId,attempt},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
   const packetCache=new Map(),finishes=new Map();
   const round={seat:0,roster,mode:"ffa",showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdownStep:countdownStep(chart.bpm)};
@@ -34952,7 +34953,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=858", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=859", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40508,7 +40509,7 @@ async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=853");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=857");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=859");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,

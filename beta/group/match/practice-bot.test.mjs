@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { createPracticeBotRun, createPracticeBotTimeline, pickPracticeBotDog, preparePracticeBot } from "./practice-bot.mjs";
+import { createPracticeBotRun, createPracticeBotTimeline, pickPracticeBotDog, preparePracticeBot, previewRivalVariant } from "./practice-bot.mjs";
 
 const runtime = readFileSync(process.env.WUFFBEAT_RUNTIME || new URL("../../../runtime/game-exp6-81.js", import.meta.url), "utf8");
 const judgeSource = runtime.slice(runtime.indexOf("var WINDOWS ="), runtime.indexOf("var AudioClock ="));
@@ -70,4 +70,26 @@ test("bot adapter reads real judges, dog skin, held lanes and monotonic progress
   assert.equal(held.stage.pressed[0], true);
   assert.equal(bot.advance(1.2).stage.kind, "Perfect");
   assert.equal(bot.finish().completedHolds, 1);
+});
+
+test("Rivals retries vary actions, not the skill band or a given attempt seed", () => {
+  const song={...chart,bpm:150,duration:37};
+  const profile={difficulty:"hard",dogId:"beauceron",seed:831};
+  const scoring={emptyPressScoring:"gap-taps-v2"};
+  const base=previewRivalVariant(song,profile,0,JudgeEngine,scoring);
+  assert.deepEqual(base.actions,preparePracticeBot(song.notes,{...profile,bpm:150}));
+  const attempts = [];
+  for(let n=1;n<=12;n++){
+    const next=previewRivalVariant(song,profile,n,JudgeEngine,scoring,base.baseline);
+    assert.ok(Math.abs(next.result.accuracy-base.result.accuracy)<=1.5);
+    assert.ok(Math.abs(next.result.score-base.result.score)<=20000);
+    attempts.push(next);
+  }
+  assert.ok(attempts.every(r=>r.varied));
+  assert.notDeepEqual(attempts[0].actions,attempts[1].actions);
+  const retry=previewRivalVariant(song,profile,1,JudgeEngine,scoring,base.baseline);
+  assert.deepEqual(attempts[0].actions,retry.actions);
+  const live=createPracticeBotRun(song,{...profile,attempt:1},{JudgeEngine,snapshot:()=>null,scoring});
+  for(let t=0;t<=37;t+=.1) live.advance(t);
+  assert.equal(live.finish().score,retry.result.score);
 });
