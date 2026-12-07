@@ -34339,7 +34339,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=830", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=831", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35164,39 +35164,105 @@ function playVideoReadySound() {
 }
 const EXPORT_JOB_CHANNEL = "wuffbeat-video-export";
 
-let openExportJob = null, lastExportDownload = "";
+const EXPORT_QUEUE_LIMIT = 4;
+const exportQueue = [], exportDownloads = [];
+let openExportJob = null, exportDownloadTimer = null;
+const gameplayHasPriority = () => Boolean(busy || game && !game.ended);
 function postExportMessage(target,token,message) {
   target.postMessage({channel:EXPORT_JOB_CHANNEL,token,...message},location.origin);
 }
-function displayExportJob(label, working, video) {
+function refreshExportQueue() {
+  const panel=$("exportJobQueue"), list=$("exportJobItems");
+  const waiting=exportQueue.length, finished=exportDownloads.length;
+  panel.hidden=waiting+finished===0;
+  set("exportJobQueueLabel",[waiting && waiting+" queued",finished && finished+" ready"].filter(Boolean).join(" · "));
+  const rows=[];
+  for(const entry of exportQueue){
+    const row=document.createElement("li"),name=document.createElement("span"),remove=document.createElement("button");
+    name.textContent=entry.run.title+" · "+entry.format.extension.toUpperCase();
+    remove.type="button";remove.className="secondary";remove.textContent="Remove";
+    remove.setAttribute("aria-label","Remove "+entry.run.title+" from export queue");
+    remove.onclick=()=>{const index=exportQueue.indexOf(entry);if(index>=0)exportQueue.splice(index,1);refreshExportQueue();};
+    row.append(name,remove);rows.push(row);
+  }
+  for(const entry of [...exportDownloads].reverse()){
+    const row=document.createElement("li"),name=document.createElement("span"),link=document.createElement("a");
+    name.textContent=entry.video.title+" · "+entry.video.extension.toUpperCase();
+    link.href=entry.url;link.download=entry.video.filename;
+    link.textContent=entry.automatic==="waiting"?"Download":"Download again";
+    link.onclick=()=>{entry.automatic="sent";link.textContent="Download again";};
+    row.append(name,link);rows.push(row);
+  }
+  list.replaceChildren(...rows);
+}
+function displayExportJob(label,working) {
   const panel=$("exportJobStatus");
-  panel.hidden = !label;
+  panel.hidden=!label;
   set("exportJobText",label);
   const meter=$("exportJobProgress");
   meter.hidden=!working;
   meter.removeAttribute("value");
   $("exportJobCancel").hidden=!working;
   $("exportJobClose").hidden=working;
-  const link=$("exportJobDownload");
-  link.hidden=!video;
-  if(lastExportDownload){URL.revokeObjectURL(lastExportDownload);lastExportDownload="";link.removeAttribute("href");}
-  if (video) {
-    lastExportDownload=URL.createObjectURL(video.blob);
-    link.href=lastExportDownload;
-    link.download=video.filename;
-  }
+  refreshExportQueue();
 }
-function stopOpenExport(label="",video=null) {
+function flushExportDownloads() {
+  clearTimeout(exportDownloadTimer);
+  exportDownloadTimer=null;
+  const entry=exportDownloads.find(item=>item.automatic==="waiting");
+  if(!entry)return;
+  if(gameplayHasPriority()){
+    if(!openExportJob)set("exportJobText","Video ready · download starts after this run.");
+    exportDownloadTimer=setTimeout(flushExportDownloads,400);
+    return;
+  }
+  const link=document.createElement("a");
+  link.href=entry.url;link.download=entry.video.filename;
+  document.body.append(link);entry.automatic="sent";link.click();link.remove();
+  if(!openExportJob)set("exportJobText","Video ready. Download sent to your browser.");
+  while(exportDownloads.length>5 && exportDownloads[0].automatic==="sent")
+    URL.revokeObjectURL(exportDownloads.shift().url);
+  refreshExportQueue();
+  if(exportDownloads.some(item=>item.automatic==="waiting"))exportDownloadTimer=setTimeout(flushExportDownloads,1600);
+}
+function stopOpenExport(label="",video=null,{advance=true}={}) {
   const job=openExportJob;
   if(!job)return;
   clearInterval(job.watch);
   openExportJob=null;
-  displayExportJob(label,false,video);
-  if(video)$("exportJobDownload").click();
   job.frame.remove();
+  if(video){
+    exportDownloads.push({video,url:URL.createObjectURL(video.blob),automatic:"waiting"});
+    while(exportDownloads.length>5){
+      const index=exportDownloads.findIndex(item=>item.automatic==="sent");
+      if(index<0)break;
+      URL.revokeObjectURL(exportDownloads.splice(index,1)[0].url);
+    }
+    $("exportJobQueue").open=true;
+    if(!exportDownloadTimer)flushExportDownloads();
+  }
+  displayExportJob(label,false);
+  if(advance && exportQueue.length){
+    if(!video)toast(label);
+    queueMicrotask(()=>{if(!openExportJob && exportQueue.length){const next=exportQueue.shift();beginBackgroundVideo(next.run,next.format);}});
+  }
 }
 $("exportJobCancel").onclick=()=>stopOpenExport("Video export cancelled.");
 $("exportJobClose").onclick=()=>{$("exportJobStatus").hidden=true;};
+function enqueueReplayVideo(run,format) {
+  if(openExportJob?.run.id===run.id && openExportJob.format.extension===format.extension ||
+    exportQueue.some(entry=>entry.run.id===run.id && entry.format.extension===format.extension)){
+    toast("This replay is already in the export queue.");
+    return;
+  }
+  if(!openExportJob){beginBackgroundVideo(run,format);return;}
+  if(exportQueue.length>=EXPORT_QUEUE_LIMIT){toast("The export queue is full. Remove a queued video or wait for one to finish.");return;}
+  exportQueue.push({run,format});
+  $("exportJobStatus").hidden=false;
+  $("exportJobQueue").open=true;
+  refreshExportQueue();
+  toast("Added to the export queue.");
+}
 async function prepareExportReplay(run) {
   if(run.mode==="multiplayer"){
     const entry=sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id);
@@ -35230,19 +35296,24 @@ function beginBackgroundVideo(run,format) {
   const job={token,frame:renderer,run,format,payload,connected:false,lastPlaying:null};
   payload.catch(error=>{if(openExportJob===job)stopOpenExport(error.message);});
   openExportJob=job;
+  set("exportJobTitle",run.title);
   displayExportJob("Preparing video…",true);
   document.body.append(renderer);
   const launched=performance.now();
   job.watch=setInterval(()=>{
     if(!job.connected && performance.now()-launched>25000){stopOpenExport("Could not start the video renderer. Try exporting again.");return;}
-    const playing=Boolean(busy || game && !game.ended);
+    const playing=gameplayHasPriority();
     if(job.connected && playing!==job.lastPlaying){
       job.lastPlaying=playing;
       postExportMessage(job.frame.contentWindow,job.token,{type:"priority",playing});
     }
   },350);
 }
-window.addEventListener("pagehide",()=>{if(openExportJob)stopOpenExport();});
+window.addEventListener("pagehide",()=>{
+  clearTimeout(exportDownloadTimer);exportDownloadTimer=null;
+  exportQueue.length=0;
+  if(openExportJob)stopOpenExport("",null,{advance:false});
+});
 window.addEventListener("message",async event=>{
   const message=event.data;
   if(event.origin!==location.origin || message?.channel!==EXPORT_JOB_CHANNEL)return;
@@ -35267,7 +35338,7 @@ window.addEventListener("message",async event=>{
     try{
       const payload=await job.payload;
       if(openExportJob!==job)return;
-      postExportMessage(job.frame.contentWindow,job.token,{type:"start",run:job.run,format:job.format,payload,playing:Boolean(busy||game&&!game.ended)});
+      postExportMessage(job.frame.contentWindow,job.token,{type:"start",run:job.run,format:job.format,payload,playing:gameplayHasPriority()});
     }catch(error){if(openExportJob===job)stopOpenExport(error.message);}
   } else if(message.type==="progress" && typeof message.label==="string"){
     const info=$("exportJobText");
@@ -35278,9 +35349,10 @@ window.addEventListener("message",async event=>{
     if(!(video?.blob instanceof Blob) || !video.blob.size || !["mp4","webm"].includes(video.extension) || typeof video.filename!=="string")return;
     videoIssue=null;
     setLastVideo(video,null,"replay");
-    stopOpenExport("Video ready. Download sent to your browser.",video);
+    const deferred=gameplayHasPriority() || Boolean(exportDownloadTimer);
+    stopOpenExport(gameplayHasPriority()?"Video ready · download starts after this run.":deferred?"Video ready · download queued.":"Video ready. Download sent to your browser.",video);
     playVideoReadySound();
-    toast("Video ready. Download sent to your browser.");
+    if(!deferred)toast("Video ready. Download sent to your browser.");
     void saveLastVideo(video).then(()=>updateLastVideoStorage(video,true),()=>updateLastVideoStorage(video,false));
   } else if(message.type==="cancelled")stopOpenExport("Video export cancelled.");
   else if(message.type==="error")stopOpenExport(typeof message.reason==="string"?message.reason:"Video export failed.");
@@ -35385,24 +35457,24 @@ async function renderBackgroundReplay(g,hudSkin) {
   } finally {worker.close();}
 }
 async function offerVideoExport(run, preferredFormat) {
-  if (openExportJob) {toast("A replay export is already running.");return;}
+  if (exportQueue.length>=EXPORT_QUEUE_LIMIT) {toast("The export queue is full.");return;}
   if (busy || game || activeBackgroundVideo || !run || run.failed || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
   const formats = await (backgroundFormatProbe ??= probeBackgroundReplayFormats());
-  if (busy || game || openExportJob || activeBackgroundVideo) return;
+  if (busy || game || activeBackgroundVideo) return;
   if (!formats.length) {
     toast("This browser does not support replay export. Try a browser with background encoding support.");
     return;
   }
-  const top = formats[0], mp4 = formats.find((f) => f.extension === "mp4");
+  const top = formats[0], mp4 = formats.find((f) => f.extension === "mp4"), queueing=Boolean(openExportJob);
   modalOpen(`<span class="eyebrow">LOCAL VIDEO EXPORT</span><h2>Export replay video</h2>
   <p>Exports the replay and song at 720p, with a short countdown before the music. Supports tracks up to 10 minutes.</p>
   <p class="settings-note" id="videoModeHint"></p>
   <label class="settingrow">Recording format <select id="videoFormat"></select></label>
-  <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">Start export</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`, {
+  <p id="videoFormatHint" class="muted"></p><div class="modal-actions"><button class="primary" id="startVideoExport">${queueing?"Add to queue":"Start export"}</button><button class="secondary" id="closeVideoExport">Cancel</button></div>`, {
     startVideoExport: () => {
       const selectedFormat = formats[Number($("videoFormat").value)] ?? top;
       closeModal();
-      beginBackgroundVideo(run,selectedFormat);
+      enqueueReplayVideo(run,selectedFormat);
     },
     closeVideoExport: closeModal
   });
@@ -35412,7 +35484,7 @@ async function offerVideoExport(run, preferredFormat) {
   if (preferred) select.value = String(formats.indexOf(preferred));
   const explain = () => {
     const selectedFormat=formats[Number(select.value)] ?? top;
-    set("videoModeHint","Keep WuffBeat open; this tab does not need to stay active. You can browse the menus or start another run. Follow export progress in the bottom-right corner. The download starts automatically when the video is ready.");
+    set("videoModeHint","Keep WuffBeat open; this tab does not need to stay active. You can browse the menus or start another run. Follow export progress in the bottom-right corner. Videos render one at a time. Downloads start automatically when no run is active.");
     set("videoFormatHint","Saves a "+selectedFormat.extension.toUpperCase()+" on this device. Nothing is uploaded.");
   };
   select.onchange = explain;

@@ -614,7 +614,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
                 <dt>Playfield &amp; audio</dt>
                 <dd>Your playfield, Stage Dogs, and lobby music settings affect only your screen or audio. Dogs dance on good hits by default unless reduced motion is enabled.</dd>
                 <dt>Replays &amp; export</dt>
-                <dd>In <strong>History</strong>, watch any saved room replay or choose <strong>Export video</strong> where supported. Keep WuffBeat open and follow progress in the bottom-right corner. You can start another game or switch tabs. The download starts when the video is ready.</dd>
+                <dd>In <strong>History</strong>, watch any saved room replay or choose <strong>Export video</strong> where supported. Keep WuffBeat open and follow progress in the bottom-right corner. You can start another game or switch tabs. Add more videos to the queue if needed. Downloads start automatically when no run is active.</dd>
               </dl>
               <p><a href="https://github.com/w0uFF/AutoChartGenerator4K/blob/main/MULTIPLAYER.md">Read the full multiplayer guide</a></p>
             </details>
@@ -632,7 +632,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.30 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.31 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -657,7 +657,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=12a88359b4865b45"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=f9d2bf8dc30c4bfc"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}
@@ -682,8 +682,16 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 #exportJobProgress{grid-column:1/-1;width:100%;height:.3rem;accent-color:var(--accent,#eab886)}
 #exportJobText{font-size:.85rem;line-height:1.3}
 #exportJobCancel,#exportJobClose{padding:.2rem .35rem;min-height:1.75rem;font-size:.75rem}
-#exportJobDownload{grid-column:1;font-size:.8rem}
+#exportJobTitle{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem}
+#exportJobStatus #exportJobText{grid-column:1;grid-row:2}
+#exportJobCancel,#exportJobClose{grid-column:2;grid-row:1/3}
+#exportJobQueue{grid-column:1/-1;font-size:.78rem}
+#exportJobQueue summary{cursor:pointer;width:fit-content}
+#exportJobItems{max-height:min(28vh,10rem);overflow:auto;list-style:none;padding:0;margin:.25rem 0 0}
+#exportJobItems li{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.2rem 0}
+#exportJobItems li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#exportJobItems li a,#exportJobItems li button{flex:none;padding:.2rem;font-size:inherit}
 #exportJobStatus button,#exportJobStatus a{color:inherit}
 </style><aside id="exportJobStatus" hidden aria-label="Video export">
-<span id="exportJobText" role="status"></span><button class="secondary" type="button" id="exportJobCancel">Cancel export</button>
-<a id="exportJobDownload" hidden download>Download again</a><button type="button" class="secondary" id="exportJobClose" aria-label="Dismiss export status">×</button><progress id="exportJobProgress" max="1" hidden aria-label="Video export progress"></progress></aside></body></html>
+<strong id="exportJobTitle"></strong><span id="exportJobText" role="status"></span><button class="secondary" type="button" id="exportJobCancel">Cancel export</button>
+<button type="button" class="secondary" id="exportJobClose" aria-label="Dismiss export status">×</button><progress id="exportJobProgress" max="1" hidden aria-label="Video export progress"></progress><details id="exportJobQueue" hidden><summary id="exportJobQueueLabel"></summary><ul id="exportJobItems"></ul></details></aside></body></html>
