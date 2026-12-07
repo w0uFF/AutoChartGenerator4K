@@ -50,3 +50,118 @@
     text-shadow:none;
   }
 }
+
+/* The readout stays flat. Only the metal bezel follows the incline of the lane. */
+@media (min-width:860px) and (min-height:530px) {
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside) {
+    position:relative;
+    isolation:isolate;
+    align-self:end;
+    margin-block-end:clamp(.65rem,4vh,2.4rem);
+    justify-self:end;
+    width:min(100%,14rem);
+    height:auto;
+    min-height:0;
+    max-height:none;
+    padding:.92rem 1.12rem 1.08rem .96rem;
+    background:none;
+    border-color:transparent;
+    box-shadow:none;
+    border-radius:0;
+  }
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside)::before,
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside)::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+  }
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside)::before {
+    background:linear-gradient(154deg,var(--p839-hud-glint),var(--p839-hud-rail) 38%,#252025 72%,#0b111b);
+    clip-path:polygon(7% 0,83% 0,91% 5%,100% 92%,96% 100%,0 100%,0 6%);
+  }
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside)::after {
+    inset:2px 6px 6px 2px;
+    background:linear-gradient(154deg,var(--p839-hud-highlight),var(--p839-hud-mid) 42%,var(--p839-hud-base));
+    clip-path:polygon(6.5% 0,84% 0,92% 5%,100% 95%,97% 100%,0 100%,0 6%);
+    box-shadow:inset 4px 2px 0 #f6dbb318,inset 0 -4px 0 #080d15a6;
+  }
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside) > small { margin-block-start:.28rem; }
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside) > :is(#accuracy,#maxCombo) {font-size:clamp(1.05rem,2.05vw,1.8rem);line-height:1.04;}
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside) #judges > .judge-row {padding-block:.24rem;}
+  #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+    > .game-layout > .game-side:not(.rightside) #judges { margin-block-start:.66rem; }
+}
+
+/* All local multiplayer values live on the player's own rail, never beside an opponent. */
+#game#game#game[data-group-board]:not([data-replay],[data-group-watch]) > .game-layout > .game-side:not(.rightside) {
+  display:none!important;
+}
+#game#game#game[data-group-board]:not([data-group-watch]) .wb-group-rail[data-group-local="true"] > .wb-group-track-head {
+  align-self:end;
+  color:#fff5e7;
+  background:linear-gradient(143deg,#3b3339,#212832 54%,#121a22);
+  border:1px solid #aa8969;
+  box-shadow:inset 0 1px #fff0d249,inset 0 -3px #0e151b9e;
+}
+#game#game#game[data-group-board]:not([data-group-watch]) .wb-group-rail[data-group-local="true"] > .wb-group-track-head .wb-group-stat small {color:#ebc69e;}
+#game#game#game[data-group-board] .wb-group-rail[data-group-local="true"] > .wb-group-track-head .wb-group-stat strong {
+  font-variant-numeric:tabular-nums;
+}
+
+@media (forced-colors:active) {
+  #game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+    > .game-layout > .game-side:not(.rightside) { background:Canvas; color:CanvasText; border:1px solid CanvasText; }
+  #game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+    > .game-layout > .game-side:not(.rightside)::before,
+  #game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+    > .game-layout > .game-side:not(.rightside)::after { display:none; }
+}
+#game#game#game[data-group-board][data-group-performance] > .game-layout > .game-side:not(.rightside) {
+  --p839-hud-glint:#f0d7b4;
+  --p839-hud-rail:#77634e;
+  --p839-hud-highlight:#353139;
+  --p839-hud-mid:#20262e;
+  --p839-hud-base:#151b23;
+  display:flex!important;
+  flex-direction:column;
+  position:absolute!important;
+  inset:var(--wb-group-performance-y) auto auto var(--wb-group-performance-x)!important;
+  width:var(--wb-group-performance-width)!important;
+  min-height:0;
+  max-height:none;
+  height:auto;
+  translate:0 -50%;
+  margin-block-end:0;
+}
+#game#game#game[data-group-board][data-group-performance="right"] > .game-layout > .game-side:not(.rightside)::before,
+#game#game#game[data-group-board][data-group-performance="right"] > .game-layout > .game-side:not(.rightside)::after {transform:scaleX(-1);}
+#game#game#game[data-group-board][data-group-performance] #performanceLabel {color:#f0d7b4;border-color:#77634e;}
+#game#game#game[data-group-board][data-group-performance] .wb-group-performance-details {display:none;}
+#game#game#game[data-group-board] .wb-group-performance-details {margin-inline-start:auto;line-height:1.15;}
+#game#game#game[data-group-board] .wb-group-performance-details summary {
+  list-style:none;cursor:pointer;color:#ffe0b9;padding:.08em .25em;border-radius:.2em;
+}
+#game#game#game[data-group-board] .wb-group-performance-details summary::-webkit-details-marker {display:none;}
+#game#game#game[data-group-board] .wb-group-performance-details summary:focus-visible {outline:1px solid currentColor;}
+#game#game#game[data-group-board] .wb-group-performance-more {
+  display:grid;grid-template-columns:1fr auto;gap:.24rem .9rem;position:absolute;
+  text-align:left;
+  z-index:12;top:2.1rem;right:.3rem;min-width:8rem;margin:0;padding:.6rem;
+  color:#fff5e7;background:#1a222bf2;border:1px solid #aa8969;border-radius:.45rem;
+  box-shadow:0 .22rem .6rem #080c12a0;font-size:.74rem;pointer-events:none;
+}
+#game#game#game[data-group-board] .wb-group-performance-more dd {margin:0;font-variant-numeric:tabular-nums;}
+#game#game#game[data-group-board] .wb-group-rail[data-group-local="true"] > .wb-group-track-head:has(.wb-group-performance-details[open]) {
+  position:relative;
+  z-index:8;
+}
