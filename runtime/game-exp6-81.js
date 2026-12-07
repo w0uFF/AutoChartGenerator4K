@@ -24663,10 +24663,14 @@ function paintLiveGrade(element, rank) {
   if(!rank){element.textContent="—";return;}
   const fallback=document.createElement("span");
   fallback.className="live-grade-fallback";fallback.textContent=rank;
+  paintGradeLetter(element, fallback, rank, "live-grade-art");
+}
+
+function paintGradeLetter(element, fallback, rank, className) {
   const cached=liveGradeAsset(rank);
   if(!cached){element.replaceChildren(fallback);return;}
-  const image=document.createElement("img");
-  image.className="live-grade-art";image.alt="";image.setAttribute("aria-hidden","true");image.decoding="async";
+  const image=element.ownerDocument.createElement("img");
+  image.className=className;image.alt="";image.setAttribute("aria-hidden","true");image.decoding="async";
   const loaded=()=>{if(image.complete&&image.naturalWidth){image.hidden=false;fallback.hidden=true;}};
   image.hidden=true;
   image.addEventListener("load",loaded,{once:true});
@@ -24724,7 +24728,7 @@ function rankBadge(doc, rank, { label: label2 = `Rank ${rank}`, decorative = fal
   grade.className = "song-rank-letter";
   grade.textContent = rank;
   grade.setAttribute("aria-hidden", "true");
-  badge.append(grade);
+  paintGradeLetter(badge, grade, rank, "song-rank-art");
   return badge;
 }
 
@@ -31228,6 +31232,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
         <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. The narrower range keeps the other players and stats in view.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="85" max="100" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
        </div>
+       <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
+        <figure><figcaption>Solo</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Solo highway zoom preview"></svg></figure>
+        <figure><figcaption>Multiplayer</figcaption><svg id="multiHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Multiplayer highway zoom preview, your lane in the center"></svg></figure>
+       </div>
        <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        </section>
       </section>
@@ -31359,12 +31367,40 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("optBeatGuides").checked = p.beatGuides === true;
     };
     const zoomControls = ["optHighwayZoom", "optMultiplayerHighwayZoom"];
+    function paintHighwayZoomPreview() {
+      const direction = el("optDirection").value;
+      const landscape = direction === "left" || direction === "right";
+      const rotation = direction === "up" ? 180 : direction === "left" ? 90 : direction === "right" ? -90 : 0;
+      const pct = (id, multi) => normalizeHighwayZoom(el(id).valueAsNumber, multi);
+      const board = (x, y, w, h, zoom, local) => {
+        const perspective = direction === "perspective";
+        const point = (lane, depth) => {
+          const width = w * (perspective ? .36 + depth * .64 : 1);
+          return [(lane - .5) * width, (depth - .5) * h];
+        };
+        const points = (list) => list.map(([a, b]) => point(a, b).join(",")).join(" ");
+        const line = (a, b, c, d) => {
+          const [x1, y1] = point(a, b), [x2, y2] = point(c, d);
+          return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+        };
+        const notes = [[.125,.28],[.625,.4],[.375,.59],[.875,.71]].map(([a,b]) => {
+          const [cx, cy] = point(a,b);
+          return `<rect class="zoom-mini-note" x="${cx-w*.055}" y="${cy-1.6}" width="${w*.11}" height="3.2" rx="1"/>`;
+        }).join("");
+        return `<g class="zoom-mini-board ${local ? 'is-local' : 'is-peer'}" transform="translate(${x} ${y}) rotate(${rotation}) scale(${zoom/100})"><polygon points="${points([[0,0],[1,0],[1,1],[0,1]])}"/><g class="zoom-mini-grid">${[.25,.5,.75].map(v=>line(v,0,v,1)).join("")}${[.32,.56].map(v=>line(0,v,1,v)).join("")}</g><g class="zoom-mini-hit">${line(0,.82,1,.82)}</g>${notes}</g>`;
+      };
+      el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false),true);
+      el("multiHighwayPreview").innerHTML = landscape
+        ? board(64,9,10,57,100,false) + board(64,34,22,81,pct("optMultiplayerHighwayZoom",true),true) + board(64,59,10,57,100,false)
+        : board(24,34,21,34,100,false) + board(64,34,43,53,pct("optMultiplayerHighwayZoom",true),true) + board(104,34,21,34,100,false);
+    }
     function paintZoomControls() {
       for (const id of zoomControls) {
         const input = el(id), value = input.value + "%";
         input.nextElementSibling.value = value;
         input.setAttribute("aria-valuetext", value);
       }
+      paintHighwayZoomPreview();
     }
     const setPlayfield = (p) => {
       setFields(p, ["optHallway", "optDirection", ...zoomControls]);
@@ -31616,6 +31652,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       directionAlert.replaceChildren(warning);
     }
     function syncNoteDirection() {
+      paintHighwayZoomPreview();
       const perspective = directionInput.value === "perspective";
       const info = el("perspectiveNotesHint");
       info.hidden = !perspective;
@@ -34498,7 +34535,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=841", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=842", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
