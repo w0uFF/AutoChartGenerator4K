@@ -942,25 +942,23 @@ export function mountGroupBeta(bridge){
       badge.dataset.state=!p.connected?"connecting":!isPlayerPlace(place)?"watching":p.ready?"ready":"not-ready";
       li.append(label,badge);
       if(p.bot){
-        const level=(p.strength??"normal").replace(/^./,ch=>ch.toUpperCase());
-        const [specialty,description]=practiceSpecialty(p.dogId)??["Rhythm","Practice opponent"];
-        badge.textContent="Bot · "+(isLobby&&isHost?specialty:level);
-        badge.title=description;
-        label.title=p.name+" · "+specialty;
+        const level=botLevelLabel(p.strength??"normal")+" Bot";
+        badge.textContent=level;
         if(isLobby&&isHost){
+          const trigger=document.createElement("button");
+          trigger.type="button";trigger.className="group-bot-level";
+          trigger.textContent=level;
+          trigger.setAttribute("aria-label",level+" · Change difficulty for "+p.name.replace(/ \(Bot\)$/,""));
+          trigger.setAttribute("aria-expanded","false");
+          trigger.setAttribute("aria-controls","groupBotDifficultyPicker");
+          trigger.setAttribute("aria-haspopup","dialog");
+          trigger.onclick=()=>openBotDifficulty(trigger,place,p);
+          badge.replaceWith(trigger);
           const actions=document.createElement("div");actions.className="group-bot-row-actions";
-          const select=botLevelSelect("Bot difficulty for "+p.name,p.strength);
-          select.className="group-bot-level";
-          select.onchange=()=>{
-            if(!coordinator?.setBotStrength(place,p.id,select.value)){
-              select.value=p.strength;emit("That bot can no longer be changed.");return;
-            }
-            rosterList.querySelector('[data-room-place="'+numbered+'"] .group-bot-level')?.focus({preventScroll:true});
-          };
           const remove=document.createElement("button");remove.type="button";remove.className="secondary group-bot-action";
           remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.name);
           remove.onclick=()=>{if(!coordinator?.removeBot(place))emit("That bot is no longer in the room.");};
-          actions.append(select,remove);li.append(actions);
+          actions.append(remove);li.append(actions);
         }
         return li;
       }
@@ -1044,6 +1042,46 @@ export function mountGroupBeta(bridge){
   },true);
   window.addEventListener("resize",positionBotPicker);
   window.addEventListener("scroll",positionBotPicker,true);
+  function showBotPopover(trigger,body,initial){
+    if(typeof body.showPopover==="function")body.setAttribute("popover","manual");
+    trigger.parentElement.append(body);
+    trigger.setAttribute("aria-expanded","true");
+    botPicker={trigger,body};
+    try{body.showPopover?.();}catch{}
+    positionBotPicker();
+    initial?.focus({preventScroll:true});
+  }
+  function openBotDifficulty(trigger,place,bot){
+    if(botPicker?.trigger===trigger){closeBotPicker(true);return;}
+    closeBotPicker();
+    const body=document.createElement("div"), heading=document.createElement("strong"), options=document.createElement("div");
+    body.className="group-bot-picker group-bot-difficulty-picker";body.id="groupBotDifficultyPicker";
+    body.setAttribute("role","dialog");body.setAttribute("aria-label","Bot difficulty");
+    heading.className="group-bot-difficulty-title";heading.textContent="Difficulty";
+    options.className="group-bot-difficulty-options";
+    let initial;
+    for(const level of PRACTICE_BOT_STRENGTHS){
+      const choice=document.createElement("button");
+      choice.type="button";choice.className="group-bot-difficulty-choice";
+      choice.dataset.botLevel=level;
+      const selected=(bot.strength??"normal")===level;
+      choice.setAttribute("aria-pressed",String(selected));choice.textContent=botLevelLabel(level);
+      if(selected)initial=choice;
+      choice.onclick=()=>{
+        closeBotPicker();
+        if(!coordinator?.setBotStrength(place,bot.id,level))emit("That bot can no longer be changed.");
+        rosterList.querySelector('[data-room-place="Player '+(place+1)+'"] .group-bot-level')?.focus({preventScroll:true});
+      };
+      options.append(choice);
+    }
+    options.onkeydown=e=>{
+      const choices=[...options.children], at=choices.indexOf(document.activeElement);
+      const delta=e.key==="ArrowUp"?-1:e.key==="ArrowDown"?1:0;
+      if(at<0||!delta)return;
+      e.preventDefault();choices[(at+delta+choices.length)%choices.length].focus({preventScroll:true});
+    };
+    body.append(heading,options);showBotPopover(trigger,body,initial);
+  }
   function openBotPicker(trigger,place,numbered,rows){
     if(botPicker?.trigger===trigger){closeBotPicker(true);return;}
     closeBotPicker();

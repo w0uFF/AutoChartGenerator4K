@@ -5,7 +5,7 @@
 #multiplayerView .group-bot-row-actions {
   grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:.38rem;
 }
-#multiplayerView .group-bot-level,#multiplayerView .group-bot-picker select {
+#multiplayerView .group-bot-picker select {
   width:5.25rem;min-width:0;max-width:100%;padding:.28rem .4rem;border:1px solid #977b685f;border-radius:.42rem;
   background:#262126;color:#fcece6;line-height:1.1;
   font-family:inherit;font-weight:700;font-size:.72rem;
@@ -36,3 +36,42 @@
 #multiplayerView .group-bot-card strong,#multiplayerView .group-bot-card small {display:block;line-height:1.16}
 #multiplayerView .group-bot-card strong {font-size:.77rem}
 #multiplayerView .group-bot-card small {margin-top:.1rem;color:#dbc7bc;font-size:.63rem}
+
+#multiplayerView #groupBetaRoster button.group-bot-level {
+  appearance:none;display:inline-flex;align-items:center;justify-content:flex-end;justify-self:end;
+  gap:.5rem;width:auto;min-width:0;min-height:44px;margin:0;padding:0 .2rem;
+  border:0;border-radius:4px;background:none;color:#f0d7c6;box-shadow:none;
+  font-family:inherit;font-size:.78rem;font-weight:650;line-height:1.25;
+  white-space:nowrap;cursor:pointer;transform:none;
+}
+#multiplayerView #groupBetaRoster button.group-bot-level:is(:hover,[aria-expanded=true]) {
+  color:#fff1e0;text-decoration:underline;text-underline-offset:.2em;
+}
+#multiplayerView #groupBetaRoster button.group-bot-level::after {
+  content:"";width:.32rem;height:.32rem;border:solid currentColor;
+  border-width:0 1px 1px 0;rotate:45deg;translate:0 -.08rem;opacity:.72;
+}
+#multiplayerView .group-bot-picker.group-bot-difficulty-picker {
+  width:min(11.5rem,calc(100vw - 16px));padding:.4rem;
+  border-color:#8e726458;background:#221d24;
+}
+.group-bot-difficulty-title {
+  display:block;padding:.36rem .63rem .32rem;color:#cbbcb6;font-size:.73rem;font-weight:650;
+}
+.group-bot-difficulty-options {display:grid;grid-template-columns:minmax(0,1fr);}
+#multiplayerView .group-bot-difficulty-options button.group-bot-difficulty-choice {
+  display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;min-height:44px;
+  margin:0;padding:.3rem .64rem;border:0;border-radius:.34rem;background:none;color:#f4e7df;
+  box-shadow:none;font-size:.87rem;font-weight:600;text-align:start;transform:none;
+}
+#multiplayerView .group-bot-difficulty-options button[aria-pressed=true] {
+  background:#eac29e1a;color:#ffdbb9;font-weight:750;
+}
+#multiplayerView .group-bot-difficulty-options button[aria-pressed=true]::after {
+  content:"";width:.35rem;height:.63rem;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:rotate(45deg);margin:0 .22rem .18rem .3rem;
+}
+#multiplayerView .group-bot-difficulty-options button:is(:hover,:focus-visible) {background:#eac29e28;}
+#multiplayerView :is(button.group-bot-level,button.group-bot-difficulty-choice):focus-visible {
+  outline:2px solid #e3b891;outline-offset:-2px;
+}
