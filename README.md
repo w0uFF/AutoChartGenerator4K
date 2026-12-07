@@ -11,12 +11,19 @@
 
 ## What’s playable today
 
+[![WuffBeat Game Recap: What’s playable today](assets/docs/wuffbeat-game-recap.png)](https://wuffbeat.org/?view=patch-notes#v6-71)
+
+<details>
+<summary>Read the recap as text</summary>
+
 - **Play in your browser.** PulseFour is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, or clear Starter to unlock Dog Campaign and L’Empire du Gaming.
 - **Play with friends.** Invite friends to a private 2–4-player room. Compete in Free-for-All or clear Campaign stages as a team. Each player picks their own difficulty.
 - **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Play in Classic 2D or Perspective 3D, customize your skins, and pick a Stage Dog that dances on hits and reacts to misses.
 - **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export video from eligible solo runs.
 - **Learn the controls.** The [Player Guide](https://wuffbeat.org/?view=guide) covers key bindings, calibration, scoring and getting started.
+
+</details>
 
 ## Get started
 
