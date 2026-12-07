@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createGroupMatch,campaignTeamResults} from "./group-match.mjs";
+import {createGroupMatch,campaignTeamResults,roundScoreboard} from "./group-match.mjs";
 const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
 function seed(offsets=[0,130,-210,480]){
@@ -163,8 +163,8 @@ test("Campaign gives positive awards to every strong performer and only teases a
  const group=campaignTeamResults([c,a,b]);
  assert.deepEqual(group.players.map(row=>row.place),[1,2,3]);
  assert.ok(group.players[0].titles.includes("MVP"));
- assert.ok(group.players[1].titles.includes("Biggest Combo"));
- assert.ok(group.players[1].titles.includes("Most Perfects"));
+ assert.ok(group.players[1].titles.includes("Combo Master"));
+ assert.ok(group.players[1].titles.includes("Perfect Magnet"));
  assert.ok(group.players[2].titles.length>0);
  assert.equal(group.players.some(row=>row.playful),false);
  const soft=campaignTeamResults([a,b,resultRow(2,500000,62)]);
@@ -208,4 +208,21 @@ test("authorized players can move any playlist row atomically while guests witho
  assert.equal(p[0].editQueue("move",id,{target:"test",after:true}),true);advance(100);
  assert.equal(p[2].getState().track,"test");
  p.forEach(c=>c.close());
+});
+
+test("the shared scoreboard ranks four players, shares exact ties and skips absent results",()=>{
+ const a=resultRow(0,950000,96,55,2),b=resultRow(1,930000,95,90,25),c={...a,seat:2},d={...roster[3],state:"disconnected",result:null};
+ const board=roundScoreboard([d,b,c,a]);
+ assert.deepEqual(board.players.map(p=>[p.seat,p.place]),[[0,1],[2,1],[1,3],[3,null]]);
+ assert.ok(board.players.slice(0,2).every(p=>p.titles.includes("MVP")));
+ assert.deepEqual(board.players[2].titles,["Combo Master","Perfect Magnet","Marvelous Machine"]);
+ assert.deepEqual(board.players[3].titles,[]);
+ assert.equal(board.players.some(p=>p.playful),false);
+});
+test("no joke badge for a good last place, a low-score tie or penalties alone",()=>{
+ const a=resultRow(0,900000,95), weak=resultRow(1,650000,67);
+ assert.equal(roundScoreboard([a,weak]).players[1].playful,true);
+ assert.equal(roundScoreboard([a,weak,{...weak,seat:2}]).players.some(p=>p.playful),false);
+ assert.equal(roundScoreboard([a,resultRow(1,630000,92)]).players[1].playful,false);
+ assert.equal(roundScoreboard([a,resultRow(1,800000,65)]).players[1].playful,false);
 });

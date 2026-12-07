@@ -1,8 +1,8 @@
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=815";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults} from "../group/match/group-match.mjs?v=818";
-export {campaignTeamResults};
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=822";
+export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";

@@ -17,35 +17,38 @@ export function groupImportMeta(meta){
 const JUDGMENT_NAMES=["Marvelous","Perfect","Great","Good","Bad","Miss"];
 const countsOk = counts => counts && JUDGMENT_NAMES.every(name=>Number.isSafeInteger(counts[name])&&counts[name]>=0&&counts[name]<=LIMIT);
 export const TEAM_ACCURACY_TARGET = 75;
-export function campaignTeamResults(rows) {
-  const ranked=rows.filter(row=>row.state==="finished"&&resultOk(row.result)).slice().sort((a,b)=>
-    b.result.score-a.result.score||b.result.accuracy-a.result.accuracy||b.result.maxCombo-a.result.maxCombo||a.seat-b.seat);
+const compareResults = (a,b) => b.score-a.score || b.accuracy-a.accuracy || b.maxCombo-a.maxCombo;
+export function roundScoreboard(rows) {
+  const ranked=rows.filter(row=>row.state==="finished"&&resultOk(row.result)).sort((a,b)=>
+    compareResults(a.result,b.result)||a.seat-b.seat);
   const completed=ranked.length, complete=rows.length>=2&&completed===rows.length;
-  const accuracy=complete?ranked.reduce((sum,row)=>sum+row.result.accuracy,0)/completed:null;
-  const score=complete?Math.round(ranked.reduce((sum,row)=>sum+row.result.score,0)/completed):null;
-  const highest=stat=>Math.max(0,...ranked.map(row=>stat(row.result)));
-  const maxPerfects=highest(r=>r.counts?.Perfect??0), maxCombo=highest(r=>r.maxCombo),
-    maxMarvelous=highest(r=>r.counts?.Marvelous??0), maxAccuracy=highest(r=>r.accuracy);
-  let place=0, previous=null;
+  const awards=[
+    ["Combo Master",r=>r.maxCombo],
+    ["Perfect Magnet",r=>r.counts?.Perfect??0],
+    ["Marvelous Machine",r=>r.counts?.Marvelous??0],
+    ["Top Accuracy",r=>r.accuracy]
+  ].map(([title,value])=>({title,value,best:Math.max(0,...ranked.map(row=>value(row.result)))}));
+  let place=0;
   const players=ranked.map((row,index)=>{
     const r=row.result;
-    if(!previous||r.score!==previous.score||r.accuracy!==previous.accuracy||r.maxCombo!==previous.maxCombo)place=index+1;
-    previous=r;
-    const playful=complete&&index===completed-1&&place===completed&&r.accuracy<TEAM_ACCURACY_TARGET;
+    if(index===0||compareResults(ranked[index-1].result,r)!==0)place=index+1;
+    const playful=complete&&place===completed&&r.accuracy<TEAM_ACCURACY_TARGET&&r.score<LIMIT*0.75;
     const titles=[];
     if(place===1)titles.push("MVP");
-    if(!playful){
-      if(maxPerfects&&r.counts?.Perfect===maxPerfects)titles.push("Most Perfects");
-      if(maxCombo&&r.maxCombo===maxCombo)titles.push("Biggest Combo");
-      if(maxMarvelous&&r.counts?.Marvelous===maxMarvelous)titles.push("Most Marvelous Hits");
-      if(maxAccuracy&&r.accuracy===maxAccuracy)titles.push("Top Accuracy");
-    }
+    for(const {title,value,best} of awards)if(best>0&&value(r)===best)titles.push(title);
     if(playful)titles.push("Emotional Support Rhythm");
     if(!titles.length)titles.push(r.accuracy>=TEAM_ACCURACY_TARGET?"Pack Power":"Rhythm Crew");
-    return {...row,place,titles:titles.slice(0,2),playful};
+    return {...row,place,titles,playful};
   });
-  players.push(...rows.filter(row=>!ranked.includes(row)).map(row=>({...row,place:null,titles:[],playful:false})));
-  return {complete,completed,score,accuracy,passed:complete&&accuracy>=TEAM_ACCURACY_TARGET,players};
+  players.push(...rows.filter(row=>!ranked.includes(row)).sort((a,b)=>a.seat-b.seat)
+    .map(row=>({...row,place:null,titles:[],playful:false})));
+  return {complete,completed,players};
+}
+export function campaignTeamResults(rows) {
+  const board=roundScoreboard(rows);
+  const accuracy=board.complete?board.players.reduce((sum,row)=>sum+row.result.accuracy,0)/board.completed:null;
+  const score=board.complete?Math.round(board.players.reduce((sum,row)=>sum+row.result.score,0)/board.completed):null;
+  return {...board,score,accuracy,passed:board.complete&&accuracy>=TEAM_ACCURACY_TARGET};
 }
 const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.score <= LIMIT &&
   finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT &&

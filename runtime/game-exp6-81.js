@@ -34279,7 +34279,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=818", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=822", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37454,6 +37454,61 @@ function leaveFailedRunForSongs() {
   }
   tabTo("free",{ restoreFree:true });
 }
+const resultTrackMarkup = '<div class="result-track" id="resultTrack"><strong id="resultTrackTitle"></strong><span id="resultTrackDifficulty"></span></div>';
+function showResultTrack(g) {
+  set("resultTrackTitle",g.track.title);
+  set("resultTrackDifficulty",difficultyName(g.track,g.diff));
+}
+function appendRoundStats(parent,items,className){
+  const list=document.createElement("dl");
+  list.className=className;
+  for(const [label,value] of items){
+    const pair=document.createElement("div"), key=document.createElement("dt"), data=document.createElement("dd");
+    key.textContent=label;
+    data.textContent=value;
+    pair.append(key,data);
+    list.append(pair);
+  }
+  parent.append(list);
+}
+function appendRoundPlayer(list,row,seat,track,number){
+  const card=document.createElement("li"), heading=document.createElement("div"), place=document.createElement("span"),
+    identity=document.createElement("div"), name=document.createElement("strong"), difficulty=document.createElement("span");
+  card.className="round-player";
+  if(row.place===1)card.dataset.mvp="";
+  if(row.seat===seat)card.dataset.you="";
+  heading.className="round-player-heading";
+  place.className="round-player-place";
+  place.textContent=row.place?"#"+row.place:"—";
+  name.textContent=row.name+(row.seat===seat?" (you)":"");
+  difficulty.className="round-player-difficulty";
+  difficulty.textContent=row.difficulty?difficultyName(track,row.difficulty):"";
+  identity.append(name,difficulty);
+  heading.append(place,identity);
+  card.append(heading);
+  if(!row.result){
+    const status=document.createElement("p");
+    status.textContent=row.state==="disconnected"?"Disconnected":"No result";
+    card.append(status);
+    list.append(card);
+    return;
+  }
+  const r=row.result;
+  const badges=document.createElement("div");
+  badges.className="round-player-awards";
+  for(const title of row.titles){
+    const tag=document.createElement("span");
+    tag.textContent=title;
+    const hints={"MVP":"Highest-ranked performance","Combo Master":"Highest max combo","Perfect Magnet":"Most Perfect judgments","Marvelous Machine":"Most Marvelous judgments","Top Accuracy":"Highest accuracy"};
+    if(hints[title])tag.title=hints[title];
+    if(title==="MVP")tag.dataset.mvp="";
+    badges.append(tag);
+  }
+  card.append(badges);
+  appendRoundStats(card,[["Score",number.format(r.score)],["Accuracy",r.accuracy.toFixed(2)+"%"],["Max combo",number.format(r.maxCombo)]],"round-player-stats");
+  if(r.counts)appendRoundStats(card,JUDGES.map(j=>[j,number.format(r.counts[j])]),"round-player-judgments");
+  list.append(card);
+}
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
   drawStageDog(g,g.clock.now());
@@ -37482,11 +37537,12 @@ function failSoloLife(g) {
   const showFall = stageDogMode(store.settings.stageDogMotion) === "animated" && !stageDogReducedMotion.matches &&
     STAGE_DOG_TUMBLE_ORDER.includes(dog);
   modalOpen(
-    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2><p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
+    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2>${resultTrackMarkup}<p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
     <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
     <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
     { soloLifeRetry: restart, soloLifeLeave: leaveFailedRunForSongs, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
+  showResultTrack(g);
   if (showFall) playSoloHpFall(g, dog);
 }
 function playSoloHpFall(g, dog) {
@@ -37522,7 +37578,7 @@ function finish() {
   g.clock.pause();
   if (g.group) {
     g.group.campaignResult=r;
-    g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,...(g.group.mode==="coop"&&{counts:Object.fromEntries(JUDGES.map(name=>[name,r.counts?.[name]??0]))})});
+    g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,counts:Object.fromEntries(JUDGES.map(name=>[name,r.counts?.[name]??0]))});
     return;
   }
   const finalScore = soloFinalScore(r.score, g.modifier, g.prefs.noFail);
@@ -37581,7 +37637,7 @@ function finish() {
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
   const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div><div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${resultTrackMarkup}<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
     { back: g.replay?.failed ? leaveFailedRunForSongs : leavePlaySession, again: restart, resultOptions: () => openSettings(),
       ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
@@ -37591,6 +37647,7 @@ function finish() {
       offerVideoExport(completedReplay);
     } } : {} }
   );
+  showResultTrack(g);
   set("campaignResult", campaignMessage);
   if (nextCampaign) {
     showNextTrackResults(nextCampaign.track,nextCampaign.slots,nextCampaign.difficulty);
@@ -38747,7 +38804,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults } = await import("../beta/quick/lobby-ui.mjs?v=819");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=822");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -39124,8 +39181,9 @@ async function mountFourPlayerBeta() {
     waitForResults(){
       const g=game;
       if(!g?.group)return;
-      modalOpen('<span class="eyebrow">WUFFBEAT MULTIPLAYER</span><h2>Round complete</h2><p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>',
+      modalOpen(`<span class="eyebrow">WUFFBEAT MULTIPLAYER</span><h2>Round complete</h2>${resultTrackMarkup}<p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>`,
         {groupQuitResult:g.group.leave});
+      showResultTrack(g);
     },
     results(rows,seat,number,{back}={}){
       const g=game;
@@ -39143,6 +39201,7 @@ async function mountFourPlayerBeta() {
       }
       const isCoop=g.group.mode==="coop";
       const team=isCoop?campaignTeamResults(rows):null;
+      const scoreboard=team??roundScoreboard(rows);
       const passed=team?.passed===true;
       let progressSaved=false;
       if(passed&&!g.group.progressSaved){
@@ -39159,44 +39218,22 @@ async function mountFourPlayerBeta() {
       const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
       const modeLabel=isCoop?"CAMPAIGN CO-OP":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
-      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?"Stage cleared":"Stage not cleared":"Group results"}</h2>
+      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?"Stage cleared":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
         ${isCoop?`<div class="group-team-stats" aria-label="Team results">
           <div><small>Team score</small><strong>${team.complete?number.format(team.score):"—"}</strong></div>
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
         </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
-        <h3 class="group-scoreboard-label">Player scoreboard</h3>`:""}
-        <ol class="group-results-list${isCoop?" group-team-scoreboard":""}" id="groupResultsRows"></ol>
+        `:""}
+        <h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3>
+        <ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
         <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
         {groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
       if(retry){
         const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
       }
-      for(const row of team?.players??rows){
-        const li=document.createElement("li"), player=document.createElement("strong"), stats=document.createElement("span");
-        player.textContent=(row.place?"#"+row.place+" ":"")+row.name+(row.seat===seat?" (you)":"");
-        stats.textContent=row.result ? number.format(row.result.score)+" · "+row.result.accuracy.toFixed(2)+"%" :
-          row.state==="disconnected"?"Disconnected":"No result";
-        if(team){
-          const heading=document.createElement("div"), badges=document.createElement("div");
-          heading.className="group-scoreboard-player";badges.className="group-player-awards";
-          heading.append(player);
-          for(const title of row.titles){
-            const tag=document.createElement("span");
-            tag.textContent=title;
-            if(title==="MVP")tag.dataset.mvp="";
-            badges.append(tag);
-          }
-          if(badges.children.length)heading.append(badges);
-          if(row.result){
-            const details=document.createElement("small"), r=row.result;
-            details.textContent=[difficultyName(g.track,row.difficulty),"Max combo: "+number.format(r.maxCombo),
-              ...JUDGES.filter(name=>r.counts&&Object.hasOwn(r.counts,name)).map(name=>name+": "+number.format(r.counts[name]))].join(" · ");
-            li.append(heading,stats,details);
-          }else li.append(heading,stats);
-        }else li.append(player,stats);
-        $("groupResultsRows").append(li);
-      }
+      showResultTrack(g);
+      for(const row of scoreboard.players)appendRoundPlayer($("groupResultsRows"),row,seat,g.track,number);
     },
     abort(){
       if(game?.group){exitGame();tabTo("multiplayer");}
