@@ -3,7 +3,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=850";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=853";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -869,6 +869,7 @@ export function mountGroupBeta(bridge){
     const mySwap=(view.swaps??[]).find(p=>p.from===own?.id||p.to===own?.id);
     const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,mySwap,rows.map(({seat,id,place,name,connected,ready,canPickSong,coHost,unlockedStages,dogId,strength})=>[seat,id,place,name,connected,ready,canPickSong,coHost,Boolean(unlockedStages),dogId,strength])]);
     if(rosterKey===rosterPaint)return;
+    closeBotPicker();
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
     rosterPaint=rosterKey;openPlayer=null;
@@ -908,42 +909,8 @@ export function mountGroupBeta(bridge){
           const add=document.createElement("button");add.type="button";add.className="secondary group-bot-action";add.textContent="Add bot";
           add.setAttribute("aria-label","Add bot to "+numbered);
           add.setAttribute("aria-expanded","false");
-          add.onclick=()=>{
-            const opened=empty.querySelector(".group-bot-setup");
-            if(opened){opened.remove();add.setAttribute("aria-expanded","false");return;}
-            for(const other of rosterList.querySelectorAll(".group-bot-setup")){
-              other.previousElementSibling?.setAttribute("aria-expanded","false");
-              other.remove();
-            }
-            const menu=document.createElement("span");menu.className="group-bot-setup";
-            const makeSelect=(text, options)=>{
-              const select=document.createElement("select"), placeholder=new Option(text,"",true,true);
-              placeholder.disabled=true;select.setAttribute("aria-label",text);
-              select.append(placeholder,...options.map(([id,label])=>new Option(label,id)));
-              return select;
-            };
-            const used=new Set(rows.map(row=>row.dogId).filter(Boolean));
-            const dog=makeSelect("Choose a dog", [["*","Random dog"],...bridge.dogRoster.filter(row=>!used.has(row.id)).map(row=>[row.id,row.name+" · "+(practiceSpecialty(row.id)?.[0]??"Rhythm")])]);
-            const level=makeSelect("Choose bot difficulty", [["easy","Easy"],["normal","Normal"],["hard","Hard"],["expert","Expert"]]);
-            const hint=document.createElement("small");hint.className="group-bot-setup-hint";hint.textContent="Pick both to add the bot.";
-            const commit=()=>{
-              if(!dog.value||!level.value)return;
-              if(!coordinator?.addBot(place,level.value,dog.value==="*"?null:dog.value)){
-                emit("That dog or place is no longer available.");
-                dog.value="";dog.focus();
-                return;
-              }
-              [...rosterList.children].find(row=>row.dataset.roomPlace===numbered)?.querySelector(".group-bot-action")?.focus({preventScroll:true});
-            };
-            dog.addEventListener("change",commit);level.addEventListener("change",commit);
-            menu.addEventListener("keydown",event=>{
-              if(event.key!=="Escape")return;
-              event.preventDefault();event.stopPropagation();
-              menu.remove();add.setAttribute("aria-expanded","false");add.focus();
-            });
-            menu.append(dog,level,hint);empty.append(menu);
-            add.setAttribute("aria-expanded","true");
-          };
+          add.setAttribute("aria-controls","groupBotPicker");
+          add.onclick=()=>openBotPicker(add,place,numbered,rows);
           empty.append(add);
         }
         return empty;
@@ -977,14 +944,23 @@ export function mountGroupBeta(bridge){
       if(p.bot){
         const level=(p.strength??"normal").replace(/^./,ch=>ch.toUpperCase());
         const [specialty,description]=practiceSpecialty(p.dogId)??["Rhythm","Practice opponent"];
-        badge.textContent="Bot · "+level;
+        badge.textContent="Bot · "+(isLobby&&isHost?specialty:level);
         badge.title=description;
         label.title=p.name+" · "+specialty;
         if(isLobby&&isHost){
+          const actions=document.createElement("div");actions.className="group-bot-row-actions";
+          const select=botLevelSelect("Bot difficulty for "+p.name,p.strength);
+          select.className="group-bot-level";
+          select.onchange=()=>{
+            if(!coordinator?.setBotStrength(place,p.id,select.value)){
+              select.value=p.strength;emit("That bot can no longer be changed.");return;
+            }
+            rosterList.querySelector('[data-room-place="'+numbered+'"] .group-bot-level')?.focus({preventScroll:true});
+          };
           const remove=document.createElement("button");remove.type="button";remove.className="secondary group-bot-action";
           remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.name);
           remove.onclick=()=>{if(!coordinator?.removeBot(place))emit("That bot is no longer in the room.");};
-          li.append(remove);
+          actions.append(select,remove);li.append(actions);
         }
         return li;
       }
@@ -1031,6 +1007,86 @@ export function mountGroupBeta(bridge){
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&openPlayer){event.preventDefault();openPlayer.querySelector("summary").focus();openPlayer.open=false;}
   });
+  let botPicker=null;
+  const botLevelLabel=value=>value[0].toUpperCase()+value.slice(1);
+  function botLevelSelect(label,current="normal"){
+    const select=document.createElement("select");
+    select.setAttribute("aria-label",label);
+    select.append(...PRACTICE_BOT_STRENGTHS.map(level=>new Option(botLevelLabel(level),level)));
+    select.value=current;
+    return select;
+  }
+  function positionBotPicker(){
+    if(!botPicker)return;
+    const {trigger,body}=botPicker;
+    const anchor=trigger.getBoundingClientRect();
+    const screenWidth=document.documentElement.clientWidth, screenHeight=window.innerHeight;
+    const width=body.offsetWidth;
+    const before=anchor.top-17, after=screenHeight-anchor.bottom-17;
+    const above=after<Math.min(body.scrollHeight,265)&&before>after;
+    body.style.maxHeight=Math.max(80,above?before:after)+"px";
+    body.style.left=Math.max(8,Math.min(anchor.right-width,screenWidth-width-8))+"px";
+    body.style.top=Math.max(8,above?anchor.top-body.offsetHeight-8:anchor.bottom+8)+"px";
+  }
+  function closeBotPicker(restore=false){
+    if(!botPicker)return;
+    const {trigger,body}=botPicker;botPicker=null;
+    trigger.setAttribute("aria-expanded","false");
+    body.remove();
+    if(restore&&trigger.isConnected)trigger.focus({preventScroll:true});
+  }
+  document.addEventListener("pointerdown",event=>{
+    if(botPicker&&!botPicker.body.contains(event.target)&&!botPicker.trigger.contains(event.target))closeBotPicker();
+  },true);
+  document.addEventListener("keydown",event=>{
+    if(!botPicker||event.key!=="Escape")return;
+    event.preventDefault();event.stopImmediatePropagation();closeBotPicker(true);
+  },true);
+  window.addEventListener("resize",positionBotPicker);
+  window.addEventListener("scroll",positionBotPicker,true);
+  function openBotPicker(trigger,place,numbered,rows){
+    if(botPicker?.trigger===trigger){closeBotPicker(true);return;}
+    closeBotPicker();
+    const body=document.createElement("div");
+    body.className="group-bot-picker";body.id="groupBotPicker";
+    if(typeof body.showPopover==="function")body.setAttribute("popover","manual");
+    body.setAttribute("role","region");body.setAttribute("aria-label","Choose a bot for "+numbered);
+    const top=document.createElement("div"), heading=document.createElement("strong"), skillLabel=document.createElement("label");
+    top.className="group-bot-picker-top";heading.textContent="Choose a bot";skillLabel.textContent="Skill";
+    const skill=botLevelSelect("New bot difficulty");skillLabel.append(skill);top.append(heading,skillLabel);
+    const cards=document.createElement("div");cards.className="group-bot-picker-grid";
+    const used=new Set(rows.map(row=>row.dogId).filter(Boolean));
+    const dogs=bridge.dogRoster.filter(dog=>!used.has(dog.id));
+    if(!dogs.length){
+      const empty=document.createElement("p");empty.textContent="All dogs are in use.";cards.append(empty);
+    }
+    for(const dog of [...dogs,...(dogs.length?[{id:"random",name:"Random dog"}]:[])]){
+      const card=document.createElement("button"), art=document.createElement("span"), copy=document.createElement("span"),
+        title=document.createElement("strong"), specialty=document.createElement("small");
+      card.type="button";card.className="group-bot-card";art.className="campaign-dog-art";
+      art.dataset.companionArt=dog.id;art.setAttribute("aria-hidden","true");
+      if(dog.id==="random")art.textContent="⤨";
+      const pattern=practiceSpecialty(dog.id);
+      card.title=pattern?.[1]??"Choose any available dog";
+      title.textContent=dog.name;specialty.textContent=pattern?.[0]??"Any specialty";
+      copy.append(title,specialty);card.append(art,copy);cards.append(card);
+      card.onclick=()=>{
+        const dogId=dog.id==="random"?dogs[Math.floor(Math.random()*dogs.length)]?.id:dog.id;
+        if(!dogId||!coordinator?.addBot(place,skill.value,dogId)){
+          emit("That dog or place is no longer available.");closeBotPicker(true);return;
+        }
+        closeBotPicker();
+        rosterList.querySelector('[data-room-place="'+numbered+'"] .group-bot-level')?.focus({preventScroll:true});
+      };
+    }
+    body.append(top,cards);
+    trigger.parentElement.append(body);
+    trigger.setAttribute("aria-expanded","true");
+    botPicker={trigger,body};
+    try{body.showPopover?.();}catch{}
+    positionBotPicker();
+    (cards.querySelector("button")??skill).focus({preventScroll:true});
+  }
   function paintInvite(view=lastView){
     if(!view)return;
     const codes=freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
@@ -1293,7 +1349,7 @@ export function mountGroupBeta(bridge){
     lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
-    localPick="";localRevision=null;rosterPaint="";openPlayer=null;shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
+    localPick="";localRevision=null;rosterPaint="";openPlayer=null;closeBotPicker();shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     paintCreateProgress();
     create.disabled=join.disabled=name.disabled=false;

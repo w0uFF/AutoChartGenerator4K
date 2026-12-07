@@ -283,6 +283,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <link rel="stylesheet" href="assets/group-clarity-836.css?v=836">
 <link rel="stylesheet" href="assets/shared-stage-838.css?v=838">
 <link rel="stylesheet" href="assets/group-places-839.css?v=840">
+<link rel="stylesheet" href="assets/group-bot-picker-854.css?v=853">
 <link rel="stylesheet" href="assets/highway-zoom.css?v=840">
 <style>
 .highway-zoom-preview-row{display:flex;flex-wrap:wrap;gap:.45rem;margin:.35rem 0 .65rem}
@@ -299,14 +300,6 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 .song-rank-badge[data-rank]::before{content:none}
 .song-rank-badge .song-rank-art:not([hidden]){display:block;width:100%;height:100%;max-inline-size:100%;max-block-size:100%;object-fit:contain;position:absolute;inset:0}
 .song-rank-badge .song-rank-letter[hidden]{display:none}
-#multiplayerView .group-live #groupBetaRoster .group-place-empty:has(.group-bot-action,.group-bot-setup){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.3rem}
-#multiplayerView .group-live #groupBetaRoster .group-place-empty > .group-bot-setup{grid-column:1/-1}
-#multiplayerView .group-bot-setup-hint{flex-basis:100%;font-size:.68rem;color:var(--muted)}
-#multiplayerView .group-live #groupBetaRoster li:not(.group-place-empty) .group-bot-action{grid-column:1/-1;justify-self:end}
-#multiplayerView .group-bot-action{padding:.32rem .45rem;font-size:.68rem;white-space:nowrap}
-#multiplayerView .group-bot-setup{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;padding:.38rem;background:#3c2c2350;border:1px solid #cfa98435;border-radius:.45rem}
-#multiplayerView .group-bot-setup select{padding:.24rem;max-width:100%;min-width:0;font:inherit;font-size:.74rem}
-#multiplayerView .group-bot-setup button{padding:.29rem .45rem;font-size:.72rem}
 #modal .failed-scoreboard-heading{display:grid;justify-items:start;gap:.22rem;background:none;border:0;padding:0;margin:0 2.5rem .7rem 0}
 #modal .failed-scoreboard-heading h2{margin:0;color:#ffefe8;line-height:1.04;font-size:clamp(1.46rem,4vw,2rem)}
 .failed-scoreboard-kicker{color:#f3a899;font-size:.67rem;font-weight:840;letter-spacing:.18em}
@@ -391,7 +384,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <link rel="stylesheet" href="assets/result-lab-840.css?v=841">
 <link rel="stylesheet" href="assets/round-scoreboard-850.css">
 <link rel="stylesheet" href="assets/result-timeline-851.css?v=851">
-<link rel="stylesheet" href="assets/campaign-hub-850.css">
+<link rel="stylesheet" href="assets/campaign-hub-850.css?v=853">
 <style id="wuff-hud-profile-editor">
 #game .hud-live-panel [hidden],#game .hud-live-row[hidden],#game .hud-preview-group-stats[hidden]{display:none!important}
 #game .hud-preview-group-stats{position:absolute;left:50%;top:5%;translate:-50% 0;z-index:7;color:#e3fcf4}
@@ -600,8 +593,9 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
    <button id="studioLibraryMore" class="secondary" type="button" hidden>Show more songs</button>
   </section>
   </section>
-<section id="campaignModesView" class="campaign-hub" hidden aria-labelledby="campaignModeTitle">
- <div class="campaign-hub-heading"><span class="eyebrow">CAMPAIGN · STEP 2 OF 2</span>
+<div id="campaignWizard" class="campaign-hub" hidden>
+<section id="campaignModesView" class="campaign-wizard-step" hidden aria-labelledby="campaignModeTitle">
+ <div class="campaign-hub-heading"><span class="eyebrow">CAMPAIGN · MODE</span>
  <h1 id="campaignModeTitle" tabindex="-1">Choose a mode</h1>
  <p>Playing as <strong id="campaignModeProfile"></strong></p></div>
  <div class="campaign-mode-cards">
@@ -610,13 +604,21 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
  </div>
  <div class="campaign-hub-actions"><button id="campaignChangeProfile" class="secondary" type="button">← Change profile</button><button id="campaignModesHome" class="secondary" type="button">Main menu</button></div>
 </section>
-<section id="campaignRivalsView" class="campaign-hub rivals-campaign" hidden aria-labelledby="campaignRivalsTitle">
+<section id="campaignRivalsDifficultyView" class="campaign-wizard-step" hidden aria-labelledby="campaignRivalsDifficultyTitle">
+ <div class="campaign-hub-heading"><span class="eyebrow">RIVALS · DIFFICULTY</span><h1 id="campaignRivalsDifficultyTitle" tabindex="-1">Choose a difficulty</h1>
+ <p>Each difficulty has its own progress. You and the Stage Dogs play the same chart.</p></div>
+ <div id="rivalsDifficultyChoices" class="campaign-difficulty-choices" role="group" aria-label="Campaign difficulty"></div>
+ <p id="rivalsDifficultyStatus" role="status"></p>
+ <div class="campaign-hub-actions"><button class="secondary" id="rivalsDifficultyBack" type="button">← Change mode</button></div>
+</section>
+<section id="campaignRivalsView" class="campaign-wizard-step rivals-campaign" hidden aria-labelledby="campaignRivalsTitle">
  <div class="campaign-hub-heading"><span class="eyebrow">SOLO CAMPAIGN</span><h1 id="campaignRivalsTitle" tabindex="-1">Rivals</h1>
  <p>Beat a Stage Dog to unlock the next song. In the finale, finish ahead of both rivals. Everyone plays the same chart.</p></div>
- <div class="rivals-tools"><label for="rivalsLevel">Campaign difficulty</label><select id="rivalsLevel" disabled></select><span id="rivalsProgress" role="status"></span></div>
+ <div class="rivals-tools"><strong id="rivalsLevel"></strong><span id="rivalsProgress" role="status"></span></div>
  <ol id="rivalsStages" class="rivals-stages"></ol>
- <div class="campaign-hub-actions"><button class="secondary" id="rivalsBack" type="button">← Change mode</button></div>
+ <div class="campaign-hub-actions"><button class="secondary" id="rivalsBack" type="button">← Change difficulty</button></div>
 </section>
+</div>
 <section id="sectionIntro" class="intro" hidden>
  <div class="page-banner" id="sectionPageBanner" data-page-banner="campaign">
   <div class="page-banner-art"><h1 id="pageTitle" tabindex="-1">Campaign</h1><img data-page-banner-image alt="" width="1440" height="480" loading="lazy"></div>
@@ -819,7 +821,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
         <div class="guide-topic-card"><details><summary>Controls &amp; timing</summary><p>Set your key or gamepad bindings in <strong>Options → Controls</strong>. Open Timing for scroll speed or to calibrate audio and visuals.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Controls settings" title="Open Controls settings" data-guide-jump="controls"><span>Open Controls settings</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
       </div>
       <div class="guide-topics-column">
-        <div class="guide-topic-card"><details><summary>Skins &amp; Stage Dogs</summary><p>Open <strong>Options → Customization</strong> to pick a preset, mix individual skins, or change or disable your Stage Dog. In <strong>Stage Dogs</strong>, <strong>Animate dogs during gameplay</strong> is right below the visibility switch. Pick <strong>Random</strong> to draw a new dog each run.</p><p><strong>Dog practice opponents:</strong> In a Free-for-All room, the host can use <strong>Add bot</strong> on any open player slot. Choose a dog and a bot level (Easy, Normal, Hard or Expert) in either order. The second choice adds the bot. That level controls the bot's timing and consistency, not your chart. You can play against them or move to a spectator slot and watch up to four dogs. Practice results don't change your personal bests.</p><details><summary>How dog bots play · 4K pattern guide</summary>
+        <div class="guide-topic-card"><details><summary>Skins &amp; Stage Dogs</summary><p>Open <strong>Options → Customization</strong> to pick a preset, mix individual skins, or change or disable your Stage Dog. In <strong>Stage Dogs</strong>, <strong>Animate dogs during gameplay</strong> is right below the visibility switch. Pick <strong>Random</strong> to draw a new dog each run.</p><p><strong>Dog practice opponents:</strong> In a Free-for-All room, the host can use <strong>Add bot</strong> on any open player slot. Click a dog portrait to add it at Normal, or set Skill in the picker first. Change an existing bot’s skill (Easy, Normal, Hard or Expert) directly on its lobby card. That level controls the bot’s timing and consistency, not your chart. You can play against them or move to a spectator slot and watch up to four dogs. Practice results don't change your personal bests.</p><details><summary>How dog bots play · 4K pattern guide</summary>
 <p>Bots read the beatmap and simulate presses and releases. The same timing and scoring rules as a player apply. Easy skips more notes, has looser timing and lets go of holds early more often; Normal, Hard and Expert get progressively more consistent. A dog's specialty makes it less likely to make those mistakes on matching notes, not worth extra points.</p>
 <p><strong>Free-for-All:</strong> a new round changes the bots' timing and misses, even with the same lineup. A bot uses the Normal chart when available, or the first available difficulty; its skill level is separate. <strong>Rivals:</strong> the whole lineup plays your selected chart, and a dog repeats the same performance on a retry at the same difficulty.</p>
 <p>In these examples, 1–4 are the lanes from left to right, and + means press together.</p>
@@ -834,7 +836,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <li><b>Siouda · Trills:</b> fast alternation between two lanes, like 2–4–2–4.</li>
 <li><b>Spike · Jacks:</b> three or more quick taps in the same lane, like 2–2–2.</li>
 </ul><p>The <a href="https://osu.ppy.sh/wiki/en/Guides/osu%21mania_mapping_guide">osu!mania mapping guide</a> has more examples, and this <a href="https://osu.ppy.sh/community/forums/topics/146615">community guide</a> describes long-note layering.</p></details><p>Adjust music and effects in <strong>Options → Audio</strong>. For the sounds themselves, select <strong>Customize sounds</strong>.</p><p>The first time you enable <strong>Perspective (GH Style)</strong>, it uses <strong>Stadium Frets</strong> notes and the <strong>Ethereal Prism · Foundry</strong> highway. Adjust <strong>Highway width</strong> with the live preview. To scale the whole highway instead, open <strong>Customization → Appearance → Playfield view</strong>. Solo zoom ranges from 65% to 120% with a smaller maximum on narrow screens. Multiplayer highway zoom (85%–100%) resizes your own highway. Opponent highway zoom (80%–110%) adjusts the other lanes on your screen. The game caps expansion where needed to keep your lane largest. The two mini previews show the effect as you move each slider. Neither changes timing or scroll speed. Try the experimental 3D Note Studio to draw a shape or convert a transparent 2D note. Not every silhouette converts cleanly.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Customization settings" title="Open Customization settings" data-guide-jump="customization"><span>Open Customization settings</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
-        <div class="guide-topic-card"><details><summary>Campaign: Collections &amp; Rivals</summary><p>Open <strong>Campaign</strong> from the main menu. Continue with a saved profile, create one, or use <strong>Import backup</strong>. Then choose <strong>Collections</strong> for the Starter Pack and albums, or <strong>Rivals</strong> for three duels.</p><p>In Rivals, choose Easy, Normal, Hard or Expert. Everyone plays the same chart. Beat the dog's score to unlock the next song; in the finale, beat both dogs. A tie does not clear a stage. Difficulty tracks separate progress for each profile in this browser.</p></details></div>
+        <div class="guide-topic-card"><details><summary>Campaign: Collections &amp; Rivals</summary><p>Open <strong>Campaign</strong> from the main menu. Click a profile card to continue, or <strong>New profile</strong> to pick a name and a companion without leaving the panel. You can still use <strong>Import backup</strong>. <strong>Collections</strong> opens the song library; <strong>Rivals</strong> lets you pick a difficulty before showing your opponents.</p><p>Rivals asks you to choose Easy, Normal, Hard or Expert. Everyone plays the same chart. Beat the dog's score to unlock the next song; in the finale, beat both dogs. A tie does not clear a stage. Difficulty tracks separate progress for each profile in this browser.</p></details></div>
         <div class="guide-topic-card"><details><summary>History &amp; replays</summary><p>Use History to review scores and timing. Running out of HP ends the run with an F, but you can still review your score, judgments and replay. Watch a replay in-game or export it as a video where supported. After a run, <strong>Details</strong> breaks down your judgments and <strong>Timeline</strong> compares stats across the song. Tap names in the Timeline to show or hide individual lines. In a multiplayer playlist, <strong>Up next</strong> lets you preview the next track and pick a difficulty or view without readying up. Clear history removes past runs from this browser after confirmation. It does not reset Campaign progress or remove video exports.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open History" title="Open History" data-guide-jump="history"><span>Open History</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Import from a link</summary><p>Use the desktop WuffBridge to import supported YouTube or SoundCloud audio you have permission to download. It runs on Windows, Linux and macOS; the main menu’s About &amp; source panel links directly to the code. Local files don’t need the Bridge.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open link import" title="Open link import" data-guide-jump="link"><span>Open link import</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card"><details><summary>Back up your progress</summary><p>Campaign progress, songs and runs stay in this browser. Export your Campaign save before clearing site data or switching browsers. It doesn’t include music, recordings or replays.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign saves" title="Open Campaign saves" data-guide-jump="saves"><span>Open Campaign saves</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
@@ -842,7 +844,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.52 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.53 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -867,7 +869,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=4bdb2b42adb07e6c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=c1535317ca286616"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}

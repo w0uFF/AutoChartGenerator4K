@@ -1,0 +1,38 @@
+#multiplayerView .group-live #groupBetaRoster .group-place-empty:has(> .group-bot-action) {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.3rem;
+}
+#multiplayerView .group-bot-action {padding:.32rem .48rem;font-size:.72rem;white-space:nowrap}
+#multiplayerView .group-bot-row-actions {
+  grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:.38rem;
+}
+#multiplayerView .group-bot-level,#multiplayerView .group-bot-picker select {
+  width:5.25rem;min-width:0;max-width:100%;padding:.28rem .4rem;border:1px solid #977b685f;border-radius:.42rem;
+  background:#262126;color:#fcece6;line-height:1.1;
+  font-family:inherit;font-weight:700;font-size:.72rem;
+}
+#multiplayerView .group-bot-picker {
+  position:fixed;inset:auto;z-index:75;box-sizing:border-box;width:min(22rem,calc(100vw - 16px));margin:0;
+  overflow:auto;overscroll-behavior:contain;color:#fcece6;background:#221c22;border:1px solid #946b596e;
+  border-radius:.72rem;padding:.52rem;box-shadow:0 12px 32px #000b;font-size:.79rem;
+}
+#multiplayerView .group-bot-picker-top {
+  display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.06rem .16rem .45rem;
+}
+#multiplayerView .group-bot-picker-top label {display:flex;align-items:center;gap:.33rem;color:#d4c3bf}
+#multiplayerView .group-bot-picker-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.34rem}
+#multiplayerView .group-bot-picker-grid > p {grid-column:1/-1;padding-inline:.15rem}
+#multiplayerView .group-bot-card {
+  display:grid;grid-template-columns:2rem minmax(0,1fr);align-items:center;gap:.28rem;min-height:2.55rem;
+  cursor:pointer;justify-self:stretch;width:100%;text-align:start;padding:.22rem .34rem;border-radius:.48rem;border:1px solid #98715e45;
+  background:#342834;color:#faece5;white-space:normal;
+}
+#multiplayerView .group-bot-card:is(:hover,:focus-visible) {
+  background:#4a3544;border-color:#deb693;outline:1px solid #ffd1a4;outline-offset:-1px;
+}
+#multiplayerView .group-bot-card .campaign-dog-art {
+  display:grid;place-items:center;inline-size:1.75rem;block-size:auto;aspect-ratio:192/242;max-width:100%;
+  background-position:0 0;background-repeat:no-repeat;background-size:300% 100%;color:#f4cba7;
+}
+#multiplayerView .group-bot-card strong,#multiplayerView .group-bot-card small {display:block;line-height:1.16}
+#multiplayerView .group-bot-card strong {font-size:.77rem}
+#multiplayerView .group-bot-card small {margin-top:.1rem;color:#dbc7bc;font-size:.63rem}

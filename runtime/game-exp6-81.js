@@ -25136,42 +25136,33 @@ function planCampaignBackupImport(store2, text3) {
 }
 
 // src/campaign-profile-page.js
-function mountCampaignProfilePage(before, { read, load, create, rename, chooseCompanion, remove, back, exportBackup, importBackup, resetCampaign }) {
+function mountCampaignProfilePage(container, { read, load, create, rename, chooseCompanion, remove, back, exportBackup, importBackup, resetCampaign }) {
   const page = document.createElement("section");
   page.id = "campaignProfilesView";
   page.className = "campaign-profiles";
   page.hidden = true;
   page.setAttribute("aria-labelledby", "campaignProfileTitle");
   page.innerHTML = `
-  <header class="campaign-profile-hero">
-   <div class="page-banner" data-page-banner="campaign-profiles">
-    <div class="page-banner-art"><h1 id="campaignProfileTitle" tabindex="-1">Choose a profile</h1><img data-page-banner-image src="assets/wuffbeat/page-banners/campaign-profiles.webp" alt="" width="1440" height="480" loading="lazy"></div>
-   </div>
-   <div class="page-banner-context"><div><span class="eyebrow">CAMPAIGN · STEP 1 OF 2</span>
-    <p>Choose a saved profile, create one, or import a backup. Next, pick how you want to play.</p>
-   </div><button id="leaveCampaignProfiles" class="secondary" type="button"></button></div>
-  </header>
-  <div class="campaign-profile-grid">
-   <section class="campaign-profile-panel" aria-labelledby="campaignSaveListTitle">
-    <div class="campaign-profile-panel-heading"><h2 id="campaignSaveListTitle">Saved profiles</h2><span id="campaignSaveCount"></span></div>
-    <ul id="campaignSaveList" class="campaign-profile-list"></ul>
-    <p id="campaignEmptyProfiles" class="campaign-profile-empty" hidden>No profiles yet. Create one to play the first stage.</p>
-    <p id="campaignProfileStatus" role="status"></p>
-   </section>
-   <div class="campaign-profile-side">
-    <section class="campaign-profile-panel campaign-profile-edit" aria-labelledby="campaignProfileActionTitle">
-     <div id="campaignProfileAction"></div>
-    </section>
-    <section class="campaign-profile-panel campaign-backup-panel" aria-labelledby="campaignBackupTitle">
-     <h2 id="campaignBackupTitle">Campaign backup</h2>
-     <p>Your progress saves automatically in this browser. Download a JSON backup to recover it or move it to another browser.</p>
-     <p class="campaign-backup-scope">Includes profiles, companions, stage clears, medals, best scores and automatically unlocked rewards. Medal purchases stay in this browser. Excludes music, run history, replays and Free Play. Import adds copies and skips identical profiles.</p>
-     <div class="campaign-profile-actions">
-      <button type="button" class="secondary" id="campaignBackupExport">Export backup</button>
-      <button type="button" class="secondary" id="campaignBackupImport">Import backup</button>
-      <input id="campaignBackupFile" type="file" accept=".json,application/json" hidden>
-     </div>
-     <p id="campaignBackupStatus" role="status"></p>
+  <div id="campaignProfileChoices">
+  <div class="campaign-hub-heading"><span class="eyebrow">CAMPAIGN · PROFILE</span>
+   <h1 id="campaignProfileTitle" tabindex="-1">Choose a profile</h1>
+   <p>Continue your campaign or start a new one.</p>
+  </div>
+  <ul id="campaignSaveList" class="campaign-profile-list" aria-label="Campaign profiles"></ul>
+  <p id="campaignEmptyProfiles" class="campaign-profile-empty" hidden>No profiles yet. Create one to play the first stage.</p>
+  <p id="campaignProfileStatus" role="status"></p>
+  <div class="campaign-hub-actions">
+   <button id="leaveCampaignProfiles" class="secondary" type="button"></button>
+   <button type="button" class="secondary" id="campaignBackupImport">Import backup</button>
+   <button type="button" class="secondary" id="campaignManageProfiles" aria-expanded="false" aria-controls="campaignBackupPanel">Manage saves</button>
+  </div>
+  <p id="campaignBackupStatus" role="status"></p>
+  <section class="campaign-backup-panel" id="campaignBackupPanel" aria-labelledby="campaignBackupTitle" hidden>
+    <h2 id="campaignBackupTitle">Campaign backup</h2>
+    <p>Your progress saves automatically in this browser. Download a JSON backup to recover it or move it to another browser.</p>
+    <p class="campaign-backup-scope">Includes profiles, companions, stage clears, medals, best scores and automatically unlocked rewards. Medal purchases stay in this browser. Excludes music, run history, replays and Free Play. Import adds copies and skips identical profiles.</p>
+    <button type="button" class="secondary" id="campaignBackupExport">Export backup</button>
+     <input id="campaignBackupFile" type="file" accept=".json,application/json" hidden>
      <div class="campaign-hard-reset">
       <button type="button" class="secondary campaign-profile-danger" id="openCampaignHardReset" aria-expanded="false" aria-controls="campaignResetConfirm">Reset all Campaign progress</button>
       <section id="campaignResetConfirm" aria-labelledby="campaignResetTitle" hidden>
@@ -25185,14 +25176,22 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
        <p id="campaignResetStatus" role="status"></p>
       </section>
      </div>
-    </section>
-   </div>
-  </div>`;
-  before.before(page);
+  </section>
+  </div>
+  <div id="campaignProfileAction" class="campaign-profile-edit" hidden></div>`;
+  container.prepend(page);
   const el = (id) => page.querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
-  const list2 = el("campaignSaveList"), action = el("campaignProfileAction");
-  let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "";
+  const list2 = el("campaignSaveList"), action = el("campaignProfileAction"), choices=el("campaignProfileChoices");
+  let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "", managing=false;
+  function paintManage(){
+    page.classList.toggle("campaign-managing",managing);
+    el("campaignBackupPanel").hidden=!managing;
+    el("campaignManageProfiles").setAttribute("aria-expanded",String(managing));
+    el("campaignManageProfiles").textContent=managing?"Done managing":"Manage saves";
+  }
+  el("campaignManageProfiles").onclick=()=>{if(mode==="hard-reset")cancelReset();managing=!managing;paintManage();};
+  function showForm(on){choices.hidden=on;action.hidden=!on;page.setAttribute("aria-labelledby",on?"campaignProfileActionTitle":"campaignProfileTitle");}
   const backupInput = el("campaignBackupFile");
   const backupStatus = (text3) => {
     el("campaignBackupStatus").textContent = text3;
@@ -25310,9 +25309,10 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
   }
   function pickNewCompanion(nickname) {
     mode = "new-dog";
+    showForm(true);
     draftNickname = nickname;
     updateBackupControls();
-    action.innerHTML = `<span class="campaign-dog-step">STEP 2 OF 2</span><h2 id="campaignProfileActionTitle">Choose your companion</h2>
+    action.innerHTML = `<span class="campaign-dog-step">NEW PROFILE · COMPANION</span><h2 id="campaignProfileActionTitle">Choose your companion</h2>
       <p>Your dog will join you on this profile’s Campaign runs. You can change them whenever you like.</p>
       <form id="newCampaignCompanionForm">${campaignDogChoices("")}
         <div class="campaign-profile-actions"><button type="submit" class="primary">Create profile</button><button type="button" class="secondary" id="backCampaignName">Back</button></div>
@@ -25331,6 +25331,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
   function edit(kind, slot, savedDraft) {
     showReset(false);
     mode = kind;
+    showForm(true);
     updateBackupControls();
     returnFocus = slot ? { id: slot.id, kind } : null;
     status();
@@ -25357,14 +25358,14 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
       return;
     }
     const editing = kind === "rename";
-    action.innerHTML = `${editing ? "" : '<span class="campaign-dog-step">STEP 1 OF 2</span>'}<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "Name your profile"}</h2>
+    action.innerHTML = `${editing ? "" : '<span class="campaign-dog-step">NEW PROFILE · NAME</span>'}<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "Name your profile"}</h2>
    <p>${editing ? "Only the name changes. Your campaign progress stays the same." : "Start at the first stage with your own independent campaign progress."}</p>
    <form id="campaignNameForm">
     <label for="campaignNickname">Campaign nickname</label>
     <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${editing ? "" : "required"} placeholder="Player">
     <div class="campaign-profile-actions">
      <button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Choose a companion"}</button>
-     <button type="button" class="secondary" id="backCampaignSaves">Cancel</button>
+     <button type="button" class="secondary" id="backCampaignSaves">Back</button>
     </div><p id="campaignNameStatus" role="status"></p>
    </form>`;
     const input = el("campaignNickname");
@@ -25394,56 +25395,45 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
     returnFocus = null;
     rows = /* @__PURE__ */ new Map();
     const data = read(), { slots: slots4, activeId, limit: limit3, backLabel } = data;
+    showForm(false);
+    paintManage();
     el("leaveCampaignProfiles").textContent = backLabel;
-    el("campaignSaveCount").textContent = `${slots4.length} / ${limit3} used`;
     el("campaignEmptyProfiles").hidden = slots4.length > 0;
     list2.replaceChildren();
     for (const slot of slots4) {
-      const item = document.createElement("li"), identity = document.createElement("div"), name = document.createElement("strong"), meta = document.createElement("span"), controls = document.createElement("div");
-      item.className = "campaign-profile-row";
-      identity.className = "campaign-profile-identity";
-      meta.className = "campaign-profile-meta";
-      controls.className = "campaign-profile-actions";
-      name.textContent = playerName(slot.nickname);
-      meta.textContent = stagesCleared(slot, data);
-      const dogButton = button("", () => chooseCompanion(slot, (saved) => {
-        if (page.hidden) return;
-        render(saved ? "Companion saved." : "");
-        rows.get(slot.id)?.dog?.focus({ preventScroll: true });
+      const item=document.createElement("li"),name=document.createElement("strong"),meta=document.createElement("small");
+      const portrait=document.createElement("span"),controls=document.createElement("div");
+      item.className="campaign-profile-tile";
+      name.textContent=playerName(slot.nickname);
+      meta.textContent=stagesCleared(slot,data);
+      const dog=campaignDogId(slot),dogName=STAGE_DOG_CHOICES.find(entry=>entry[0]===dog)?.[1]??"Stage Dog";
+      portrait.className="campaign-dog-art";
+      portrait.dataset.companionArt=dog;
+      portrait.setAttribute("aria-hidden","true");
+      if(dog==="random")portrait.innerHTML=stageDogShuffleIcon;
+      const dogLabel=document.createElement("span");dogLabel.className="campaign-profile-dog-name";dogLabel.textContent=dogName;
+      const loadButton=button("",()=>load(slot.id),"secondary campaign-profile-card");
+      loadButton.setAttribute("aria-label","Continue as "+name.textContent+" · "+dogName);
+      loadButton.append(name,portrait,dogLabel,meta);
+      if(slot.id===activeId){
+        const tag=document.createElement("small");tag.className="campaign-profile-card-tag";tag.textContent="Last used";loadButton.append(tag);
+      }
+      const dogButton=button("Companion",()=>chooseCompanion(slot,saved=>{
+        if(page.hidden)return;
+        render(saved?"Companion saved.":"");
+        rows.get(slot.id)?.dog?.focus({preventScroll:true});
       }));
-      dogButton.classList.add("campaign-dog-chip");
-      paintCampaignDogChip(dogButton, slot);
-      identity.append(name, meta, dogButton);
-      if (slot.id === activeId) {
-        const tag2 = document.createElement("span");
-        tag2.className = "campaign-profile-tag";
-        tag2.textContent = "Last used";
-        identity.append(tag2);
-      }
-      const loadButton = button("Continue", () => load(slot.id), "primary"), renameButton = button("Rename", () => edit("rename", slot)), deleteButton = button("Delete", () => edit("remove", slot));
-      for (const [control, key] of [[renameButton, "rename"], [deleteButton, "delete"]]) {
-        const label2 = control.textContent, art = document.createElement("span"), copy = document.createElement("span");
-        art.dataset.wordmark = key;
-        copy.className = "word-copy";
-        copy.textContent = label2;
-        art.append(copy);
-        control.replaceChildren(art);
-      }
-      loadButton.setAttribute("aria-label", "Continue as " + name.textContent);
-      renameButton.setAttribute("aria-label", "Rename: " + name.textContent);
-      deleteButton.setAttribute("aria-label", "Delete save: " + name.textContent);
-      controls.append(loadButton, renameButton, deleteButton);
-      item.append(identity, controls);
-      list2.append(item);
-      rows.set(slot.id, { load: loadButton, rename: renameButton, remove: deleteButton, dog: dogButton, meta });
+      const renameButton=button("Rename",()=>edit("rename",slot)),deleteButton=button("Delete",()=>edit("remove",slot));
+      renameButton.setAttribute("aria-label","Rename: "+name.textContent);
+      deleteButton.setAttribute("aria-label","Delete save: "+name.textContent);
+      controls.className="campaign-card-manage";controls.append(dogButton,renameButton,deleteButton);
+      item.append(loadButton,controls);list2.append(item);
+      rows.set(slot.id,{load:loadButton,rename:renameButton,remove:deleteButton,dog:dogButton,meta});
     }
-    action.innerHTML = `<h2 id="campaignProfileActionTitle">Create a profile</h2>
-   <p>Create a separate profile with its own progress, medals and best scores.</p>
-   <button type="button" class="primary" id="newCampaignSave"><span data-wordmark="new-profile"><span class="word-copy">New profile</span></span> <span aria-hidden="true">\u2192</span></button>
-   <p id="campaignSaveLimit" hidden>All profile slots are in use. Delete one to free a slot.</p>`;
-    el("newCampaignSave").disabled = slots4.length >= limit3;
-    el("campaignSaveLimit").hidden = slots4.length < limit3;
-    el("newCampaignSave").onclick = () => edit("new", null);
+    const addTile=document.createElement("li"),add=button("",()=>edit("new",null),"secondary campaign-profile-card campaign-profile-new");
+    add.id="newCampaignSave";add.type="button";add.disabled=slots4.length>=limit3;
+    add.innerHTML='<strong>New profile</strong><span aria-hidden="true">+</span><small>'+ (add.disabled?"All slots in use":"Start fresh") +'</small>';
+    addTile.append(add);list2.append(addTile);
     status(text3);
     updateBackupControls();
   }
@@ -25451,6 +25441,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
     page,
     show(focus) {
       page.hidden = false;
+      managing=false;
       backupStatus("");
       render();
       if (focus) el("campaignProfileTitle").focus({ preventScroll: true });
@@ -30893,12 +30884,34 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
 
 // src/skin-panel.js
 var rewardIds = new Set(CAMPAIGN_REWARDS.map((reward) => reward.assetId ?? reward.id));
+var playfieldViewMarkup = `
+       <section class="settings-group perspective-view-group" aria-labelledby="playfieldViewHeading">
+        <h4 id="playfieldViewHeading">Playfield view</h4>
+       <div class="settingrow settings-note-direction">
+        <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
+        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}"${id==="perspective"?" hidden":""}>${label2}</option>`).join("")}</select></div>
+        <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
+        <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
+       </div>
+       <div class="highway-zoom-options">
+        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. The narrower range keeps the other players and stats in view.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="85" max="100" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
+       <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
+       </div>
+       <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
+        <figure><figcaption>Solo</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Solo highway zoom preview"></svg></figure>
+        <figure><figcaption>Multiplayer</figcaption><svg id="multiHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Multiplayer highway zoom preview, your lane in the center"></svg></figure>
+       </div>
+       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
+       </section>
+`;
 var skinPanelMarkup = `
  <div class="skin-studio">
   <div class="skin-studio-preset">
    <div><label for="appearancePreset">Appearance preset</label><p>Apply a full look, or customize each part below.</p></div>
    <select id="appearancePreset"><option value="">Custom mix</option>${APPEARANCE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join("")}</select>
   </div>
+  ${playfieldViewMarkup}
   <div class="skin-config-grid" role="group" aria-label="Skin configuration">
    <div class="skin-config-column skin-config-visuals">
     <section class="skin-config-card" id="flatNotesSkinCard" aria-labelledby="notesSkinLabel">
@@ -31341,25 +31354,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationSkinPane" role="tabpanel" aria-labelledby="customizationSkins">
        <p id="perspectiveNotesHint" class="settings-perspective-warning" role="status" hidden></p>
        ${skinPanelMarkup}
-       <section class="settings-group perspective-view-group" aria-labelledby="playfieldViewHeading">
-        <h4 id="playfieldViewHeading">Playfield view</h4>
-       <div class="settingrow settings-note-direction">
-        <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
-        <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}"${id==="perspective"?" hidden":""}>${label2}</option>`).join("")}</select></div>
-        <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
-        <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
-       </div>
-       <div class="highway-zoom-options">
-        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
-        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. The narrower range keeps the other players and stats in view.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="85" max="100" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
-       <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
-       </div>
-       <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
-        <figure><figcaption>Solo</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Solo highway zoom preview"></svg></figure>
-        <figure><figcaption>Multiplayer</figcaption><svg id="multiHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Multiplayer highway zoom preview, your lane in the center"></svg></figure>
-       </div>
-       <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
-       </section>
+
       </section>
       <section id="customizationPerspectivePane" role="tabpanel" aria-labelledby="customizationPerspective" hidden>
        <header class="perspective-tab-top">
@@ -34460,28 +34455,44 @@ function writeRivalsProfile(id,state){
   }catch{return false;}
 }
 const rivalTitle=id=>STAGE_DOGS.find(row=>row[0]===id)?.[1]??"Stage Dog";
+let rivalsCampaignLoad=null;
+function loadRivalsCampaign(){
+  return rivalsModule?Promise.resolve(rivalsModule):
+    (rivalsCampaignLoad??=import("../beta/rivals/campaign.mjs?v=847").then(module=>rivalsModule=module).finally(()=>{rivalsCampaignLoad=null;}));
+}
+async function showRivalsDifficulties(){
+  const target=$("rivalsDifficultyChoices"),status=$("rivalsDifficultyStatus");
+  const profile=activeCampaignSave(store);
+  target.replaceChildren();status.textContent="Loading…";
+  try{await loadRivalsCampaign();}
+  catch{status.textContent="Rivals could not load. Go back and try again.";return;}
+  if(tab!=="campaign-rivals-difficulty"||!profile||activeCampaignSave(store)?.id!==profile.id)return;
+  status.textContent="";
+  const saved=readRivalsProfile(profile.id),count=rivalsModule.RIVAL_STAGES.length;
+  for(const level of rivalsModule.RIVAL_LEVELS){
+    const btn=document.createElement("button"),label=document.createElement("strong"),meta=document.createElement("small");
+    btn.type="button";btn.className="secondary campaign-difficulty-card";btn.dataset.rivalsDifficulty=level;
+    label.textContent=title(level);meta.textContent=saved.cleared[level]+" / "+count+" won";
+    btn.append(label,meta);btn.onclick=()=>{
+      writeRivalsProfile(profile.id,{...saved,level});
+      tabTo("campaign-rivals");
+    };
+    target.append(btn);
+  }
+}
 async function openRivalsCampaign(){
   if(game||busy||tab!=="campaign-rivals")return;
   const profile=activeCampaignSave(store);
   if(!profile)return;
-  $("rivalsLevel").disabled=true;
+  $("rivalsLevel").textContent="";
   $("rivalsProgress").textContent="Loading…";
   $("rivalsStages").replaceChildren();
-  if(!rivalsModule){
-    if(rivalsLoading)return;
-    rivalsLoading=true;
-    try{rivalsModule=await import("../beta/rivals/campaign.mjs?v=847");}
-    catch{$("rivalsProgress").textContent="Could not load Rivals. Go back and try again.";return;}
-    finally{rivalsLoading=false;}
-  }
+  try{await loadRivalsCampaign();}
+  catch{$("rivalsProgress").textContent="Could not load Rivals. Go back and try again.";return;}
   if(game||busy||tab!=="campaign-rivals")return;
   if(activeCampaignSave(store)?.id!==profile.id){void openRivalsCampaign();return;}
   const data=readRivalsProfile(profile.id), current=data.level, cleared=data.cleared[current];
-  const pick=$("rivalsLevel");pick.replaceChildren(...rivalsModule.RIVAL_LEVELS.map(id=>new Option(title(id),id)));pick.value=current;pick.disabled=false;
-  pick.onchange=()=>{
-    writeRivalsProfile(profile.id,{...data,level:pick.value});
-    void openRivalsCampaign().then(()=>$("rivalsLevel")?.focus({preventScroll:true}));
-  };
+  $("rivalsLevel").textContent=title(current);
   $("rivalsProgress").textContent=cleared+" / "+rivalsModule.RIVAL_STAGES.length+" won";
   for(const [index,entry] of rivalsModule.RIVAL_STAGES.entries()){
     const stage=tracks.find(t=>t.id===entry.track);
@@ -34494,7 +34505,12 @@ async function openRivalsCampaign(){
     action.disabled=index>cleared||!stage?.charts?.[current]?.notes?.length;
     action.setAttribute("aria-label",action.textContent+" · "+name.textContent);
     action.onclick=()=>void startRivalsRun(profile.id,current,index);
-    copy.append(name,sub);li.append(copy,action);$("rivalsStages").append(li);
+    const dogs=document.createElement("div");
+    dogs.className="campaign-rivals-portraits";dogs.setAttribute("aria-hidden","true");
+    for(const id of entry.dogs){
+      const art=document.createElement("span");art.className="campaign-dog-art";art.dataset.companionArt=id;dogs.append(art);
+    }
+    copy.append(name,sub);li.append(dogs,copy,action);$("rivalsStages").append(li);
   }
 }
 async function startRivalsRun(profileId,level,index){
@@ -34604,15 +34620,17 @@ function enterCampaign(slot, view = "campaign-modes") {
   if (!persisted) toast("Browser storage is unavailable. This save lasts for this session only.");
 }
 var CAMPAIGN_PROFILES_TAB = "campaign-profiles";
-const campaignViews = new Set(["campaign-modes", "campaign", "campaign-rivals"]);
+const campaignViews = new Set(["campaign-modes", "campaign", "campaign-rivals-difficulty", "campaign-rivals"]);
+const isCampaignWizardStep=view=>view===CAMPAIGN_PROFILES_TAB||campaignViews.has(view)&&view!=="campaign";
 var profileOrigin = "home";
 var campaignProfileReturn = () => campaignViews.has(profileOrigin) && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id) ? "home" : profileOrigin;
 $("openCollectionsCampaign").onclick = () => tabTo("campaign");
-$("openRivalsCampaign").onclick = () => tabTo("campaign-rivals");
+$("openRivalsCampaign").onclick = () => tabTo("campaign-rivals-difficulty");
 $("campaignChangeProfile").onclick = () => openCampaignSaves();
 $("campaignModesHome").onclick = () => tabTo("home");
-$("campaignChangeMode").onclick = $("rivalsBack").onclick = () => tabTo("campaign-modes");
-var campaignProfilePage = mountCampaignProfilePage($("sectionIntro"), {
+$("campaignChangeMode").onclick = $("rivalsDifficultyBack").onclick = () => tabTo("campaign-modes");
+$("rivalsBack").onclick = () => tabTo("campaign-rivals-difficulty");
+var campaignProfilePage = mountCampaignProfilePage($("campaignWizard"), {
   read: () => ({
     ...campaignSlots(),
     total: tracks.length,
@@ -34871,7 +34889,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=852", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=853", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -34946,7 +34964,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     return;
   }
   if (tab === "home" && t !== "home") saveLandingProfile();
-  const pageChanged = tab !== t;
+  const pageChanged = tab !== t, sameWizard=isCampaignWizardStep(tab)&&isCampaignWizardStep(t);
   const startupFreeTrack = tab === "home" && t === "free" && restoreFree && !hasOpenedFreePlay
     ? previewTrackForBanner() : null;
   if (t === "free") hasOpenedFreePlay = true;
@@ -34989,7 +35007,9 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     else b.removeAttribute("aria-current");
   });
   $("landingView").hidden = t !== "home";
-  $("sectionIntro").hidden = t === "home" || profiles || t === "campaign-modes" || t === "campaign-rivals" || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  $("sectionIntro").hidden = t === "home" || isCampaignWizardStep(t) || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  $("campaignWizard").hidden = !isCampaignWizardStep(t);
+  $("campaignRivalsDifficultyView").hidden = t !== "campaign-rivals-difficulty";
   $("campaignModesView").hidden = t !== "campaign-modes";
   $("campaignRivalsView").hidden = t !== "campaign-rivals";
   $("playerGuideView").hidden = t !== "guide";
@@ -34999,9 +35019,9 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   $("freeLibraryToolbar").hidden = t !== "free";
   $("libraryView").hidden = !library;
   $("scoreView").hidden = t !== "scores";
-  if (focus && pageChanged) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  if (focus && pageChanged && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    for (const panel2 of document.querySelectorAll("#landingView,#sectionIntro,#freeLibraryToolbar,#studioView,#libraryView,#scoreView,#campaignProfilesView,#campaignModesView,#campaignRivalsView,#multiplayerView")) {
+  if (focus && pageChanged && !sameWizard) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  if (focus && pageChanged && !sameWizard && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const panel2 of document.querySelectorAll("#landingView,#sectionIntro,#freeLibraryToolbar,#studioView,#libraryView,#scoreView,#campaignWizard,#multiplayerView")) {
       panel2.getAnimations().filter((animation) => animation.id === "menu-fade").forEach((animation) => animation.cancel());
       panel2.animate([{ opacity: 0.63 }, { opacity: 1 }], { duration: 160, easing: "ease-out", id: "menu-fade" });
     }
@@ -35015,11 +35035,16 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   campaignProfilePage.hide();
   if (t === "campaign-modes") {
     set("campaignModeProfile", playerName(activeCampaignSave(store).nickname));
-    if (focus) $("campaignModeTitle").focus({preventScroll:true});
+    if (focus) $("campaignModeTitle").focus();
+    return;
+  }
+  if (t === "campaign-rivals-difficulty") {
+    if (focus) $("campaignRivalsDifficultyTitle").focus();
+    void showRivalsDifficulties();
     return;
   }
   if (t === "campaign-rivals") {
-    if (focus) $("campaignRivalsTitle").focus({preventScroll:true});
+    if (focus) $("campaignRivalsTitle").focus();
     void openRivalsCampaign();
     return;
   }
@@ -40258,7 +40283,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=852");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=853");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=852");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");

@@ -148,6 +148,16 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     publish();
     return true;
   }
+  function setBotStrength(place,id,strength){
+    if(!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength))return false;
+    const bot=[...bots.values()].find(p=>p.id===id&&places.get(p.id)===place);
+    if(!bot)return false;
+    if(bot.strength!==strength){
+      bot.strength=strength;
+      publish();
+    }
+    return true;
+  }
   const swaps = new Map();
   const active = () => participants().filter(p=>isPlayerPlace(places.get(p.id))).sort((a,b)=>places.get(a.id)-places.get(b.id));
   const activeView = () => view?.members.filter(p=>isPlayerPlace(p.place)) ?? [];
@@ -614,5 +624,5 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   const reportBotProgress = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&relayProgress(virtual,value,round.id);
   const finishBot = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&receiveResult(virtual,value,round.id);
-  return {addBot,removeBot,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {addBot,removeBot,setBotStrength,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }

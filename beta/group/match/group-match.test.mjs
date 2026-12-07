@@ -485,3 +485,31 @@ test("explicit guest leave is announced once as voluntary; link loss stays disti
  }
  p.forEach(c=>c.close());
 });
+
+test("host can adjust an existing bot's skill while ready without replacing its identity; guests are read-only",()=>{
+ const {players:p,starts,advance}=seed([0,24]);
+ assert.ok(p[0].chooseTrack("test"));
+ assert.ok(p[0].addBot(2,"normal","staffie"));advance(120);
+ const getBot=i=>p[i].getState().members.find(m=>m.place===2);
+ const sameBot=({id,seat,dogId,name,place})=>[id,seat,dogId,name,place];
+ const previous=getBot(0);
+ assert.equal(p[1].setBotStrength(2,previous.id,"expert"),false);
+ assert.equal(p[0].setBotStrength(2,previous.id,"bogus"),false);
+ assert.equal(p[0].setBotStrength(2,"stale-id","expert"),false);
+ assert.equal(p[0].setBotStrength(1,previous.id,"expert"),false);
+ p[0].receive(1,{protocol:"wuffbeat-group-1",op:"bot-skill",place:2,id:previous.id,strength:"easy"});
+ assert.equal(getBot(0).strength,"normal");
+ assert.ok(p[0].setReady("normal",true));
+ assert.ok(p[1].setReady("normal",true));advance(120);
+ assert.ok(p[0].setBotStrength(2,previous.id,"expert"));advance(120);
+ for(let i=0;i<2;i++){
+   assert.deepEqual(sameBot(getBot(i)),sameBot(previous));
+   assert.equal(getBot(i).strength,"expert");
+   assert.ok(p[i].getState().members.find(m=>m.seat===i).ready);
+ }
+ assert.ok(p[0].startRound());
+ assert.equal(p[0].setBotStrength(2,previous.id,"hard"),false);
+ advance(800);
+ assert.ok(starts.every(round=>round.roster.find(row=>row.bot).strength==="expert"));
+ assert.equal(p[0].setBotStrength(2,previous.id,"easy"),false);
+});
