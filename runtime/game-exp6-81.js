@@ -4001,7 +4001,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       drawHolds = live.holds ?? noHolds;
       drawProjectedField(painter, {
         width, height, direction, camera: specific.camera,
-        notes, time: groupReplay && localTime<0 ? 0 : (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
+        notes, time: (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : localTime < 0 ? localTime - BUFFER_SECONDS : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
         pressed: [Boolean(live.lit & 1), Boolean(live.lit & 2), Boolean(live.lit & 4), Boolean(live.lit & 8)],
         keys: [], active: [], visible: liveVisible, skin: noteSkin?.sprites ? noteSkin : null,
         highwaySkin: highway, doc: root.ownerDocument, guides, responsiveNotes:responsiveLiveNotes(root)
@@ -4028,7 +4028,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       combo.textContent = String(replay.engine.combo);
       if (accuracy) accuracy.textContent = opponentAccuracy(replay.engine.accuracy);
     }
-    const time = Math.max(0, localTime) + (localTime >= 0 ? replay.offset / 1e3 : 0);
+    const time = localTime + replay.offset / 1e3;
     const lookahead = replay.speed ?? LOOKAHEAD;
     const litLane = (l) => replay.queue.pressed[l];
     const yFor = (t) => line2 - (t - time) * line2 / lookahead;
@@ -29668,6 +29668,7 @@ var soundMixSettingsMarkup = `<div class="sound-fx sound-fx-mix-settings">
   ${mix("uiVolume", "Interface effects volume")}
   ${mix("gameVolume", "Gameplay effects volume")}
   <p class="muted sound-fx-custom-hint">Gameplay effects volume also applies to enabled note sounds in replays and new videos.</p>
+  <button id="openSoundCustomization" type="button" class="secondary settings-inline-action">Customize sounds</button>
  </section>
 </div>`;
 var soundCustomizationMarkup = `<div class="sound-fx sound-fx-customization" data-sound-settings>
@@ -31867,6 +31868,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         customize(customizationTabs.indexOf(visualCustomizationTabs[next]),true);
       });
     }
+    el("openSoundCustomization").onclick = () => {
+      customize(customizationTabs.indexOf(el("customizationSounds")));
+      activate(SETTINGS_SECTION.CUSTOMIZATION);
+      el("customizationSounds").focus({ preventScroll: true });
+    };
     el("openSoundVolumes").onclick = () => activate(1, true);
     for (const [i, tab2] of tabs.entries()) tab2.onclick = () => activate(i);
     tablist.addEventListener("keydown", (e) => {
@@ -34384,7 +34390,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=836", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=837", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37405,8 +37411,9 @@ async function start(options2 = {}) {
           set("videoProgress", "Starting recorder\u2026");
           const card = { intro: { remaining: lead2, total: lead2, step: current.countdownStep } };
           set("countdown", Math.ceil(lead2 / current.countdownStep));
-          current.stage.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
-          current.recordingStage?.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
+          const introTime = playfieldTime(current, -lead2);
+          current.stage.draw(current.engine.notes, introTime, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
+          current.recordingStage?.draw(current.engine.notes, introTime, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           if (online) online.stage?.draw(performance.now(), -lead2);
           if (groupPlayback?.board) groupPlayback.draw(groupPlayback.board, -lead2);
           drawStageDog(current, -lead2);
@@ -37668,6 +37675,9 @@ function refreshGroupFrameVisibility() {
   }
   frame();
 }
+function playfieldTime(g, time) {
+  return time + (g.prefs.offset + g.prefs.visualOffset) / 1e3;
+}
 function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
@@ -37709,7 +37719,7 @@ function frame() {
     const readout = $("mobilePerfReadout");
     if (!readout.hidden) paintPerformanceReadout(g, readout);
   }
-  g.stage.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
+  g.stage.draw(g.engine.notes, playfieldTime(g, now), g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const displayTime = g.countdownLead ?? 10;
   const count2 = now < 0 ? -now > displayTime * g.countdownStep + .025 ? "" : String(Math.min(displayTime, Math.ceil(-now / g.countdownStep))) :
     now < (g.countdownGoUntil ?? .55) ? "GO" : "";
@@ -37754,7 +37764,7 @@ function frame() {
       const take2 = recordingFrame(stamp, g.lastVideoFrame, now < 0);
       if (take2) {
         g.lastVideoFrame = take2;
-        g.recordingStage?.draw(g.engine.notes, replayIntro ? 0 : t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
+        g.recordingStage?.draw(g.engine.notes, playfieldTime(g, now), g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
         const duration = g.clock.buffer.duration;
         g.video.draw({
           score: g.engine.score,
@@ -38016,11 +38026,16 @@ function resume() {
     if (game !== g || !g.paused || g.resumeDeadline == null) return;
     g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
     const left = g.resumeDeadline - now;
-    const t = g.clock.position + g.prefs.offset / 1e3, keys3 = g.controllerLabels ?? g.prefs.keys.map(keyName);
+    const keys3 = g.controllerLabels ?? g.prefs.keys.map(keyName);
     if (left > 0) {
+      const visualTime = g.clock.position < 0 ? -left / 1e3 : g.clock.position;
       const count2 = Math.ceil(left / (slot * 1e3));
       if ($("countdown").textContent !== String(count2)) set("countdown", count2);
-      g.stage.draw(g.engine.notes, t + g.prefs.visualOffset / 1e3, g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
+      g.stage.draw(g.engine.notes, playfieldTime(g, visualTime), g.liveScrollSpeed, g.pressed, keys3, g.engine.holds, g.beatGuides);
+      if (g.clock.position < 0) {
+        g.opponentReplayStage?.draw(now, visualTime);
+        if (g.groupPlayback?.board) g.groupPlayback.draw(g.groupPlayback.board, visualTime, now);
+      }
       drawStageDog(g, g.clock.position, -left / 1e3);
       g.resumeRaf = requestAnimationFrame(tick);
       return;
