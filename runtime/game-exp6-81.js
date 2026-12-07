@@ -34339,7 +34339,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=829", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=830", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -34367,6 +34367,45 @@ function openPatchNotes({ focus = true } = {}) {
     if (version) document.getElementById(version)?.scrollIntoView();
   });
 }
+const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
+const RELOAD_SCREENS = new Set(["home", "free", "campaign", CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
+function rememberMenuScreen(screen) {
+  if (rendererToken || !RELOAD_SCREENS.has(screen)) return;
+  try {
+    sessionStorage.setItem(RELOAD_SCREEN_KEY, JSON.stringify({
+      screen,
+      profile: screen === "campaign" ? campaignPageChoice.id : null
+    }));
+  } catch {}
+}
+function hasExplicitMenuRoute() {
+  return new URLSearchParams(location.search).has("view") ||
+    new URLSearchParams(location.hash.slice(1)).has("group");
+}
+function menuScreenForReload() {
+  if (rendererToken || performance.getEntriesByType("navigation")[0]?.type !== "reload") return null;
+  if (hasExplicitMenuRoute()) return null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RELOAD_SCREEN_KEY));
+    return RELOAD_SCREENS.has(saved?.screen) ? saved : null;
+  } catch { return null; }
+}
+const reloadMenuScreen = menuScreenForReload();
+function restoreMenuScreen() {
+  if (!reloadMenuScreen || tab !== "home" || busy || game) return;
+  if (reloadMenuScreen.screen === "campaign") {
+    const slot = campaignSlots().slots.find(slot => slot.id === reloadMenuScreen.profile);
+    if (slot) enterCampaign(selectCampaignSave(store, slot.id));
+    else openCampaignSaves();
+  } else {
+    tabTo(reloadMenuScreen.screen, { focus: false, restoreFree: reloadMenuScreen.screen === "free" });
+  }
+}
+window.addEventListener("pageshow", ({ persisted }) => {
+  if (rendererToken || !persisted || hasExplicitMenuRoute()) return;
+  rememberMenuScreen("home");
+  location.reload();
+});
 function tabTo(t, { focus = true, restoreFree = false } = {}) {
   if (t === "multiplayer" && !multiplayerDraft) return;
   if (game || busy && t !== "home") return;
@@ -34405,6 +34444,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   if (tab === "free" && t !== "free") lastFreeSelection = { track: selected, difficulty: diff };
   trackOptions.close();
   tab = t;
+  rememberMenuScreen(t);
   if (t !== "free") $("mobilePlayDock").hidden = true;
   trackOptions.update(t === "free", selected, busy);
   const profiles = t === CAMPAIGN_PROFILES_TAB;
@@ -39038,6 +39078,7 @@ for (const stepButton of guideStepButtons) stepButton.onclick = () => {
   for (const button of guideStepButtons) button.setAttribute("aria-pressed", String(button === stepButton));
 };
 if (wantsGuide()) tabTo("guide", { focus: false });
+if (!reloadMenuScreen && tab === "home") rememberMenuScreen("home");
 async function addAlbumChapters() {
   const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter()]);
   const known = new Set(tracks.map((track) => track.id));
@@ -39072,6 +39113,7 @@ if (!rendererToken) (async () => {
     if (updateCampaignRewards(store, tracks).changed) save();
     mountBannerPreview(tab);
     if (tab === "free" || tab === "campaign" || tab === "studio") tabTo(tab, { focus: false });
+    restoreMenuScreen();
     void addAlbumChapters();
     try {
       const saved = await readLibrary();
