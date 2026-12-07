@@ -35104,10 +35104,14 @@ function backgroundProgress(label, ratio = 0) {
   if (info.textContent !== label) info.textContent = label;
   $("backgroundVideoProgress").value = ratio;
 }
+function playVideoReadySound() {
+  void soundFx.play("generated",store.settings.soundFx);
+}
 function beginBackgroundVideo(run,format) {
   if(activeBackgroundVideo) return;
   const controller = new AbortController();
   activeBackgroundVideo = {controller,run,format};
+  void audioContext().catch(()=>{});
   $("backgroundVideoExport").hidden = false;
   backgroundProgress("Preparing replay…");
   $("cancelBackgroundVideo").focus({preventScroll:true});
@@ -35210,6 +35214,7 @@ async function renderBackgroundReplay(g,hudSkin) {
       title:g.track.title,date:new Date().toISOString(),finishedAt:new Date().toISOString()};
     videoIssue=null;
     setLastVideo(video,null,"replay");
+    playVideoReadySound();
     busy=false;
     toExportHistory();
     try {await saveLastVideo(video);updateLastVideoStorage(video,true);}
@@ -35246,7 +35251,7 @@ async function offerVideoExport(run, preferredFormat) {
   if (preferred) select.value = String(formats.indexOf(preferred));
   const explain = () => {
     const selectedFormat=formats[Number(select.value)] ?? top;
-    set("videoModeHint",selectedFormat.offline?"Switch tabs while WuffBeat renders locally. Keep this tab open. Background export supports tracks up to 10 minutes.":"Keep this tab visible and focused until the real-time recording finishes.");
+    set("videoModeHint",selectedFormat.offline?"Keep this tab open until the export finishes. You can stay here or switch to another tab. Background export supports tracks up to 10 minutes.":"Keep this tab visible and focused until the real-time recording finishes.");
     set("videoFormatHint","Saves a "+selectedFormat.extension.toUpperCase()+" on this device. Nothing is uploaded.");
   };
   select.onchange = explain;
@@ -38003,6 +38008,7 @@ async function finishVideo(g) {
     videoIssue = null;
     video.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
     setLastVideo(video, null, "replay");
+    playVideoReadySound();
     toExportHistory();
     $("videoExports").scrollIntoView({ block: "nearest" });
     $("videoDownload").focus({ preventScroll: true });

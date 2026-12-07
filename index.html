@@ -593,33 +593,30 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     <div class="guide-topics">
       <div class="guide-topics-column">
         <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Clear the three Starter tracks to unlock more campaigns. Medals unlock themed cosmetics.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><span>Open Campaign</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
-        <div class="guide-topic-card">
-          <details data-guide-start-collapsed>
+        <div class="guide-topic-card guide-multiplayer-card">
+          <details>
             <summary>Play with a friend</summary>
-            <ol>
-              <li>Open <strong>Multiplayer</strong>. Create a private room for <strong>2–4 players</strong> and share its invite link, or open a link from a friend and confirm your nickname.</li>
-              <li>Pick <strong>Free-for-All</strong> or <strong>Campaign Co-op</strong>. Each player chooses their own difficulty.</li>
-              <li>Select <strong>Ready up</strong>. If the host readies up last, the match starts automatically. Otherwise, the host selects <strong>Start game</strong> once everyone is ready.</li>
+            <ol class="guide-multiplayer-steps">
+              <li>Host a <strong>2–4-player room</strong> or join via an invite link.</li>
+              <li>Pick a mode and set your difficulty.</li>
+              <li><strong>Ready up</strong>. The host can start once everyone is ready.</li>
             </ol>
             <button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-            <details data-guide-start-collapsed>
-              <summary>Invites and lobby settings</summary>
-              <ul>
-                <li><strong>Can’t join?</strong> Paste the full URL under <strong>Invite link</strong>, or use <strong>Retry join</strong> after a failed connection. Ask the host for a fresh link if it expired. Update the game if the lobby shows a version warning.</li>
-                <li><strong>Host controls:</strong> The crown marks the host. Use the three-dot menu to grant song access or transfer control. The original host must stay connected after a transfer.</li>
-                <li><strong>Your screen and audio:</strong> <strong>Your playfield</strong> changes how every lane looks on your screen. The dogs switch, <strong>Lobby volume</strong>, and <strong>Mute lobby music</strong> affect only you. Dogs dance on good hits by default; your device’s reduced-motion preference keeps them still.</li>
-              </ul>
-            </details>
-            <details data-guide-start-collapsed>
-              <summary>Free-for-All playlists and imports</summary>
-              <p>The host and guests with song access can search the library and add tracks with <strong>+</strong>, double-click, or drag and drop. Drag tracks to reorder them. The host can remove any track; guests can remove their own.</p>
-              <p>Drop in an audio file or map, or use <strong>Generate Track</strong> to pick a file or paste a supported YouTube or SoundCloud link with WuffBridge. Players missing the audio or charts can accept the download before readying up. Generated and downloaded tracks stay in your local library.</p>
-            </details>
-            <details data-guide-start-collapsed>
-              <summary>Campaign Co-op, results, and replays</summary>
-              <p>Everyone chooses a profile. The host selects a stage everyone has unlocked. To save progress for the team, everyone must finish and average at least <strong>75% accuracy</strong>. If you fall short, use <strong>Ready to retry</strong>.</p>
-              <p>The scoreboard shows player stats and awards in both modes. Co-op also shows the team score and average accuracy.</p>
-              <p>Open <strong>History → Watch replay</strong> to see every player’s playfield. On a saved replay, use <strong>Export video</strong> and select a <strong>Background</strong> MP4 or WebM option if your browser supports it. Keep WuffBeat open while you switch tabs; use the real-time option if background export is unavailable.</p>
+            <details class="guide-multiplayer-extra" data-guide-start-collapsed>
+              <summary>More details</summary>
+              <dl class="guide-multiplayer-reference">
+                <dt>Join &amp; start</dt>
+                <dd>Paste the full invite URL if it doesn’t open the room. If the host readies up last, the match starts automatically; otherwise the host selects <strong>Start game</strong>.</dd>
+                <dt>Free-for-All</dt>
+                <dd>Hosts and guests with song access can queue, reorder, and import tracks. Players without the song can accept a download in the room.</dd>
+                <dt>Campaign Co-op</dt>
+                <dd>Choose profiles and a stage everyone has unlocked. Everyone must finish and the team must average <strong>75% accuracy</strong> to clear.</dd>
+                <dt>Playfield &amp; audio</dt>
+                <dd>Your playfield, Stage Dogs, and lobby music settings affect only your screen or audio. Dogs dance on good hits by default unless reduced motion is enabled.</dd>
+                <dt>Replays &amp; export</dt>
+                <dd>In <strong>History</strong>, watch any saved room replay or choose <strong>Export video → Background</strong> where supported. Keep WuffBeat open if you switch tabs.</dd>
+              </dl>
+              <p><a href="https://github.com/w0uFF/AutoChartGenerator4K/blob/main/MULTIPLAYER.md">Read the full multiplayer guide</a></p>
             </details>
           </details>
         </div>
@@ -635,7 +632,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.25 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.26 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -660,13 +657,23 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=36d67ccbe02c02f5"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=286230695f0b9d7c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+#playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
+#playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
+#playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}
+#playerGuideView .guide-multiplayer-extra>summary{display:list-item!important;width:fit-content;max-width:100%;margin:0;padding:.28rem .15rem!important;background:none!important;border:0!important;box-shadow:none!important;color:inherit;font-size:.86rem;font-weight:650;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+#playerGuideView .guide-multiplayer-extra>summary::before{content:none!important}
+#playerGuideView .guide-multiplayer-extra>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#playerGuideView .guide-multiplayer-reference{margin:.65rem 0 0;padding-inline-start:.6rem;border-inline-start:1px solid currentColor}
+#playerGuideView .guide-multiplayer-reference dt{font-weight:750}
+#playerGuideView .guide-multiplayer-reference dd{margin:0 0 .6rem}
+#playerGuideView .guide-multiplayer-extra>p{margin:.65rem 0}
 #backgroundVideoExport:not([hidden]){position:fixed;inset:0;z-index:2147483640;display:grid;place-items:center;padding:1rem;background:#151315;color:#f5e8dd}
 #backgroundVideoExport>div{width:min(100%,32rem);padding:clamp(1rem,5vw,2rem);background:#241c1c;border:1px solid #6f5045;border-radius:1rem}
 #backgroundVideoExport progress{display:block;width:100%;margin:1rem 0;accent-color:#eab886}
 </style><section id="backgroundVideoExport" hidden aria-labelledby="backgroundVideoTitle"><div>
 <span class="eyebrow">LOCAL VIDEO EXPORT</span><h2 id="backgroundVideoTitle">Rendering your replay</h2>
-<p>You can switch tabs. Keep WuffBeat open until your video is ready.</p>
+<p>Keep this tab open until your video is ready. You can stay here or switch to another tab.</p>
 <progress id="backgroundVideoProgress" value="0" max="1" aria-label="Export progress"></progress>
 <p id="backgroundVideoStatus" role="status">Preparing replay…</p>
 <button type="button" class="secondary" id="cancelBackgroundVideo">Cancel export</button>
