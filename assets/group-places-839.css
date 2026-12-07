@@ -1,0 +1,81 @@
+#groupSpectatorsTitle {
+  margin:.72rem 0 .28rem;
+  color:#cad7e2;
+  font-size:.84rem;
+  font-weight:750;
+}
+#groupBetaRoster,#groupBetaSpectators {margin:0;padding:0;list-style:none;}
+#groupBetaSpectators {display:grid;gap:.22rem;}
+#groupBetaRoster .group-place-empty,#groupBetaSpectators .group-place-empty {
+  display:block;
+  min-height:0;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.group-place-join {
+  display:block;
+  width:100%;
+  min-height:2rem;
+  padding:.33rem .56rem;
+  border:1px dashed #627587a0;
+  border-radius:.4rem;
+  color:#d5e0e9;
+  background:#101a2450;
+  text-align:left;
+  font:650 .76rem/1.2 system-ui,sans-serif;
+}
+.group-place-join:is(:hover,:focus-visible):not(:disabled) {
+  border-color:#c1d9e8;
+  color:#f4f9ff;
+  background:#233645;
+}
+#groupBetaSpectators > li:not(.group-place-empty) {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:.35rem;
+  padding:.3rem .55rem;
+  min-width:0;
+  border:1px solid #495d6d;
+  border-radius:.4rem;
+  background:#172531;
+}
+#groupBetaSpectators > li strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#groupBetaSpectators [data-player-ready] {margin-inline-start:auto;color:#bedce9;font-size:.73rem;}
+#groupPlaceSwap:not([hidden]) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.3rem;
+  margin:.42rem 0;
+  padding:.45rem;
+  border:1px solid #8a735a;
+  border-radius:.45rem;
+  background:#221d19;
+  color:#f6e5d1;
+  font-size:.8rem;
+}
+#groupPlaceSwap > span {flex:1 0 100%;}
+#groupPlaceSwap button {padding:.25rem .55rem;}
+#game #groupWatchFocus {
+  position:fixed;
+  z-index:12;
+  inset:.45rem max(.5rem,env(safe-area-inset-right)) auto auto;
+  display:flex;
+  align-items:center;
+  gap:.4rem;
+  padding:.16rem .24rem .16rem .5rem;
+  border:1px solid #647486;
+  border-radius:.45rem;
+  background:#151e2cf0;
+  color:#f3e8d8;
+  font:700 .8rem/1 system-ui,sans-serif;
+}
+#game #groupWatchFocus select {
+  max-width:min(38vw,16rem);
+  border:0;
+  padding:.3rem .4rem;
+  font:inherit;
+}
+#game[data-group-watch] #pause {display:none!important;}

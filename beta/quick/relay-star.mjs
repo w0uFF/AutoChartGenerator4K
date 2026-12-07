@@ -1,3 +1,4 @@
+import { ROOM_CAPACITY, isRoomPlace } from "../group/match/room-places.mjs?v=839";
 const CODE=/^[A-HJ-NP-Z2-9]{6}$/;
 const ID=/^[a-f0-9-]{36}$/;
 const nameOf=value=>typeof value==="string"?value.trim().slice(0,24)||"Player":"Player";
@@ -14,7 +15,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
     const id=crypto.randomUUID();
     let seat=null,nickname="",nicknameReady=null,code="",revision=0,peers=[],closed=false;
     let hostOffer=null, guestInvites=null, refreshWork=null, repairTimer=null;
-    const validInvites=value=>Array.isArray(value)&&value.length<=3&&value.every(code=>CODE.test(code))&&new Set(value).size===value.length;
+    const validInvites=value=>Array.isArray(value)&&value.length<ROOM_CAPACITY&&value.every(code=>CODE.test(code))&&new Set(value).size===value.length;
     const availableInvites=()=>[...slots.values()].filter(link=>!link.ready&&!link.removed&&!link.handshake).map(link=>link.code);
     const invites=()=>seat===0?availableInvites():guestInvites;
     const wave=() => onRoster({code,invites:invites(),seat,revision:++revision,peers:peers.map(p=>({...p}))});
@@ -66,9 +67,9 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
           control(link,"welcome",{seat:link.seat,peers,invites:availableInvites()});
           fanout();onPeerState(link.seat,"open");
         }else if(role==="guest"&&m.quickGroup===1&&(m.op==="welcome"||m.op==="roster")){
-          if(!Array.isArray(m.peers)||m.peers.length>4||!m.peers.every(p=>Number.isInteger(p?.seat)&&p.seat>=0&&p.seat<=3&&ID.test(p.id))||
+          if(!Array.isArray(m.peers)||m.peers.length>ROOM_CAPACITY||!m.peers.every(p=>isRoomPlace(p?.seat)&&ID.test(p.id))||
             !m.peers.some(p=>p.seat===0)||new Set(m.peers.map(p=>p.seat)).size!==m.peers.length)return;
-          if(m.op==="welcome"&&!link.ready&&[1,2,3].includes(m.seat)&&m.peers.some(p=>p.id===id&&p.seat===m.seat)){
+          if(m.op==="welcome"&&!link.ready&&isRoomPlace(m.seat)&&m.seat!==0&&m.peers.some(p=>p.id===id&&p.seat===m.seat)){
             seat=m.seat;link.ready=true;peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();onPeerState(0,"open");
           }else if(link.ready&&m.peers.some(p=>p.id===id&&p.seat===seat)){peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();}
         }else if(link.ready&&m.protocol==="wuffbeat-group-1")onData(role==="host"?link.seat:0,m);
@@ -133,7 +134,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       if(refreshWork)return refreshWork;
       refreshWork=(async()=>{
         let refreshed=0,lastError=null;
-        for(let i=1;i<=3&&!closed;i++){
+        for(let i=1;i<ROOM_CAPACITY&&!closed;i++){
           const previous=slots.get(i);
           if(previous&&!previous.removed){
             if(!force||previous.ready||previous.handshake||previous.channel)continue;
@@ -175,7 +176,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       async join(input,name,confirmNickname=null){
         if(closed||seat!==null)throw Error("Close the current room first.");
         const invites=String(input??"").trim().toUpperCase().split(" / ");
-        if(invites.length>3||new Set(invites).size!==invites.length||!invites.every(value=>CODE.test(value)))throw Error("This invitation is invalid.");
+        if(invites.length>=ROOM_CAPACITY||new Set(invites).size!==invites.length||!invites.every(value=>CODE.test(value)))throw Error("This invitation is invalid.");
         nickname=nameOf(name);nicknameReady=confirmNickname;
         for(const invite of invites){
           let response;

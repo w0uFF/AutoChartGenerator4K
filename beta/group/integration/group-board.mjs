@@ -4,13 +4,13 @@ const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog}) {
-  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 2 || roster.length > 4)
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog}) {
+  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
 
   const members = roster.map((member, index) => ({...member, groupSeat: seatKey(member, index)})).sort((a,b) => a.groupSeat - b.groupSeat);
-  const local = members.find(member => member.groupSeat === seat);
+  let local = members.find(member => member.groupSeat === seat);
   if (!local || members.some((member, i) => !Number.isInteger(member.groupSeat) || member.groupSeat < 0 ||
       (i > 0 && member.groupSeat === members[i-1].groupSeat)))
     throw new TypeError("Expected distinct nonnegative group seats");
@@ -63,15 +63,16 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   }
   gameRoot.setAttribute("data-group-board", "");
   gameRoot.dataset.groupPlayers = String(members.length);
+  if(observer){gameRoot.setAttribute("data-group-watch","");localSlot.hidden=true;}
   const strip = element("div", "wb-group-dog-strip");
   strip.setAttribute("aria-hidden", "true");
   layout.append(strip);
   try {
     for (const member of members) {
-      const currentSeat = member.groupSeat, own = member === local, name = labelFor(member, currentSeat);
+      const currentSeat = member.groupSeat, own = !observer && member === local, name = labelFor(member, currentSeat);
       const root = element("section", "wb-group-rail");
       root.dataset.groupSeat = String(currentSeat);
-      root.dataset.groupLocal = String(own);
+      root.dataset.groupLocal = String(member === local);
       root.setAttribute("aria-label", `Player ${currentSeat + 1}: ${name}`);
       const header = element("div", "wb-group-track-head");
       const identity = element("span", "wb-group-track-id");
@@ -175,6 +176,15 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       }
     }
   }
+  function setFocus(seat){
+    if(!observer||ended)return false;
+    const target=members.find(member=>member.groupSeat===seat);
+    if(!target)return false;
+    local=target;
+    for(const [key,row] of rails)row.root.dataset.groupLocal=String(key===seat);
+    refresh();
+    return true;
+  }
   function setPreferences(next = {}) {
     if ("direction" in next) mode = next.direction;
     if ("dogs" in next) companions = next.dogs;
@@ -240,8 +250,9 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     strip.remove();
     layout.style.removeProperty("--wb-group-height");
     for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement"]) gameRoot.removeAttribute(attr);
+    if(observer){gameRoot.removeAttribute("data-group-watch");localSlot.hidden=false;}
     aliases.clear();
     rails.clear();
   }
-  return {update,draw,destroy,refresh,setPreferences,setConnected};
+  return {update,draw,destroy,refresh,setPreferences,setConnected,setFocus};
 }

@@ -265,6 +265,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <link rel="stylesheet" href="assets/play-hud-835.css?v=835">
 <link rel="stylesheet" href="assets/group-clarity-836.css?v=836">
 <link rel="stylesheet" href="assets/shared-stage-838.css?v=838">
+<link rel="stylesheet" href="assets/group-places-839.css?v=839">
 </head><body>
 <header><a class="brand" href="#" id="home" aria-label="Main menu"><img class="brand-mark" src="assets/wuffbeat/dog-mark-664.png" width="36" height="36" alt="" draggable="false"><span class="brand-fallback">WUFF<span class="accent">BEAT</span><small>RHYTHM LAB</small></span><img class="brand-wordmark" src="assets/wuffbeat/nav-wordmarks/wuffbeat-rhythm-lab.webp" alt="" draggable="false" hidden></a><nav id="nav" aria-label="Quick navigation"><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Campaign" data-tab="campaign" data-ui-hover><span class="nav-label">Campaign</span><img src="assets/wuffbeat/nav-wordmarks/campaign-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Free Play" data-tab="free" data-party-solo data-ui-hover><span class="nav-label">Free Play</span><img src="assets/wuffbeat/nav-wordmarks/free-play-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="History" data-tab="scores" data-ui-hover><span class="nav-label">History</span><img src="assets/wuffbeat/nav-wordmarks/history-569.webp" alt="" draggable="false" hidden></button></div><div class="quick-nav-row"><button class="nav-tile" type="button" aria-label="Studio" id="navStudio" data-tab="studio" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Studio</span><img src="assets/wuffbeat/nav-wordmarks/studio-569.webp" alt="" draggable="false" hidden></button><button class="nav-tile multiplayer-nav" type="button" aria-label="Multiplayer" data-tab="multiplayer" data-ui-hover hidden><span class="nav-label">Multiplayer</span><img src="assets/wuffbeat/nav-wordmarks/multiplayer-611.webp" alt="" draggable="false" hidden></button><button class="nav-tile" type="button" aria-label="Options" id="settings" aria-haspopup="dialog" data-ui-hover><span class="nav-label">Options</span><img src="assets/wuffbeat/nav-wordmarks/options-569.webp" alt="" draggable="false" hidden></button></div></nav><div id="quickPreviewHost" data-shared-preview-host></div><span id="rendererStatus" hidden></span></header>
 <main id="menu"><section id="landingView" class="pf-landing" aria-labelledby="landingTitle">
@@ -370,6 +371,9 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
         <section class="lobby-party-card lobby-card" aria-labelledby="groupPlayersTitle">
           <div class="lobby-card-heading group-players-heading"><div><small>PRIVATE ROOM</small><h2 id="groupPlayersTitle">Players (1/4)</h2></div><div class="lobby-action-row"><button type="button" class="secondary" id="groupBetaLeave">Leave room</button></div></div>
           <ul id="groupBetaRoster" aria-label="Room players"></ul>
+          <h4 id="groupSpectatorsTitle">Spectators (0/2)</h4>
+          <ul id="groupBetaSpectators" aria-label="Room spectators"></ul>
+          <div id="groupPlaceSwap" role="status" hidden></div>
           <aside id="groupVersionWarning" class="group-version-warning" aria-label="Game version warning" hidden><strong>Game version warning</strong><p id="groupOlderBuilds" role="status"></p><button id="groupVersionReload" type="button" class="secondary" hidden>Leave room and update</button></aside>
           <label class="group-dogs-toggle"><span>Show dogs on my screen</span><input id="groupBetaShowDogs" type="checkbox" role="switch" checked><span class="group-dogs-knob" aria-hidden="true"></span></label>
           <div class="group-ready-actions"><button type="button" class="primary" id="groupBetaReady" aria-pressed="false" aria-describedby="groupReadyHelp" disabled>Ready up</button></div>
@@ -630,9 +634,9 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
           <details>
             <summary>Play with a friend</summary>
             <ol class="guide-multiplayer-steps">
-              <li>Host a <strong>2–4-player room</strong> or join via an invite link.</li>
-              <li>Pick a mode and set your difficulty.</li>
-              <li><strong>Ready up</strong>. The host or a co-host can start once everyone is ready.</li>
+              <li>Host or join via one invite link. A room has <strong>four player slots</strong> and <strong>two spectator slots</strong>.</li>
+              <li>Pick a mode and difficulty to play, or choose an open <strong>Spectator</strong> slot to watch.</li>
+              <li><strong>Ready up</strong>. The host or a co-host can start once all players are ready.</li>
             </ol>
             <button class="secondary guide-topic-jump" type="button" aria-label="Open Multiplayer" title="Open Multiplayer" data-guide-jump="multiplayer"><span>Open Multiplayer</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             <details class="guide-multiplayer-extra" data-guide-start-collapsed>
@@ -640,6 +644,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
               <dl class="guide-multiplayer-reference">
                 <dt>Join &amp; start</dt>
                 <dd>Paste the full invite URL if it doesn’t open the room. If the host readies up last, the match starts automatically; otherwise the host or a co-host selects <strong>Start game</strong>.</dd>
+                <dt>Move or swap places</dt><dd>Select any open place between rounds. For an occupied place, open the player’s <strong>⋯</strong> menu and choose <strong>Request swap</strong>. The other person must accept. Spectators can change the player they follow while the round is playing.</dd>
                 <dt>Free-for-All</dt>
                 <dd>Hosts and guests with song access can queue, reorder, and import tracks. Players without the song can accept a download in the room.</dd>
                 <dt>Co-host permissions</dt>
@@ -667,7 +672,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.38 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.39 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -692,7 +697,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=4ff1c93fea8bb37c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=1e06b16f8233b9ca"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}

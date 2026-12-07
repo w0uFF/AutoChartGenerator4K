@@ -1,7 +1,8 @@
-import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=815";
+import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room-places.mjs?v=839";
+import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=836";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=839";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -60,7 +61,7 @@ export function mountGroupBeta(bridge){
   }
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
   const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.6}):null;
-  const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+  const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,4}$/;
   let shared="", sharedCodes="", confirmNickname=null, retryInvite=false, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null, priorCoHost=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
   function tellEntry(message){
@@ -562,7 +563,7 @@ export function mountGroupBeta(bridge){
     if(stagePicker.value&&!coordinator?.editQueue("add",stagePicker.value))emit("Choose a stage unlocked by everyone.");
   };
   function paintCampaign(view,own,canControlLobby){
-    const isCoop=view.mode==="coop", activeRoom=view.phase==="lobby";
+    const isCoop=view.mode==="coop", activeRoom=view.phase==="lobby", watching=own&&!isPlayerPlace(own.place);
     modeBar.dataset.mode=isCoop?"coop":"ffa";
     ffa.setAttribute("aria-pressed",String(!isCoop));coop.setAttribute("aria-pressed",String(isCoop));
     for(const button of [ffa,coop])button.disabled=!canControlLobby||!activeRoom;
@@ -572,11 +573,11 @@ export function mountGroupBeta(bridge){
     if(shownMode!==view.mode){
       shownMode=view.mode;
       selectedProfile=null;
-      if(isCoop)queueMicrotask(()=>{if(lastView?.mode==="coop"&&!selectedProfile)pickProfile();});
+      if(isCoop&&!watching)queueMicrotask(()=>{if(lastView?.mode==="coop"&&!selectedProfile)pickProfile();});
       else bridge.closeProfile?.();
     }
     if(!isCoop)return;
-    const available=view.members.filter(p=>p.connected);
+    const available=view.members.filter(p=>p.connected&&isPlayerPlace(p.place));
     const allProfiles=available.every(p=>Array.isArray(p.unlockedStages));
     const stages=allProfiles?bridge.listStages().filter(t=>available.every(p=>p.unlockedStages.includes(t.id))):[];
     const key=stages.map(t=>t.id).join("|");
@@ -587,9 +588,10 @@ export function mountGroupBeta(bridge){
     stagePicker.value=stages.some(t=>t.id===view.track)?view.track:"";
     stagePicker.disabled=!canControlLobby||!activeRoom||!stages.length;
     stagePicker.parentElement.hidden=!canControlLobby;
-    profileButton.disabled=!activeRoom;
+    profileButton.hidden=Boolean(watching);
+    profileButton.disabled=!activeRoom||Boolean(watching);
     profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
-    el("groupCampaignProfileName").textContent=selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
+    el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
     el("groupCampaignHelp").textContent=view.teamScoring!==true?"Ask the room creator to refresh for the new team scoring.":!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile. Make sure everyone has refreshed.":
       !stages.length?"No stages are unlocked by everyone. Try an earlier profile.":view.track&&!stages.some(t=>t.id===view.track)?"That stage is locked for someone. A host or co-host can choose another stage.":
       canControlLobby?"Only stages unlocked by everyone are listed. Clear with 75% team accuracy.":"The host or a co-host chooses a shared stage. Clear with 75% team accuracy.";
@@ -620,6 +622,7 @@ export function mountGroupBeta(bridge){
     for(const row of view.queue??[])if(queuedSources.has(row.id))queuedSources.get(row.id).seen=true;
     const track=resolveTrack(view.track), rows=view.members??roster;
     const own=rows.find(p=>p.seat===seat);
+    const playing=rows.filter(p=>isPlayerPlace(p.place)), watching=Boolean(own&&!isPlayerPlace(own.place));
     if(own){
       const allowed=own.canPickSong===true, coHost=own.coHost===true;
       if(priorCoHost!==null&&coHost!==priorCoHost&&(view.hostSeat??0)!==seat){
@@ -648,7 +651,7 @@ export function mountGroupBeta(bridge){
     const choices=options.length?bridge.difficultyCards?.(track)??{}:{};
     const signature=JSON.stringify(options.map(id=>[id,choices[id]?.name]));
     selectedDifficulty=[localPick,own?.difficulty,preferredLobbyDifficulty(bridge.recentDifficulties?.()??[],options)].find(p=>options.includes(p))??"";
-    const canChoose=isLobby&&Boolean(own?.connected)&&!own?.ready&&!opening;
+    const canChoose=isLobby&&Boolean(own?.connected)&&!watching&&!own?.ready&&!opening;
     if(difficulty.dataset.options!==signature){
       difficulty.dataset.options=signature;
       if(legacyDifficulty)difficulty.replaceChildren(...options.map(id=>new Option(choices[id]?.name??id,id)));
@@ -706,11 +709,11 @@ export function mountGroupBeta(bridge){
     lastMemberCount=membersNow;
     const wrongVersion=paintVersionWarning(view);
     if(start)start.hidden=true;
-    const others=rows.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
-    const othersReady=rows.length>=2&&others.length===0;
-    const canReady=!wrongVersion&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
-    const canStart=!wrongVersion&&isLobby&&canControlLobby&&own?.ready&&othersReady;
-    const waitingOnOthers=isLobby&&canControlLobby&&own?.ready&&!othersReady;
+    const others=playing.filter(p=>p.seat!==seat&&(!p.connected||!p.ready));
+    const othersReady=rows.filter(p=>p.connected).length>=2&&playing.length>0&&others.length===0;
+    const canReady=!watching&&!wrongVersion&&isLobby&&options.length>0&&own?.connected&&!opening&&(!campaign||selectedProfile&&own?.unlockedStages?.includes(view.track));
+    const canStart=!wrongVersion&&isLobby&&canControlLobby&&(own?.ready||watching)&&othersReady;
+    const waitingOnOthers=isLobby&&canControlLobby&&(own?.ready||watching)&&!othersReady;
     const mayCancelReady=isLobby&&own?.connected&&own?.ready;
     if(cancelReady)cancelReady.hidden=!(mayCancelReady&&canControlLobby);
     if(autoStartRevision!==null&&(wrongVersion||!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
@@ -718,11 +721,11 @@ export function mountGroupBeta(bridge){
       autoStartRevision=null;
       queueMicrotask(()=>{
         if(lastView?.phase==="lobby"&&lastView.revision===view.revision&&lastView.hostSeat===seat&&
-          lastView.members.length>=2&&lastView.members.every(p=>p.connected&&p.ready))coordinator?.startRound();
+          lastView.members.filter(p=>p.connected).length>=2&&lastView.members.filter(p=>isPlayerPlace(p.place)).every(p=>p.connected&&p.ready))coordinator?.startRound();
       });
     }
     const label=mayCancelReady&&!canControlLobby?"Cancel ready":wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
-      view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":own?.ready?"Ready · Cancel":
+      view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":watching?"Spectating":own?.ready?"Ready · Cancel":
       opening&&options.length?"Getting ready…":isHost&&othersReady?"Ready & start":"Ready up";
     ready.disabled=waitingOnOthers||(!canStart&&!canReady&&!(mayCancelReady&&!canControlLobby));
     if(ready.textContent!==label)ready.textContent=label;
@@ -737,21 +740,50 @@ export function mountGroupBeta(bridge){
       readyHelp.textContent=campaign&&!selectedProfile?"Choose your Campaign profile first.":!options.length?difficultyPrompt:"Waiting for the room to be ready.";
     }
     const nextStep=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress.":
+      watching?"Watching this round. Choose a player slot to play instead.":
       campaign&&!selectedProfile?"Choose your Campaign profile to continue.":
       !track?difficultyPrompt:
       !own?.ready?"Pick a difficulty, then select Ready up in Players.":
       rows.length<2?"Invite a friend to start.":others.length?"Waiting for "+(others.length===1?"1 other player":others.length+" other players")+" to ready up.":
       canControlLobby?"Everyone is ready. Select Start game.":rows.some(p=>p.coHost)?"Everyone is ready. Waiting for a host or co-host to start.":"Everyone is ready. Waiting for the host to start.";
     if(waiting.textContent!==nextStep)waiting.textContent=nextStep;
-    const countTitle=el("groupPlayersTitle"), countLabel="Players ("+rows.length+"/4)";
+    const countTitle=el("groupPlayersTitle"), countLabel="Players ("+playing.length+"/4)";
     if(countTitle&&countTitle.textContent!==countLabel)countTitle.textContent=countLabel;
-    const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,rows.map(({seat,id,name,connected,ready,canPickSong,coHost,unlockedStages})=>[seat,id,name,connected,ready,canPickSong,coHost,Boolean(unlockedStages)])]);
+    const audience=el("groupBetaSpectators"), audienceTitle=el("groupSpectatorsTitle"), swapBox=el("groupPlaceSwap");
+    if(audienceTitle)audienceTitle.textContent="Spectators ("+(rows.length-playing.length)+"/2)";
+    const mySwap=(view.swaps??[]).find(p=>p.from===own?.id||p.to===own?.id);
+    const rosterKey=JSON.stringify([view.hostSeat,view.mode,isLobby,mySwap,rows.map(({seat,id,place,name,connected,ready,canPickSong,coHost,unlockedStages})=>[seat,id,place,name,connected,ready,canPickSong,coHost,Boolean(unlockedStages)])]);
     if(rosterKey===rosterPaint)return;
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
     rosterPaint=rosterKey;openPlayer=null;
     const showActionColumn=isHost&&isLobby&&rows.some(player=>player.connected&&player.seat!==seat);
-    rosterList.replaceChildren(...rows.map(p=>{
+    if(swapBox){
+      swapBox.replaceChildren();
+      swapBox.hidden=!mySwap;
+      if(mySwap){
+        const incoming=mySwap.to===own?.id;
+        const other=rows.find(p=>p.id===(incoming?mySwap.from:mySwap.to));
+        const msg=document.createElement("span");msg.textContent=incoming?(other?.name??"Player")+" wants to swap places.":"Waiting for "+(other?.name??"the other player")+" to reply…";
+        swapBox.append(msg);
+        for(const [text,accept] of incoming?[["Accept",true],["Decline",false]]:[["Cancel",false]]){
+          const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=text;
+          button.onclick=()=>{if(!coordinator?.answerSwap(mySwap.id,accept))emit("That swap is no longer available.");};
+          swapBox.append(button);
+        }
+      }
+    }
+    function renderPlace(place){
+      const p=rows.find(row=>row.place===place);
+      const numbered=isPlayerPlace(place)?"Player "+(place+1):"Spectator "+(place-PLAYER_PLACES+1);
+      if(!p){
+        const empty=document.createElement("li"), button=document.createElement("button");
+        empty.className="group-place-empty";button.type="button";button.className="group-place-join";
+        button.textContent=isPlayerPlace(place)?"Join "+numbered:"Watch from "+numbered;
+        button.disabled=!isLobby||!own?.connected||Boolean(mySwap);
+        button.onclick=()=>{if(!coordinator?.choosePlace(place))emit("That place is no longer available.");};
+        empty.append(button);return empty;
+      }
       const li=document.createElement("li"), label=document.createElement("strong"), badge=document.createElement("small");
       const host=(view.hostSeat??0)===p.seat;
       label.title=p.coHost?"Co-host: "+p.name:p.name;
@@ -771,12 +803,14 @@ export function mountGroupBeta(bridge){
         role.style.fontSize=".76em";
         label.append(role);
       }
+      li.dataset.roomPlace=numbered;
+      label.setAttribute("aria-label",numbered+": "+p.name);
       label.append(p.name+(p.seat===seat?" (you)":""));
-      badge.textContent=!p.connected?"Connecting":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
+      badge.textContent=!p.connected?"Connecting":!isPlayerPlace(place)?"Watching":p.ready?"Ready":view.mode==="coop"&&!p.unlockedStages?"Pick profile":"Not ready";
       badge.dataset.playerReady="";
-      badge.dataset.state=!p.connected?"connecting":p.ready?"ready":"not-ready";
+      badge.dataset.state=!p.connected?"connecting":!isPlayerPlace(place)?"watching":p.ready?"ready":"not-ready";
       li.append(label,badge);
-      if(isHost&&isLobby&&p.connected&&p.seat!==seat){
+      if(isLobby&&p.connected&&p.seat!==seat){
         const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
         detail.className="group-player-actions";detail.dataset.playerId=p.id;
         summary.textContent="⋯";summary.setAttribute("aria-label","Manage "+p.name);summary.title="Manage "+p.name;
@@ -794,9 +828,14 @@ export function mountGroupBeta(bridge){
           };
           menu.append(button);
         };
-        add(p.coHost?"revoke-cohost":"grant-cohost",p.coHost?"Revoke co-host permissions":"Grant co-host permissions");
-        if(view.mode!=="coop"&&!p.coHost)add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
-        if(p.seat!==0)add("kick","Kick from lobby");
+        const swap=document.createElement("button");swap.type="button";swap.textContent="Request swap";swap.disabled=Boolean(mySwap);
+        swap.onclick=()=>{detail.open=false;summary.focus();if(!coordinator?.choosePlace(place))emit("That swap is no longer available.");};
+        menu.append(swap);
+        if(isHost){
+          add(p.coHost?"revoke-cohost":"grant-cohost",p.coHost?"Revoke co-host permissions":"Grant co-host permissions");
+          if(view.mode!=="coop"&&!p.coHost)add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
+          if(p.seat!==0)add("kick","Kick from lobby");
+        }
         detail.append(summary,menu);li.append(detail);
         detail.addEventListener("toggle",()=>{
           if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
@@ -805,7 +844,9 @@ export function mountGroupBeta(bridge){
         if(reopen===p.id){detail.open=true;openPlayer=detail;}
       }
       return li;
-    }));
+    }
+    rosterList.replaceChildren(...Array.from({length:PLAYER_PLACES},(_,i)=>renderPlace(i)));
+    audience?.replaceChildren(...Array.from({length:ROOM_CAPACITY-PLAYER_PLACES},(_,i)=>renderPlace(i+PLAYER_PLACES)));
     if(focusedMenu)openPlayer?.querySelector("summary")?.focus();
   }
   document.addEventListener("click",event=>{if(openPlayer&&!openPlayer.contains(event.target))openPlayer.open=false;});
@@ -829,14 +870,14 @@ export function mountGroupBeta(bridge){
       url.hash=params.toString();
     }
     link.value=codes.length?url.href:"";
-    link.placeholder=view.members.length>=4?"Room full (4/4)":"Preparing the next free invite…";
+    link.placeholder=view.members.length>=ROOM_CAPACITY?"Room full (4 players + 2 spectators)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
-    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=4;
-    if(inviteHint)inviteHint.textContent=view.members.length>=4?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.length>=ROOM_CAPACITY;
+    if(inviteHint)inviteHint.textContent=view.members.length>=ROOM_CAPACITY?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
   }
   async function renewInvite(remote=seat){
     const view=lastView, round=epoch;
-    if(!view||view.phase!=="lobby"||view.hostSeat!==remote||view.members.length>=4)return;
+    if(!view||view.phase!=="lobby"||view.hostSeat!==remote||view.members.length>=ROOM_CAPACITY)return;
     if(seat!==0){
       if(!transport?.send(0,{protocol:"wuffbeat-group-1",op:"refresh-invite"}))emit("Could not request an invite refresh.");
       else emit("Refreshing the invite…");
@@ -947,9 +988,10 @@ export function mountGroupBeta(bridge){
                   progress:snap=>coordinator?.reportProgress(snap),
                   result(value){bridge.waitForResults();coordinator?.reportResult(value);},
                   latest:()=>latestProgress,
+                  watchDone:()=>{if(token===epoch)bridge.waitForResults();},
                   leave:()=>void disconnect(),
                 });
-              }catch(e){if(token===epoch)await disconnect(e.message);}
+              }catch(e){if(token===epoch){if(round.spectating)emit(e.message);else await disconnect(e.message);}}
             },
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
             onResults(rows){
@@ -1116,7 +1158,9 @@ export function mountGroupBeta(bridge){
     const canControlLobby=controlsLobby(view);
     if(own.ready&&!canControlLobby){cancelOwnReady();return;}
     if(versionStatus(view).older.length)return;
-    const othersReady=view.members.length>=2&&view.members.every(p=>p.seat===seat||p.connected&&p.ready);
+    const active=view.members.filter(p=>isPlayerPlace(p.place));
+    const othersReady=view.members.filter(p=>p.connected).length>=2&&active.length>0&&active.every(p=>p.seat===seat||p.connected&&p.ready);
+    if(!isPlayerPlace(own.place)){if(canControlLobby&&othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");return;}
     if(own.ready){
       if(canControlLobby){
         if(othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");
@@ -1128,7 +1172,7 @@ export function mountGroupBeta(bridge){
     opening=true;paint();
     try{
       await bridge.prepare(resolveTrack(view.track),selected);
-      if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true)){
+      if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true,bridge.watchLook?.())){
         autoStartRevision=null;emit("The room changed. Ready up again.");
       }
     }catch(error){if(token===epoch){autoStartRevision=null;emit(error.message);}}

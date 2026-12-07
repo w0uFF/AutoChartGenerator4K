@@ -1,4 +1,4 @@
-const roomCode = /^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,2}$/;
+const roomCode = /^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,4}$/;
 
 export const cleanInviteHost = value => [...String(value ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").trim()].slice(0, 24).join("");
 

@@ -20,7 +20,7 @@ function seed(offsets=[0,130,-210,480]){
   getTrack:id=>id==="test"?{charts,duration:20}:null,
   send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
   onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows})}));
- const members=roster.slice(0,players.length);
+ const members=Array.from({length:players.length},(_,seat)=>roster[seat]??{seat,id:"player-"+seat,name:"Player "+seat});
  players.forEach(p=>p.roster(members));
  for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
  advance(100);
@@ -332,5 +332,48 @@ test("co-host grant does not survive connection close or a replaced roster ident
  p[0].receive(1,{protocol:"wuffbeat-group-1",op:"manage",action:"grant-cohost",target:2,id:roster[2].id});
  assert.equal(p[0].getState().members[2].coHost,false);
  assert.equal(p[0].getState().members[1].coHost,false);
+ p.forEach(c=>c.close());
+});
+
+test("full room swaps with consent and spectators receive the round without affecting readiness or results",()=>{
+ const {players:p,starts,results,progress,advance}=seed([0,24,49,60,78,-30]);
+ assert.deepEqual(p[0].getState().members.map(x=>x.place),[0,1,2,3,4,5]);
+ assert.ok(p[5].choosePlace(2));advance(180);
+ let [ask]=p[0].getState().swaps;
+ assert.ok(ask && ask.from==="player-5" && ask.to==="player-2");
+ p[3].answerSwap(ask.id,true);advance(160);
+ assert.equal(p[0].getState().members[5].place,5);
+ p[2].answerSwap(ask.id,true);advance(180);
+ assert.equal(p[0].getState().members[5].place,2);
+ assert.equal(p[0].getState().members[2].place,5);
+ assert.equal(p[0].getState().swaps.length,0);
+ p[0].chooseTrack("test");advance(180);
+ assert.equal(p[2].setReady("hard",true),false);
+ for(const i of [0,1,3,5])assert.ok(p[i].setReady("hard",true));
+ advance(180);assert.ok(p[0].startRound());advance(800);
+ assert.equal(starts.length,6);assert.ok(starts.find(s=>s.seat===2).spectating);
+ assert.deepEqual(starts.find(s=>s.seat===4).roster.map(x=>x.seat),[0,1,5,3]);
+ assert.equal(p[4].reportProgress({score:101,accuracy:99,maxCombo:1,time:.45}),false);
+ assert.ok(p[5].reportProgress({score:101,accuracy:99,maxCombo:1,time:.45}));
+ advance(200);assert.ok(progress.some(v=>v.seat===2&&v.from===5));assert.ok(progress.some(v=>v.seat===4&&v.from===5));
+ advance(5000);
+ for(const i of [0,1,3,5])assert.ok(p[i].reportResult({score:90+i,accuracy:90,maxCombo:10}));
+ advance(400);assert.equal(results.length,6);assert.ok(results.every(x=>x.rows.length===4));
+ p.forEach(c=>c.close());
+});
+
+test("host can watch while one player plays without creating a host score",()=>{
+ const {players:p,starts,results,advance}=seed([0,49]);
+ assert.ok(p[0].choosePlace(4));
+ p[0].chooseTrack("test");advance(160);
+ p[1].setReady("normal",true);advance(160);
+ assert.ok(p[0].startRound());advance(800);
+ assert.equal(starts.length,2);
+ assert.equal(starts.find(s=>s.seat===0).spectating,true);
+ assert.equal(starts[0].roster[0].seat,1);
+ advance(4100);
+ assert.equal(p[0].reportResult({score:500,accuracy:99,maxCombo:10}),false);
+ assert.ok(p[1].reportResult({score:70,accuracy:77,maxCombo:10}));advance(350);
+ assert.equal(results.length,2);assert.ok(results.every(x=>x.rows.map(r=>r.seat).join()==="1"));
  p.forEach(c=>c.close());
 });

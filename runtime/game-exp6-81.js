@@ -1,6 +1,6 @@
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
-import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=780";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -27986,7 +27986,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const date = new Date(timestamp).toISOString();
   const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const roomMetadata = mode === "multiplayer" && ["ffa", "coop"].includes(raw.roomMode) &&
-    Number.isInteger(raw.playerCount) && raw.playerCount >= 2 && raw.playerCount <= 4 ?
+    Number.isInteger(raw.playerCount) && raw.playerCount >= 1 && raw.playerCount <= 4 ?
     { roomMode: raw.roomMode, playerCount: raw.playerCount } : {};
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
   const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
@@ -28549,7 +28549,7 @@ function replayModeLabel(run) {
   if(mode==="campaign")return "Campaign";
   if(mode==="multiplayer"){
     const label=run?.roomMode==="coop"?"Campaign Co-op":run?.roomMode==="ffa"?"Free-for-All":"Multiplayer";
-    const count=Number.isInteger(run?.playerCount) && run.playerCount>=2 && run.playerCount<=4 ? run.playerCount : !run?.roomMode?2:null;
+    const count=Number.isInteger(run?.playerCount) && run.playerCount>=1 && run.playerCount<=4 ? run.playerCount : !run?.roomMode?2:null;
     return label+(count?" ("+count+" Players)":"");
   }
   return "Replay";
@@ -34417,7 +34417,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=838", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=839", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35120,11 +35120,11 @@ async function startStoredReplay(run, videoFormat, prepared) {
     const entry = prepared?.entry ?? (sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id));
     if (!entry || chartFingerprint(entry.chart) !== run.fingerprint) throw Error("This replay is no longer available on this device.");
     if (run.roomMode) {
-      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=825");
+      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=839");
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=838");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=839");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37198,7 +37198,7 @@ async function start(options2 = {}) {
     applyReplayPreset($("game"), replayPreset);
     playfieldPosition.set(appearance.playfieldPosition);
     applyGameDirection(appearance.direction);
-    const stageRenderer = offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
+    const stageRenderer = group?.spectating || offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     const perfParam = new URLSearchParams(location.search);
     const frameBudget = mobileRender ? mobileFrameBudget(perfParam.get("perf") === "low") : null;
@@ -37276,7 +37276,7 @@ async function start(options2 = {}) {
     paintSoloLife(game.life ?? game.replayDogHealth);
     game.controllerBindings = store.settings.gamepadBindings;
     setGameplayBackground(backgroundArt);
-    game.gamepad = replay ? null : createGamepadLaneInput(game.controllerBindings, { onPress: gameplayGamepadPress, onRelease: release });
+    game.gamepad = replay || group?.spectating ? null : createGamepadLaneInput(game.controllerBindings, { onPress: gameplayGamepadPress, onRelease: release });
     game.gamepad?.waitForNeutral();
     $("game").toggleAttribute("data-online", Boolean(online || replay?.opponent));
     if (online) $("game").dataset.onlineSeat = online.seat === "guest" ? "guest" : "host";
@@ -37680,6 +37680,7 @@ function syncPerformanceReadout(g) {
   if (show) paintPerformanceReadout(g, element);
 }
 function publishGroupFrame(g, now, t, stamp = performance.now(), final = false) {
+  if(g.group.spectating)return;
   if (stamp - g.group.lastReport < (final ? 40 : 125)) return;
   g.group.lastReport=stamp;
   const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
@@ -37722,7 +37723,7 @@ function frame() {
   const replayIntro = Boolean(g.replay && now < 0);
   if (g.queue) {
     if (!replayIntro) g.queue.advance(g.engine, t);
-  } else {
+  } else if(!g.group?.spectating) {
     const events = g.engine.events.length;
     g.engine.advance(t);
     if (g.engine.events.length > events) g.recorder.record("advance", t);
@@ -37752,7 +37753,7 @@ function frame() {
     const readout = $("mobilePerfReadout");
     if (!readout.hidden) paintPerformanceReadout(g, readout);
   }
-  g.stage.draw(g.engine.notes, playfieldTime(g, now), g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
+  if(!g.group?.spectating)g.stage.draw(g.engine.notes, playfieldTime(g, now), g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
   const displayTime = g.countdownLead ?? 10;
   const count2 = now < 0 ? -now > displayTime * g.countdownStep + .025 ? "" : String(Math.min(displayTime, Math.ceil(-now / g.countdownStep))) :
     now < (g.countdownGoUntil ?? .55) ? "GO" : "";
@@ -37840,7 +37841,7 @@ function frame() {
 }
 function hit(l, source2) {
   const g = game;
-  if (!g?.started || g.dogPlacement || g.ended || g.replay || g.liveMenuOpen) return;
+  if (!g?.started || g.dogPlacement || g.ended || g.replay || g.liveMenuOpen || g.group?.spectating) return;
   if (activeController && (isBindableKey(source2) || typeof source2 === "number")) setActiveController(null);
   const lane = g.inputs[l], first = !lane.size;
   if (lane.has(source2)) return;
@@ -38356,6 +38357,9 @@ function playSoloHpFall(g, dog) {
 function finish() {
   const g = game;
   if (!g || g.ended) return;
+  if(g.group?.spectating){
+    g.ended=true;g.clock.pause();g.group.watchDone?.();return;
+  }
   if (g.failedReplayEnd == null) g.queue?.advance(g.engine, Infinity);
   const r = g.engine.result(g.failedReplayEnd == null), cleared = r.accuracy >= 75;
   if (g.life && g.engine.events.length) {
@@ -39518,9 +39522,21 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
       scope.pulses = 0;
       scope.lastReport = -Infinity;
     }
+    let watchLook=null;
+    const setLook=player=>{
+      if(!round.spectating)return;
+      watchLook=player?.look??null;
+      const direction=watchLook?.direction??scope.watcherDirection;
+      if(direction!==g.appearance.direction){
+        g.appearance={...g.appearance,direction};
+        applyGameDirection(direction);
+      }
+    };
+    scope.watcherDirection=g.appearance.direction;
+    setLook(round.roster.find(p=>p.seat===round.seat));
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
-      roster:round.roster,seat:round.seat,direction:g.appearance.direction,
+      roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
       dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,readLocalCombo:()=>g.engine.combo,
       readLocalRank:()=>gameLiveRank(g), paintLiveGrade,
       createPeerStage(root,member,dog){
@@ -39529,7 +39545,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
           onStageAppearance: snapshot=>dog?.appearance(snapshot),
           onStageHit:(time,grade)=>dog?.hit(time,grade),
           onStageMiss:(time,streak)=>dog?.miss(time,streak),
-          view:()=>({direction:g.appearance.direction,speed:g.liveScrollSpeed,inputOffset:g.prefs.offset,visualOffset:g.prefs.visualOffset,camera:g.appearance.perspectiveCamera})
+          view:()=>({direction:g.appearance.direction,speed:watchLook?.speed??g.liveScrollSpeed,inputOffset:watchLook?.offset??g.prefs.offset,visualOffset:watchLook?.visualOffset??g.prefs.visualOffset,camera:watchLook?.camera??g.appearance.perspectiveCamera})
         });
       },
       createPeerDog(sprite,member){
@@ -39564,7 +39580,22 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
       }
     });
     scope.board=board;
-    for(const [from,snapshot] of scope.latest?.() ?? [])if(snapshot && board.update(from,snapshot))scope.replayCapture?.add(from,snapshot,g.clock.now());
+    if(round.spectating){
+      const label=document.createElement("label"), pick=document.createElement("select"), caption=document.createElement("span");
+      label.id="groupWatchFocus";caption.textContent="Watching";pick.setAttribute("aria-label","Player to watch");
+      pick.append(...round.roster.map(player=>new Option(player.name,String(player.seat))));
+      pick.value=String(round.seat);
+      pick.onchange=()=>{
+        const focus=Number(pick.value);
+        setLook(round.roster.find(player=>player.seat===focus));
+        board.setPreferences({direction:g.appearance.direction});
+        board.setFocus(focus);
+      };
+      label.append(caption,pick);groupRoot.append(label);
+      const destroy=board.destroy;
+      board.destroy=()=>{label.remove();destroy();};
+    }
+    for(const [from,snapshot] of scope.latest?.() ?? [])if(snapshot && board.update(scope.wireToPlace?.get(from) ?? from,snapshot))scope.replayCapture?.add(scope.wireToPlace?.get(from) ?? from,snapshot,g.clock.now());
 }
 
 async function saveGroupRoundReplay(g, id, captured) {
@@ -39583,9 +39614,9 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=836");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=838");
-  const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=825");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=839");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=839");
+  const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
@@ -39915,6 +39946,8 @@ async function mountFourPlayerBeta() {
       return [chart?.duration>0?fmt(chart.duration):"",chart?.bpm>0?Math.round(chart.bpm)+" BPM est.":"",Number.isFinite(stars)?starsLabel(stars):"",track.official?"Built-in":"Imported"].filter(Boolean).join(" · ");
     },
     getTrack:groupTrack,canEnter:()=>!game&&!busy,
+    watchLook:()=>({direction:normalizeScrollDirection(store.settings.direction),speed:store.settings.speed,offset:store.settings.offset,
+      visualOffset:store.settings.visualOffset,camera:store.settings.perspectiveCamera}),
     nickname:()=>playerName(store.settings.nickname),
     async pack(track){
       const audio=await studioSourceFile(track);
@@ -39947,16 +39980,22 @@ async function mountFourPlayerBeta() {
     async begin(round, callbacks){
       if(game?.group&&game.ended)exitGame();
       if(game||busy)throw Error("Leave the current activity before starting the room match.");
-      if(round.mode==="coop"&&!profileSnapshot(callbacks.campaignProfile?.id)?.stages.includes(round.track))throw Error("That stage is locked on your Campaign profile.");
-      const track=callbacks.roomTrack??groupTrack(round.track), difficulty=round.roster.find(p=>p.seat===round.seat)?.difficulty;
-      if(!track?.charts[difficulty])throw Error("The group chart is unavailable. Refresh and rejoin the room.");
+      if(!round.spectating&&round.mode==="coop"&&!profileSnapshot(callbacks.campaignProfile?.id)?.stages.includes(round.track))throw Error("That stage is locked on your Campaign profile.");
+      const networkRound=round;
+      const wireToPlace=new Map(round.roster.map(row=>[row.seat,row.place??row.seat]));
+      const local=round.spectating?round.roster[0]:round.roster.find(p=>p.seat===round.seat);
+      if(!local)throw Error("No player is available to watch.");
+      round={...round,seat:wireToPlace.get(local.seat),roster:round.roster.map(row=>({...row,seat:wireToPlace.get(row.seat)}))};
+      const track=callbacks.roomTrack??groupTrack(round.track), difficulty=local.difficulty;
+      if(!track?.charts[difficulty])throw Error("Download the song before watching or playing this round.");
       if(tab!=="multiplayer")tabTo("multiplayer");
-      await start({track,difficulty,group:{...callbacks,...round,replayCapture:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard)}});
+      await start({track,difficulty,group:{...callbacks,...round,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard)}});
       if(!game?.group)throw Error("Could not start the group test.");
     },
     update(from,snapshot){
       const g = game;
-      if (g?.group?.board?.update(from,snapshot)) g.group.replayCapture.add(from,snapshot,g.clock.now());
+      const place=g?.group?.wireToPlace?.get(from)??from;
+      if (g?.group?.board?.update(place,snapshot)) g.group.replayCapture?.add(place,snapshot,g.clock.now());
     },
     waitForResults(){
       const g=game;
@@ -39968,7 +40007,10 @@ async function mountFourPlayerBeta() {
     results(rows,seat,number,{back}={}){
       const g=game;
       if(!g?.group)return;
-      const mine=rows.find(row=>row.seat===seat&&row.state==="finished"&&row.result);
+      if(g.group.spectating&&!g.ended){g.ended=true;g.clock.pause();}
+      const myPlace=g.group.spectating?-1:g.group.wireToPlace?.get(seat)??seat;
+      rows=rows.map(row=>({...row,seat:g.group.wireToPlace?.get(row.seat)??row.seat}));
+      const mine=rows.find(row=>row.seat===myPlace&&row.state==="finished"&&row.result);
       if(mine&&!g.group.personalRunSaved){
         g.group.personalRunSaved=true;
         const id=g.track.sourceId??g.track.id;
@@ -39994,7 +40036,7 @@ async function mountFourPlayerBeta() {
           g.group.progressSaved=true;
         }
       }
-      const retry=isCoop&&!passed;
+      const retry=isCoop&&!passed&&!g.group.spectating;
       const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
       const modeLabel=isCoop?"CAMPAIGN CO-OP":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
@@ -40013,7 +40055,7 @@ async function mountFourPlayerBeta() {
         const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
       }
       showResultTrack(g);
-      for(const row of scoreboard.players)appendRoundPlayer($("groupResultsRows"),row,seat,g.track,number);
+      for(const row of scoreboard.players)appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number);
     },
     abort(){
       if(game?.group){exitGame();tabTo("multiplayer");}

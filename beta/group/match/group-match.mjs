@@ -1,10 +1,11 @@
+import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
 import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";
 export const DIFFICULTIES = Object.freeze(["easy","normal","hard","expert"]);
 const LIMIT = 1_000_000;
 export const GROUP_QUEUE_LIMIT = 12;
 const finite = value => typeof value === "number" && Number.isFinite(value);
-const seatOk = seat => Number.isInteger(seat) && seat >= 0 && seat < 4;
+const seatOk = isRoomPlace;
 const mapIdOk = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(id);
 const hashOk = value => typeof value==="string"&&/^[a-f0-9]{64}$/.test(value);
 export function groupImportMeta(meta){
@@ -54,10 +55,10 @@ const resultOk = v => v && Number.isSafeInteger(v.score) && v.score >= 0 && v.sc
   finite(v.accuracy) && v.accuracy >= 0 && v.accuracy <= 100 && Number.isSafeInteger(v.maxCombo) && v.maxCombo >= 0 && v.maxCombo <= LIMIT &&
   (v.counts===undefined||countsOk(v.counts));
 const progressOk = v => v && resultOk(v) && finite(v.time) && v.time >= -10 && v.time < 36_000;
-const rosterOk = roster => Array.isArray(roster) && roster.length >= 1 && roster.length <= 4 && roster.every(item =>
+const rosterOk = (roster, round = false) => Array.isArray(roster) && roster.length >= 1 && roster.length <= (round ? PLAYER_PLACES : ROOM_CAPACITY) && roster.every(item =>
   item && seatOk(item.seat) && typeof item.id === "string" && item.id.length > 0 && item.id.length <= 96 &&
   typeof item.name === "string" && item.name.length <= 64
-) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && roster.some(item=>item.seat===0);
+) && new Set(roster.map(item=>item.seat)).size === roster.length && new Set(roster.map(item=>item.id)).size === roster.length && (round || roster.some(item=>item.seat===0));
 const snap = result => ({score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo});
 const finishSnap = result => ({...snap(result),...(countsOk(result.counts)&&{counts:Object.fromEntries(JUDGMENT_NAMES.map(name=>[name,result.counts[name]]))})});
 const boundedInt = (v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -74,6 +75,14 @@ function stageSnapshot(p){
     ...(finite(accuracy)&&accuracy>=0&&accuracy<=100?{accuracy}:{}),...(ids&&{appearance:ids}),
     ...(mapIdOk(stageDog)?{stageDog}:{}),...(effect&&{stageJudgment:effect}),...(boundedInt(missStreak,0,256)?{stageMissStreak:missStreak}:{}),...(boundedInt(stageMisses,0,LIMIT)?{stageMisses}:{})};
 }
+const watchDirection = new Set(["down","up","left","right","perspective"]);
+function watchView(value){
+  if(!value||!watchDirection.has(value.direction))return null;
+  const within=(n,min,max,base)=>finite(n)?Math.min(max,Math.max(min,n)):base;
+  return {direction:value.direction,speed:within(value.speed,.5,3,1.55),offset:within(value.offset,-250,250,0),
+    visualOffset:within(value.visualOffset,-250,250,0),
+    camera:{tilt:within(value.camera?.tilt,-100,200,80),depth:within(value.camera?.depth,-100,200,80),width:within(value.camera?.width,75,145,120)}};
+}
 function sanitizedProgress(value) {
   const stage = stageSnapshot(value.stage);
   return {...snap(value),time:value.time,...(stage&&{stage})};
@@ -86,6 +95,53 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
   let players = new Map(), pending = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   let view = null, hostSeat = 0;
+  let places = new Map(), swapSerial = 0;
+  const swaps = new Map();
+  const active = () => members.filter(p=>isPlayerPlace(places.get(p.id))).sort((a,b)=>places.get(a.id)-places.get(b.id));
+  const activeView = () => view?.members.filter(p=>isPlayerPlace(p.place)) ?? [];
+  const clearSwap = request => { timers.clearTimeout(request.timer); swaps.delete(request.id); };
+  const cancelSwaps = (...ids) => { for(const request of swaps.values())if(!ids.length||ids.includes(request.from)||ids.includes(request.to))clearSwap(request); };
+  const commitPlaces = (next, ...ids) => {
+    places=next;
+    for(const id of ids){const row=members.find(p=>p.id===id);if(row)players.delete(row.seat);}
+    cancelSwaps(...ids);
+    publish();
+  };
+  function choosePlaceFor(from, place){
+    if(!canAct(from)||!isRoomPlace(place))return false;
+    const member=members.find(p=>p.seat===from);
+    const fromPlace=places.get(member.id);
+    if(fromPlace===place||!isRoomPlace(fromPlace))return false;
+    const target=members.find(p=>places.get(p.id)===place);
+    if(!target){const next=moveRoomMember(places,member.id,place);if(!next)return false;commitPlaces(next,member.id);return true;}
+    if(target.seat!==0&&!channels.has(target.seat))return false;
+    if([...swaps.values()].some(p=>[p.from,p.to].some(id=>id===member.id||id===target.id)))return false;
+    const id=++swapSerial;
+    const timer=timers.setTimeout(()=>{if(swaps.delete(id))publish();},20000);
+    swaps.set(id,{id,from:member.id,to:target.id,fromPlace,toPlace:place,timer});
+    publish();
+    return true;
+  }
+  function answerSwapFor(from,id,accept){
+    const request=swaps.get(id);
+    if(!canAct(from)||!request||typeof accept!=="boolean")return false;
+    const member=members.find(p=>p.seat===from);
+    if(member.id!==request.to&&(accept||member.id!==request.from))return false;
+    if(!accept){clearSwap(request);publish();return true;}
+    const source=members.find(p=>p.id===request.from);
+    const next=source&&(source.seat===0||channels.has(source.seat))&&swapRoomMembers(places,request);
+    if(!next){clearSwap(request);publish();return false;}
+    commitPlaces(next,request.from,request.to);
+    return true;
+  }
+  function choosePlace(place){
+    if(host)return choosePlaceFor(seat,place);
+    return view?.phase==="lobby"&&isRoomPlace(place)&&wire(0,"choose-place",{place});
+  }
+  function answerSwap(id,accept){
+    if(host)return answerSwapFor(seat,id,accept);
+    return view?.phase==="lobby"&&Number.isSafeInteger(id)&&typeof accept==="boolean"&&wire(0,"answer-swap",{id,accept});
+  }
   const songEditors = new Set(), coHosts = new Map(), removed = new Set();
   const isCoHost=seat=>coHosts.has(seat)&&members.some(p=>p.seat===seat&&p.id===coHosts.get(seat));
   const controlsLobby=seat=>seat===hostSeat||isCoHost(seat);
@@ -99,7 +155,8 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
   const publish = () => {
     if (host) {
       view = { version:++lobbyVersion, revision, hostSeat, mode, teamScoring:true, track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
-        members:members.map(p=>({ ...p, build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:mayChooseSongs(p.seat), coHost:isCoHost(p.seat), connected:p.seat===0||channels.has(p.seat),
+        swaps:[...swaps.values()].map(({timer,...request})=>request),
+        members:members.map(p=>({ ...p, place:places.get(p.id), build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null}), canPickSong:mayChooseSongs(p.seat), coHost:isCoHost(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true })),
         phase:pending?"syncing":round?"playing":"lobby" };
       for(let to of channels) wire(to, "lobby", { view });
@@ -173,7 +230,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if(!canAct(from)||!mapIdOk(id)||!mayChooseSongs(from))return false;
     if(coop()){
       if(!controlsLobby(from)||action!=="add"||meta||!localTrack(id)||
-         !members.filter(p=>p.seat===0||channels.has(p.seat)).every(p=>stageAccess.get(p.seat)?.includes(id)))return false;
+         !active().filter(p=>p.seat===0||channels.has(p.seat)).every(p=>stageAccess.get(p.seat)?.includes(id)))return false;
       const chosen=localTrack(id);
       queue=[{id,title:String(chosen.title??id).slice(0,120),owner:from}];
       applyQueue();
@@ -234,7 +291,10 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       channels.delete(target);
       players.delete(target);
       songEditors.delete(target);coHosts.delete(target);
+      const departing=members.find(p=>p.seat===target);
+      if(departing)cancelSwaps(departing.id);
       members=members.filter(p=>p.seat!==target);
+      places=reconcileRoomPlaces(members,places);
       onKick(target);
       dropImports(target);
     }else return false;
@@ -246,31 +306,30 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if(view?.phase!=="lobby"||view.hostSeat!==seat||!row)return false;
     return host?applyManage(seat,action,target,row.id):wire(0,"manage",{action,target,id:row.id});
   }
-  function installReady(from, difficulty, ready, against){
+  function installReady(from, difficulty, ready, against, look){
     if (!host || !track || pending || round || revision!==against || !track.levels.includes(difficulty) ||
-      !members.some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean" ||
+      !active().some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean" ||
       ready&&!canPlay(from)) return false;
-    players.set(from,{difficulty,ready});
+    players.set(from,{difficulty,ready,look:ready?watchView(look):null});
     publish();
     return true;
   }
-  function setReady(difficulty, ready) {
+  function setReady(difficulty, ready, look) {
     if(closed || typeof ready!=="boolean")return false;
-    if(host)return installReady(seat,difficulty,ready,revision);
-    if(!channels.has(0)||view?.phase!=="lobby"||!localTrack(view.track)?.levels.includes(difficulty))return false;
-    return wire(0,"ready",{revision:view.revision,difficulty,ready});
+    if(host)return installReady(seat,difficulty,ready,revision,look);
+    if(!channels.has(0)||view?.phase!=="lobby"||!activeView().some(p=>p.seat===seat)||!localTrack(view.track)?.levels.includes(difficulty))return false;
+    return wire(0,"ready",{revision:view.revision,difficulty,ready,look:watchView(look)});
   }
   function launch(sync){
     if(pending!==sync)return;
     const timing=localTrack(track.id)?.charts?.[track.levels[0]]?.bpm;
     const step=countdownStep(timing);
     const deadline=clock()+Math.max(3500,step*3000+850);
-    const roster=sync.roster.map(p=>({...p,difficulty:players.get(p.seat).difficulty}));
-    for(const entry of roster){
-      if(entry.seat===0)continue;
-      const best=[...sync.guests.get(entry.seat).samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
-      const offset=best[Math.floor(best.length/2)].offset;
-      wire(entry.seat,"start",{id:sync.id,revision,track:track.id,mode,roster,deadline:deadline+offset,countdownStep:step});
+    const roster=sync.roster.map(p=>({...p,place:places.get(p.id),difficulty:players.get(p.seat).difficulty,look:players.get(p.seat).look}));
+    for(const [remote,guest] of sync.guests){
+      const best=[...guest.samples.values()].sort((a,b)=>a.rtt-b.rtt).slice(0,3).sort((a,b)=>a.offset-b.offset);
+      const offset=best[Math.floor(best.length/2)]?.offset;
+      wire(remote,"start",{id:sync.id,revision,track:track.id,mode,roster,deadline:offset==null?null:deadline+offset,remaining:deadline-clock(),countdownStep:step});
     }
     timers.clearTimeout(sync.timer);
     pending=null;
@@ -278,22 +337,25 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     publish();
   }
   function startRoundFor(from){
-    if(!canAct(from) || !controlsLobby(from) || !track || members.length<2 || lobbyBuildStatus(view?.members??[]).older.length ||
-       !members.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
-    const current={id:++roundSerial,roster:members.map(p=>({...p})),guests:new Map(),timer:null};
+    const playing=active();
+    if(!canAct(from) || !controlsLobby(from) || !track || !playing.length || members.filter(p=>p.seat===0||channels.has(p.seat)).length<2 ||
+       lobbyBuildStatus(view?.members??[]).older.length || !playing.every(p=>(p.seat===0||channels.has(p.seat)) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
+    cancelSwaps();
+    const current={id:++roundSerial,roster:playing.map(p=>({...p})),guests:new Map(),timer:null};
     pending=current;
     current.timer=timers.setTimeout(()=>stopSync("Could not sync every player. Try starting again."),3000);
-    for(const member of current.roster.slice(1)) current.guests.set(member.seat,{sent:new Map(),samples:new Map()});
+    for(const member of members)if(member.seat!==0&&channels.has(member.seat))current.guests.set(member.seat,{required:playing.includes(member),sent:new Map(),samples:new Map()});
     publish();
     for(let i=0;i<5;i++)timers.setTimeout(()=>{
       if(pending!==current)return;
       for(const [to,guest] of current.guests){guest.sent.set(i,clock());wire(to,"ping",{id:current.id,i});}
+      if(i===4&&![...current.guests.values()].some(guest=>guest.required))launch(current);
     },i*40);
     return true;
   }
   function startRound(){
     if(host)return startRoundFor(seat);
-    if(view?.phase!=="lobby"||!clientControlsLobby()||view.members.length<2||!view.members.every(p=>p.connected&&p.ready))return false;
+    if(view?.phase!=="lobby"||!clientControlsLobby()||view.members.filter(p=>p.connected).length<2||!activeView().length||!activeView().every(p=>p.connected&&p.ready))return false;
     return wire(0,"launch",{revision:view.revision});
   }
   function beginRound(id, song, roster, deadline, roundMode="ffa", step=1){
@@ -304,18 +366,20 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       const timeout=Math.min(3_600_000,Math.max(30_000,Number.isFinite(seconds)?seconds*1000+25_000:900_000));
       finishTimer=timers.setTimeout(()=>endRound(),Math.max(0,deadline-clock())+timeout);
     }
-    onStart({id,track:song,roster,deadline,seat,mode:roundMode,countdownStep:step});
+    onStart({id,track:song,roster,deadline,seat,mode:roundMode,countdownStep:step,spectating:!roster.some(p=>p.seat===seat)});
   }
   function acceptStart(m){
-    if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster) ||
-      !m.roster.some(p=>p.seat===seat)||m.roster.length!==view.members.length || !m.roster.every(p=>view.members.some(v=>v.seat===p.seat&&v.id===p.id)))return;
-    const choice=localTrack(m.track), left=m.deadline-clock();
+    const playing=activeView(), watching=!playing.some(p=>p.seat===seat);
+    if(host||round||!view||!Number.isSafeInteger(m.id)||m.id<=guestRound||m.revision!==view.revision||m.track!==view.track||!rosterOk(m.roster,true) ||
+      m.roster.length!==playing.length || !m.roster.every(p=>playing.some(v=>v.seat===p.seat&&v.id===p.id&&v.place===p.place)))return;
+    const deadline=m.deadline==null&&watching&&finite(m.remaining)?clock()+m.remaining:m.deadline;
+    const choice=localTrack(m.track), left=deadline-clock();
     if(!choice || !m.roster.every(p=>choice.levels.includes(p.difficulty))||!finite(left)||left<600||left>8000){
       onError("Missed the synced start. Return to the group lobby and try again.");
       return;
     }
     guestRound=m.id;
-    beginRound(m.id,m.track,m.roster,m.deadline,m.mode===view.mode&&m.mode==="coop"?"coop":"ffa",validCountdownStep(m.countdownStep));
+    beginRound(m.id,m.track,m.roster,deadline,m.mode===view.mode&&m.mode==="coop"?"coop":"ffa",validCountdownStep(m.countdownStep));
   }
   function relayProgress(from, value, id) {
     if (!host||id!==round?.id||!round.roster.some(p=>p.seat===from)||round.results.has(from)||round.disconnected.has(from)||!progressOk(value))return false;
@@ -324,12 +388,12 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     round.lastProgress.set(from,now);
     round.positions.set(from,value.time);
     const progress=sanitizedProgress(value);
-    for(const player of round.roster)if(player.seat!==0&&player.seat!==from&&channels.has(player.seat))wire(player.seat,"progress",{id,seat:from,progress});
+    for(const to of channels)if(to!==from)wire(to,"progress",{id,seat:from,progress});
     if(from!==0)onProgress(from,progress);
     return true;
   }
   function reportProgress(value){
-    if (!round||!progressOk(value)||clock()<lastSent+40)return false;
+    if (!round||!round.roster.some(p=>p.seat===seat)||!progressOk(value)||clock()<lastSent+40)return false;
     lastSent=clock();
     return host?relayProgress(seat,value,round.id):wire(0,"progress",{id:round.id,progress:sanitizedProgress(value)});
   }
@@ -360,14 +424,14 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     applyQueue();
   }
   function reportResult(value){
-    if(!round||!resultOk(value))return false;
+    if(!round||!round.roster.some(p=>p.seat===seat)||!resultOk(value))return false;
     return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:finishSnap(value)});
   }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
     const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
-      channels.delete(old.seat);
+      channels.delete(old.seat);cancelSwaps(old.id);
       players.delete(old.seat);builds.delete(old.seat);
       songEditors.delete(old.seat);coHosts.delete(old.seat);stageAccess.delete(old.seat);
       if(hostSeat===old.seat){hostSeat=0;coHosts.clear();}
@@ -375,6 +439,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     }
     const changed=JSON.stringify(list)!==JSON.stringify(members);
     members=list;
+    if(host)places=reconcileRoomPlaces(members,places);
     if(host&&changed){
       if(pending)stopSync("The room changed. Ready up again.");
       if(round)checkFinish();
@@ -395,7 +460,8 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       players.delete(remote);builds.delete(remote);
       songEditors.delete(remote);coHosts.delete(remote);stageAccess.delete(remote);
       if(hostSeat===remote){hostSeat=0;coHosts.clear();}
-      if(host&&pending)stopSync("A player lost connection. Ready up again.");
+      if(host&&pending?.guests.get(remote)?.required)stopSync("A player lost connection. Ready up again.");
+      if(host){const member=members.find(p=>p.seat===remote);if(member)cancelSwaps(member.id);}
       dropImports(remote);
       if(host&&round?.roster.some(p=>p.seat===remote)){
         round.disconnected.add(remote);
@@ -419,12 +485,14 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
       else if(m.op==="queue")applyTrack(from,m.action,m.track,m.meta);
       else if(m.op==="manage")applyManage(from,m.action,m.target,m.id);
       else if(m.op==="launch"&&m.revision===revision)startRoundFor(from);
-      else if(m.op==="ready")installReady(from,m.difficulty,m.ready,m.revision);
+      else if(m.op==="ready")installReady(from,m.difficulty,m.ready,m.revision,m.look);
+      else if(m.op==="choose-place")choosePlaceFor(from,m.place);
+      else if(m.op==="answer-swap")answerSwapFor(from,m.id,m.accept);
       else if(m.op==="pong"&&pending&&m.id===pending.id){
         const guest=pending.guests.get(from), sent=guest?.sent.get(m.i), now=clock();
         if (sent===undefined||guest.samples.has(m.i)||!finite(m.stamp)||now<sent||now-sent>2500)return;
         guest.samples.set(m.i,{offset:m.stamp-(sent+now)/2,rtt:now-sent});
-        if([...pending.guests.values()].every(g=>g.samples.size>=5))launch(pending);
+        if([...pending.guests.values()].some(g=>g.required)&&[...pending.guests.values()].every(g=>!g.required||g.samples.size>=5))launch(pending);
       }else if(m.op==="progress")relayProgress(from,m.progress,m.id);
       else if(m.op==="result")receiveResult(from,m.result,m.id);
       return;
@@ -438,7 +506,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     else if(m.op==="ping"&&Number.isSafeInteger(m.id)&&m.id>guestRound&&Number.isInteger(m.i)&&m.i>=0&&m.i<5)wire(0,"pong",{id:m.id,i:m.i,stamp:clock()});
     else if(m.op==="start")acceptStart(m);
     else if(m.op==="progress"&&round&&m.id===round.id&&m.seat!==seat&&round.roster.some(p=>p.seat===m.seat)&&progressOk(m.progress))onProgress(m.seat,sanitizedProgress(m.progress));
-    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows)&&m.rows.every(p=>round.roster.some(r=>r.seat===p.seat&&r.id===p.id)&&(p.result===null||resultOk(p.result)))){
+    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>r.seat===p.seat&&r.id===p.id)&&(p.result===null||resultOk(p.result)))){
       round=null;onResults(m.rows);
     }
   }
@@ -446,7 +514,7 @@ export function createGroupMatch({seat, send, getTrack, build, clock = () => per
     if(closed)return;
     stopSync();
     timers.clearTimeout(finishTimer);
-    closed=true;round=null;channels.clear();players.clear();
+    cancelSwaps();closed=true;round=null;channels.clear();players.clear();
   }
-  return {chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }
