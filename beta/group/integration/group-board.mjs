@@ -1,5 +1,5 @@
 import { normalizeDogDock, placeDogDock } from "../layout/dog-dock.mjs?v=849";
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=847";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=852";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
@@ -10,7 +10,7 @@ export function groupParticipantLabel(member, seat=member.seat??0) {
 }
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, opponentZoom = 100, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -182,7 +182,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const boardBottom=footerDock && detachedDock ? Math.min(fallbackBottom,dockBox.top-6) : fallbackBottom;
     const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
-      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:observer};
+      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:observer,opponentZoom:enabled(opponentZoom)};
     const serialized = JSON.stringify([inputs,dockTransform]);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;

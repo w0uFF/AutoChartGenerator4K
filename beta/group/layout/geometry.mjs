@@ -1,8 +1,9 @@
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const layouts = new Set(["down", "up", "left", "right", "perspective"]);
+export const normalizeOpponentHighwayZoom = value => Number.isFinite(value) ? Math.round(clamp(value,80,110)) : 100;
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false}) {
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false, opponentZoom = 100}) {
   if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
@@ -30,6 +31,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const dogHeight = dogs && dogHeightBudget >= 38 ? Math.min(wantedDogHeight, dogHeightBudget) : 0;
   const freeHeight = height - dogHeight - (dogHeight ? gutter : 0) - (rows - 1) * gutter;
   const boards = [];
+  const peerScale=normalizeOpponentHighwayZoom(opponentZoom)/100;
   let trackWidth, trackHeight;
   const stageY = 0, boardY = dogHeight ? dogHeight + gutter : 0;
   if (sideBySide) {
@@ -44,14 +46,19 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     trackHeight = freeHeight - labelHeight;
     const focusX = Math.floor((width - localWidth) / 2);
     const y = boardY;
-    const peerHeight = Math.max(minBoardHeight, Math.floor(trackHeight * (perspective ? (compact ? .8 : .74) : (compact ? .87 : .81))));
+    const peerHeight = Math.max(minBoardHeight, Math.min(trackHeight, Math.floor(trackHeight * (perspective ? (compact ? .8 : .74) : (compact ? .87 : .81)) * peerScale)));
+    const peerWidth=sideCount&&peerScale!==1 ? Math.max(1,Math.min(
+      Math.floor(trackWidth*peerScale),
+      Math.floor((Math.min(focusX,width-focusX-localWidth)-outer-focusGap-(sideCount-1)*peerGap)/sideCount),
+      Math.floor(localWidth*.70)
+    )) : trackWidth;
     boards.push({seat:localIndex, x:focusX, y, width:localWidth, height:trackHeight, labelHeight});
     peers.forEach((seat,index) => {
       const col = index < sideCount ? index - sideCount : index - sideCount + 1;
-      const nearX = col < 0 ? focusX - focusGap - trackWidth + (col + 1) * (trackWidth + peerGap) : focusX + localWidth + focusGap + (col - 1) * (trackWidth + peerGap);
+      const nearX = col < 0 ? focusX - focusGap - peerWidth + (col + 1) * (peerWidth + peerGap) : focusX + localWidth + focusGap + (col - 1) * (peerWidth + peerGap);
       // Live boards reserve equal space around the focus; keep legacy replay framing.
-      const x=nearX+(!balancedFocus && count===4 && peers.length===3 && index===2 ? Math.floor((trackWidth+gutter)/2) : 0);
-      boards.push({seat,x,y:y+(direction === "up" ? 0 : trackHeight-peerHeight),width:trackWidth,height:peerHeight,labelHeight});
+      const x=nearX+(!balancedFocus && peerScale===1 && count===4 && peers.length===3 && index===2 ? Math.floor((peerWidth+gutter)/2) : 0);
+      boards.push({seat,x,y:y+(direction === "up" ? 0 : trackHeight-peerHeight),width:peerWidth,height:peerHeight,labelHeight});
     });
   } else {
     trackWidth = Math.floor((limit - (remoteCols - 1) * gutter) / remoteCols);
@@ -68,10 +75,16 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     peers.forEach((seat,index) => {
       const row = Math.floor(index / remoteCols), col = index % remoteCols;
       const itemsInRow = Math.min(peers.length - row * remoteCols, remoteCols);
-      const rowWidth = itemsInRow * peerWidth + (itemsInRow - 1) * gutter;
-      const x = Math.floor((width-rowWidth)/2) + col * (peerWidth + gutter);
+      const itemWidth = peerScale===1 ? peerWidth : Math.max(1,Math.min(
+        Math.floor(peerWidth*peerScale),
+        Math.floor((limit-(itemsInRow-1)*gutter)/itemsInRow),
+        Math.floor(localWidth*.88)
+      ));
+      const itemHeight = peerScale===1 ? trackHeight : Math.min(trackHeight,Math.max(minBoardHeight,Math.floor(trackHeight*peerScale)));
+      const rowWidth = itemsInRow * itemWidth + (itemsInRow - 1) * gutter;
+      const x = Math.floor((width-rowWidth)/2) + col * (itemWidth + gutter);
       const y = peersY + row * (trackHeight + labelHeight + gutter);
-      boards.push({seat,x,y,width:peerWidth,height:trackHeight,labelHeight});
+      boards.push({seat,x,y,width:itemWidth,height:itemHeight,labelHeight});
     });
   }
   boards.sort((a,b) => a.seat-b.seat);

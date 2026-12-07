@@ -1,3 +1,4 @@
+import { normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=opponent-zoom";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
 import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=848";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
@@ -22406,6 +22407,7 @@ function normalizeReplayAppearance(value) {
     ...Object.hasOwn(value, "direction") ? { direction: normalizeScrollDirection(value.direction) } : {},
     ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera({ ...value.perspectiveCamera, width: value.perspectiveCamera?.width ?? 100 }) } : {},
     ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {},
+    ...Object.hasOwn(value, "opponentHighwayZoom") ? { opponentHighwayZoom: normalizeOpponentHighwayZoom(value.opponentHighwayZoom) } : {},
     ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {},
     ...normalizeDogDock(value.multiplayerDogDock) ? { multiplayerDogDock: normalizeDogDock(value.multiplayerDogDock) } : {}
   };
@@ -27246,7 +27248,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -27261,6 +27263,7 @@ for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["visua
   else s[key] = Math.max(min, Math.min(max, s[key]));
 }
 s.highwayZoom = normalizeHighwayZoom(s.highwayZoom);
+s.opponentHighwayZoom = normalizeOpponentHighwayZoom(s.opponentHighwayZoom);
 s.multiplayerHighwayZoom = normalizeHighwayZoom(s.multiplayerHighwayZoom, true);
 s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
@@ -31349,6 +31352,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <div class="highway-zoom-options">
         <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
         <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. The narrower range keeps the other players and stats in view.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="85" max="100" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
+       <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
        </div>
        <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
         <figure><figcaption>Solo</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Solo highway zoom preview"></svg></figure>
@@ -31458,7 +31462,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("autoRecordQuickSettings").hidden = !enabled;
       el("optRecordHits").disabled = el("optRecordMiss").disabled = el("optRecordSkin").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optHighwayZoom: "highwayZoom", optMultiplayerHighwayZoom: "multiplayerHighwayZoom" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optHighwayZoom: "highwayZoom", optMultiplayerHighwayZoom: "multiplayerHighwayZoom", optOpponentHighwayZoom: "opponentHighwayZoom" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
       if (ids3.includes("optSpeed")) scrollSpeedControl.set(p.speed);
@@ -31484,7 +31488,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("optShowFPS").checked = p.showFPS;
       el("optBeatGuides").checked = p.beatGuides === true;
     };
-    const zoomControls = ["optHighwayZoom", "optMultiplayerHighwayZoom"];
+    const zoomControls = ["optHighwayZoom", "optMultiplayerHighwayZoom", "optOpponentHighwayZoom"];
     function paintHighwayZoomPreview() {
       const direction = el("optDirection").value;
       const landscape = direction === "left" || direction === "right";
@@ -31508,9 +31512,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         return `<g class="zoom-mini-board ${local ? 'is-local' : 'is-peer'}" transform="translate(${x} ${y}) rotate(${rotation}) scale(${zoom/100})"><polygon points="${points([[0,0],[1,0],[1,1],[0,1]])}"/><g class="zoom-mini-grid">${[.25,.5,.75].map(v=>line(v,0,v,1)).join("")}${[.32,.56].map(v=>line(0,v,1,v)).join("")}</g><g class="zoom-mini-hit">${line(0,.82,1,.82)}</g>${notes}</g>`;
       };
       el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false),true);
+      const peerZoom=normalizeOpponentHighwayZoom(el("optOpponentHighwayZoom").valueAsNumber);
       el("multiHighwayPreview").innerHTML = landscape
-        ? board(64,9,10,57,100,false) + board(64,34,22,81,pct("optMultiplayerHighwayZoom",true),true) + board(64,59,10,57,100,false)
-        : board(24,34,21,34,100,false) + board(64,34,43,53,pct("optMultiplayerHighwayZoom",true),true) + board(104,34,21,34,100,false);
+        ? board(64,9,10,57,peerZoom,false) + board(64,34,22,81,pct("optMultiplayerHighwayZoom",true),true) + board(64,59,10,57,peerZoom,false)
+        : board(24,34,21,34,peerZoom,false) + board(64,34,43,53,pct("optMultiplayerHighwayZoom",true),true) + board(104,34,21,34,peerZoom,false);
     }
     function paintZoomControls() {
       for (const id of zoomControls) {
@@ -31607,6 +31612,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           multiplayerDogDock,
           highwayZoom: normalizeHighwayZoom(el("optHighwayZoom").valueAsNumber),
           multiplayerHighwayZoom: normalizeHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber, true),
+          opponentHighwayZoom: normalizeOpponentHighwayZoom(el("optOpponentHighwayZoom").valueAsNumber),
           renderer: el("optRenderer").value,
           highwaySkin: panel2.highwaySkin(),
           gameplayBackgroundSkin: gameplay.skin,
@@ -33894,6 +33900,7 @@ var settings = makeSettings({
     if (game && !game.ended) game.clock?.setMonitorVolume(store.settings.volume);
     if (game && !game.ended) {
       syncLiveScrollSpeed(game);
+      if (game.group && !game.replay) { game.appearance.opponentHighwayZoom=store.settings.opponentHighwayZoom; game.group.board?.refresh(); }
       if (game.online) {
         const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance, false, game.online.look);
         game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin,
@@ -34499,7 +34506,7 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=849"),
+    import("../beta/group/integration/group-board.mjs?v=852"),
     import("../beta/group/match/practice-bot.mjs?v=850"),
     import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
@@ -34864,7 +34871,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=851", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=852", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35584,7 +35591,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=849");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=852");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37478,6 +37485,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     playfieldPosition: store.settings.playfieldPosition,
     multiplayerDogDock: legacyReplay ? null : store.settings.multiplayerDogDock,
     highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
+    ...(multiplayer && !legacyReplay ? {opponentHighwayZoom:store.settings.opponentHighwayZoom} : {}),
     backgroundSkin,
     backgroundId,
     visibility: { ...(multiplayer ? store.settings.multiplayerHudVisibility : store.settings.hudVisibility) }
@@ -40160,7 +40168,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
-      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,readLocalCombo:()=>g.engine.combo,
+      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,opponentZoom:()=>g.appearance.opponentHighwayZoom,readLocalCombo:()=>g.engine.combo,
       readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:round.spectating?watchSeat:null,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
@@ -40250,8 +40258,8 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=850");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=849");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=852");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=852");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -40743,5 +40751,14 @@ async function mountFourPlayerBeta() {
 }
 initReplayExportRenderer();
 if (groupRoomEnabled && !rendererToken) {
-  void mountFourPlayerBeta().catch(error=>console.error("The group test panel could not start:", error));
+  void mountFourPlayerBeta().catch(error=>{
+    if(document.documentElement.hasAttribute("data-room-create-resume")){
+      tabTo("multiplayer",{focus:false});
+      document.documentElement.removeAttribute("data-room-create-resume");
+      const status=$("groupExitStatus");
+      status.textContent="The multiplayer lobby could not load. Refresh to try again.";
+      status.hidden=false;
+    }
+    console.error("The group test panel could not start:", error);
+  });
 }

@@ -83,6 +83,16 @@ export function mountGroupBeta(bridge){
     }).finally(()=>{buildCheck=null;}));
   }
   const actionKey="wuffbeat:lobby-resume-build";
+  const createProgress=el("roomCreateProgress"),createProgressLabel=el("roomCreateProgressLabel");
+  function paintCreateProgress(label=""){
+    if(createProgressLabel&&label)createProgressLabel.textContent=label;
+    if(createProgress)createProgress.hidden=!label;
+    create.hidden=Boolean(createProgress&&label);
+    if(!label)create.disabled=false;
+  }
+  function forgetCreateResume(){
+    try{sessionStorage.removeItem(actionKey);}catch{}
+  }
   function updateAddress(version,kind){
     const target=new URL(location.href);
     target.searchParams.set("view","multiplayer");
@@ -99,7 +109,9 @@ export function mountGroupBeta(bridge){
   }
   async function checkLobbyEntry(kind){
     if(!localBuild||!liveBuildCheck)return true;
-    create.disabled=true;tellEntry("Checking for a game update…");
+    create.disabled=true;
+    if(kind==="create")paintCreateProgress("Checking for a game update…");
+    else tellEntry("Checking for a game update…");
     const current=new URL(location.href), expected=cleanBuild(current.searchParams.get("wbBuild"));
     const found=await checkBuild();
     const version=compareBuild(found,expected)>=0?found:expected;
@@ -110,10 +122,15 @@ export function mountGroupBeta(bridge){
         if(sharedInviter)params.set("host",sharedInviter);
         current.hash=params.toString();history.replaceState(history.state,"",current);
       }
-      tellEntry("A game update is available, but this tab hasn’t loaded it yet. Refresh before joining.");
+      if(kind==="create"){
+        forgetCreateResume();paintCreateProgress();
+        tellEntry("A game update is available, but this tab hasn’t loaded it yet. Refresh before creating a room.");
+        create.focus({preventScroll:true});
+      }else tellEntry("A game update is available, but this tab hasn’t loaded it yet. Refresh before joining.");
       return false;
     }
-    tellEntry("Loading WuffBeat "+version+"…");
+    if(kind==="create")paintCreateProgress("Loading WuffBeat "+version+"…");
+    else tellEntry("Loading WuffBeat "+version+"…");
     updateAddress(version,kind);
     return false;
   }
@@ -1085,6 +1102,7 @@ export function mountGroupBeta(bridge){
     const token=++epoch;
     checkingEntry=true;
     retryInvite=false;
+    if(kind==="create"){tellEntry("");create.disabled=true;paintCreateProgress("Creating room…");}
     if(kind==="join"){
       panel.hidden=false;room.hidden=true;form.hidden=false;
       join.textContent="Confirm nickname & join";
@@ -1104,13 +1122,15 @@ export function mountGroupBeta(bridge){
     const nicknameGate=backgroundJoin?new Promise(resolve=>{confirmNickname=resolve;}):null;
     nicknameAccepted=!backgroundJoin;
     tellEntry("");
-    if(kind==="create")consumeInvite();
+    if(kind==="create"){consumeInvite();paintCreateProgress("Creating room…");}
     opening=true;create.disabled=true;join.disabled=!backgroundJoin;name.disabled=false;
     roomMadeAt=performance.now();lastMemberCount=0;
     clearTimeout(versionTimer);versionTimer=setTimeout(()=>{if(token===epoch&&lastView)paint();},2300);
     if(lobbyAudio)bridge.quietMenuPreview?.();
-    multiplayer.setAttribute("data-group-room-active","");
-    panel.hidden=false;
+    if(kind==="join"){
+      multiplayer.setAttribute("data-group-room-active","");
+      panel.hidden=false;
+    }
     form.hidden=kind==="create";
     emit(backgroundJoin?"Preparing the connection. Choose your nickname to join.":"Connecting…");
     const connections=new Map();
@@ -1141,6 +1161,7 @@ export function mountGroupBeta(bridge){
       onStatus({meta,state}){if(meta?.key===previewKey&&["fail","decline","cancel"].includes(state)){previewOffer=null;previewRequested=false;previewMessage="Preview unavailable. Request it again to retry.";paint();}},
       onError({meta}){if(meta?.key===previewKey){previewOffer=null;previewRequested=false;previewMessage="Could not download the preview. Try again.";paint();}}
     });
+    try{
     transport=bridge.createTransport({
       onRoster(view){
         if(token!==epoch)return;
@@ -1205,6 +1226,11 @@ export function mountGroupBeta(bridge){
             }
           });
           if(kind==="join")consumeInvite();
+          else{
+            room.hidden=false;panel.hidden=false;
+            multiplayer.setAttribute("data-group-room-active","");
+            paintCreateProgress();
+          }
           room.hidden=false;form.hidden=true;inviteRow.hidden=seat!==0;join.disabled=false;name.disabled=false;
           trackField.hidden=seat!==0;
           emit(seat===0?"Copy the invite link and send it to everyone you want to play with.":"Waiting for the host to choose a mode or song.");
@@ -1241,19 +1267,22 @@ export function mountGroupBeta(bridge){
         if(token!==epoch)return;
         const message=error?.message??"The room connection failed.";
         if(kind==="join")void disconnect(message,false,room.hidden);
+        else if(opening && room.hidden)void disconnect(message,false,false,true);
         else emit(message);
       }
     });
-    try{
-      if(kind==="create")await transport.create(pick);
+      if(kind==="create"){
+        await transport.create(pick);
+        if(token===epoch&&room.hidden)throw Error("Couldn’t open the room. Try again.");
+      }
       else await transport.join(sharedCodes,pick,nicknameGate);
       if(token!==epoch)return;
       if(seat!==0&&!transport.getOpenSeats().length)syncTimer=setTimeout(()=>{if(nicknameAccepted)emit("Still connecting to the host. Check that their room is still open.");},CONNECT_WAIT);
-    }catch(error){if(token===epoch)await disconnect(error.message,false,kind==="join"&&room.hidden);}
+    }catch(error){if(token===epoch)await disconnect(error.message,false,kind==="join"&&room.hidden,kind==="create");}
     finally{if(token===epoch){opening=false;create.disabled=false;join.disabled=kind==="join"&&nicknameAccepted&&room.hidden;paint();}}
   }
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
-  async function disconnect(message="",pageExit=false,keepInvite=false){
+  async function disconnect(message="",pageExit=false,keepInvite=false,failedCreate=false){
     if(!message&&!pageExit)coordinator?.leaveRoom();
     ++epoch;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;priorCoHost=null;
@@ -1266,6 +1295,7 @@ export function mountGroupBeta(bridge){
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
     localPick="";localRevision=null;rosterPaint="";openPlayer=null;shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
+    paintCreateProgress();
     create.disabled=join.disabled=name.disabled=false;
     multiplayer.removeAttribute("data-group-room-active");
     retryInvite=Boolean(keepInvite&&shared&&!pageExit);
@@ -1282,7 +1312,7 @@ export function mountGroupBeta(bridge){
         consumeInvite();
         tellEntry(message);
         if(inviteInput)inviteInput.value="";
-        if(message)inviteInput?.focus({preventScroll:true});
+        if(message)(failedCreate?create:inviteInput)?.focus({preventScroll:true});
       }
     }
     try{await old?.close();}catch{}
@@ -1385,4 +1415,5 @@ export function mountGroupBeta(bridge){
   }
   checkInviteAddress();
   if(resumeCreate&&!new URLSearchParams(location.hash.slice(1)).has("group")&&!checkingEntry)void connect("create");
+  document.documentElement.removeAttribute("data-room-create-resume");
 }
