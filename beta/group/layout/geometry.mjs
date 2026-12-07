@@ -2,7 +2,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const layouts = new Set(["down", "up", "left", "right", "perspective"]);
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0}) {
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false}) {
   if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
@@ -12,7 +12,10 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const perspective = direction === "perspective";
   const gutter = width < 550 ? 9 : 14;
   const outer = width < 550 ? 8 : 13;
-  const limit = Math.min(perspective && count > 1 ? 1280 : 1150, width - outer * 2);
+  const legacyCap = perspective && count > 1 ? 1280 : 1150;
+  const wideDesktop = wide && count > 1 && !horizontal && width >= 1280 && height >= 570;
+  const cap = wideDesktop ? Math.max(legacyCap, Math.floor(Math.min(width * .86, height * 1.95))) : legacyCap;
+  const limit = Math.min(cap, width - outer * 2);
   const labelHeight = height < 410 ? 28 : width < 520 ? 35 : 40;
   const compact = width < 520 || height < 410;
   const minBoardHeight = horizontal ? 44 : 68;

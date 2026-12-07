@@ -1,4 +1,4 @@
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=821";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=834";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
@@ -129,7 +129,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const total = [...gameRoot.children].filter(el=>el.matches(".game-top,.game-bottom")).reduce((h,el)=>h+el.getBoundingClientRect().height,0);
     const availableHeight = Math.floor(Math.max(212, win.innerHeight-total));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
-      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size)};
+      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay")};
     const serialized = JSON.stringify(inputs);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;
