@@ -34535,7 +34535,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=843", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=844", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38514,14 +38514,32 @@ function failSoloLife(g) {
   const dog = stageDogForGame(g);
   const showFall = stageDogMode(store.settings.stageDogMotion) === "animated" && !stageDogReducedMotion.matches &&
     STAGE_DOG_TUMBLE_ORDER.includes(dog);
+  const result=g.engine.result(false);
+  const number=new Intl.NumberFormat();
   modalOpen(
-    `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2>${resultTrackMarkup}<p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
-    ${resultViews(`<div class="resultsgrid"><div><small>Score</small><b>${soloFinalScore(g.engine.score,g.modifier,g.prefs.noFail).toLocaleString()}</b></div><div><small>Accuracy</small><b>${g.engine.accuracy.toFixed(2)}%</b></div><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>`)}
-    <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
+    `<section class="failed-scoreboard" aria-labelledby="failedMatchTitle">
+      <header class="failed-scoreboard-heading"><span class="failed-scoreboard-kicker">RUN FAILED</span><h2 id="failedMatchTitle">Out of HP</h2></header>
+      ${resultTrackMarkup}
+      ${resultViews(`<div class="failed-scoreboard-summary">
+        <div class="failed-grade-area"><div id="failedSongRank"></div><span>Final grade</span></div>
+        <dl class="failed-scoreboard-metrics">
+         <div><dt>Score</dt><dd>${number.format(soloFinalScore(result.score,g.modifier,g.prefs.noFail))}</dd></div>
+         <div><dt>Accuracy</dt><dd>${result.accuracy.toFixed(2)}%</dd></div>
+         <div><dt>Max combo</dt><dd>${number.format(result.maxCombo)}</dd></div>
+         <div><dt>Misses</dt><dd>${number.format(result.counts.Miss)}</dd></div>
+        </dl>
+      </div>
+      <dl class="failed-judgment-strip" aria-label="Judgment breakdown">
+        ${JUDGES.map(j=>`<div data-judgment="${j.toLowerCase()}"><dt>${j}</dt><dd>${number.format(result.counts[j])}</dd></div>`).join("")}
+      </dl>`)}
+      <div class="failed-scoreboard-note">${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}<p>${historyNote} ${where}</p></div>
+      <div class="modal-actions failed-scoreboard-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>
+    </section>`,
     { soloLifeRetry: restart, soloLifeLeave: leaveFailedRunForSongs, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
   showResultTrack(g);
-  mountSoloResultLab(g,g.engine.result(false));
+  fillRankBadge("failedSongRank","F");
+  mountSoloResultLab(g,result);
   if (showFall) playSoloHpFall(g, dog);
 }
 function playSoloHpFall(g, dog) {
