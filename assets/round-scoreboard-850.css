@@ -66,3 +66,17 @@
   #modal:has(#resultLab) .round-player {padding-inline:.8rem}
   #modal .round-player-celebration > small {max-width:29ch}
 }
+#modal .round-player[data-defeat] {border-color:#b7837970;}
+#modal .round-player .round-player-defeat {
+  position:absolute;inset-block-start:.49rem;inset-inline-start:.5rem;
+  padding:.13rem .38rem;border:1px solid #ca827783;border-radius:.37rem;
+  color:#ffc7be;background:#441f24;font-size:.73rem;font-weight:850;line-height:1.18;
+}
+#modal .campaign-defeat-line {
+  display:flex;align-items:center;gap:.45rem;min-height:1.8rem;margin:.28rem 0;
+  color:#ffc7be;
+}
+#modal .campaign-defeat-line strong {color:#ffd4ca;}
+#modal .campaign-defeat-line small {color:#e1c4bc;}
+#modal .campaign-defeat-line .solo-hp-fall {margin:0 0 0 auto;width:2.55rem;flex:none;}
+#modal :is(#campaignDefeatDog,.failed-scoreboard[data-campaign-defeat] #soloHpFall) {display:block;}

@@ -4,7 +4,7 @@ export const normalizeOpponentHighwayZoom = value => Number.isFinite(value) ? Ma
 export const normalizeGroupHighwayZoom = value => Number.isFinite(value) ? Math.round(clamp(value,80,200)) : 100;
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false, opponentZoom = 100, localZoom}) {
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false, opponentZoom = 100, localZoom, safeDogNames = true}) {
   if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
@@ -89,7 +89,13 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     });
   }
   boards.sort((a,b) => a.seat-b.seat);
-  const dogPlateHeight = compact ? 12 : 16;
+  // Reserve the entire visible nameplate, not just its text. Leave extra room
+  // inside the strip if a narrow board only supplies a 9px inter-row gap.
+  const dogNameplateHeight = compact ? 17 : 20;
+  const dogNameplateGap = 2;
+  const dogPlateHeight = safeDogNames ? dogNameplateHeight + dogNameplateGap : compact ? 12 : 16;
+  const nameClearance = safeDogNames ? Math.max(0, 12 - gutter) : 0;
+  const dogContentHeight = Math.max(0, dogHeight - nameClearance);
   const dogScale = count === 3 ? .91 : count === 4 ? .83 : 1;
   const sizeFraction = clamp(Number.isFinite(dogSize) ? dogSize : 57, 35, 100) / 100;
   const dogGap = width < 550 ? 8 : 12;
@@ -121,7 +127,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     dogOrder.splice(Math.ceil(peers.length / 2), 0, localBoard);
   }
   const stageDogWidth = Math.floor(Math.min(
-    Math.max(0, dogHeight - dogPlateHeight) * DOG_ASPECT,
+    Math.max(0, dogContentHeight - dogPlateHeight) * DOG_ASPECT,
     (horizontal ? trackWidth : trackHeight) * sizeFraction * DOG_ASPECT
   ) * dogScale);
   const packWidth = Math.max(0, localBoard.width - 6);
@@ -133,10 +139,10 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const ownCenter = localBoard.x + localBoard.width / 2;
   const nearCenter = Math.floor(ownCenter - dogWidth / 2 - ownPosition * (dogWidth + dogGap));
   const dogLeft = fixedDogOrder ? Math.floor((width-dogSpan)/2) : clamp(nearCenter, localBoard.x + 3, localBoard.x + localBoard.width - 3 - dogSpan);
-  const dogY = stageY + Math.floor((dogHeight - (dogWidth / DOG_ASPECT + dogPlateHeight)) / 2);
+  const dogY = stageY + Math.floor((dogContentHeight - (dogWidth / DOG_ASPECT + dogPlateHeight)) / 2);
   const companions = dogWidth ? dogOrder.map((board, index) => ({
     seat:board.seat, x:dogLeft+index*(dogWidth+dogGap),
-    y:dogY, width:dogWidth, height:dogWidth/DOG_ASPECT, plateHeight:dogPlateHeight
+    y:dogY, width:dogWidth, height:dogWidth/DOG_ASPECT, plateHeight:dogPlateHeight, ...(safeDogNames ? {nameplateHeight:dogNameplateHeight,nameplateGap:dogNameplateGap} : {})
   })) : [];
   if (zoomedLocalBoard) boards[localIndex] = zoomedLocalBoard;
   return {columns:sideBySide ? count : remoteCols, rows, width, height, trackWidth, trackHeight, dogScale,

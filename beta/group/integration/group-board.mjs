@@ -1,5 +1,5 @@
 import { normalizeDogDock, placeDogDock } from "../layout/dog-dock.mjs?v=849";
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=855";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=857";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
@@ -10,7 +10,7 @@ export function groupParticipantLabel(member, seat=member.seat??0) {
 }
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, opponentZoom = 100, localZoom, observer = false, replayFocus = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, opponentZoom = 100, localZoom, observer = false, replayFocus = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat, legacyDogGeometry = false}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -30,6 +30,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   let localRank = null, performanceDetails = null, performanceReadout = null;
   let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0, referenceWidth;
   let mode = direction, companions = dogs, size = dogSize, dockTransform=normalizeDogDock(dogDock);
+  let dogTravel = null;
 
   function element(tag, cls, copy) {
     const node = doc.createElement(tag);
@@ -202,10 +203,11 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const boardBottom=footerDock && detachedDock ? Math.min(fallbackBottom,dockBox.top-6) : fallbackBottom;
     const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
-      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:selectable,opponentZoom:enabled(opponentZoom),localZoom:enabled(localZoom)};
+      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:selectable,opponentZoom:enabled(opponentZoom),localZoom:enabled(localZoom),safeDogNames:!legacyDogGeometry&&!dockTransform};
     const serialized = JSON.stringify([inputs,dockTransform]);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;
+    gameRoot.toggleAttribute("data-group-dog-clearance",inputs.safeDogNames);
     const geometry = partyBoardGeometry(inputs);
     const focus=geometry.boards[inputs.localIndex];
     referenceWidth=(observer?focus:geometry.boards[members.findIndex(member=>member.groupSeat===seat)]).referenceWidth;
@@ -228,6 +230,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     gameRoot.dataset.groupDirection = inputs.direction;
     gameRoot.dataset.groupArrangement = geometry.arrangement;
     const placed = placeDogDock(geometry.companions.map(box=>({...box,plateHeight:Math.max(28,box.plateHeight)})),geometry.width,geometry.height,dockTransform);
+    dogTravel=placed ?? placeDogDock(geometry.companions.map(box=>({...box,plateHeight:Math.max(28,box.plateHeight)})),geometry.width,geometry.height,{x:50,y:0,size:100,turn:0});
     const dogBoxes=placed?.tiles??geometry.companions;
     strip.hidden = !geometry.companions.length || Boolean(placed);
     if (geometry.dogStrip) place(strip,{x:8,y:geometry.dogStrip.y,width:geometry.width-16,height:geometry.dogStrip.height});
@@ -243,6 +246,13 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         dogRoot.toggleAttribute("data-group-dock-moved",Boolean(placed));
         if(dogBox){
           place(dogRoot,dogBox);
+          if(!legacyDogGeometry&&!placed){
+            dogRoot.style.setProperty("--wb-group-plate-size",dogBox.nameplateHeight+"px");
+            dogRoot.style.setProperty("--wb-group-plate-gap",dogBox.nameplateGap+"px");
+          }else{
+            dogRoot.style.removeProperty("--wb-group-plate-size");
+            dogRoot.style.removeProperty("--wb-group-plate-gap");
+          }
           if(placed)dogRoot.style.setProperty("--wb-group-dock-plate-size",Math.max(1,dogBox.plateHeight-2)+"px");
           else dogRoot.style.removeProperty("--wb-group-dock-plate-size");
           if(dogBox.turn){dogRoot.style.rotate=dogBox.turn+"deg";dogRoot.dataset.groupDogTurn=String(dogBox.turn);}
@@ -338,6 +348,8 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         delete node.dataset.groupDogTurn;
         node.style.removeProperty("rotate");
         node.style.removeProperty("--wb-group-dock-plate-size");
+        node.style.removeProperty("--wb-group-plate-size");
+        node.style.removeProperty("--wb-group-plate-gap");
         for (const variable of ["x","y","w","h"]) node.style.removeProperty("--wb-group-" + variable);
       }
     }
@@ -349,11 +361,11 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     }
     strip.remove();
     for(const key of ["height","performance-width","performance-x","performance-y"])layout.style.removeProperty("--wb-group-"+key);
-    for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement","data-group-performance"]) gameRoot.removeAttribute(attr);
+    for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement","data-group-performance","data-group-dog-clearance"]) gameRoot.removeAttribute(attr);
     if(selectable)gameRoot.removeAttribute("data-group-watch");
     if(observer)localSlot.hidden=false;
     aliases.clear();
     rails.clear();
   }
-  return {update,draw,destroy,refresh,setPreferences,setConnected,setFocus,referenceWidth:()=>referenceWidth};
+  return {update,draw,destroy,refresh,setPreferences,setConnected,setFocus,referenceWidth:()=>referenceWidth,dogDockTravel:()=>({width:dogTravel?.travelX,height:dogTravel?.travelY})};
 }
