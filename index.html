@@ -317,6 +317,28 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 .failed-judgment-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
 .failed-judgment-strip div:nth-child(3){border:0}
 }
+#game#game[data-group-watch] .wb-group-dog-watch{position:absolute;inset:0 0 -18px;width:100%;padding:0;min-height:0;border:1px solid transparent;border-radius:.35rem;background:none;box-shadow:none;pointer-events:auto;cursor:pointer;z-index:4}
+#game#game[data-group-watch] .wb-group-dog-watch:is(:hover,:focus-visible){border-color:#e3c9a2c2;box-shadow:0 0 .45rem #e3c9a24d}
+#game#game[data-group-watch] .wb-group-dog-watch[aria-pressed="true"]{border-color:#b0d7b6a0;background:#b0d7b60b}
+#game#game[data-group-board] .wb-group-dog .stage-dog-nameplate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#game#game#game[data-group-board][data-group-direction="perspective"]:not([data-replay]) .wb-group-rail[data-group-local=true] .wb-group-track-head,
+#game#game#game[data-group-board][data-group-performance] > .game-layout > .game-side:not(.rightside){
+  color:#f3e8dc;background:linear-gradient(151deg,#353139,#20262e,#151b23);border:1px solid #77634e;
+  box-shadow:inset 0 1px #fff0d235,inset -3px 0 #bea1801f,inset 0 -3px #090e14a6,0 .45rem .85rem #06090d70;
+}
+#game#game#game[data-group-board][data-group-direction="perspective"]:not([data-replay]) .wb-group-rail[data-group-local=true] .wb-group-track-head{border-radius:.32rem}
+#game#game#game[data-group-board][data-group-performance] > .game-layout > .game-side:not(.rightside){
+  display:flex!important;position:absolute!important;inset:var(--wb-group-performance-y) auto auto 10px!important;
+  inline-size:var(--wb-group-performance-width)!important;max-inline-size:none!important;
+  min-block-size:0!important;block-size:var(--wb-group-performance-height)!important;margin:0!important;
+  box-sizing:border-box;padding:.65rem .78rem;overflow:hidden;border-radius:.64rem;
+}
+#game#game#game[data-group-board][data-group-performance] #performanceLabel{color:#f0d7b4;border-color:#77634e}
+#game#game#game[data-group-board][data-group-performance] .game-side:not(.rightside) > :is(#accuracy,#maxCombo){font-size:clamp(1rem,1.22vw,1.55rem)}
+#game#game#game[data-group-board][data-group-performance] .game-score-line{flex-wrap:wrap}
+#game#game#game[data-group-board][data-group-performance] .game-side:not(.rightside) .game-score-line #score{font-size:clamp(1rem,1.18vw,1.5rem)}
+#game#game#game[data-group-board][data-group-performance] .game-side:not(.rightside) .game-score-line img{max-block-size:1.55rem;max-inline-size:2.55rem}
+#game#game#game[data-group-board][data-group-performance] #judges{margin-top:.55rem;border-color:#77634e}
 </style>
 <link rel="stylesheet" href="assets/perspective-console-839.css?v=840">
 <link rel="stylesheet" href="assets/live-rank-art-840.css?v=840">
@@ -699,7 +721,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
               <dl class="guide-multiplayer-reference">
                 <dt>Join &amp; start</dt>
                 <dd>Paste the full invite URL if it doesn’t open the room. If the host readies up last, the match starts automatically; otherwise the host or a co-host selects <strong>Start game</strong>.</dd>
-                <dt>Move or swap places</dt><dd>Select any open place between rounds. For an occupied place, open the player’s <strong>⋯</strong> menu and choose <strong>Request swap</strong>. The other person must accept. Spectators can change the player they follow while the round is playing.</dd>
+                <dt>Move or swap places</dt><dd>Select any open place between rounds. For an occupied place, open the player’s <strong>⋯</strong> menu and choose <strong>Request swap</strong>. The other person must accept. Spectators can click a dog or use the Watching menu to switch players during the round. Bot labels show the selected skill level.</dd>
                 <dt>Free-for-All</dt>
                 <dd>Hosts and guests with song access can queue, reorder, and import tracks. Players without the song can accept a download in the room.</dd>
                 <dt>Co-host permissions</dt>
@@ -727,7 +749,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.45 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.46 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -752,7 +774,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=62eac0b3753e78b3"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=ce1a0e1fce153251"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}

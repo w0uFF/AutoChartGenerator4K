@@ -1,10 +1,15 @@
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=836";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=846";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
+const botLevels = {easy:"Easy",normal:"Normal",hard:"Hard",expert:"Expert"};
+export function groupParticipantLabel(member, seat=member.seat??0) {
+  const name=labelFor(member,seat);
+  return member.bot ? name.replace(/ \(Bot\)$/,"")+" · "+(botLevels[member.strength]??"Normal")+" Bot" : name;
+}
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -69,7 +74,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   layout.append(strip);
   try {
     for (const member of members) {
-      const currentSeat = member.groupSeat, own = !observer && member === local, name = labelFor(member, currentSeat);
+      const currentSeat = member.groupSeat, own = !observer && member === local, name = groupParticipantLabel(member, currentSeat);
       const root = element("section", "wb-group-rail");
       root.dataset.groupSeat = String(currentSeat);
       root.dataset.groupLocal = String(member === local);
@@ -126,6 +131,18 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         layout.append(item.dogRoot);
         item.dog = createPeerDog(item.dogRoot, member);
       }
+      if(item.dogRoot){
+        const plate=item.dogRoot.querySelector(".stage-dog-nameplate");
+        if(plate){plate.textContent=member.bot?labelFor(member,currentSeat).replace(/ \(Bot\)$/,""):name;plate.title=name;}
+        if(observer&&onWatchSeat){
+          item.dogRoot.removeAttribute("aria-hidden");
+          const target=element("button","wb-group-dog-watch");
+          target.type="button";target.setAttribute("aria-label","Watch "+name);
+          target.setAttribute("aria-pressed",String(member===local));
+          target.onclick=()=>onWatchSeat(currentSeat);
+          item.dogRoot.append(target);item.watch=target;
+        }
+      }
       if (!own && createPeerStage) item.stage = createPeerStage(root, member, item.dog);
     }
     refresh();
@@ -156,11 +173,21 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const boardBottom=footerDock && detachedDock ? Math.min(fallbackBottom,dockBox.top-6) : fallbackBottom;
     const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
-      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay")};
+      direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay")};
     const serialized = JSON.stringify(inputs);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;
     const geometry = partyBoardGeometry(inputs);
+    const leftEdge=Math.min(...geometry.boards.map(box=>box.x));
+    const focused=geometry.boards[inputs.localIndex];
+    const fullPerformance=inputs.balancedFocus&&!observer&&inputs.direction==="perspective"&&
+      geometry.arrangement==="sides"&&geometry.height>=520&&leftEdge>=134;
+    gameRoot.toggleAttribute("data-group-performance",fullPerformance);
+    if(fullPerformance){
+      layout.style.setProperty("--wb-group-performance-width",Math.min(230,leftEdge-22)+"px");
+      layout.style.setProperty("--wb-group-performance-y",focused.y+"px");
+      layout.style.setProperty("--wb-group-performance-height",focused.height+"px");
+    }
     layout.style.setProperty("--wb-group-height", geometry.height + "px");
     gameRoot.dataset.groupDirection = inputs.direction;
     gameRoot.dataset.groupArrangement = geometry.arrangement;
@@ -184,7 +211,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const target=members.find(member=>member.groupSeat===seat);
     if(!target)return false;
     local=target;
-    for(const [key,row] of rails)row.root.dataset.groupLocal=String(key===seat);
+    for(const [key,row] of rails){row.root.dataset.groupLocal=String(key===seat);row.watch?.setAttribute("aria-pressed",String(key===seat));}
     refresh();
     return true;
   }
@@ -240,6 +267,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       anchor.replaceWith(node);
       if (node === localDog) {
         node.classList.remove("wb-group-dog");
+        node.querySelector(".stage-dog-nameplate")?.removeAttribute("title");
         node.removeAttribute("data-group-no-space");
         for (const variable of ["x","y","w","h"]) node.style.removeProperty("--wb-group-" + variable);
       }
@@ -251,8 +279,8 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       item.root.remove();
     }
     strip.remove();
-    layout.style.removeProperty("--wb-group-height");
-    for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement"]) gameRoot.removeAttribute(attr);
+    for(const key of ["height","performance-width","performance-y","performance-height"])layout.style.removeProperty("--wb-group-"+key);
+    for (const attr of ["data-group-board","data-group-players","data-group-direction","data-group-arrangement","data-group-performance"]) gameRoot.removeAttribute(attr);
     if(observer){gameRoot.removeAttribute("data-group-watch");localSlot.hidden=false;}
     aliases.clear();
     rails.clear();

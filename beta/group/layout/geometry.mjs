@@ -2,7 +2,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const layouts = new Set(["down", "up", "left", "right", "perspective"]);
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false}) {
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true}) {
   if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
@@ -36,7 +36,9 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     // Use equally sized side zones so the controlling board stays physically centered.
     const sideCount = Math.ceil(peers.length / 2);
     const focusBoost = count === 1 ? 1 : perspective ? 2.30 : count===4 ? 2.10 : 1.90;
-    const gaps = sideCount * 2 * gutter;
+    const focusGap = balancedFocus ? clamp(Math.round(width * .019), 14, 38) : gutter;
+    const peerGap = balancedFocus ? 4 : gutter;
+    const gaps = sideCount ? focusGap * 2 + (sideCount - 1) * 2 * peerGap : 0;
     trackWidth = Math.floor((limit - gaps) / (sideCount * 2 + focusBoost));
     const localWidth = Math.floor(trackWidth * focusBoost);
     trackHeight = freeHeight - labelHeight;
@@ -46,9 +48,9 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     boards.push({seat:localIndex, x:focusX, y, width:localWidth, height:trackHeight, labelHeight});
     peers.forEach((seat,index) => {
       const col = index < sideCount ? index - sideCount : index - sideCount + 1;
-      const nearX = col < 0 ? focusX + col * (trackWidth + gutter) : focusX + localWidth + gutter + (col - 1) * (trackWidth + gutter);
-      // Keep the focus rail centered. Fill the unpaired side as a centered single rail.
-      const x=nearX+(count===4 && peers.length===3 && index===2 ? Math.floor((trackWidth+gutter)/2) : 0);
+      const nearX = col < 0 ? focusX - focusGap - trackWidth + (col + 1) * (trackWidth + peerGap) : focusX + localWidth + focusGap + (col - 1) * (trackWidth + peerGap);
+      // Live boards reserve equal space around the focus; keep legacy replay framing.
+      const x=nearX+(!balancedFocus && count===4 && peers.length===3 && index===2 ? Math.floor((trackWidth+gutter)/2) : 0);
       boards.push({seat,x,y:y+(direction === "up" ? 0 : trackHeight-peerHeight),width:trackWidth,height:peerHeight,labelHeight});
     });
   } else {

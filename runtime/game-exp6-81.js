@@ -3803,7 +3803,7 @@ function validOpponentSnapshot(p) {
   return Boolean(p && int(p.t, -1e4, 181e4) && int(p.score, 0, 1e6) && int(p.combo, 0, 1e6) && int(p.pressed, 0, 15) && int(p.pulses, 0, 15) && (p.accuracy === void 0 || hasAccuracy(p.accuracy)) && Array.isArray(p.holds) && p.holds.length === 4 && p.holds.every((i) => int(i, -1, 1e6)) && Array.isArray(p.judged) && p.judged.length <= 48 && p.judged.every((i) => int(i, 0, 1e6)));
 }
 const compactPeerScore = new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
-function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, onStageAppearance, groupFeedback = false, view } = {}) {
+function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMiss, onStageHit, onReplayJudgments, onStageAppearance, groupFeedback = false, view, resolveAppearance } = {}) {
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
@@ -3892,7 +3892,8 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   }
   function update(snapshot, stamp = performance.now()) {
     if (closed || !playout || !validOpponentSnapshot(snapshot) || !playout.push(snapshot, stamp)) return false;
-    const appearance2 = publicDuelAppearance(snapshot.appearance);
+    const received = publicDuelAppearance(snapshot.appearance);
+    const appearance2 = resolveAppearance?.(received) ?? received;
     useSkin("notes", appearance2.notes);
     useSkin("hud", appearance2.hud);
     if (highway !== appearance2.highway) {
@@ -33221,7 +33222,7 @@ function syncStageDog(g) {
   if (sprite.dataset.dog !== id) { clearStageDogTween(sprite); clearStageDogScale(sprite); delete sprite.dataset.pose; }
   sprite.dataset.dog = id;
   const nameplate = sprite.querySelector(".stage-dog-nameplate");
-  if (nameplate) textIfChanged(nameplate, stageDogDisplayName(id));
+  if (nameplate && !sprite.classList.contains("wb-group-dog")) textIfChanged(nameplate, stageDogDisplayName(id));
   primeStageDogReaction(sprite.dataset.dog);
   primeStageDogTumble(sprite.dataset.dog);
   if (mode === "animated" && !stageDogReducedMotion.matches) {
@@ -34535,7 +34536,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=845", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=846", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35242,7 +35243,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=846");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -38515,6 +38516,18 @@ function failSoloLife(g) {
   const showFall = stageDogMode(store.settings.stageDogMotion) === "animated" && !stageDogReducedMotion.matches &&
     STAGE_DOG_TUMBLE_ORDER.includes(dog);
   const result=g.engine.result(false);
+  const finalScore=soloFinalScore(result.score,g.modifier,g.prefs.noFail);
+  const scoreText=String(finalScore).padStart(7,"0");
+  for(const id of ["score","liveScoreCompact"])textIfChanged($(id),scoreText);
+  textIfChanged($("accuracy"),result.accuracy.toFixed(2)+"%");
+  textIfChanged($("maxCombo"),String(result.maxCombo));
+  for(const judge of JUDGES)textIfChanged($("judge"+judge),String(result.counts[judge]));
+  for(const id of ["liveGrade","liveGradeCompact"]){
+    const rank=$(id);
+    paintLiveGrade(rank,"F");
+    rank.title="Final grade F: run failed.";
+    rank.setAttribute("aria-label",rank.title);
+  }
   const number=new Intl.NumberFormat();
   modalOpen(
     `<section class="failed-scoreboard" aria-labelledby="failedMatchTitle">
@@ -38523,7 +38536,7 @@ function failSoloLife(g) {
       ${resultViews(`<div class="failed-scoreboard-summary">
         <div class="failed-grade-area"><div id="failedSongRank"></div><span>Final grade</span></div>
         <dl class="failed-scoreboard-metrics">
-         <div><dt>Score</dt><dd>${number.format(soloFinalScore(result.score,g.modifier,g.prefs.noFail))}</dd></div>
+         <div><dt>Score</dt><dd>${number.format(finalScore)}</dd></div>
          <div><dt>Accuracy</dt><dd>${result.accuracy.toFixed(2)}%</dd></div>
          <div><dt>Max combo</dt><dd>${number.format(result.maxCombo)}</dd></div>
          <div><dt>Misses</dt><dd>${number.format(result.counts.Miss)}</dd></div>
@@ -39726,7 +39739,7 @@ if (!rendererToken) (async () => {
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-function makeGameGroupBoard(g,round,mountGroupBoard) {
+function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>player.name) {
     const scope = g.group ?? g.groupPlayback;
     const groupRoot = $("game");
     if (g.group) {
@@ -39734,7 +39747,15 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
       scope.pulses = 0;
       scope.lastReport = -Infinity;
     }
-    let watchLook=null;
+    let watchLook=null, pick=null;
+    const watchSeat=focus=>{
+      const player=round.roster.find(row=>row.seat===focus);
+      if(!player)return;
+      if(pick)pick.value=String(focus);
+      setLook(player);
+      board.setPreferences({direction:g.appearance.direction});
+      board.setFocus(focus);
+    };
     const setLook=player=>{
       if(!round.spectating)return;
       watchLook=player?.look??null;
@@ -39750,10 +39771,16 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
       dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,readLocalCombo:()=>g.engine.combo,
-      readLocalRank:()=>gameLiveRank(g), paintLiveGrade,
+      readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:round.spectating?watchSeat:null,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
           groupFeedback:true,
+          resolveAppearance:received=>{
+            if(!g.group||round.spectating||g.appearance.direction==="perspective")return received;
+            if(member.look?.direction!=="perspective"&&!notesRequirePerspective(received.notes))return received;
+            return {...received,notes:compatibleNotes(g.skin?.id??"arrow-neon",g.appearance.direction),
+              highway:normalizeHighwaySkin(g.appearance.highwaySkin)};
+          },
           onStageAppearance: snapshot=>dog?.appearance(snapshot),
           onStageHit:(time,grade)=>dog?.hit(time,grade),
           onStageMiss:(time,streak)=>dog?.miss(time,streak),
@@ -39761,7 +39788,6 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
         });
       },
       createPeerDog(sprite,member){
-        const name=sprite.querySelector(".stage-dog-nameplate");
         const state={chart:g.track.charts[member.difficulty], beatGuides:g.beatGuides, clock:g.clock};
         const setDog=raw=>{
           const id=stageDogId(raw);
@@ -39772,14 +39798,13 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
           delete sprite.dataset.idle;
           delete sprite.dataset.reaction;
           sprite.dataset.dog=id;
-          name.textContent=stageDogDisplayName(id);
           primeStageDogReaction(id);
           primeStageDogTumble(id);
           if(g.stageDogMode==="animated"&&!stageDogReducedMotion.matches){
             primeStageDogTween(id);primeStageDogScale(id);primeStageDogFlow(id);primeStageDogStance(id);
           }
         };
-        setDog("beauceron");
+        setDog(member.dogId??"beauceron");
         return {
           appearance(snapshot){if(snapshot.stageDog)setDog(snapshot.stageDog);},
           hit(time,grade){queueStageHit(state,"own",time,grade);},
@@ -39793,16 +39818,12 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
     });
     scope.board=board;
     if(round.spectating){
-      const label=document.createElement("label"), pick=document.createElement("select"), caption=document.createElement("span");
+      const label=document.createElement("label"), caption=document.createElement("span");
+      pick=document.createElement("select");
       label.id="groupWatchFocus";caption.textContent="Watching";pick.setAttribute("aria-label","Player to watch");
-      pick.append(...round.roster.map(player=>new Option(player.name,String(player.seat))));
+      pick.append(...round.roster.map(player=>new Option(participantLabel(player),String(player.seat))));
       pick.value=String(round.seat);
-      pick.onchange=()=>{
-        const focus=Number(pick.value);
-        setLook(round.roster.find(player=>player.seat===focus));
-        board.setPreferences({direction:g.appearance.direction});
-        board.setFocus(focus);
-      };
+      pick.onchange=()=>watchSeat(Number(pick.value));
       label.append(caption,pick);groupRoot.append(label);
       const destroy=board.destroy;
       board.destroy=()=>{label.remove();destroy();};
@@ -39827,7 +39848,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=845");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=846");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=843");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -40227,7 +40248,7 @@ async function mountFourPlayerBeta() {
       }):[];
       const practiceDog=!round.spectating&&practice?local.look?.dogId:null;
       if(tab!=="multiplayer")tabTo("multiplayer");
-      await start({track,difficulty,group:{...callbacks,...round,practice,practiceDog,botRuns,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard)}});
+      await start({track,difficulty,group:{...callbacks,...round,practice,practiceDog,botRuns,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard,groupParticipantLabel)}});
       if(!game?.group)throw Error("Could not start the group test.");
     },
     update(from,snapshot){
@@ -40247,7 +40268,7 @@ async function mountFourPlayerBeta() {
       if(!g?.group)return;
       if(g.group.spectating&&!g.ended){g.ended=true;g.clock.pause();}
       const myPlace=g.group.spectating?-1:g.group.wireToPlace?.get(seat)??seat;
-      rows=rows.map(row=>({...row,seat:g.group.wireToPlace?.get(row.seat)??row.seat}));
+      rows=rows.map(row=>({...row,name:row.bot?groupParticipantLabel(row):row.name,seat:g.group.wireToPlace?.get(row.seat)??row.seat}));
       const mine=rows.find(row=>row.seat===myPlace&&row.state==="finished"&&row.result);
       if(mine&&!g.group.practice&&!g.group.personalRunSaved){
         g.group.personalRunSaved=true;
