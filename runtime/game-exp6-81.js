@@ -31304,7 +31304,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
  <div class="settings-pane-heading"><h3>${sections[i][0]}</h3><p>${sections[i][1]}</p></div>
  ${content}
 </section>`;
-function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onAudioMusicPreview = () => {
+function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onOpponentZoomPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
   return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false } = {}) => {
     const s2 = store2.settings;
@@ -32197,6 +32197,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       paintZoomControls();
       if(id==="optMultiplayerHighwayZoom")onGroupZoomPreview?.(normalizeGroupHighwayZoom(el(id).valueAsNumber));
       if(id==="optHighwayZoom")onSoloZoomPreview?.(normalizeHighwayZoom(el(id).valueAsNumber));
+      if(id==="optOpponentHighwayZoom")onOpponentZoomPreview?.(normalizeOpponentHighwayZoom(el(id).valueAsNumber));
     });
     el("optAutoRecord").onchange = syncAutoRecord;
     if (returnToHud) {
@@ -33912,17 +33913,36 @@ function previewMusicSettings(draft) {
   songPreview.refresh();
   updateBannerPreview();
 }
+function repaintPausedHighway(g) {
+  if (!g.paused || g.ended || g.previewHighwayFrame) return;
+  g.previewHighwayFrame=requestAnimationFrame(stamp=>{
+    g.previewHighwayFrame=0;
+    if(game!==g||!g.paused||g.ended)return;
+    const t=g.clock.now();
+    g.stage.draw(g.engine.notes,playfieldTime(g,t),g.liveScrollSpeed,g.pressed,g.controllerLabels??g.prefs.keys.map(keyName),g.engine.holds,g.beatGuides);
+    g.group?.board?.draw(t,stamp);
+  });
+}
 function previewSoloHighwayZoom(value) {
   const g=game;
   if (!g || g.ended || g.replay || gameUsesMultiplayerHud(g) || g.editorPreview || g.previewSoloHighwayZoom===value) return;
   g.previewSoloHighwayZoom=value;
   syncGameHud(g);
+  repaintPausedHighway(g);
 }
 function previewGroupHighwayZoom(value) {
-  const group=game?.group;
-  if (!group || game.ended || game.replay || group.spectating) return;
+  const g=game, group=g?.group;
+  if (!group || g.ended || g.replay || group.spectating) return;
   group.previewLocalZoom=value;
   group.board?.refresh();
+  repaintPausedHighway(g);
+}
+function previewOpponentHighwayZoom(value) {
+  const g=game, group=g?.group;
+  if(!group||g.ended||g.replay)return;
+  group.previewOpponentZoom=value;
+  group.board?.refresh();
+  repaintPausedHighway(g);
 }
 var settings = makeSettings({
   store,
@@ -33939,6 +33959,7 @@ var settings = makeSettings({
   onAudioMusicPreview: previewMusicSettings,
   onGroupZoomPreview: previewGroupHighwayZoom,
   onSoloZoomPreview: previewSoloHighwayZoom,
+  onOpponentZoomPreview: previewOpponentHighwayZoom,
   onSoundPreview: (event, cfg) => audioContext().then(() => soundFx.play(event, cfg, { preview: true })).catch(() => false),
   onSave: () => {
     soundFx.stop();
@@ -33955,6 +33976,7 @@ var settings = makeSettings({
         game.appearance.opponentHighwayZoom=store.settings.opponentHighwayZoom;
         if(!game.group.spectating)game.appearance.groupHighwayZoom=store.settings.multiplayerHighwayZoom;
         previewGroupHighwayZoom(undefined);
+        previewOpponentHighwayZoom(undefined);
         if(game.group.spectating)game.group.board?.refresh();
       }
       if (game.online) {
@@ -33987,6 +34009,7 @@ function closeSettings({ retainTrackContext = false } = {}) {
   if (settingsMusicDraft) previewMusicSettings(null);
   previewGroupHighwayZoom(undefined);
   previewSoloHighwayZoom(undefined);
+  previewOpponentHighwayZoom(undefined);
   if (settingsModal.open) settingsModal.close();
   if (g && game === g && g.liveMenuOpen && !g.ended) {
     if (!modal.open) showOnlineGameMenu(g);
@@ -34020,6 +34043,7 @@ settingsModal.addEventListener("close", () => {
   if (!settingsModal.open && settingsMusicDraft) previewMusicSettings(null);
   if (!settingsModal.open && game?.group?.previewLocalZoom !== undefined) previewGroupHighwayZoom(undefined);
   if (!settingsModal.open && game?.previewSoloHighwayZoom !== undefined) previewSoloHighwayZoom(undefined);
+  if (!settingsModal.open && game?.group?.previewOpponentZoom !== undefined) previewOpponentHighwayZoom(undefined);
 });
 settingsModal.addEventListener("click", (e) => {
   const fromBackdrop = settingsBackdropPointer !== null;
@@ -35174,7 +35198,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=863", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=864", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40663,7 +40687,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
       legacyDogGeometry:Boolean(g.videoFormat),replayFocus,
-      dogs:scope.showDogs,dogSize:g.hudPreviewDogs?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,opponentZoom:()=>g.appearance.opponentHighwayZoom,localZoom:()=>scope.previewLocalZoom??g.appearance.groupHighwayZoom,readLocalCombo:()=>g.engine.combo,
+      dogs:scope.showDogs,dogSize:g.hudPreviewDogs?.stageDogSize ?? g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,opponentZoom:()=>scope.previewOpponentZoom??g.appearance.opponentHighwayZoom,localZoom:()=>scope.previewLocalZoom??g.appearance.groupHighwayZoom,readLocalCombo:()=>g.engine.combo,
       readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:selectable?watchSeat:null,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
