@@ -5,7 +5,7 @@ export function createLobbyAudio({root, button, status, volumeInput, volumeValue
   const volumeKey="wuffbeat-lobby-music-volume";
   const clampVolume=value=>Math.min(1,Math.max(0,value));
   const initial=Number(preferences());
-  let volume=Number.isFinite(initial)?clampVolume(initial):.6;
+  let volume=Number.isFinite(initial)?clampVolume(initial):.22;
   let muted=false, source=null, url="", revision=0, blocked=false;
   try{
     muted=localStorage.getItem(key)==="true";

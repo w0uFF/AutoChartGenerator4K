@@ -4870,8 +4870,8 @@ var DEFAULT_SOUND_FX = Object.freeze({
   generated: true,
   hit: true,
   miss: true,
-  uiVolume: 0.04,
-  gameVolume: 0.2,
+  uiVolume: 0.03,
+  gameVolume: 0.12,
   hitVoice: "original",
   missVoice: "original"
 });
@@ -27127,7 +27127,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -31326,7 +31326,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     };
     let keys3 = [...s2.keys], altKeys = [...s2.altKeys], awaiting = null, hudLayout = normalizeHudLayout(s2.hudLayout), hudVisibility = normalizeHudVisibility(s2.hudVisibility), playfieldPosition2 = s2.playfieldPosition;
     let soundOptions, previewVolumeChanged = false;
-    const musicDraft = () => ({ volume: number4("optVolume", 0, 1, 0.8), previewVolume: number4("optPreviewVolume", 0, 1, 0.6), previewMuted: !previewVolumeChanged && s2.previewMuted });
+    const musicDraft = () => ({ volume: number4("optVolume", 0, 1, DEFAULT_SETTINGS.volume), previewVolume: number4("optPreviewVolume", 0, 1, DEFAULT_SETTINGS.previewVolume), previewMuted: !previewVolumeChanged && s2.previewMuted });
     const syncAutoRecord = () => {
       const enabled = el("optAutoRecord").checked;
       el("autoRecordQuickSettings").hidden = !enabled;
@@ -32501,7 +32501,7 @@ function toggleMenuMute() {
   const s2 = store.settings;
   if (s2.previewMuted || s2.previewVolume === 0) {
     s2.previewMuted = false;
-    if (!s2.previewVolume) s2.previewVolume = 0.6;
+    if (!s2.previewVolume) s2.previewVolume = DEFAULT_SETTINGS.previewVolume;
   } else s2.previewMuted = true;
   changeMenuPreviewVolume();
   saveMenuPreviewVolume();
@@ -34498,7 +34498,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=840", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=841", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39755,7 +39755,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=840");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=841");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);

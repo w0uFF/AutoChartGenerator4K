@@ -7,8 +7,8 @@ export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
-import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=840";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=802";
+import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=841";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=841";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -152,15 +152,35 @@ export function mountGroupBeta(bridge){
     url.searchParams.set("view","multiplayer");
     if(url.href!==location.href)history.replaceState(history.state,"",url);
   }
-  function showInvitation(invite){
-    if(opening||transport||checkingEntry){emit("Leave your current room before opening another invite.");return;}
-    if(!bridge.canEnter()){tellEntry("Leave your current activity before joining a room.");return;}
-    bridge.showMultiplayer?.();
-    if(!invite.code){
+  const roomCodes=new Set();
+  let switchingRoom=false;
+  function showInvitation(invite, switchingName=null){
+    if(!invite?.code){
       tellEntry("This invite link is invalid. Ask the host for the full link.");
       return;
     }
     const {code,host:inviter}=invite;
+    if(switchingRoom)return;
+    if(transport||coordinator){
+      if(code.split(".").some(part=>roomCodes.has(part)||shared.split(".").includes(part))){
+        consumeInvite();
+        const message="You’re already in this room.";
+        emit(message);bridge.notify?.(message);
+        if(lastView){panel.hidden=false;room.hidden=false;form.hidden=true;}
+        return;
+      }
+      const nickname=roster.find(player=>player.seat===seat)?.name??(name.value.trim()||bridge.nickname());
+      switchingRoom=true;
+      emit("Leaving this room and joining the new one…");
+      void disconnect().finally(()=>{
+        switchingRoom=false;
+        showInvitation(invite,nickname);
+      });
+      return;
+    }
+    if(opening||checkingEntry){tellEntry("A room connection is already in progress.");return;}
+    if(!bridge.canEnter()){tellEntry("Leave your current activity before joining a room.");return;}
+    bridge.showMultiplayer?.();
     const url=new URL(location.href);
     url.searchParams.set("view","multiplayer");
     url.searchParams.delete("group");url.searchParams.delete("host");
@@ -169,10 +189,12 @@ export function mountGroupBeta(bridge){
     sharedInviter=inviter;
     if(inviteCaption)inviteCaption.textContent=inviter?"You’ve been invited to join "+inviter+"’s lobby.":"You’ve been invited to a WuffBeat multiplayer room.";
     shared=code;sharedCodes=shared.split(".").join(" / ");
-    name.value=bridge.nickname();
-    void connect("join",true);
-    name.focus({preventScroll:true});
-    name.select();
+    name.value=switchingName??bridge.nickname();
+    void connect("join",!switchingName,switchingName);
+    if(!switchingName){
+      name.focus({preventScroll:true});
+      name.select();
+    }
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", freshCodes=null, renewingInvite=false, opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
@@ -983,13 +1005,25 @@ export function mountGroupBeta(bridge){
   }
   if(refreshInvite)refreshInvite.onclick=()=>void renewInvite();
   async function connect(kind,backgroundJoin=false,enteredNickname=null){
-    if(opening||transport)return;
+    if(transport||coordinator||opening||checkingEntry){
+      if(kind==="create"){
+        const joined=Boolean(coordinator&&lastView&&seat!==null);
+        const message=joined?"You’re already in a room. Leave it before creating another.":"A room connection is already in progress.";
+        panel.hidden=false;
+        if(joined){
+          room.hidden=false;form.hidden=true;
+          multiplayer.setAttribute("data-group-room-active","");
+        }
+        emit(message);
+        bridge.notify?.(message);
+      }
+      return;
+    }
     if(!bridge.canEnter()){
       const message="Leave your current room before joining a Free-for-All room.";
       if(!panel.hidden)emit(message);else el("roomStatus").textContent=message;
       return;
     }
-    if(checkingEntry)return;
     const token=++epoch;
     checkingEntry=true;
     retryInvite=false;
@@ -1052,6 +1086,7 @@ export function mountGroupBeta(bridge){
       onRoster(view){
         if(token!==epoch)return;
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
+        for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
           coordinator=createGroupMatch({seat,build:localBuild,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
@@ -1167,7 +1202,7 @@ export function mountGroupBeta(bridge){
     multiplayer.removeAttribute("data-group-room-active");
     retryInvite=Boolean(keepInvite&&shared&&!pageExit);
     if(!retryInvite)shared=sharedCodes=sharedInviter="";
-    freshCodes=null;codeValue="";renewingInvite=false;
+    freshCodes=null;codeValue="";roomCodes.clear();renewingInvite=false;
     if(!pageExit){
       if(retryInvite){
         panel.hidden=form.hidden=false;
@@ -1195,14 +1230,12 @@ export function mountGroupBeta(bridge){
     inviteInput.oninput=()=>tellInvite("");
     inviteEntry.onsubmit=event=>{
       event.preventDefault();
-      if(opening||transport)return;
       const invitation=parseRoomInvite(inviteInput.value.trim(),location.origin);
       if(!invitation?.code){
         tellInvite("Paste the full WuffBeat invite link from your friend.");
         inviteInput.focus();
         return;
       }
-      if(!bridge.canEnter()){tellInvite("Leave your current room before joining another.");return;}
       tellInvite("");
       showInvitation(invitation);
     };

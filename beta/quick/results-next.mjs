@@ -21,5 +21,5 @@ export function previewVolume(storage, fallback) {
     const saved = storage.getItem("wuffbeat-lobby-music-volume");
     if (saved !== null && saved !== "" && Number.isFinite(Number(saved))) fallback = Number(saved);
   } catch {}
-  return Number.isFinite(fallback) ? Math.min(1, Math.max(0, fallback)) : .6;
+  return Number.isFinite(fallback) ? Math.min(1, Math.max(0, fallback)) : .22;
 }

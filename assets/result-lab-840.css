@@ -98,3 +98,16 @@
   #modal:has(#resultLab) .round-player-place {min-width:1.55rem;}
   #modal:has(#resultLab) .round-player-stats {gap:.3rem;}
 }
+
+/* Competitive values stay on one line even with four cards at full desktop width. */
+#modal:has(#resultLab) .round-player {container-type:inline-size;}
+#modal:has(#resultLab) .round-player-stats {
+  grid-template-columns:minmax(0,1.3fr) minmax(0,1.05fr) minmax(0,.82fr);
+  align-items:start;
+}
+#modal:has(#resultLab) .round-player-stats dd {
+  white-space:nowrap;
+  overflow-wrap:normal;
+  letter-spacing:-.02em;
+  font-size:clamp(.65rem,6.65cqw,1rem);
+}
