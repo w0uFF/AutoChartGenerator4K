@@ -890,17 +890,42 @@ export function mountGroupBeta(bridge){
         if(play&&isHost&&isLobby&&view.mode!=="coop"&&bridge.dogRoster?.length){
           const add=document.createElement("button");add.type="button";add.className="secondary group-bot-action";add.textContent="Add bot";
           add.setAttribute("aria-label","Add bot to "+numbered);
+          add.setAttribute("aria-expanded","false");
           add.onclick=()=>{
+            const opened=empty.querySelector(".group-bot-setup");
+            if(opened){opened.remove();add.setAttribute("aria-expanded","false");return;}
+            for(const other of rosterList.querySelectorAll(".group-bot-setup")){
+              other.previousElementSibling?.setAttribute("aria-expanded","false");
+              other.remove();
+            }
             const menu=document.createElement("span");menu.className="group-bot-setup";
-            const makeSelect=(text, options)=>{const select=document.createElement("select");select.setAttribute("aria-label",text);select.append(...options.map(([id,label])=>new Option(label,id)));return select;};
+            const makeSelect=(text, options)=>{
+              const select=document.createElement("select"), placeholder=new Option(text,"",true,true);
+              placeholder.disabled=true;select.setAttribute("aria-label",text);
+              select.append(placeholder,...options.map(([id,label])=>new Option(label,id)));
+              return select;
+            };
             const used=new Set(rows.map(row=>row.dogId).filter(Boolean));
-            const dog=makeSelect("Dog", [["","Any dog"],...bridge.dogRoster.filter(row=>!used.has(row.id)).map(row=>[row.id,row.name+" · "+(practiceSpecialty(row.id)?.[0]??"Rhythm")])]);
-            const level=makeSelect("Bot difficulty", [["easy","Easy"],["normal","Normal"],["hard","Hard"],["expert","Expert"]]);level.value="normal";
-            const confirm=document.createElement("button");confirm.type="button";confirm.className="primary";confirm.textContent="Add";
-            confirm.onclick=()=>{if(!coordinator?.addBot(place,level.value,dog.value||null))emit("That dog or place is no longer available.");};
-            const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";
-            cancel.onclick=()=>{menu.replaceWith(add);add.focus();};
-            menu.append(dog,level,confirm,cancel);add.replaceWith(menu);dog.focus();
+            const dog=makeSelect("Choose a dog", [["*","Random dog"],...bridge.dogRoster.filter(row=>!used.has(row.id)).map(row=>[row.id,row.name+" · "+(practiceSpecialty(row.id)?.[0]??"Rhythm")])]);
+            const level=makeSelect("Choose bot difficulty", [["easy","Easy"],["normal","Normal"],["hard","Hard"],["expert","Expert"]]);
+            const hint=document.createElement("small");hint.className="group-bot-setup-hint";hint.textContent="Pick both to add the bot.";
+            const commit=()=>{
+              if(!dog.value||!level.value)return;
+              if(!coordinator?.addBot(place,level.value,dog.value==="*"?null:dog.value)){
+                emit("That dog or place is no longer available.");
+                dog.value="";dog.focus();
+                return;
+              }
+              [...rosterList.children].find(row=>row.dataset.roomPlace===numbered)?.querySelector(".group-bot-action")?.focus({preventScroll:true});
+            };
+            dog.addEventListener("change",commit);level.addEventListener("change",commit);
+            menu.addEventListener("keydown",event=>{
+              if(event.key!=="Escape")return;
+              event.preventDefault();event.stopPropagation();
+              menu.remove();add.setAttribute("aria-expanded","false");add.focus();
+            });
+            menu.append(dog,level,hint);empty.append(menu);
+            add.setAttribute("aria-expanded","true");
           };
           empty.append(add);
         }
