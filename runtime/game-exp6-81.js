@@ -25257,7 +25257,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   </div>
   <div id="campaignProfileAction" class="campaign-profile-edit" hidden></div>`;
   container.prepend(page);
-  const el = (id) => page.querySelector("#" + id) ?? container.closest("#campaignProfilesView").querySelector("#" + id);
+  const el = (id) => id==="campaignProfileTitle" ? $("pageTitle") : page.querySelector("#" + id) ?? container.closest("#campaignProfilesView").querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
   const list2 = el("campaignSaveList"), action = el("campaignProfileAction"), choices=el("campaignProfileChoices");
   let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "", managing=false;
@@ -34526,10 +34526,12 @@ async function showRivalsDifficulties(){
   status.textContent="";
   const saved=readRivalsProfile(profile.id),count=rivalsModule.RIVAL_STAGES.length;
   for(const level of rivalsModule.RIVAL_LEVELS){
-    const btn=document.createElement("button"),label=document.createElement("strong"),meta=document.createElement("small");
-    btn.type="button";btn.className="secondary campaign-difficulty-card";btn.dataset.rivalsDifficulty=level;
-    label.textContent=title(level);meta.textContent=saved.cleared[level]+" / "+count+" won";
-    btn.append(label,meta);btn.onclick=()=>{
+    const btn=document.createElement("button"),meta=document.createElement("span");
+    btn.type="button";btn.dataset.diff=level;btn.dataset.rivalsDifficulty=level;btn.dataset.uiHover="";
+    btn.setAttribute("aria-pressed",String(level===saved.level));
+    btn.innerHTML=`<span data-wordmark="${level}"><span class="word-copy">${title(level)}</span></span>`;
+    meta.className="difficulty-stars";meta.textContent=saved.cleared[level]+" / "+count+" won";
+    btn.append(meta);btn.onclick=()=>{
       writeRivalsProfile(profile.id,{...saved,level});
       tabTo("campaign-rivals");
     };
@@ -34950,7 +34952,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=857", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=858", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35068,7 +35070,9 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     else b.removeAttribute("aria-current");
   });
   $("landingView").hidden = t !== "home";
-  $("sectionIntro").hidden = t === "home" || isCampaignWizardStep(t) || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  const wizardStep = isCampaignWizardStep(t), intro = $("sectionIntro");
+  intro.hidden = t === "home" || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  intro.toggleAttribute("data-campaign-wizard-banner-only", wizardStep);
   $("campaignWizard").hidden = $("campaignProfilesView").hidden = !isCampaignWizardStep(t);
   if (isCampaignWizardStep(t)) updateCampaignWizardCopy(t);
   $("campaignRivalsDifficultyView").hidden = t !== "campaign-rivals-difficulty";
@@ -35088,7 +35092,10 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
       panel2.animate([{ opacity: 0.63 }, { opacity: 1 }], { duration: 160, easing: "ease-out", id: "menu-fade" });
     }
   }
-  if (library || t === "scores") updateSharedPageBanner($("sectionPageBanner"), t);
+  if(wizardStep){
+    set("pageTitle","Campaign");
+    updateSharedPageBanner($("sectionPageBanner"),"campaign");
+  }else if (library || t === "scores") updateSharedPageBanner($("sectionPageBanner"), t);
   mountBannerPreview(t);
   if (profiles) {
     campaignProfilePage.show(focus);

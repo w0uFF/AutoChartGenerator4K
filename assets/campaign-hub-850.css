@@ -50,8 +50,7 @@
 #campaignWizard .campaign-profile-card-tag { color: #f4cb9d !important; }
 #campaignWizard .campaign-profile-new { justify-content: center; }
 #campaignWizard .campaign-profile-new span { font-size: 2rem; color: #ecd6bd; line-height: 1; }
-#campaignWizard .campaign-profile-card:hover:not(:disabled),
-#campaignWizard .campaign-difficulty-card:hover { border-color: #ffdebf; background-color: #564254; }
+#campaignWizard .campaign-profile-card:hover:not(:disabled) { border-color: #ffdebf; background-color: #564254; }
 #campaignWizard .campaign-profile-tile { list-style: none; min-width: 0; }
 #campaignWizard .campaign-card-manage { display: none; }
 #campaignWizard .campaign-managing .campaign-card-manage { display:flex; flex-wrap:wrap; gap:.3rem; padding:.45rem 0 0; }
@@ -65,17 +64,37 @@
 #campaignWizard .campaign-profile-edit :is(#campaignNameForm,.campaign-profile-actions) { max-width: 26rem; margin-inline: auto; }
 #campaignWizard .campaign-profile-edit .campaign-profile-actions { justify-content:center; flex-wrap:wrap; }
 #campaignWizard .campaign-dog-picker .campaign-dog-art { --companion-art-width: 2.1rem; }
-#campaignWizard .campaign-difficulty-choices { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .55rem; }
-#campaignWizard .campaign-difficulty-card {
-  display: flex; flex-direction: column; gap: .3rem; justify-content: center; min-height: 5rem;
-  background: #352a40; border: 1px solid #e2b9ff52; border-radius: .65rem; padding: .45rem; white-space: normal; text-align: center;
+#sectionIntro[data-campaign-wizard-banner-only] > .page-banner-context { display: none; }
+#campaignWizard .campaign-profile-hero > .page-banner-context { margin-top: 0; }
+#menu #rivalsDifficultyChoices.difficulty {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0;
 }
-#campaignWizard .campaign-difficulty-card small { font-size: .66rem; color: #ded0e7; }
+#menu #rivalsDifficultyChoices.difficulty button[data-diff] {
+  --level-mark:#90bda3;
+  display:grid;place-content:center;justify-items:center;gap:3px;inline-size:100%;min-width:0;min-height:51px;
+  padding:9px 3px;border-radius:7px;line-height:1.2;font-size:12px;font-weight:700;text-align:center;
+  background:var(--chrome-well,#231d1b);border:1px solid var(--chrome-line,#6a4d3b);
+  border-bottom:3px solid color-mix(in srgb,var(--level-mark) 65%,var(--finish-ink,#211b18));color:var(--chrome-text,#fff0db);
+}
+#menu #rivalsDifficultyChoices.difficulty button[data-diff=normal] {--level-mark:#d5a878}
+#menu #rivalsDifficultyChoices.difficulty button[data-diff=hard] {--level-mark:#d39385}
+#menu #rivalsDifficultyChoices.difficulty button[data-diff=expert] {--level-mark:#b6a1d5}
+#menu #rivalsDifficultyChoices.difficulty button[data-diff]:is([aria-pressed=true],:not(:disabled):hover) {
+  border-color:var(--level-mark);background:color-mix(in srgb,var(--level-mark) 21%,var(--finish-ink,#211b18));
+}
+#menu #rivalsDifficultyChoices.difficulty .difficulty-stars {
+  font-size:.78rem;line-height:1.2;color:var(--chrome-text,#fff0db);font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+@media (max-width:720px) {
+  #menu #rivalsDifficultyChoices.difficulty {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:420px) {
+  #menu #rivalsDifficultyChoices.difficulty [data-wordmark] {--word-height:10px;}
+}
 #campaignWizard .rivals-stages li { display: grid; grid-template-columns: 6rem minmax(0,1fr) max-content; }
 #campaignWizard .campaign-rivals-portraits { display:flex; justify-content:center; gap:.1rem; }
 #campaignWizard .campaign-rivals-portraits .campaign-dog-art { --companion-art-width: 2.75rem; }
 @media (max-width: 520px) {
-  #campaignWizard .campaign-difficulty-choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #campaignWizard .campaign-mode-card.secondary { min-height: 8.25rem; }
   #campaignWizard .rivals-stages li { grid-template-columns: 4.1rem minmax(0,1fr); }
   #campaignWizard .rivals-stages li button { grid-column: 2; justify-self: start; }
