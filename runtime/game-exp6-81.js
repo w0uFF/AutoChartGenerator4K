@@ -3806,6 +3806,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   const board = root.querySelector("canvas"), ctx2 = board.getContext("2d", { alpha: true });
   const score = root.querySelector("[data-opponent-score]"), combo = root.querySelector("[data-opponent-combo]");
   const accuracy = root.querySelector("[data-opponent-accuracy]");
+  const rank = root.querySelector("[data-opponent-rank]");
   const state2 = root.querySelector("[data-opponent-state]"), notes = replay?.engine.notes ?? chart.notes;
   const playout = replay ? null : createOpponentPlayout(groupFeedback ? 0 : BUFFER_SECONDS), noHolds = [-1, -1, -1, -1];
   const painter = !replay && ctx2 ? new ProjectedCanvasPainter(ctx2) : null;
@@ -3964,6 +3965,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         if(score && score.title!==fullScore)score.title=fullScore;
         if(accuracy && accuracy.title!==fullAccuracy)accuracy.title=fullAccuracy;
       }
+      if (shown) paintLiveGrade(rank, snapshotLiveRank(shown));
       const groupReplay=groupFeedback && Boolean(root.closest("[data-replay][data-group-board]"));
       write(state2, groupReplay ? (shown ? "" : "Waiting for replay data") : shown ? live.stale ? "Waiting for update" : "Live" : "Waiting for opponent");
       if(groupFeedback)root.toggleAttribute("data-peer-live",Boolean(shown && !live.stale));
@@ -4027,6 +4029,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       score.textContent = replay.engine.score.toLocaleString();
       combo.textContent = String(replay.engine.combo);
       if (accuracy) accuracy.textContent = opponentAccuracy(replay.engine.accuracy);
+      paintLiveGrade(rank, replay.engine.done ? songRank(replay.engine.accuracy) : null);
     }
     const time = localTime + replay.offset / 1e3;
     const lookahead = replay.speed ?? LOOKAHEAD;
@@ -4096,6 +4099,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
   score.textContent = "\u2014";
   combo.textContent = "\u2014";
   if (accuracy) accuracy.textContent = "\u2014";
+  paintLiveGrade(rank, null);
   root.hidden = false;
   if (!replay) root.dataset.peerHighway = highway;
   const appearance = replay ? publicOpponentAppearance(replay.appearance) : publicDuelAppearance(null);
@@ -24587,6 +24591,29 @@ function soloScoreRank(finalScore) {
   if (!Number.isFinite(finalScore) || finalScore < 0) return null;
   return RANK_THRESHOLDS.find(([minimum]) => finalScore >= minimum * 10000)?.[1] ?? null;
 }
+function livePaceRank(engine, modifier, noFail, accuracyBased) {
+  if (!engine.done) return null;
+  if (accuracyBased) return songRank(engine.accuracy);
+  // Score per resolved chart note (including hold drops and penalized empty presses).
+  const projectedRaw = Math.round(engine.points / engine.done * 1e3);
+  return soloScoreRank(soloFinalScore(projectedRaw, modifier, noFail));
+}
+function snapshotLiveRank(snapshot) {
+  // Before any result, snapshots carry zero score and 100% placeholder accuracy.
+  return snapshot.score > 0 || snapshot.accuracy < 100 ? songRank(snapshot.accuracy) : null;
+}
+function gameLiveRank(g) {
+  return livePaceRank(g.engine, g.modifier, g.prefs.noFail,
+    Boolean(g.group || g.online || g.groupPlayback || g.replay?.mode === "multiplayer" || g.replay?.opponent || g.studioReturn));
+}
+function paintLiveGrade(element, rank) {
+  if (!element || element.dataset.liveGrade === (rank ?? "")) return;
+  element.dataset.liveGrade = rank ?? "";
+  element.textContent = rank ?? "—";
+  element.title = rank
+    ? "Live grade " + rank + ": expected if you keep playing at this level."
+    : "Live grade: appears after the first judgment.";
+}
 function historyRunRank(run) {
   return run.mode === "multiplayer" ? songRank(run.accuracy) : soloScoreRank(run.score);
 }
@@ -34390,7 +34417,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=837", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=838", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35097,7 +35124,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=836");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=838");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37338,6 +37365,8 @@ async function start(options2 = {}) {
     set("judgment", "");
     set("holdStatus", "");
     set("replayLiveComboValue", "0");
+    paintLiveGrade($("liveGrade"), null);
+    paintLiveGrade($("liveGradeCompact"), null);
     if (autoVideo) makeReplayShell(game);
     syncGameHud(game);
     window.scrollTo(0, 0);
@@ -37527,6 +37556,9 @@ function syncReplayFrame(g) {
     const element = shell.querySelector("#" + id), source3 = $(id);
     if (element.textContent !== source3.textContent) element.textContent = source3.textContent;
   }
+  const rank = gameLiveRank(g);
+  paintLiveGrade(shell.querySelector("#liveGrade"), rank);
+  paintLiveGrade(shell.querySelector("#liveGradeCompact"), rank);
   const source2 = $("judgment"), target = shell.querySelector("#judgment");
   target.style.cssText = source2.style.cssText;
   const hud = g.recordingLook?.hud, badge = hud?.judgments?.[g.liveJudgment];
@@ -37543,6 +37575,7 @@ function syncReplayFrame(g) {
       const source3 = live.querySelector(selector), target2 = mirror.querySelector(selector);
       if (target2.textContent !== source3.textContent) target2.textContent = source3.textContent;
     }
+    paintLiveGrade(mirror.querySelector("[data-opponent-rank]"), live.querySelector("[data-opponent-rank]")?.dataset.liveGrade || null);
   }
 }
 function makeReplayShell(g) {
@@ -37729,6 +37762,9 @@ function frame() {
     g.hudPaintAt = now;
     textIfChanged($("score"), String(g.engine.score).padStart(7, "0"));
     textIfChanged($("accuracy"), g.engine.accuracy.toFixed(2) + "%");
+    const rank = gameLiveRank(g);
+    paintLiveGrade($("liveGrade"), rank);
+    paintLiveGrade($("liveGradeCompact"), rank);
     textIfChanged($("maxCombo"), String(g.engine.maxCombo));
     if (g.replay) textIfChanged($("replayLiveComboValue"), String(g.engine.combo));
     for (const j of JUDGES) textIfChanged($("judge" + j), String(g.engine.counts[j]));
@@ -39486,6 +39522,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,
       dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,readLocalCombo:()=>g.engine.combo,
+      readLocalRank:()=>gameLiveRank(g), paintLiveGrade,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
           groupFeedback:true,
@@ -39547,7 +39584,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=836");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=836");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=838");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=825");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;

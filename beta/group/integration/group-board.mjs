@@ -4,7 +4,7 @@ const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, readLocalCombo, createPeerStage, createPeerDog}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 2 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -20,6 +20,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   const statSources=["#score","#maxCombo","#accuracy"].map(selector=>gameRoot.querySelector(selector));
   const localStats=statSources.map((source,index)=>({target:null,
     read:index===1 && typeof readLocalCombo==="function" ? ()=>String(readLocalCombo()) : ()=>source?.textContent}));
+  let localRank = null;
   let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0;
   let mode = direction, companions = dogs, size = dogSize;
 
@@ -77,7 +78,10 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const number = element("strong", "wb-group-seat", `P${currentSeat+1}${own ? " · YOU" : ""}`);
       const nickname = element("span", "wb-group-name", name);
       nickname.title = name;
-      identity.append(number, nickname);
+      const rank = element("strong", "wb-group-rank", "—");
+      rank.setAttribute("data-opponent-rank", "");
+      paintLiveGrade?.(rank, null);
+      identity.append(number, nickname, rank);
       header.append(identity);
       const stats = [statRow(header,"score","Score"),statRow(header,"combo","Combo"),statRow(header,"accuracy","Acc.")];
       const item = {root, member, own};
@@ -87,6 +91,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       for (const id of [member.id, member.playerId, member.clientId]) if (id != null) aliases.set(id, item);
       root.append(header);
       if (own) {
+        localRank = rank;
         stats.forEach((value,i) => { localStats[i].target = value; });
         move(localSlot, root);
       } else {
@@ -161,7 +166,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const {root, dogRoot} = rails.get(members[box.seat].groupSeat);
       place(root,{...box,height:box.height+box.labelHeight});
       root.toggleAttribute("data-group-compact-stats",box.width<154 || box.labelHeight<44);
-      root.toggleAttribute("data-group-narrow-stats",box.width<132);
+      root.toggleAttribute("data-group-narrow-stats",box.width<156);
       root.style.setProperty("--wb-group-label-h", box.labelHeight+"px");
       const dogBox = geometry.companions.find(item=>item.seat===box.seat);
       if (dogRoot) {
@@ -197,6 +202,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if (ended) return;
     if (stamp-lastDisplay >= 40) {
       lastDisplay = stamp;
+      paintLiveGrade?.(localRank, readLocalRank?.());
       for (const {read,target} of localStats) {
         const full=read();if(full==null || !target)continue;
         const value=compactValue(target,full);

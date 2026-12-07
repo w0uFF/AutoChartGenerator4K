@@ -1,0 +1,140 @@
+/* One arena, independent highways. Preserve the track and canvas box sizes. */
+#game#game[data-group-board] .wb-group-rail,
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] {
+  background:transparent;
+  outline:0;
+  box-shadow:none;
+  border-radius:0;
+  container-type:inline-size;
+}
+#game#game[data-group-board] .wb-group-rail > #stageSlot,
+#game#game[data-group-board] .wb-group-rail > #stageSlot > #stage,
+#game#game[data-group-board] .wb-group-canvas {
+  background:transparent!important;
+  border-color:transparent!important;
+  border-image:none!important;
+  box-shadow:none!important;
+  border-radius:0;
+}
+#game#game[data-group-board] > .game-layout > .wb-group-dog-strip {
+  background:none;
+  border-color:transparent;
+}
+#game#game[data-group-board] .wb-group-rail .wb-group-track-head,
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] .wb-group-track-head {
+  align-self:center;
+  justify-self:center;
+  inline-size:min(100%,22rem);
+  block-size:auto;
+  padding:.15rem .36rem;
+  gap:.17rem .34rem;
+  background:none;
+  border:0;
+  text-shadow:0 1px 3px #090b11,0 1px 9px #080a0f;
+  grid-template-rows:auto auto;
+  grid-template-columns:minmax(0,1.24fr) minmax(0,.76fr) minmax(0,1fr);
+}
+#game#game[data-group-board] .wb-group-track-id {
+  color:#e7edf4;
+  font-size:clamp(.65rem,1.07vw,.85rem);
+  line-height:1;
+  gap:.34rem;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-local=false] .wb-group-seat {color:#b4cadf;}
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] .wb-group-seat {color:#f5ce9e;}
+#game#game[data-group-board] .wb-group-rail .wb-group-stat {
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:.13rem;
+  background:#101723db;
+  padding:.18rem .33rem .19rem;
+  border:0;
+  border-radius:.23rem;
+}
+#game#game[data-group-board] .wb-group-stat small {
+  color:#cfdae5;
+  font-family:system-ui,sans-serif;
+  font-size:clamp(.54rem,.75vw,.67rem);
+  font-weight:690;
+  line-height:1;
+}
+#game#game[data-group-board] .wb-group-rail .wb-group-stat strong {
+  color:#f8fbff;
+  font-family:system-ui,sans-serif;
+  font-size:clamp(.66rem,7.15cqw,1.02rem);
+  font-weight:780;
+  letter-spacing:-.018em;
+  line-height:1;
+}
+#game#game[data-group-board] .wb-group-rail .wb-group-stat [data-opponent-combo] {color:#bce5ef;}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-track-head {
+  padding-inline:0;
+  column-gap:.15rem;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-stat {padding-inline:.1rem;}
+#game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-stat strong {
+  font-size:.62rem;
+}
+@media (max-width:620px), (max-height:500px) {
+  #game#game[data-group-board] > .game-layout .wb-group-rail .wb-group-track-head {row-gap:.1rem;padding-block:0;}
+  #game#game[data-group-board] .wb-group-rail .wb-group-stat {gap:.06rem;padding-block:.1rem;}
+  #game#game[data-group-board] .wb-group-stat small {font-size:.5rem;}
+}
+@media (max-width:620px) and (min-height:401px) {
+  #game#game[data-group-board] > .game-layout .wb-group-rail .wb-group-track-head {
+    block-size:100%;row-gap:0!important;grid-template-rows:12px minmax(0,1fr);align-content:start;
+  }
+  #game#game[data-group-board] .wb-group-rail .wb-group-stat {justify-content:flex-start;}
+  #game#game[data-group-board] .wb-group-rail:not([data-group-narrow-stats]) .wb-group-stat strong {font-size:clamp(.65rem,6.8cqw,.86rem);}
+}
+@media (max-height:400px) {
+  #game#game[data-group-board] > .game-layout .wb-group-rail .wb-group-track-head {
+    block-size:100%;row-gap:0;grid-template-rows:10px minmax(0,1fr);align-content:start;
+  }
+  #game#game[data-group-board] .wb-group-rail .wb-group-stat {gap:0;padding-block:0;justify-content:flex-start;}
+  #game#game[data-group-board] .wb-group-track-id {font-size:.58rem;}
+  #game#game[data-group-board] .wb-group-rail .wb-group-stat strong {font-size:.65rem;}
+  #game#game[data-group-board] .wb-group-rail[data-group-narrow-stats] .wb-group-stat strong {font-size:.58rem;}
+}
+#game#game[data-group-board] .wb-group-rank {
+  flex:none;
+  min-inline-size:2.6em;
+  margin-inline-start:auto;
+  padding:.07em .28em;
+  border:1px solid #71859b80;
+  border-radius:.3em;
+  background:#111927e8;
+  color:#f5ce9e;
+  font:800 .93em/1.05 system-ui,sans-serif;
+  text-align:center;
+}
+#game#game:not([hidden]) .game-live-rank {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  align-self:stretch;
+  gap:.35rem;
+  padding:.22rem .4rem;
+  margin-block:.3rem 0;
+  border:1px solid #74879a6e;
+  border-radius:.36rem;
+  background:#121923ee;
+  color:#edf3fa;
+  font:700 .62rem/1.1 system-ui,sans-serif;
+}
+#game#game:not([hidden]) .game-live-rank small {margin:0;color:#d4dfeb;white-space:nowrap;font-size:inherit;letter-spacing:.045em;}
+#game#game:not([hidden]) .game-live-rank strong {color:#f5ce9e;font:850 1rem/1 system-ui,sans-serif;min-inline-size:2.35em;text-align:right;}
+#game#game:not([hidden]) .game-live-rank--compact {display:none;}
+@media (max-width:850px), (max-height:520px) {
+  #game#game:not([hidden]) .game-live-rank:not(.game-live-rank--compact) {display:none;}
+  #game#game:not([hidden],[data-group-board]) .game-live-rank--compact {
+    display:flex;
+    position:absolute;
+    inset:.18rem .32rem auto auto;
+    z-index:2;
+    pointer-events:none;
+  }
+}
+#game#game:not([hidden]) :is(.game-live-rank strong,.wb-group-rank,[data-opponent-rank]):is([data-live-grade="SSS"],[data-live-grade="SS"]) {color:#ffe0a2;}
+#game#game:not([hidden]) :is(.game-live-rank strong,.wb-group-rank,[data-opponent-rank]):is([data-live-grade="S"],[data-live-grade="A"]) {color:#c6efd9;}
