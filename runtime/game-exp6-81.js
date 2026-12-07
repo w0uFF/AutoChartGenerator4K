@@ -21704,7 +21704,20 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
     if (rect2.width <= 0 || rect2.height <= 0) return;
     const placement = placed ? playfieldPlacement(rect2, bounds, value) : {left:0,top:0,width:rect2.width,height:rect2.height};
     if (zooming && keepLength && !groupBoard && root.dataset.direction==="perspective") referenceWidth=placement.width;
-    const position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth, keepLength && !groupBoard) : placement;
+    let position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth, keepLength && !groupBoard) : placement;
+    if (!groupBoard) {
+      const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
+      const panel=performancePanel?.getBoundingClientRect();
+      const stageTop=rect2.top+position.top, stageBottom=stageTop+position.height;
+      const panelAtLeft=panel?.width>0&&panel.height>0&&panel.bottom>stageTop&&panel.top<stageBottom&&panel.right<rect2.left+rect2.width/2;
+      const viewport=document.documentElement.clientWidth;
+      const left=Math.max(position.left,6-rect2.left,panelAtLeft?panel.right+10-rect2.left:-Infinity);
+      const right=Math.min(position.left+position.width,viewport-6-rect2.left);
+      if(right-left>24&&(left>position.left||right<position.left+position.width)) {
+        const center=position.left+position.width/2, symmetric=2*Math.min(center-left,right-center);
+        position=symmetric>24?{...position,left:center-symmetric/2,width:symmetric}:{...position,left,width:right-left};
+      }
+    }
     for (const [key, pixels] of Object.entries(position)) {
       if (groupBoard) stage.style.setProperty("--highway-zoom-" + key, pixels + "px");
       else stage.style[key] = pixels + "px";
@@ -21717,6 +21730,8 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
   const observer = new ResizeObserver(update);
   observer.observe(slot);
   observer.observe(space);
+  const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
+  if(performancePanel)observer.observe(performancePanel);
   window.addEventListener("resize", update);
   return {
     set(point, { highwayZoom = 100, online = false, perspectiveCamera = null, highwayReadAhead = false } = {}) {
@@ -34475,7 +34490,7 @@ async function openLiveHudEdit({ fromPause, settingsReturn = null } = {}) {
   }
   const difficulty = track.charts[diff]?.notes?.length ? diff : DIFF.find((level) => track.charts[level]?.notes?.length);
   let groupPreview=null;
-  try { groupPreview=await import("../beta/group/integration/group-board.mjs?v=857"); } catch {}
+  try { groupPreview=await import("../beta/group/integration/group-board.mjs?v=865"); } catch {}
   closeSettings({ retainTrackContext: true });
   await start({ track, difficulty, editorPreview: true, hudDraft:settingsReturn });
   if (game?.editorPreview) attachLiveHudEditor(game, settingsReturn, groupPreview);
@@ -34628,7 +34643,7 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=857"),
+    import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=861"),
     import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
@@ -35198,7 +35213,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=864", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=865", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35945,7 +35960,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty, {allowMissingPeers:!videoFormat});
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=857");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=865");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -40781,7 +40796,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=853");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=857");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);

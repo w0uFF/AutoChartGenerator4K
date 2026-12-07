@@ -212,15 +212,14 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const focus=geometry.boards[inputs.localIndex];
     referenceWidth=(observer?focus:geometry.boards[members.findIndex(member=>member.groupSeat===seat)]).referenceWidth;
     const left=Math.max(0,...geometry.boards.filter(peer=>peer.x<focus.x).map(peer=>peer.x+peer.width));
-    const right=Math.min(geometry.width,...geometry.boards.filter(peer=>peer.x>focus.x).map(peer=>peer.x));
-    const leftRoom=focus.x-left,rightRoom=right-focus.x-focus.width;
-    const side=leftRoom>=200?"left":rightRoom>=200?"right":null;
+    const leftRoom=focus.x-left;
+    const side=leftRoom>=200?"left":null;
     const full=inputs.balancedFocus&&!observer&&inputs.direction==="perspective"&&geometry.arrangement==="sides"&&focus.height>=465&&side;
     if(full){
       if(performanceDetails?.open)performanceDetails.open=false;
-      const width=Math.min(224,(side==="left"?leftRoom:rightRoom)-22);
+      const width=Math.min(224,leftRoom-22);
       gameRoot.dataset.groupPerformance=side;
-      layout.style.setProperty("--wb-group-performance-x",(side==="left"?focus.x-width-12:focus.x+focus.width+12)+"px");
+      layout.style.setProperty("--wb-group-performance-x",(focus.x-width-12)+"px");
       layout.style.setProperty("--wb-group-performance-y",(focus.y+focus.labelHeight+focus.height/2)+"px");
       layout.style.setProperty("--wb-group-performance-width",width+"px");
     }else{
