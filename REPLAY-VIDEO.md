@@ -1,6 +1,6 @@
 # Replay video export
 
-Use **Export video** in the results of a completed run or beside a replay in **History**. Select a **Background** MP4 or WebM option when available. WuffBeat renders locally without playing the replay in real time. Switch tabs if you like, but keep WuffBeat open. This works for saved solo and multiplayer replays with songs up to ten minutes, on browsers with supported encoders. Use **Real-time** if background export is unavailable; that option takes roughly the length of the track and needs the tab visible and focused.
+Use **Export video** in the results of a completed run or beside a replay in **History**. Select a **Background** MP4 or WebM option when available. WuffBeat renders locally without playing the replay in real time. Keep WuffBeat open until the export finishes. You can stay on the tab or switch to another one. This works for saved solo and multiplayer replays with songs up to ten minutes, on browsers with supported encoders. Use **Real-time** if background export is unavailable; that option takes roughly the length of the track and needs the tab visible and focused.
 
 At the end, **History → Latest video → Download video** retrieves the file. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
 
@@ -16,7 +16,7 @@ Open **History → Export video** beside a saved Free-for-All or Campaign Co-op 
 
 Turn on **Settings → General → Auto-record runs** to capture your next solo Free Play or Campaign runs as you play. It is off by default. For Free-for-All and Campaign Co-op, export the saved replay from History instead. It records game graphics and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
 
-Keep the game tab visible and focused. Switching away stops recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal solo in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
+During live auto-recording, switching away stops the recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal solo in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
 
 The browser keeps up to five auto-recordings, within a 512 MiB cache, separate from the latest manual export. Download files you want to keep. Clearing site data removes the cached copies.
 
@@ -36,7 +36,7 @@ New runs remember the equipped note and HUD skins along with scroll direction, p
 
 The replay performance panel separates current combo from maximum combo. Exported videos show running totals for Marvelous, Perfect, Great, Good, Bad and Miss; they are based on the actual replayed hits and misses.
 
-New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Keep the recording tab visible and focused.
+New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Only the real-time export option requires the tab to stay in the foreground.
 
 Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
 

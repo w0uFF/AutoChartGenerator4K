@@ -31011,7 +31011,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      ${settingsPane(0, `
       <div class="settings-group">
        <label class="settingrow profile-nickname"><span class="settings-label">Player nickname<small>Used for new Free Play runs and replays.</small></span><input id="optNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" placeholder="${DEFAULT_PLAYER_NAME}" autocomplete="off" spellcheck="false"></label>
-       <label class="settingrow"><span class="settings-label">Auto-record runs<small>Save solo and multiplayer videos on this device only. Keep the game tab in focus.</small></span><input id="optAutoRecord" type="checkbox" class="settings-switch" aria-controls="autoRecordQuickSettings"></label>
+       <label class="settingrow"><span class="settings-label">Auto-record runs<small>Record solo runs as you play. Switching tabs stops the live recording but keeps the replay. Use History → Export video → Background if you want to switch tabs during export.</small></span><input id="optAutoRecord" type="checkbox" class="settings-switch" aria-controls="autoRecordQuickSettings"></label>
        <fieldset id="autoRecordQuickSettings" class="auto-record-quick" hidden>
         <legend>Recording options</legend>
         <label class="settingrow"><span class="settings-label">Play note hit sounds<small>Uses the Gameplay sounds level in Audio. Also applies to watched replays.</small></span><input id="optRecordHits" type="checkbox" class="settings-switch"></label>
@@ -34331,7 +34331,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=825", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=827", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35251,7 +35251,7 @@ async function offerVideoExport(run, preferredFormat) {
   if (preferred) select.value = String(formats.indexOf(preferred));
   const explain = () => {
     const selectedFormat=formats[Number(select.value)] ?? top;
-    set("videoModeHint",selectedFormat.offline?"Keep this tab open until the export finishes. You can stay here or switch to another tab. Background export supports tracks up to 10 minutes.":"Keep this tab visible and focused until the real-time recording finishes.");
+    set("videoModeHint",selectedFormat.offline?"Keep this tab open until the export finishes. You can stay here or switch to another tab. Background export supports tracks up to 10 minutes.":"Real-time export needs this tab in the foreground. To switch tabs, choose a Background format, if available.");
     set("videoFormatHint","Saves a "+selectedFormat.extension.toUpperCase()+" on this device. Nothing is uploaded.");
   };
   select.onchange = explain;
@@ -36805,7 +36805,8 @@ async function start(options2 = {}) {
     set("gameTitle", t.title);
     set("replayPlayerName", playerName(nickname));
     set("gameDifficulty", difficultyName(t, d) + " \xB7 " + chart.bpm + " BPM est. \xB7 " + playerName(nickname) + (modifier !== "standard" ? " \xB7 " + modifierLabel(modifier) : ""));
-    $("videoExportBanner").hidden = !videoFormat && !autoVideo;
+    $("videoExportBanner").hidden = offline || (!videoFormat && !autoVideo);
+    if (!offline && (videoFormat || autoVideo)) set("videoFocusHint",videoFormat ? "Real-time export: keep this tab in the foreground." : "Live auto-recording stops if you switch tabs. Your replay is kept.");
     $("pause").hidden = Boolean(replay);
     $("pause").disabled = Boolean(videoFormat);
     $("pause").setAttribute("aria-label", online ? "Open match menu" : "Pause track");
@@ -36860,7 +36861,7 @@ async function start(options2 = {}) {
     const prepareVideo = async () => {
       set("videoProgress", "Preparing local video\u2026");
       try {
-        if (document.hidden || !document.hasFocus()) throw Error("Keep this tab visible and focused to record.");
+        if (document.hidden || !document.hasFocus()) throw Error(videoFormat ? "Real-time export needs this tab in the foreground. Choose Background in History if available." : "Live auto-recording needs the game tab in the foreground.");
         if (autoVideo) {
           const captureNotes = recordingSkinPreset && appearance.direction !== "perspective" ? await fallback(recordingSkinPreset.notes) : skin;
           const captureHud2 = recordingSkinPreset ? recordingSkinPreset.hud === recordingSkinPreset.notes ? captureNotes : await fallback(recordingSkinPreset.hud) : hudSkin;
@@ -36911,7 +36912,7 @@ async function start(options2 = {}) {
           if (game !== current) return;
         } else {
           current.video = video;
-          if (document.hidden || !document.hasFocus()) throw Error("Keep this tab visible and focused to record.");
+          if (document.hidden || !document.hasFocus()) throw Error(videoFormat ? "Real-time export needs this tab in the foreground. Choose Background in History if available." : "Live auto-recording needs the game tab in the foreground.");
           const introCount = videoIntroSeconds({ replay: Boolean(replay), recording: true, preferred: store.settings.countdown });
           const lead2 = online ? -clock.now() : introCount * current.countdownStep;
           if (online && lead2 < 0.25) throw Error("Recording could not start before the match. You can export the replay from History.");
@@ -37475,7 +37476,7 @@ function pause(lostFocus = false, { showMenu = true } = {}) {
     return;
   }
   if (game?.online) {
-    if (lostFocus === true) stopAutoVideo(game, "Recording stopped because the game tab lost focus. Your match will continue.");
+    if (lostFocus === true) stopAutoVideo(game, "Live auto-recording stopped when the game tab lost focus. Your match will continue.");
     else if (game.liveMenuOpen) closeOnlineGameMenu(game);
     else showOnlineGameMenu(game);
     return;
@@ -37483,10 +37484,10 @@ function pause(lostFocus = false, { showMenu = true } = {}) {
   const g = game;
   if (!g || g.ended || g.offlineRender) return;
   if (g.videoFormat) {
-    if (lostFocus === true) cancelVideo("Recording cancelled because the tab lost focus. Stay on this tab while exporting.");
+    if (lostFocus === true) cancelVideo("Real-time export stopped when this tab lost focus. To switch tabs during export, choose Background in History, if available.");
     return;
   }
-  if (lostFocus === true && g.autoVideo && !g.videoNotice) stopAutoVideo(g, "Recording stopped because the game tab lost focus. Your run can still be exported from History.");
+  if (lostFocus === true && g.autoVideo && !g.videoNotice) stopAutoVideo(g, "Live auto-recording stopped when the game tab lost focus. You can still export the replay from History.");
   if (!g.started) return;
   if (lostFocus === true && !g.replay) {
     for (const inputs of g.inputs) inputs.clear();
@@ -38708,7 +38709,7 @@ function handleGameFocusLost() {
   if (!game || game.dogPlacement || game.ended || game.offlineRender) return;
   if (liveHudEditor) {
     if (game.editorPreview) setHudEditorTransport(false);
-    else if (game.autoVideo && !game.videoNotice) stopAutoVideo(game, "Recording stopped because the game tab lost focus.");
+    else if (game.autoVideo && !game.videoNotice) stopAutoVideo(game, "Live auto-recording stopped when the game tab lost focus.");
     game.gamepad?.clear();
     return;
   }
