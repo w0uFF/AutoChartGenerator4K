@@ -27069,8 +27069,11 @@ s.gamepadBindings = migrateGamepadBindings(s.gamepadBindings, s.gamepadBindingsR
 s.gamepadBindingsRevision = GAMEPAD_BINDINGS_REVISION;
 state.settings.hudLayout = normalizeHudLayout(s.hudLayout);
 state.settings.hudVisibility = normalizeHudVisibility(s.hudVisibility);
+const rendererToken = new URLSearchParams(location.search).get("renderReplay");
+const rendererParent = rendererToken && window.parent !== window ? window.parent : null;
 var store = state;
 function saveSnapshot(snapshot) {
+  if (rendererToken) return true;
   try {
     localStorage.setItem(KEY, JSON.stringify(snapshot));
     return true;
@@ -34336,7 +34339,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=828", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=829", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35025,7 +35028,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
 function watchReplay(run) {
   void startStoredReplay(run);
 }
-void refreshDuelReplays();
+if (!rendererToken) void refreshDuelReplays();
 function openReplayPreset() {
   if (busy || game) return;
   const recent = readRunHistory().find((run) => run.mode === "multiplayer" ? duelAvailable(run) : Array.isArray(run.events) && replayTrack(run));
@@ -35114,13 +35117,13 @@ function backgroundProgress(label, ratio = 0) {
   const info = $("backgroundVideoStatus");
   if (info.textContent !== label) info.textContent = label;
   $("backgroundVideoProgress").value = ratio;
-  if(rendererToken && window.opener)postExportMessage(window.opener,rendererToken,{type:"progress",label});
+  if(rendererParent)postExportMessage(rendererParent,rendererToken,{type:"progress",label,ratio});
 }
 function playVideoReadySound() {
   void soundFx.play("generated",store.settings.soundFx);
 }
 const EXPORT_JOB_CHANNEL = "wuffbeat-video-export";
-const rendererToken = new URLSearchParams(location.search).get("renderReplay");
+
 let openExportJob = null, lastExportDownload = "";
 function postExportMessage(target,token,message) {
   target.postMessage({channel:EXPORT_JOB_CHANNEL,token,...message},location.origin);
@@ -35129,11 +35132,15 @@ function displayExportJob(label, working, video) {
   const panel=$("exportJobStatus");
   panel.hidden = !label;
   set("exportJobText",label);
+  const meter=$("exportJobProgress");
+  meter.hidden=!working;
+  meter.removeAttribute("value");
   $("exportJobCancel").hidden=!working;
+  $("exportJobClose").hidden=working;
   const link=$("exportJobDownload");
   link.hidden=!video;
+  if(lastExportDownload){URL.revokeObjectURL(lastExportDownload);lastExportDownload="";link.removeAttribute("href");}
   if (video) {
-    if(lastExportDownload)URL.revokeObjectURL(lastExportDownload);
     lastExportDownload=URL.createObjectURL(video.blob);
     link.href=lastExportDownload;
     link.download=video.filename;
@@ -35146,11 +35153,11 @@ function stopOpenExport(label="",video=null) {
   openExportJob=null;
   displayExportJob(label,false,video);
   if(video)$("exportJobDownload").click();
-  try {job.tab.close();}catch {}
+  job.frame.remove();
 }
 $("exportJobCancel").onclick=()=>stopOpenExport("Video export cancelled.");
 $("exportJobClose").onclick=()=>{$("exportJobStatus").hidden=true;};
-async function prepareExportTab(run) {
+async function prepareExportReplay(run) {
   if(run.mode==="multiplayer"){
     const entry=sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id);
     if(!entry)throw Error("This replay is no longer available on this device.");
@@ -35170,22 +35177,28 @@ function beginBackgroundVideo(run,format) {
   if(openExportJob)return;
   const token=crypto.randomUUID(), url=new URL("./",location.href);
   url.searchParams.set("renderReplay",token);
-  const tab=window.open(url.href,"_blank");
-  if(!tab){toast("Your browser blocked the export tab. Allow pop-ups for WuffBeat and try again.");return;}
+  const renderer=document.createElement("iframe");
+  renderer.className="wb-export-renderer";
+  renderer.title="Background replay renderer";
+  renderer.tabIndex=-1;
+  renderer.inert=true;
+  renderer.setAttribute("aria-hidden","true");
+  renderer.setAttribute("allow","autoplay 'none'");
+  renderer.src=url.href;
   void audioContext().catch(()=>{});
-  const payload=prepareExportTab(run);
-  const job={token,tab,run,format,payload,connected:false,lastPlaying:null};
+  const payload=prepareExportReplay(run);
+  const job={token,frame:renderer,run,format,payload,connected:false,lastPlaying:null};
   payload.catch(error=>{if(openExportJob===job)stopOpenExport(error.message);});
   openExportJob=job;
-  displayExportJob("Preparing export in a separate tab…",true);
+  displayExportJob("Preparing video…",true);
+  document.body.append(renderer);
   const launched=performance.now();
   job.watch=setInterval(()=>{
-    if(job.tab.closed){stopOpenExport("Video export cancelled.");return;}
-    if(!job.connected && performance.now()-launched>25000){stopOpenExport("Could not start the export tab. Try exporting again.");return;}
+    if(!job.connected && performance.now()-launched>25000){stopOpenExport("Could not start the video renderer. Try exporting again.");return;}
     const playing=Boolean(busy || game && !game.ended);
     if(job.connected && playing!==job.lastPlaying){
       job.lastPlaying=playing;
-      postExportMessage(job.tab,job.token,{type:"priority",playing});
+      postExportMessage(job.frame.contentWindow,job.token,{type:"priority",playing});
     }
   },350);
 }
@@ -35194,31 +35207,32 @@ window.addEventListener("message",async event=>{
   const message=event.data;
   if(event.origin!==location.origin || message?.channel!==EXPORT_JOB_CHANNEL)return;
   if(rendererToken){
-    if(event.source!==window.opener || message.token!==rendererToken)return;
+    if(!rendererParent || event.source!==rendererParent || message.token!==rendererToken)return;
     if(message.type==="priority"){if(activeBackgroundVideo)activeBackgroundVideo.playing=message.playing===true;return;}
     if(message.type!=="start" || activeBackgroundVideo || !message.format?.offline)return;
     const controller=new AbortController();
     const job=activeBackgroundVideo={controller,run:message.run,format:message.format,playing:message.playing===true,renderer:true};
     try {
       await startStoredReplay(message.run,message.format,message.payload);
-      if(controller.signal.aborted)postExportMessage(window.opener,rendererToken,{type:"cancelled"});
+      if(controller.signal.aborted)postExportMessage(rendererParent,rendererToken,{type:"cancelled"});
     } catch(error){
-      postExportMessage(window.opener,rendererToken,{type:"error",reason:error.message});
+      postExportMessage(rendererParent,rendererToken,{type:"error",reason:error.message});
     } finally {if(activeBackgroundVideo===job)activeBackgroundVideo=null;}
     return;
   }
   const job=openExportJob;
-  if(!job || event.source!==job.tab || message.token!==job.token)return;
+  if(!job || event.source!==job.frame.contentWindow || message.token!==job.token)return;
   if(message.type==="ready" && !job.connected){
     job.connected=true;
     try{
       const payload=await job.payload;
       if(openExportJob!==job)return;
-      postExportMessage(job.tab,job.token,{type:"start",run:job.run,format:job.format,payload,playing:Boolean(busy||game&&!game.ended)});
+      postExportMessage(job.frame.contentWindow,job.token,{type:"start",run:job.run,format:job.format,payload,playing:Boolean(busy||game&&!game.ended)});
     }catch(error){if(openExportJob===job)stopOpenExport(error.message);}
   } else if(message.type==="progress" && typeof message.label==="string"){
     const info=$("exportJobText");
     if(info.textContent!==message.label)set("exportJobText",message.label);
+    if(Number.isFinite(message.ratio) && message.ratio>0)$("exportJobProgress").value=Math.min(1,message.ratio);
   } else if(message.type==="done"){
     const video=message.video;
     if(!(video?.blob instanceof Blob) || !video.blob.size || !["mp4","webm"].includes(video.extension) || typeof video.filename!=="string")return;
@@ -35231,23 +35245,16 @@ window.addEventListener("message",async event=>{
   } else if(message.type==="cancelled")stopOpenExport("Video export cancelled.");
   else if(message.type==="error")stopOpenExport(typeof message.reason==="string"?message.reason:"Video export failed.");
 });
-function initReplayExportTab(){
+function initReplayExportRenderer(){
   if(!rendererToken)return;
-  document.title="WuffBeat · Replay export";
-  $("backgroundVideoExport").hidden=false;
-  backgroundProgress("Preparing replay…");
-  if(!window.opener){backgroundProgress("Start a replay export from WuffBeat’s History page.");return;}
-  postExportMessage(window.opener,rendererToken,{type:"ready"});
-}
-$("cancelBackgroundVideo").onclick = () => {
-  if (!activeBackgroundVideo) {
-    if(rendererToken && window.opener)postExportMessage(window.opener,rendererToken,{type:"cancelled"});
-    if(rendererToken)window.close();
+  document.title="WuffBeat · Replay renderer";
+  if(!rendererParent){
+    $("backgroundVideoExport").hidden=false;
+    backgroundProgress("Start a replay export from WuffBeat’s History page.");
     return;
   }
-  activeBackgroundVideo.controller.abort();
-  backgroundProgress("Cancelling…");
-};
+  postExportMessage(rendererParent,rendererToken,{type:"ready"});
+}
 async function backgroundAudio(g, lead, duration, signal) {
   const rate=48000, out=new OfflineAudioContext(2,Math.ceil(rate*(lead+duration)),rate);
   const src=out.createBufferSource();
@@ -35290,7 +35297,7 @@ async function renderBackgroundReplay(g,hudSkin) {
   const job=activeBackgroundVideo;
   if(!job)throw Error("Background export was cancelled.");
   const {signal}=job.controller, duration=g.clock.buffer.duration;
-  if(duration>BACKGROUND_EXPORT_LIMIT)throw Error("For tracks over 10 minutes, use the real-time export option.");
+  if(duration>BACKGROUND_EXPORT_LIMIT)throw Error("Replay export supports tracks up to 10 minutes.");
   const worker=replayRenderWorker(signal);
   try {
     const intro=videoIntroSeconds({replay:true,recording:true,preferred:store.settings.countdown});
@@ -35334,7 +35341,7 @@ async function renderBackgroundReplay(g,hudSkin) {
     const extension=g.videoFormat.extension, type="video/"+extension;
     const video={blob:new Blob([data],{type}),extension,mime:type,filename:filenameFor(g.track.title,difficultyName(g.track,g.diff),extension),
       title:g.track.title,date:new Date().toISOString(),finishedAt:new Date().toISOString()};
-    if(job.renderer && window.opener)postExportMessage(window.opener,rendererToken,{type:"done",video});
+    if(job.renderer && rendererParent)postExportMessage(rendererParent,rendererToken,{type:"done",video});
   } finally {worker.close();}
 }
 async function offerVideoExport(run, preferredFormat) {
@@ -35365,7 +35372,7 @@ async function offerVideoExport(run, preferredFormat) {
   if (preferred) select.value = String(formats.indexOf(preferred));
   const explain = () => {
     const selectedFormat=formats[Number(select.value)] ?? top;
-    set("videoModeHint","The export opens in a separate tab. Keep it open until the video is ready; it does not need to be active. You can keep playing in this tab. The download starts automatically when the video is ready.");
+    set("videoModeHint","Keep WuffBeat open; this tab does not need to stay active. You can browse the menus or start another run. Follow export progress in the bottom-right corner. The download starts automatically when the video is ready.");
     set("videoFormatHint","Saves a "+selectedFormat.extension.toUpperCase()+" on this device. Nothing is uploaded.");
   };
   select.onchange = explain;
@@ -38887,7 +38894,7 @@ for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) $("stag
   }
 });
 enhanceSelectMenus(document);
-mountGamepadMenu({
+if (!rendererToken) mountGamepadMenu({
   canNavigate: () => !game || settingsModal.open || modal.open && (game.paused || game.liveMenuOpen || game.ended),
   onActive: setActiveController,
   onBack: (scope2) => {
@@ -38908,7 +38915,7 @@ mountGamepadMenu({
     if (tab !== "home") tabTo("home");
   }
 });
-initializePageBannerImages(document);
+if (!rendererToken) initializePageBannerImages(document);
 var tabBeforePatchNotes = "home";
 var wantsPatchNotes = () => new URLSearchParams(location.search).get("view") === "patch-notes";
 $("patchNotesLink")?.addEventListener("click", (event) => {
@@ -39057,8 +39064,8 @@ async function addAlbumChapters() {
   $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
 }
 void loadThree();
-void loadRunSummaryArchive();
-(async () => {
+if (!rendererToken) void loadRunSummaryArchive();
+if (!rendererToken) (async () => {
   try {
     tracks = await loadStarterChapter();
     selected ??= tracks[0];
@@ -39599,7 +39606,7 @@ async function mountFourPlayerBeta() {
     }
   });
 }
-initReplayExportTab();
+initReplayExportRenderer();
 if (groupRoomEnabled && !rendererToken) {
   void mountFourPlayerBeta().catch(error=>console.error("The group test panel could not start:", error));
 }
