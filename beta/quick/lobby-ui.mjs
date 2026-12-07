@@ -7,6 +7,7 @@ export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
+import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=840";
 import {createLobbyAudio} from "./lobby-audio.mjs?v=802";
 
 const el=id=>document.getElementById(id);
@@ -175,6 +176,7 @@ export function mountGroupBeta(bridge){
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", freshCodes=null, renewingInvite=false, opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   const emit=(msg)=>status.textContent=msg;
+  let resultsNext=null, startedTrack=null;
   let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null, selectedProfile=null, shownMode=null;
   const downloaded=new Map(), queuedSources=new Map(), queuedFiles=new Map();
   let previewTransfer=null, previewKey=null, previewOffer=null, previewRequested=false, previewMessage="";
@@ -277,7 +279,7 @@ export function mountGroupBeta(bridge){
       for(const player of view.members??[])if(player.seat!==seat)previewTransfer?.cancelPeer(player.seat);
       previewKey=identity;previewOffer=null;previewRequested=false;previewMessage="";previewOffered.clear();
     }
-    const visible=!multiplayer.hidden&&!menu?.hidden&&view.phase==="lobby";
+    const visible=!resultsNext&&!multiplayer.hidden&&!menu?.hidden&&view.phase==="lobby";
     const track=resolveTrack(row?.id??view.track);
     if(visible)lobbyAudio.update(track);
     else lobbyAudio.stop();
@@ -318,7 +320,7 @@ export function mountGroupBeta(bridge){
   if(lobbyAudio){
     const observeAudio=new MutationObserver(()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));});
     for(const element of [multiplayer,menu])if(element)observeAudio.observe(element,{attributes:true,attributeFilter:["hidden"]});
-    multiplayer.addEventListener("roomvolumeupdate",()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));});
+    multiplayer.addEventListener("roomvolumeupdate",()=>{if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));resultsNext?.refresh();});
   }
   const scopeFilter=el("groupSongScope"), sortFilter=el("groupSongSort"), count=el("groupSongCount");
   let libraryKey="", scopeKey="", artworkSerial=0, selectedDifficulty="", selectedArtworkId=null;
@@ -611,6 +613,78 @@ export function mountGroupBeta(bridge){
     try{localStorage.setItem(dogsKey,dogsOverride?"on":"off");}catch{}
   };
   const levels=track=>["easy","normal","hard","expert"].filter(id=>track?.charts?.[id]?.notes?.length);
+  function openResultsNext(completed){
+    const listeners=new Set();
+    let closed=false, audio=null, url=null, heardTrack=null, previewing=false, playedState=null;
+    const disposePreview=()=>{
+      if(audio){audio.pause();audio.removeAttribute("src");audio.load();}
+      if(url?.startsWith("blob:"))URL.revokeObjectURL(url);
+      audio=null;url=null;heardTrack=null;previewing=false;
+    };
+    function state(){
+      const row=currentNextTrack(lastView,completed);
+      const own=lastView?.members?.find(member=>member.seat===seat);
+      if(!row||!own?.connected)return null;
+      const local=resolveTrack(row.id), track=local??row;
+      const options=isPlayerPlace(own.place)&&!own.ready?levels(local):[];
+      const names=options.length?bridge.difficultyCards?.(local)??{}:{};
+      const volume=previewVolume(null,bridge.roomVolume?.());
+      const source=previewSource(local);
+      const canPreview=Boolean(source&&volume>0);
+      if(audio){
+        if(!canPreview||heardTrack!==row.id)disposePreview();
+        else audio.volume=volume;
+      }
+      return {
+        track,difficulties:options.map(id=>({id,label:names[id]?.name??id[0].toUpperCase()+id.slice(1)})),
+        difficulty:[localPick,own.difficulty,preferredLobbyDifficulty(bridge.recentDifficulties?.()??[],options)].find(id=>options.includes(id))??"",
+        view:bridge.resultView?.()??"down",previewing,canPreview,
+      };
+    }
+    function refresh(){
+      if(closed)return;
+      const next=state();
+      if(!next&&audio)disposePreview();
+      const same=playedState===next||playedState&&next&&playedState.track===next.track&&
+        playedState.difficulty===next.difficulty&&playedState.view===next.view&&playedState.canPreview===next.canPreview&&
+        playedState.previewing===next.previewing&&JSON.stringify(playedState.difficulties)===JSON.stringify(next.difficulties);
+      if(same)return;
+      playedState=next;
+      for(const listener of listeners)listener(next);
+    }
+    return {
+      refresh,
+      close(){closed=true;disposePreview();listeners.clear();},
+      adapter:{
+        subscribe(listener){
+          if(closed){listener(null);return ()=>{};}
+          listeners.add(listener);listener(state());
+          return ()=>{listeners.delete(listener);if(!listeners.size)disposePreview();};
+        },
+        setDifficulty(id){
+          if(!closed&&state()?.difficulties.some(difficulty=>difficulty.id===id))chooseDifficulty(id);
+        },
+        setView(id){
+          if(!closed&&state()&&bridge.setResultView?.(id))refresh();
+        },
+        togglePreview(){
+          if(closed)return;
+          if(audio){disposePreview();refresh();return;}
+          if(!state()?.canPreview)return;
+          const row=currentNextTrack(lastView,completed), source=previewSource(resolveTrack(row.id));
+          const current=new Audio();
+          audio=current;heardTrack=row.id;
+          url=typeof source==="string"?source:URL.createObjectURL(source);
+          current.volume=previewVolume(null,bridge.roomVolume?.());
+          current.src=url;
+          current.onended=current.onerror=()=>{if(audio===current){disposePreview();refresh();}};
+          void current.play().then(()=>{
+            if(audio===current){previewing=true;refresh();}
+          }).catch(()=>{if(audio===current){disposePreview();refresh();}});
+        },
+      },
+    };
+  }
   function paint(view=lastView){
     syncDogsToggle();
     lastView=view;
@@ -699,6 +773,7 @@ export function mountGroupBeta(bridge){
     }
     paintCampaign(view,own,canControlLobby);
     paintLobbyAudio(view,own);
+    resultsNext?.refresh();
     if(view.mode!=="coop")paintSongs(view,own,canControlLobby);
     paintInvite(view);
     const membersNow=rows.filter(row=>row.connected).length;
@@ -779,7 +854,13 @@ export function mountGroupBeta(bridge){
       if(!p){
         const empty=document.createElement("li"), button=document.createElement("button");
         empty.className="group-place-empty";button.type="button";button.className="group-place-join";
-        button.textContent=isPlayerPlace(place)?"Join "+numbered:"Watch from "+numbered;
+        const counter=document.createElement("span"), label=document.createElement("span"), action=document.createElement("span");
+        const play=isPlayerPlace(place);
+        counter.className="group-place-icon";counter.textContent=play?String(place+1):"◉";counter.setAttribute("aria-hidden","true");
+        label.className="group-place-name";label.textContent=numbered;
+        action.className="group-place-action";action.textContent=play?"Join":"Watch";action.setAttribute("aria-hidden","true");
+        button.dataset.watch=String(!play);button.setAttribute("aria-label",play?"Join "+numbered:"Watch from "+numbered);
+        button.append(counter,label,action);
         button.disabled=!isLobby||!own?.connected||Boolean(mySwap);
         button.onclick=()=>{if(!coordinator?.choosePlace(place))emit("That place is no longer available.");};
         empty.append(button);return empty;
@@ -977,6 +1058,7 @@ export function mountGroupBeta(bridge){
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
+              resultsNext?.close();resultsNext=null;startedTrack=round.track;
               latestProgress.clear();latestResults=null;
               syncDogsToggle();
               try{
@@ -996,8 +1078,13 @@ export function mountGroupBeta(bridge){
             onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
             onResults(rows){
               latestResults=rows;
+              resultsNext?.close();
+              resultsNext=openResultsNext({track:startedTrack,version:lastView?.version??0});
+              lobbyAudio?.stop();
               bridge.results(rows,seat,number,{
+                upNext:resultsNext.adapter,
                 back:chosen=>{
+                  resultsNext?.close();resultsNext=null;
                   if(chosen&&lastView?.mode==="coop"){
                     localPick=chosen;paint();
                     void ready.onclick();
@@ -1069,6 +1156,7 @@ export function mountGroupBeta(bridge){
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;priorCoHost=null;
     const old=transport;
     transport=null;
+    resultsNext?.close();resultsNext=null;startedTrack=null;
     coordinator?.close();coordinator=null;
     lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();

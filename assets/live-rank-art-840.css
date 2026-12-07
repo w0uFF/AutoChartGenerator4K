@@ -1,0 +1,69 @@
+#game#game:not([hidden]) .game-score-line {
+  display:flex;
+  align-items:center;
+  gap:clamp(.24rem,.8vw,.58rem);
+  min-inline-size:0;
+}
+#game#game:not([hidden]) .game-score-line #score {min-inline-size:0;}
+#game#game.themed .game-side small:has(+ .game-score-line #score) {display:none;}
+@media (min-width:1200px) and (min-height:720px) {
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden])
+    .game-side:not(.rightside) > .game-score-line #score {font-size:clamp(1.35rem,2.2vw,2.15rem);}
+}
+#game#game .live-grade-letter {
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  min-inline-size:1.55em;
+  font:850 clamp(1.15rem,2vw,2.06rem)/1 system-ui,sans-serif;
+  color:#ffe7b5;
+}
+#game#game .live-grade-letter img {
+  display:block;
+  inline-size:auto;
+  block-size:clamp(1.38rem,2.55vw,2.75rem);
+  max-inline-size:5.25rem;
+  object-fit:contain;
+}
+#game#game .wb-group-score-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  align-self:stretch;
+  gap:.14rem;
+  min-inline-size:0;
+  block-size:clamp(.6rem,1.05vw,1.05rem);
+}
+#game#game[data-group-board] .wb-group-rail .wb-group-score-heading .wb-group-rank {
+  border:0;background:none;box-shadow:none;padding:0;
+  font:820 .8rem/1 system-ui,sans-serif;
+  margin-inline-start:0;min-inline-size:0;
+  max-inline-size:54%;
+}
+#game#game .wb-group-rank img {
+  block-size:100%;
+  max-block-size:clamp(.58rem,1.15vw,1.05rem);
+  max-inline-size:100%;
+}
+#game#game:not([hidden]) .game-live-rank--compact {
+  border:0;background:none;
+  color:#f8fbff;font-size:.74rem;gap:.26rem;
+  text-shadow:0 1px 3px #000,0 0 5px #000;
+}
+#game#game .game-live-rank--compact img {block-size:1.32rem;max-inline-size:2.45rem;}
+#game#game .game-live-rank--compact strong {min-inline-size:0;}
+@media (max-width:620px), (max-height:460px) {
+  #game#game .wb-group-score-heading {block-size:.57rem;}
+  #game#game .wb-group-rank img {max-block-size:.57rem;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #game#game:not([data-replay]) .game-score-line [data-live-grade="SSS"] img {
+    animation:live-rank-polish .72s ease-out both;
+  }
+  @keyframes live-rank-polish {
+    0% {filter:brightness(.94);}
+    33% {filter:brightness(1.2) drop-shadow(0 0 3px #f4cd76a6);}
+    100% {filter:brightness(1);}
+  }
+}

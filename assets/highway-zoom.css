@@ -1,0 +1,6 @@
+/* Only the local highway is resized; the room rails, badges, and remote canvases keep their geometry. */
+#game#game[data-group-board] .wb-group-rail > #stageSlot > #stage[data-local-highway-zoom] {
+  inset:var(--highway-zoom-top) auto auto var(--highway-zoom-left)!important;
+  inline-size:var(--highway-zoom-width)!important;
+  block-size:var(--highway-zoom-height)!important;
+}

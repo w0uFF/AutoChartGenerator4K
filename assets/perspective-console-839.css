@@ -1,0 +1,52 @@
+/* A recessed console alongside the Perspective highway. Keep text and grid sizing flat. */
+#game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+  > .game-layout > .game-side:not(.rightside) {
+  --p839-hud-glint:#f0d7b4;
+  --p839-hud-rail:#77634e;
+  --p839-hud-highlight:#353139;
+  --p839-hud-mid:#20262e;
+  --p839-hud-base:#151b23;
+  background-color:var(--p839-hud-base);
+  background-image:linear-gradient(151deg,var(--p839-hud-highlight),var(--p839-hud-mid),var(--p839-hud-base));
+  border-color:#493e36;
+  border-block-start-color:var(--p839-hud-rail);
+  border-inline-end-color:var(--p839-hud-rail);
+  box-shadow:inset 0 1px #fff0d235,inset -3px 0 #bea1801f,inset 0 -3px #090e14a6,
+    0 .45rem .85rem #06090d70;
+}
+#game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+  > .game-layout > .game-side:not(.rightside) > #performanceLabel {
+  color:var(--p839-hud-glint);
+  border-block-end-color:var(--p839-hud-rail);
+  text-shadow:0 1px #0f141a;
+}
+#game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+  > .game-layout > .game-side:not(.rightside) > :is(#judges,.replay-live-combo) {
+  border-color:#665646;
+}
+#game#game#game[data-direction="perspective"][data-replay-palette="midnight"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+  > .game-layout > .game-side:not(.rightside) {
+  --p839-hud-glint:#c7e0f5;
+  --p839-hud-rail:#536d88;
+  --p839-hud-highlight:#2c3748;
+  --p839-hud-mid:#1e2939;
+  --p839-hud-base:#151e2f;
+}
+#game#game#game[data-direction="perspective"][data-replay-palette="noir"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+  > .game-layout > .game-side:not(.rightside) {
+  --p839-hud-glint:#e5e6e9;
+  --p839-hud-rail:#696b75;
+  --p839-hud-highlight:#343640;
+  --p839-hud-mid:#272933;
+  --p839-hud-base:#1a1b22;
+}
+@media (forced-colors:active) {
+  #game#game#game[data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[hidden])
+    > .game-layout > .game-side:not(.rightside) > #performanceLabel {
+    background:Canvas;
+    color:CanvasText;
+    border-color:CanvasText;
+    box-shadow:none;
+    text-shadow:none;
+  }
+}

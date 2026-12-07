@@ -1,3 +1,4 @@
+import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=840";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
@@ -21593,8 +21594,26 @@ function playfieldPlacement(slot, space, value) {
   const vertical = axis(slot.top, slot.height, space.top, space.bottom, y);
   return { left: horizontal.offset, top: vertical.offset, width: horizontal.size, height: vertical.size };
 }
+var HIGHWAY_ZOOM = Object.freeze({ solo: [65, 120], multiplayer: [85, 100] });
+function normalizeHighwayZoom(value, multiplayer = false) {
+  const [min, max] = multiplayer ? HIGHWAY_ZOOM.multiplayer : HIGHWAY_ZOOM.solo;
+  return number2(value) ? Math.round(clamp3(value, min, max)) : 100;
+}
+function highwayZoomRect(box, direction, camera, zoom, viewportWidth) {
+  const sideways = direction === "left" || direction === "right";
+  // Keep the receiver line in place when possible. A small screen can trim the frame edge, not the four lane centers.
+  const scale = Math.min(zoom / 100, Math.max(1, viewportWidth * 1.08 / box.width));
+  const ax = sideways ? direction === "left" ? .18 : .82 : .5;
+  let ay = sideways ? .5 : direction === "up" ? .18 : .82;
+  if (direction === "perspective") {
+    const frame = perspectiveFrame(box.width, box.height, normalizePerspectiveCamera(camera).width / 100);
+    ay = (frame.y + frame.h * PERSPECTIVE_HIT) / box.height;
+  }
+  return {left:box.left + box.width * (1-scale) * ax, top:box.top + box.height * (1-scale) * ay, width:box.width*scale, height:box.height*scale};
+}
 function mountPlayfieldPosition({ stage, slot, space, root }) {
-  let value = CENTER_PLAYFIELD;
+  let value = CENTER_PLAYFIELD, zoom = 100, camera = null;
+  const geometryKeys = ["left", "top", "width", "height"];
   const currentRects = () => {
     const rect2 = slot.getBoundingClientRect(), zone = space.getBoundingClientRect();
     const viewWidth = document.documentElement.clientWidth;
@@ -21607,26 +21626,38 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
   };
   function update() {
     const { x, y } = value;
-    const installed = x !== 50 || y !== 50;
-    if (!installed) {
-      for (const axis of ["left", "top", "width", "height"]) stage.style.removeProperty(axis);
-      for (const axis of ["x", "y"]) root.style.removeProperty("--hallway-shift-" + axis);
-      return;
+    const groupBoard = root.hasAttribute("data-group-board");
+    const placed = !groupBoard && (x !== 50 || y !== 50);
+    const zooming = zoom !== 100;
+    for (const axis of geometryKeys) {
+      if (!placed && (!zooming || groupBoard)) stage.style.removeProperty(axis);
+      if (!groupBoard || !zooming) stage.style.removeProperty("--highway-zoom-" + axis);
     }
+    stage.toggleAttribute("data-local-highway-zoom", groupBoard && zooming);
+    if (!placed) for (const axis of ["x", "y"]) root.style.removeProperty("--hallway-shift-" + axis);
+    if (!placed && !zooming) return;
     const { rect: rect2, bounds } = currentRects();
     if (rect2.width <= 0 || rect2.height <= 0) return;
-    const position = playfieldPlacement(rect2, bounds, value);
-    for (const [key, pixels] of Object.entries(position)) stage.style[key] = pixels + "px";
-    root.style.setProperty("--hallway-shift-x", (x - 50) * 0.135 + "%");
-    root.style.setProperty("--hallway-shift-y", (y - 50) * 0.135 + "%");
+    const placement = placed ? playfieldPlacement(rect2, bounds, value) : {left:0,top:0,width:rect2.width,height:rect2.height};
+    const position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth) : placement;
+    for (const [key, pixels] of Object.entries(position)) {
+      if (groupBoard) stage.style.setProperty("--highway-zoom-" + key, pixels + "px");
+      else stage.style[key] = pixels + "px";
+    }
+    if (placed) {
+      root.style.setProperty("--hallway-shift-x", (x - 50) * 0.135 + "%");
+      root.style.setProperty("--hallway-shift-y", (y - 50) * 0.135 + "%");
+    }
   }
   const observer = new ResizeObserver(update);
   observer.observe(slot);
   observer.observe(space);
   window.addEventListener("resize", update);
   return {
-    set(point) {
+    set(point, { highwayZoom = 100, online = false, perspectiveCamera = null } = {}) {
       value = normalizePlayfieldPosition(point);
+      zoom = normalizeHighwayZoom(highwayZoom, online);
+      camera = perspectiveCamera;
       update();
     },
     travel() {
@@ -22175,7 +22206,7 @@ var HUD_SIMULATION_MARKUP = `
 
 // src/hud-layout.js
 var HUD_ITEMS = Object.freeze({
-  score: { label: "Score", short: "Score", selector: "#score", withLabel: true, x: 4, y: 19 },
+  score: { label: "Score", short: "Score", selector: ".game-score-line", withLabel: true, x: 4, y: 19 },
   accuracy: { label: "Accuracy", short: "Accuracy", selector: "#accuracy", withLabel: true, x: 4, y: 34 },
   maxCombo: { label: "Maximum combo", short: "Max combo", selector: "#maxCombo", withLabel: true, x: 4, y: 49 },
   combo: { label: "Live combo", short: "Combo", selector: "#combo", x: 50, y: 32 },
@@ -22325,7 +22356,8 @@ function normalizeReplayAppearance(value) {
     ...validBackgroundId(value.backgroundId) ? { backgroundId: value.backgroundId } : {},
     ...Object.hasOwn(value, "direction") ? { direction: normalizeScrollDirection(value.direction) } : {},
     ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera({ ...value.perspectiveCamera, width: value.perspectiveCamera?.width ?? 100 }) } : {},
-    ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {}
+    ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {},
+    ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {}
   };
 }
 
@@ -24606,14 +24638,43 @@ function gameLiveRank(g) {
   return livePaceRank(g.engine, g.modifier, g.prefs.noFail,
     Boolean(g.group || g.online || g.groupPlayback || g.replay?.mode === "multiplayer" || g.replay?.opponent || g.studioReturn));
 }
+const liveGradeAssets = new Map();
+function liveGradeAsset(rank) {
+  if(!rank || !RANK_THRESHOLDS.some(([,name])=>name===rank))return null;
+  let cached=liveGradeAssets.get(rank);
+  if(!cached){
+    const bitmap=new Image();
+    bitmap.decoding="async";
+    bitmap.src=new URL("../assets/live-ranks/"+rank.toLowerCase()+".webp?v=840",import.meta.url).href;
+    cached=bitmap;liveGradeAssets.set(rank,cached);
+  }
+  return cached;
+}
+function warmLiveGrades(){
+  for(const [, rank] of RANK_THRESHOLDS)liveGradeAsset(rank);
+}
 function paintLiveGrade(element, rank) {
   if (!element || element.dataset.liveGrade === (rank ?? "")) return;
   element.dataset.liveGrade = rank ?? "";
-  element.textContent = rank ?? "—";
   element.title = rank
     ? "Live grade " + rank + ": expected if you keep playing at this level."
     : "Live grade: appears after the first judgment.";
+  element.setAttribute("aria-label", element.title);
+  if(!rank){element.textContent="—";return;}
+  const fallback=document.createElement("span");
+  fallback.className="live-grade-fallback";fallback.textContent=rank;
+  const cached=liveGradeAsset(rank);
+  if(!cached){element.replaceChildren(fallback);return;}
+  const image=document.createElement("img");
+  image.className="live-grade-art";image.alt="";image.setAttribute("aria-hidden","true");image.decoding="async";
+  const loaded=()=>{if(image.complete&&image.naturalWidth){image.hidden=false;fallback.hidden=true;}};
+  image.hidden=true;
+  image.addEventListener("load",loaded,{once:true});
+  image.src=cached.src;
+  element.replaceChildren(fallback,image);
+  loaded();
 }
+
 function historyRunRank(run) {
   return run.mode === "multiplayer" ? songRank(run.accuracy) : soloScoreRank(run.score);
 }
@@ -27066,7 +27127,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.8, previewVolume: 0.6, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -27080,6 +27141,8 @@ for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["visua
   if (typeof s[key] !== "number" || !Number.isFinite(s[key])) s[key] = DEFAULT_SETTINGS[key];
   else s[key] = Math.max(min, Math.min(max, s[key]));
 }
+s.highwayZoom = normalizeHighwayZoom(s.highwayZoom);
+s.multiplayerHighwayZoom = normalizeHighwayZoom(s.multiplayerHighwayZoom, true);
 s.previewMuted = s.previewMuted === true;
 s.beatGuides = s.beatGuides !== false;
 s.stageDog = stageDogChoice(s.stageDog);
@@ -31161,6 +31224,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
         <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
        </div>
+       <div class="highway-zoom-options">
+        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. The narrower range keeps the other players and stats in view.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="85" max="100" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
+       </div>
        <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        </section>
       </section>
@@ -31265,7 +31332,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("autoRecordQuickSettings").hidden = !enabled;
       el("optRecordHits").disabled = el("optRecordMiss").disabled = el("optRecordSkin").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optHighwayZoom: "highwayZoom", optMultiplayerHighwayZoom: "multiplayerHighwayZoom" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
       if (ids3.includes("optSpeed")) scrollSpeedControl.set(p.speed);
@@ -31291,8 +31358,17 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("optShowFPS").checked = p.showFPS;
       el("optBeatGuides").checked = p.beatGuides === true;
     };
+    const zoomControls = ["optHighwayZoom", "optMultiplayerHighwayZoom"];
+    function paintZoomControls() {
+      for (const id of zoomControls) {
+        const input = el(id), value = input.value + "%";
+        input.nextElementSibling.value = value;
+        input.setAttribute("aria-valuetext", value);
+      }
+    }
     const setPlayfield = (p) => {
-      setFields(p, ["optHallway", "optDirection"]);
+      setFields(p, ["optHallway", "optDirection", ...zoomControls]);
+      paintZoomControls();
       if (p.direction !== "perspective") flatDirection = normalizeScrollDirection(p.direction);
       setCameraDraft(p.perspectiveCamera);
     };
@@ -31374,6 +31450,8 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           flatDirection,
           perspectiveCamera: cameraDraft(),
           playfieldPosition: playfieldPosition2,
+          highwayZoom: normalizeHighwayZoom(el("optHighwayZoom").valueAsNumber),
+          multiplayerHighwayZoom: normalizeHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber, true),
           renderer: el("optRenderer").value,
           highwaySkin: panel2.highwaySkin(),
           gameplayBackgroundSkin: gameplay.skin,
@@ -31915,6 +31993,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       activate(next, true);
     });
     values2(s2);
+    for (const id of zoomControls) el(id).addEventListener("input", paintZoomControls);
     el("optAutoRecord").onchange = syncAutoRecord;
     if (returnToHud) {
       keys3 = [...returnToHud.keys];
@@ -31932,6 +32011,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         else control.value = value;
       }
       scrollSpeedControl.set(el("optSpeed").valueAsNumber);
+      paintZoomControls();
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
       syncAutoRecord();
       refreshSelectMenus(modal2);
@@ -33650,6 +33730,7 @@ var settings = makeSettings({
       if (game.online) {
         const updated = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance, false, game.online.look);
         game.appearance = { ...game.appearance, direction: updated.direction, perspectiveCamera: updated.perspectiveCamera, highwaySkin: updated.highwaySkin,
+          highwayZoom: store.settings.multiplayerHighwayZoom,
           hallway: updated.hallway, backgroundSkin: updated.backgroundSkin, backgroundId: updated.backgroundId };
         $("game").dataset.hallway = updated.hallway;
         $("game").dataset.highwaySkin = replayHighwaySkin(game.appearance);
@@ -34417,7 +34498,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=839", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=840", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35124,7 +35205,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=839");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37012,6 +37093,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     direction: notesRequirePerspective(notes) ? "perspective" : direction === "perspective" ? (session?.direction && session.direction !== "perspective" ? session.direction : "down") : direction,
     perspectiveCamera: store.settings.perspectiveCamera,
     playfieldPosition: store.settings.playfieldPosition,
+    highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
     backgroundSkin,
     backgroundId,
     visibility: { ...store.settings.hudVisibility }
@@ -37114,6 +37196,7 @@ async function start(options2 = {}) {
     ...normalizeKeyBindings(replay?.settings?.keys ?? store.settings.keys, replay?.settings?.keys ? replay.settings.altKeys : store.settings.altKeys)
   };
   songPreview.release();
+  warmLiveGrades();
   busy = true;
   renderSelection();
   const token = ++loadToken;
@@ -37162,6 +37245,7 @@ async function start(options2 = {}) {
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
       appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
+        highwayZoom: normalizeHighwayZoom(Number(dogDraft.controls.optHighwayZoom)),
         visibility: { ...dogDraft.hudVisibility },
         playfieldPosition: dogDraft.playfieldPosition, hallway: dogDraft.controls.optHallway,
         direction: notesRequirePerspective(skin.id) ? "perspective" : noteDirection, highwaySkin: dogDraft.highwaySkin,
@@ -37169,6 +37253,7 @@ async function start(options2 = {}) {
         ...(dogDraft.controls.optPerspectiveTilt != null && dogDraft.controls.optPerspectiveDepth != null ?
           { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth), width: Number(dogDraft.controls.optPerspectiveWidth) }) } : {}) });
     }
+    if (online || group) appearance.highwayZoom = normalizeHighwayZoom(store.settings.multiplayerHighwayZoom, true);
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
     if (appearance.backgroundId || appearance.backgroundSkin) {
       backgroundArt = await resolveGameplayBackground(appearance, loadSkin);
@@ -37196,8 +37281,8 @@ async function start(options2 = {}) {
       for (const name of ["role", "aria-label", "tabindex", "title"]) gameTimeline.removeAttribute(name);
     }
     applyReplayPreset($("game"), replayPreset);
-    playfieldPosition.set(appearance.playfieldPosition);
     applyGameDirection(appearance.direction);
+    playfieldPosition.set(appearance.playfieldPosition, { ...appearance, online: Boolean(online || group || groupPlayback || replay?.opponent) });
     const stageRenderer = group?.spectating || offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     const perfParam = new URLSearchParams(location.search);
@@ -37365,6 +37450,7 @@ async function start(options2 = {}) {
     set("judgment", "");
     set("holdStatus", "");
     set("replayLiveComboValue", "0");
+    set("liveScoreCompact","0000000");
     paintLiveGrade($("liveGrade"), null);
     paintLiveGrade($("liveGradeCompact"), null);
     if (autoVideo) makeReplayShell(game);
@@ -37552,7 +37638,7 @@ function syncReplayFrame(g) {
     if (to.value !== from.value) to.value = from.value;
     textIfChanged(recordHealth.querySelector("output"), $("soloLifeValue").textContent);
   }
-  for (const id of ["score", "accuracy", "maxCombo", "elapsed", "countdown", "combo", "judgment", "holdStatus", ...JUDGES.map((j) => "judge" + j)]) {
+  for (const id of ["score", "liveScoreCompact", "accuracy", "maxCombo", "elapsed", "countdown", "combo", "judgment", "holdStatus", ...JUDGES.map((j) => "judge" + j)]) {
     const element = shell.querySelector("#" + id), source3 = $(id);
     if (element.textContent !== source3.textContent) element.textContent = source3.textContent;
   }
@@ -37602,7 +37688,7 @@ function makeReplayShell(g) {
 }
 function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g.appearance.visibility, playfieldPosition: point = g.appearance.playfieldPosition } = {}) {
   applyGameDirection(g.appearance.direction);
-  playfieldPosition.set(point);
+  playfieldPosition.set(point, { ...g.appearance, online: Boolean(g.online || g.group || g.groupPlayback || g.replay?.opponent) });
   g.stage.setDirection?.(normalizeScrollDirection(g.appearance.direction));
   g.stage.setPerspective?.(g.appearance.perspectiveCamera);
   const visibility = g.replay ? hallwayHud(visible4) : { ...visible4 };
@@ -37712,6 +37798,18 @@ function refreshGroupFrameVisibility() {
 function playfieldTime(g, time) {
   return time + (g.prefs.offset + g.prefs.visualOffset) / 1e3;
 }
+function sampleResultTimeline(g, now, force = false) {
+  if(g.offlineRender || g.videoFormat || g.editorPreview || now < 0 || !Number.isFinite(now))return;
+  const time=Math.round(now*1000), seat=g.group?.seat??0;
+  if(!force && time<(g.nextResultSample??0))return;
+  const timeline=g.resultTimeline??=createResultTimeline(g.clock.buffer.duration);
+  g.nextResultSample=time+Math.floor(timeline.step*.75);
+  const engine=g.engine;
+  if(!g.group?.spectating&&engine.done)timeline.add(seat,time,engine.score,engine.combo,engine.accuracy,force);
+  for(const [from,snapshot] of g.group?.latest?.()??[]){
+    if(snapshot?.t>=0)timeline.add(g.group.wireToPlace?.get(from)??from,snapshot.t,snapshot.score,snapshot.combo,snapshot.accuracy,force);
+  }
+}
 function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
@@ -37729,6 +37827,7 @@ function frame() {
     if (g.engine.events.length > events) g.recorder.record("advance", t);
   }
   processEvents(g, t, { background });
+  sampleResultTimeline(g, now);
   if (background) {
     // Background tabs can stop requesting paint frames while the group song keeps playing.
     // Keep real judgments and progress flowing without drawing or playing effects off-screen.
@@ -37761,7 +37860,9 @@ function frame() {
   const refreshHud = !g.mobileRender || g.video || g.hudPaintAt == null || now - g.hudPaintAt >= 0.065;
   if (refreshHud) {
     g.hudPaintAt = now;
-    textIfChanged($("score"), String(g.engine.score).padStart(7, "0"));
+    const scoreText=String(g.engine.score).padStart(7, "0");
+    textIfChanged($("score"), scoreText);
+    textIfChanged($("liveScoreCompact"), scoreText);
     textIfChanged($("accuracy"), g.engine.accuracy.toFixed(2) + "%");
     const rank = gameLiveRank(g);
     paintLiveGrade($("liveGrade"), rank);
@@ -38148,6 +38249,7 @@ function exitGame() {
   setGameplayBackground(null);
   closeModal();
   $("game").hidden = true;
+  playfieldPosition.set(CENTER_PLAYFIELD);
   $("game").removeAttribute("data-replay");
   $("game").removeAttribute("data-mobile-render");
   $("game").removeAttribute("data-gamepad-active");
@@ -38243,10 +38345,19 @@ function leaveFailedRunForSongs() {
   }
   tabTo("free",{ restoreFree:true });
 }
-const resultTrackMarkup = '<div class="result-track" id="resultTrack"><strong id="resultTrackTitle"></strong><span id="resultTrackDifficulty"></span></div>';
-function showResultTrack(g) {
+const resultTrackMarkup = '<div class="result-track" id="resultTrack"><div class="result-track-art" aria-hidden="true"><img alt="" decoding="async" hidden><b>♪</b></div><div class="result-track-copy"><strong id="resultTrackTitle"></strong><small id="resultTrackArtist" hidden></small><span id="resultTrackDifficulty"></span></div></div>';
+function showResultTrack(g, group = false) {
+  const art=$("resultTrack")?.querySelector(".result-track-art");
+  if(art){const img=art.querySelector("img");img.onerror=()=>{img.hidden=true;art.classList.remove("has-cover");};drawArtwork(art,img,g.track);}
   set("resultTrackTitle",g.track.title);
-  set("resultTrackDifficulty",difficultyName(g.track,g.diff));
+  const artist=$("resultTrackArtist");
+  if(artist){artist.textContent=g.track.subtitle??"";artist.hidden=!artist.textContent;}
+  set("resultTrackDifficulty",group?"Difficulty shown for each player":difficultyName(g.track,g.diff));
+}
+function mountSoloResultLab(g,result) {
+  mountResultLab($("resultLab"),[{
+    seat:0,name:g.nickname??"Player",you:true,difficulty:difficultyName(g.track,g.diff),result
+  }],g.resultTimeline);
 }
 function appendRoundStats(parent,items,className){
   const list=document.createElement("dl");
@@ -38260,7 +38371,7 @@ function appendRoundStats(parent,items,className){
   }
   parent.append(list);
 }
-function appendRoundPlayer(list,row,seat,track,number){
+function appendRoundPlayer(list,row,seat,track,number,dog,dogMotion){
   const card=document.createElement("li"), heading=document.createElement("div"), place=document.createElement("span"),
     identity=document.createElement("div"), name=document.createElement("strong"), difficulty=document.createElement("span");
   card.className="round-player";
@@ -38283,25 +38394,51 @@ function appendRoundPlayer(list,row,seat,track,number){
     return;
   }
   const r=row.result;
-  const badges=document.createElement("div");
-  badges.className="round-player-awards";
-  for(const title of row.titles){
-    const tag=document.createElement("span");
-    tag.textContent=title;
-    const hints={"MVP":"Highest-ranked performance","Combo Master":"Highest max combo","Perfect Magnet":"Most Perfect judgments","Marvelous Machine":"Most Marvelous judgments","Top Accuracy":"Highest accuracy"};
-    if(hints[title])tag.title=hints[title];
-    if(title==="MVP")tag.dataset.mvp="";
-    badges.append(tag);
+  const strip=document.createElement("div"), title=document.createElement("span");
+  strip.className="round-player-celebration";
+  const displayedTitle=row.playful?"Emotional Support Rhythm":row.titles.find(x=>x!=="MVP")??row.titles[0];
+  const animate=dog&&!row.playful&&dogMotion==="animated"&&!stageDogReducedMotion.matches;
+  const frame=dog&&recordedStageDogFrame(dog,row.playful?"miss:0:1":animate?"0:0":"idle:"+dog+":0",false);
+  if(frame){
+    const pose=document.createElement("canvas"), image=new Image();
+    pose.className="round-player-dog";pose.setAttribute("aria-hidden","true");pose.hidden=true;
+    image.onload=()=>{
+      if(!pose.isConnected)return;
+      const w=image.naturalWidth/frame.columns,h=image.naturalHeight/frame.rows,ctx=pose.getContext("2d");
+      if(!ctx)return;
+      pose.width=Math.round(w);pose.height=Math.round(h);
+      const draw=col=>{
+        ctx.clearRect(0,0,pose.width,pose.height);
+        ctx.drawImage(image,col*w,frame.row*h,w,h,0,0,pose.width,pose.height);
+      };
+      draw(frame.col);pose.hidden=false;
+      if(animate&&frame.columns>=4){
+        const moves=[1,2,3,2,1,0];let i=0;
+        const step=()=>{
+          if(!pose.isConnected||!modal.open||stageDogReducedMotion.matches)return;
+          draw(moves[i++]);
+          if(i<moves.length)setTimeout(step,125);
+        };
+        setTimeout(step,125);
+      }
+    };
+    image.src=new URL("../assets/side-stage/"+frame.stem+".webp?v="+frame.version,import.meta.url).href;
+    card.prepend(pose);
   }
-  card.append(badges);
+  title.textContent=displayedTitle??"";
+  if(row.playful)strip.dataset.playful="";
+  strip.append(title);card.append(strip);
+  if(row.titles.includes("MVP")){
+    const award=document.createElement("span");award.className="round-player-mvp";award.textContent="MVP";heading.append(award);
+  }
   appendRoundStats(card,[["Score",number.format(r.score)],["Accuracy",r.accuracy.toFixed(2)+"%"],["Max combo",number.format(r.maxCombo)]],"round-player-stats");
-  if(r.counts)appendRoundStats(card,JUDGES.map(j=>[j,number.format(r.counts[j])]),"round-player-judgments");
   list.append(card);
 }
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
   drawStageDog(g,g.clock.now());
   if (g.autoVideo) stopAutoVideo(g, "Recording cancelled because the track ended early.");
+  sampleResultTimeline(g,g.clock.now(),true);
   g.ended = true;
   g.clock.pause();
   cancelAnimationFrame(g.raf);
@@ -38327,11 +38464,12 @@ function failSoloLife(g) {
     STAGE_DOG_TUMBLE_ORDER.includes(dog);
   modalOpen(
     `<span class="eyebrow">HEALTH GAUGE</span><h2>Out of HP</h2>${resultTrackMarkup}<p>Your health reached 0%. ${historyNote} ${where}</p>${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}
-    <div class="resultsgrid"><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>
+    ${resultViews(`<div class="resultsgrid"><div><small>Score</small><b>${soloFinalScore(g.engine.score,g.modifier,g.prefs.noFail).toLocaleString()}</b></div><div><small>Accuracy</small><b>${g.engine.accuracy.toFixed(2)}%</b></div><div><small>Misses</small><b>${g.engine.counts.Miss}</b></div><div><small>Max combo</small><b>${g.engine.maxCombo}</b></div></div>`)}
     <div class="modal-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>`,
     { soloLifeRetry: restart, soloLifeLeave: leaveFailedRunForSongs, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
   );
   showResultTrack(g);
+  mountSoloResultLab(g,g.engine.result(false));
   if (showFall) playSoloHpFall(g, dog);
 }
 function playSoloHpFall(g, dog) {
@@ -38358,10 +38496,12 @@ function finish() {
   const g = game;
   if (!g || g.ended) return;
   if(g.group?.spectating){
+    sampleResultTimeline(g,g.clock.now(),true);
     g.ended=true;g.clock.pause();g.group.watchDone?.();return;
   }
   if (g.failedReplayEnd == null) g.queue?.advance(g.engine, Infinity);
   const r = g.engine.result(g.failedReplayEnd == null), cleared = r.accuracy >= 75;
+  sampleResultTimeline(g,g.clock.now(),true);
   if (g.life && g.engine.events.length) {
     applySoloHealth(g.life, g.engine.events);
     if (g.life.left === 0) return failSoloLife(g);
@@ -38431,7 +38571,7 @@ function finish() {
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
   const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${resultTrackMarkup}<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} \xB7 ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Mean timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div><p>${JUDGES.map((j) => `${j}: ${r.counts[j]}`).join(" \xB7 ")}</p>${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${resultTrackMarkup} ${resultViews(`<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Average timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div>`)}${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
     { back: g.replay?.failed ? leaveFailedRunForSongs : leavePlaySession, again: restart, resultOptions: () => openSettings(),
       ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
@@ -38439,6 +38579,7 @@ function finish() {
     }, exportRunVideo: () => offerVideoExport(completedReplay,null,$("exportRunVideo")) } : {} }
   );
   showResultTrack(g);
+  mountSoloResultLab(g,r);
   set("campaignResult", campaignMessage);
   if (nextCampaign) {
     showNextTrackResults(nextCampaign.track,nextCampaign.slots,nextCampaign.difficulty);
@@ -39614,8 +39755,8 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=839");
-  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=839");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=840");
+  const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=840");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
@@ -39946,6 +40087,22 @@ async function mountFourPlayerBeta() {
       return [chart?.duration>0?fmt(chart.duration):"",chart?.bpm>0?Math.round(chart.bpm)+" BPM est.":"",Number.isFinite(stars)?starsLabel(stars):"",track.official?"Built-in":"Imported"].filter(Boolean).join(" · ");
     },
     getTrack:groupTrack,canEnter:()=>!game&&!busy,
+    resultView:()=>normalizeScrollDirection(store.settings.direction),
+    setResultView(id){
+      if(!Object.hasOwn(SCROLL_DIRECTIONS,id)||!game?.group||!game.ended)return false;
+      const settings=store.settings, previous=normalizeScrollDirection(settings.direction);
+      if(previous===id)return true;
+      if(id==="perspective"){
+        Object.assign(settings,{direction:id,flatDirection:previous,flatNoteSkin:compatibleNotes(settings.skinId,previous),
+          flatHighwaySkin:settings.highwaySkin,skinId:compatibleNotes(settings.trackOptions3DNoteSkin,id),highwaySkin:perspectiveHighway(store)});
+      }else if(previous==="perspective"){
+        Object.assign(settings,{direction:id,flatDirection:id,skinId:compatibleNotes(settings.flatNoteSkin,id),
+          trackOptions3DNoteSkin:settings.skinId,perspectiveHighwaySkin:settings.highwaySkin,
+          highwaySkin:normalizeHighwaySkin(settings.flatHighwaySkin??DEFAULT_APPEARANCE_PRESET.highway)});
+      }else Object.assign(settings,{direction:id,flatDirection:id});
+      if(!save())toast("Browser storage is unavailable. These settings last for this session only.");
+      return true;
+    },
     watchLook:()=>({direction:normalizeScrollDirection(store.settings.direction),speed:store.settings.speed,offset:store.settings.offset,
       visualOffset:store.settings.visualOffset,camera:store.settings.perspectiveCamera}),
     nickname:()=>playerName(store.settings.nickname),
@@ -40004,7 +40161,7 @@ async function mountFourPlayerBeta() {
         {groupQuitResult:g.group.leave});
       showResultTrack(g);
     },
-    results(rows,seat,number,{back}={}){
+    results(rows,seat,number,{back,upNext}={}){
       const g=game;
       if(!g?.group)return;
       if(g.group.spectating&&!g.ended){g.ended=true;g.clock.pause();}
@@ -40046,16 +40203,28 @@ async function mountFourPlayerBeta() {
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
         </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
         `:""}
-        <h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3>
-        <ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>
+        ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>')}
+        <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
         <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
         {groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
       if(retry){
         const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
       }
-      showResultTrack(g);
-      for(const row of scoreboard.players)appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number);
+      showResultTrack(g,true);
+      const dogMotion=liveGroupDogMotion(g.group.showDogs), remote=g.group.latest?.();
+      const placeToWire=new Map([...(g.group.wireToPlace??[])].map(([wire,place])=>[place,wire]));
+      for(const row of scoreboard.players){
+        const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog):null;
+        appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion);
+      }
+      sampleResultTimeline(g,g.clock.now(),true);
+      mountResultLab($("resultLab"),scoreboard.players.map(row=>({
+        seat:row.seat,name:row.name,you:row.seat===myPlace,difficulty:difficultyName(g.track,row.difficulty),
+        result:row.seat===myPlace&&row.result?{...row.result,...g.group.campaignResult}:row.result
+      })),g.resultTimeline);
+      const stopUpNext=mountResultUpNext($("resultUpNext"),upNext,drawArtwork);
+      modal.addEventListener("close",stopUpNext,{once:true});
     },
     abort(){
       if(game?.group){exitGame();tabTo("multiplayer");}

@@ -79,12 +79,15 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const number = element("strong", "wb-group-seat", `P${currentSeat+1}${own ? " · YOU" : ""}`);
       const nickname = element("span", "wb-group-name", name);
       nickname.title = name;
-      const rank = element("strong", "wb-group-rank", "—");
+      const rank = element("strong", "wb-group-rank live-grade-letter", "—");
       rank.setAttribute("data-opponent-rank", "");
       paintLiveGrade?.(rank, null);
-      identity.append(number, nickname, rank);
+      identity.append(number, nickname);
       header.append(identity);
       const stats = [statRow(header,"score","Score"),statRow(header,"combo","Combo"),statRow(header,"accuracy","Acc.")];
+      const scoreTile=stats[0].parentElement, scoreHeader=element("span","wb-group-score-heading");
+      scoreHeader.append(scoreTile.firstElementChild,rank);
+      scoreTile.prepend(scoreHeader);
       const item = {root, member, own};
       rails.set(currentSeat, item);
       aliases.set(currentSeat, item);
