@@ -1,0 +1,44 @@
+#modal #resultTrack.result-track:has(.result-track-art) {
+  grid-template-columns:clamp(2.2rem,7vw,3.35rem) minmax(0,1fr);
+  gap:.52rem;
+  padding:.28rem .46rem;
+  border-radius:.54rem;
+  margin:.28rem 0 .53rem;
+}
+#modal #resultTrack .result-track-art b {font-size:clamp(1rem,3vw,1.45rem);}
+#modal #resultTrack .result-track-copy {width:100%;gap:.13rem;}
+#modal #resultTrackTitle {
+  display:block;
+  width:100%;
+  position:relative;
+  overflow:hidden;
+  color:inherit;
+  text-align:left;
+  font-size:clamp(.95rem,2.7vw,1.24rem);
+  line-height:1.16;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#modal #resultTrackTitle em {font-style:normal;}
+#modal #resultTrackTitle em + em {display:none;}
+#modal .result-track-meta {display:flex;align-items:center;gap:.22rem .5rem;min-width:0;max-width:100%;}
+#modal #resultTrack .result-track-meta small {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+  font-size:.72rem;
+}
+#modal #resultTrackDifficulty {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.67rem;padding:.06rem .4rem;}
+@media (prefers-reduced-motion:no-preference) {
+  #modal #resultTrackTitle [aria-hidden] {display:none;}
+  #modal #resultTrackTitle[data-overflow] {text-overflow:clip;}
+  #modal #resultTrackTitle[data-overflow] em {
+    display:inline-block;
+    white-space:nowrap;
+    animation:result-track-scroll var(--result-title-time,8s) 700ms linear infinite;
+  }
+  #modal #resultTrackTitle[data-overflow] em + em {
+    position:absolute;
+    inset-block-start:0;
+    inset-inline-end:calc(100% + 24px);
+  }
+  @keyframes result-track-scroll {to {transform:translateX(var(--result-title-distance));}}
+}

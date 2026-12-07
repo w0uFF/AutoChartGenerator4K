@@ -113,7 +113,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
     if (perspective) compactExtent = Math.min(compactExtent, localBoard.height * .76);
     const normal = clamp(compactExtent, floor, full);
     const target = Math.round(z < 100 ? floor + (normal - floor) * (z - 80) / 20 : normal + (full - normal) * (z - 100) / 100);
-    zoomedLocalBoard = {...localBoard,[axis]:target,[start]:localBoard[start]+Math.floor((full-target)/2)};
+    zoomedLocalBoard = {...localBoard,[axis]:target,[start]:localBoard[start]+Math.floor((full-target)/2),...(perspective&&target!==full?{referenceWidth:full}:{})};
   }
   const dogOrder = fixedDogOrder ? boards : [...boards].sort((a,b) => a.x-b.x || a.y-b.y || a.seat-b.seat);
   if (!fixedDogOrder && !sideBySide) {

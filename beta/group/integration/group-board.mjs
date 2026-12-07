@@ -1,5 +1,5 @@
 import { normalizeDogDock, placeDogDock } from "../layout/dog-dock.mjs?v=849";
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=854";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=855";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
@@ -27,7 +27,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
   const localStats=statSources.map((source,index)=>({target:null,
     read:index===1 && typeof readLocalCombo==="function" ? ()=>String(readLocalCombo()) : ()=>source?.textContent}));
   let localRank = null, performanceDetails = null, performanceReadout = null;
-  let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0;
+  let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0, referenceWidth;
   let mode = direction, companions = dogs, size = dogSize, dockTransform=normalizeDogDock(dogDock);
 
   function element(tag, cls, copy) {
@@ -205,6 +205,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     previousGeometry = serialized;
     const geometry = partyBoardGeometry(inputs);
     const focus=geometry.boards[inputs.localIndex];
+    referenceWidth=focus.referenceWidth;
     const left=Math.max(0,...geometry.boards.filter(peer=>peer.x<focus.x).map(peer=>peer.x+peer.width));
     const right=Math.min(geometry.width,...geometry.boards.filter(peer=>peer.x>focus.x).map(peer=>peer.x));
     const leftRoom=focus.x-left,rightRoom=right-focus.x-focus.width;
@@ -348,5 +349,5 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     aliases.clear();
     rails.clear();
   }
-  return {update,draw,destroy,refresh,setPreferences,setConnected,setFocus};
+  return {update,draw,destroy,refresh,setPreferences,setConnected,setFocus,referenceWidth:()=>referenceWidth};
 }

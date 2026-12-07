@@ -1,4 +1,5 @@
-import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=854";
+import { highwayReadAhead } from "./highway-read-ahead-855.mjs";
+import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=855";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
 import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=848";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
@@ -1997,7 +1998,7 @@ var DOG_TRACK_TITLES = Object.freeze([
 ]);
 var SEQUENTIAL_CHAPTER_COPY = "Play tracks in order. Clear each track to unlock the next.";
 var CAMPAIGN_CHAPTERS = Object.freeze([
-  Object.freeze({ id: CLASSIC_CHAPTER, title: "Starter Playlist", label: "Starter Playlist", cover: "assets/albums/starter-playlist.webp", description: "Clear all three tracks in order to unlock the other campaigns." }),
+  Object.freeze({ id: CLASSIC_CHAPTER, title: "Starter Playlist", label: "Starter Playlist", cover: "assets/albums/starter-playlist.webp", trackCover: true, description: "Clear all three tracks in order to unlock the other campaigns." }),
   Object.freeze({ id: DOG_CHAPTER, title: "Dog Campaign", cover: "assets/albums/dog-campaign.webp", label: "Dog Campaign", trackCover: true, unlockAfter: [[CLASSIC_CHAPTER]], description: "Seven playful tracks for the pack, with a few parody twists. " + SEQUENTIAL_CHAPTER_COPY }),
   Object.freeze({ id: EMPIRE_CHAPTER, title: "L\u2019Empire du Gaming", cover: "assets/albums/empire-gaming.webp", label: "L\u2019Empire du Gaming - w0uFF", trackCover: true, notice: "Explicit lyrics", unlockAfter: [[CLASSIC_CHAPTER]], description: "A player\u2019s view of gaming from the inside: what makes it great, the pressures behind it, and the unhealthy habits worth talking about. " + SEQUENTIAL_CHAPTER_COPY })
 ]);
@@ -21650,10 +21651,13 @@ function normalizeHighwayZoom(value, multiplayer = false) {
   const [min, max] = multiplayer ? HIGHWAY_ZOOM.multiplayer : HIGHWAY_ZOOM.solo;
   return number2(value) ? Math.round(clamp3(value, min, max)) : 100;
 }
-function highwayZoomRect(box, direction, camera, zoom, viewportWidth) {
+function highwayZoomRect(box, direction, camera, zoom, viewportWidth, keepLength = false) {
   const sideways = direction === "left" || direction === "right";
   // Keep the receiver line in place when possible. A small screen can trim the frame edge, not the four lane centers.
   const scale = Math.min(zoom / 100, Math.max(1, viewportWidth * 1.08 / box.width));
+  if (keepLength) return sideways
+    ? {...box,top:box.top+box.height*(1-scale)*.5,height:box.height*scale}
+    : {...box,left:box.left+box.width*(1-scale)*.5,width:box.width*scale};
   const ax = sideways ? direction === "left" ? .18 : .82 : .5;
   let ay = sideways ? .5 : direction === "up" ? .18 : .82;
   if (direction === "perspective") {
@@ -21663,7 +21667,7 @@ function highwayZoomRect(box, direction, camera, zoom, viewportWidth) {
   return {left:box.left + box.width * (1-scale) * ax, top:box.top + box.height * (1-scale) * ay, width:box.width*scale, height:box.height*scale};
 }
 function mountPlayfieldPosition({ stage, slot, space, root }) {
-  let value = CENTER_PLAYFIELD, zoom = 100, camera = null;
+  let value = CENTER_PLAYFIELD, zoom = 100, camera = null, keepLength = false, referenceWidth;
   const geometryKeys = ["left", "top", "width", "height"];
   const currentRects = () => {
     const rect2 = slot.getBoundingClientRect(), zone = space.getBoundingClientRect();
@@ -21686,11 +21690,13 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
     }
     stage.toggleAttribute("data-local-highway-zoom", groupBoard && zooming);
     if (!placed) for (const axis of ["x", "y"]) root.style.removeProperty("--hallway-shift-" + axis);
+    referenceWidth=undefined;
     if (!placed && !zooming) return;
     const { rect: rect2, bounds } = currentRects();
     if (rect2.width <= 0 || rect2.height <= 0) return;
     const placement = placed ? playfieldPlacement(rect2, bounds, value) : {left:0,top:0,width:rect2.width,height:rect2.height};
-    const position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth) : placement;
+    if (zooming && keepLength && !groupBoard && root.dataset.direction==="perspective") referenceWidth=placement.width;
+    const position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth, keepLength && !groupBoard) : placement;
     for (const [key, pixels] of Object.entries(position)) {
       if (groupBoard) stage.style.setProperty("--highway-zoom-" + key, pixels + "px");
       else stage.style[key] = pixels + "px";
@@ -21705,12 +21711,14 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
   observer.observe(space);
   window.addEventListener("resize", update);
   return {
-    set(point, { highwayZoom = 100, online = false, perspectiveCamera = null } = {}) {
+    set(point, { highwayZoom = 100, online = false, perspectiveCamera = null, highwayReadAhead = false } = {}) {
       value = normalizePlayfieldPosition(point);
       zoom = normalizeHighwayZoom(highwayZoom, online);
       camera = perspectiveCamera;
+      keepLength = highwayReadAhead && !online;
       update();
     },
+    referenceWidth:()=>referenceWidth,
     travel() {
       const { rect: rect2, bounds } = currentRects();
       return { width: Math.max(90, bounds.right - bounds.left - rect2.width * 0.74), height: Math.max(84, bounds.bottom - bounds.top - rect2.height * 0.74) };
@@ -22437,6 +22445,7 @@ function normalizeReplayAppearance(value) {
     ...Object.hasOwn(value, "opponentHighwayZoom") ? { opponentHighwayZoom: normalizeOpponentHighwayZoom(value.opponentHighwayZoom) } : {},
     ...Object.hasOwn(value, "groupHighwayZoom") && Number.isFinite(value.groupHighwayZoom) ? { groupHighwayZoom: normalizeGroupHighwayZoom(value.groupHighwayZoom) } : {},
     ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {},
+    ...value.highwayReadAhead===true ? {highwayReadAhead:true} : {},
     ...normalizeDogDock(value.multiplayerDogDock) ? { multiplayerDogDock: normalizeDogDock(value.multiplayerDogDock) } : {}
   };
 }
@@ -25734,10 +25743,10 @@ var PERSPECTIVE_LANE_SPAN = 0.94;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
 var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80, width: 120 });
 const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525, PERSPECTIVE_PREVIEW_WIDTH = 480;
-function perspectiveFrame(width,height,widthScale = 1) {
+function perspectiveFrame(width,height,widthScale = 1, referenceWidth = width) {
   const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
   const w = Math.min(width * (.97 / PERSPECTIVE_LANE_SPAN), PERSPECTIVE_DEMO_WIDTH * scale * widthScale);
-  const h = PERSPECTIVE_DEMO_HEIGHT * scale;
+  const h = PERSPECTIVE_DEMO_HEIGHT * Math.min(referenceWidth / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
   return { w, h, x:(width-w)*.5, y:(height-h)*.8 };
 }
 function normalizePerspectiveCamera(value) {
@@ -25751,11 +25760,11 @@ function perspectiveCameraSpec(value) {
   const horizon = tilt < 0 ? .17 + .11 * tilt / 100 : tilt <= 100 ? .17 + .33 * tilt / 100 : .5 + .17 * (tilt - 100) / 100;
   return { convergence, horizon, spanY: PERSPECTIVE_HIT - horizon, farScale: 1 / (1 + convergence), widthScale: width / 100, key: tilt + ":" + depth };
 }
-function projectedPlayfield(width, height, direction, camera) {
+function projectedPlayfield(width, height, direction, camera, referenceWidth) {
   const mode = normalizeScrollDirection2(direction);
   const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
   const spec = perspectiveCameraSpec(camera);
-  const frame = perspective ? perspectiveFrame(width,height,spec.widthScale) : {x:0,y:0,w:width,h:height};
+  const frame = perspective ? perspectiveFrame(width,height,spec.widthScale,referenceWidth) : {x:0,y:0,w:width,h:height};
   const travel = horizontal ? width : frame.h, span = horizontal ? height : frame.w;
   const depthScale = (p) => 1 / Math.max(.45, 1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
   const project = (u, p, elevation = 0) => {
@@ -25775,12 +25784,12 @@ function projectedPlayfield(width, height, direction, camera) {
   const noteWidthScale = frame.w > 0 && neutralWidth > 0 ? clamp6(Math.pow(neutralWidth / frame.w, .6), .87, 1.08) : 1;
   return { project, depthScale, span, travel, horizontal, perspective, bounds, spec, frame, noteWidthScale };
 }
-function playfieldLaneAt(x, y, width, height, direction, camera) {
+function playfieldLaneAt(x, y, width, height, direction, camera, referenceWidth) {
   const mode = normalizeScrollDirection2(direction);
   let across = x / width;
   if (mode === "left" || mode === "right") across = y / height;
   if (mode === "perspective") {
-    const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height,spec.widthScale);
+    const spec = perspectiveCameraSpec(camera), far = spec.farScale, frame = perspectiveFrame(width,height,spec.widthScale,referenceWidth);
     const ratio = far + (1 - far) * clamp6(((y-frame.y) / frame.h - spec.horizon) / spec.spanY, 0, 2.1);
     across = 0.5 + ((x-frame.x) / frame.w - 0.5) / (PERSPECTIVE_LANE_SPAN * ratio);
   }
@@ -25842,8 +25851,8 @@ function perspectiveDeck(source2, doc, camera) {
 function flatSprite(painter, image2, x, y, w, h, alpha = 1, angle = 0) {
   if (image2 && w > 0 && h > 0) painter.sprite(image2, x, y, w, h, alpha, angle);
 }
-function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera, responsiveNotes=false }) {
-  const f = projectedPlayfield(width, height, direction, camera), [far, near] = f.bounds;
+function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera, referenceWidth, responsiveNotes=false }) {
+  const f = projectedPlayfield(width, height, direction, camera, referenceWidth), [far, near] = f.bounds;
   const colors = skin?.colors ?? COLORS3;
   const starterSignal = f.perspective;
   const noteStyle = notesRequirePerspective(skin?.id) || skin?.extruded ? skin.id : DEFAULT_3D_NOTES;
@@ -26182,8 +26191,9 @@ var ProjectedThreePainter = class {
 };
 function installScrollProjection(stage, { host, direction, skin, visible: visible4, camera }) {
   const original = stage.draw.bind(stage), dispose = stage.dispose.bind(stage);
-  let mode = normalizeScrollDirection2(direction), painter;
-  stage.laneAt = (x, y, width, height) => playfieldLaneAt(x, y, width, height, mode, camera);
+  let mode = normalizeScrollDirection2(direction), painter, readZoomView;
+  stage.setZoomView = (source) => { readZoomView=source; };
+  stage.laneAt = (x, y, width, height) => playfieldLaneAt(x, y, width, height, mode, camera, readZoomView?.()?.referenceWidth);
   stage.setPerspective = (value) => { camera = normalizePerspectiveCamera(value); };
   stage.setDirection = (value) => {
     const next = normalizeScrollDirection2(value);
@@ -26195,6 +26205,8 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
     return mode;
   };
   stage.draw = (notes, time, lead, pressed2, keys3, active = [], guides = null) => {
+    const zoomView=readZoomView?.();
+    if(zoomView) lead=highwayReadAhead(lead,zoomView.zoom,zoomView.group);
     if (mode === "down") return guides ? original(notes, time, lead, pressed2, keys3, active, guides) : original(notes, time, lead, pressed2, keys3, active);
     const [width, height] = stage.mobile ? stage.measure.read() : [host.clientWidth || 400, host.clientHeight || 600];
     if (stage.canvas) {
@@ -26206,7 +26218,7 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
       stage.ctx.setTransform(d, 0, 0, d, 0, 0);
       painter ??= new ProjectedCanvasPainter(stage.ctx, stage.mobile);
     } else painter ??= new ProjectedThreePainter(stage.T, stage.r);
-    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, camera, responsiveNotes:responsiveLiveNotes(host), splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
+    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, camera, referenceWidth:zoomView?.referenceWidth, responsiveNotes:responsiveLiveNotes(host), splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
   };
   stage.dispose = () => {
     painter?.dispose?.();
@@ -29902,7 +29914,7 @@ var soundMixSettingsMarkup = `<div class="sound-fx sound-fx-mix-settings">
   ${mix("uiVolume", "Interface effects volume")}
   ${mix("gameVolume", "Gameplay effects volume")}
   <p class="muted sound-fx-custom-hint">Gameplay effects volume also applies to enabled note sounds in replays and new videos.</p>
-  <button id="openSoundCustomization" type="button" class="secondary settings-inline-action">Customize sounds</button>
+  <div class="settings-sound-shortcut"><button id="openSoundCustomization" type="button" class="secondary settings-inline-action">Customize sounds</button></div>
  </section>
 </div>`;
 var soundCustomizationMarkup = `<div class="sound-fx sound-fx-customization" data-sound-settings>
@@ -30922,8 +30934,8 @@ var playfieldViewMarkup = `
         <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
        </div>
        <div class="highway-zoom-options">
-        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Scale the whole highway in Free Play and Campaign. Scroll speed and timing stay the same.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
-        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Scale only your highway. 100% is compact; 200% is the widest fit. Smaller screens may limit the range.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="80" max="200" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Adjust highway width. Zoom out to see notes earlier without changing your scroll-speed setting or the hit timing.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Adjust only your highway. Lower zoom reveals more upcoming notes; 200% is the widest fit. Hit timing stays the same.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="80" max="200" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
        <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
        </div>
        <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
@@ -33856,6 +33868,7 @@ function swapLiveNotes(g, skin) {
     return false;
   }
   g.stage = nextStage;
+  configureStageZoomView(g);
   g.skin = skin;
   try {
     oldStage.dispose();
@@ -34569,7 +34582,7 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=854"),
+    import("../beta/group/integration/group-board.mjs?v=855"),
     import("../beta/group/match/practice-bot.mjs?v=850"),
     import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
@@ -34936,7 +34949,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=854", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=855", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35663,7 +35676,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=854");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=855");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37557,6 +37570,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     playfieldPosition: store.settings.playfieldPosition,
     multiplayerDogDock: legacyReplay ? null : store.settings.multiplayerDogDock,
     highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
+    ...!legacyReplay && (!multiplayer || session?.highwayReadAhead) ? {highwayReadAhead:true} : {},
     ...(multiplayer && !legacyReplay ? {opponentHighwayZoom:store.settings.opponentHighwayZoom} : {}),
     ...(multiplayer && !legacyReplay && Number.isFinite(session?.groupHighwayZoom) ? {groupHighwayZoom:session.groupHighwayZoom} : {}),
     backgroundSkin,
@@ -37718,7 +37732,7 @@ async function start(options2 = {}) {
         ...(dogDraft.controls.optPerspectiveTilt != null && dogDraft.controls.optPerspectiveDepth != null ?
           { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth), width: Number(dogDraft.controls.optPerspectiveWidth) }) } : {}) });
     }
-    if (group && !replay && !group.spectating) appearance.groupHighwayZoom = store.settings.multiplayerHighwayZoom;
+    if (group && !replay && !group.spectating) Object.assign(appearance,{groupHighwayZoom:store.settings.multiplayerHighwayZoom,highwayReadAhead:true});
     if (online) appearance.highwayZoom = normalizeHighwayZoom(store.settings.multiplayerHighwayZoom, true);
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
     if (appearance.backgroundId || appearance.backgroundSkin) {
@@ -37952,6 +37966,7 @@ async function start(options2 = {}) {
           if (art) setGameplayBackground(art, shell);
           syncReplayScene(current);
           current.recordingStage = createStage(shell.querySelector("#renderHost"), captureNotes, "canvas", normalizeScrollDirection(appearance.direction), { camera: appearance.perspectiveCamera });
+          configureStageZoomView(current,current.recordingStage);
         }
         const captureHud = current.recordingLook?.hud ?? hudSkin;
         const sprites = captureHud.native || !captureHud.sprites ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud ?? {}), ...Object.values(captureHud.judgments ?? {})])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
@@ -38156,7 +38171,19 @@ function makeReplayShell(g) {
   g.recordingShell = shell;
   g.refreshReplayDock = mountLiveDock(shell, shell.querySelector("#stage"), () => g.appearance.perspectiveCamera);
 }
+function configureStageZoomView(g,stage=g.stage) {
+  stage.setZoomView?.(()=>{
+    if(!g.appearance.highwayReadAhead)return null;
+    const scope=g.group??g.groupPlayback;
+    if(scope){
+      const zoom=scope.previewLocalZoom??g.appearance.groupHighwayZoom;
+      return Number.isFinite(zoom)?{zoom,group:true,referenceWidth:stage===g.stage?scope.board?.referenceWidth():undefined}:null;
+    }
+    return {zoom:g.appearance.highwayZoom??100,group:false,referenceWidth:stage===g.stage?playfieldPosition.referenceWidth():undefined};
+  });
+}
 function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g.appearance.visibility, playfieldPosition: point = g.appearance.playfieldPosition } = {}) {
+  configureStageZoomView(g);
   applyGameDirection(g.appearance.direction);
   playfieldPosition.set(point, { ...g.appearance,
     ...(g.group && !g.replay || Number.isFinite(g.appearance.groupHighwayZoom) ? {highwayZoom:100} : {}),
@@ -38838,14 +38865,39 @@ function leaveFailedRunForSongs() {
   }
   tabTo("free",{ restoreFree:true });
 }
-const resultTrackMarkup = '<div class="result-track" id="resultTrack"><div class="result-track-art" aria-hidden="true"><img alt="" decoding="async" hidden><b>♪</b></div><div class="result-track-copy"><strong id="resultTrackTitle"></strong><small id="resultTrackArtist" hidden></small><span id="resultTrackDifficulty"></span></div></div>';
+const resultTrackMarkup = '<div class="result-track" id="resultTrack"><div class="result-track-art" aria-hidden="true"><img alt="" decoding="async" hidden><b>♪</b></div><div class="result-track-copy"><strong id="resultTrackTitle"><em></em><em aria-hidden="true"></em></strong><div class="result-track-meta"><small id="resultTrackArtist" hidden></small><span id="resultTrackDifficulty"></span></div></div></div>';
+let resultTitleWatcher;
+modal.addEventListener("close",()=>{resultTitleWatcher?.disconnect();resultTitleWatcher=undefined;});
 function showResultTrack(g, group = false) {
+  const track=g.track;
   const art=$("resultTrack")?.querySelector(".result-track-art");
-  if(art){const img=art.querySelector("img");img.onerror=()=>{img.hidden=true;art.classList.remove("has-cover");};drawArtwork(art,img,g.track);}
-  set("resultTrackTitle",g.track.title);
+  if(art){
+    const img=art.querySelector("img");
+    const hasImportedArtwork=track.artworkOverride??track.sourceArtwork??track.embeddedArtwork;
+    const libraryTrack=!hasImportedArtwork&&[...tracks,...custom].find(row=>row.id===(track.sourceId??track.id));
+    img.onerror=()=>{img.hidden=true;art.classList.remove("has-cover","has-album-cover");};
+    drawArtwork(art,img,libraryTrack||track);
+  }
+  const title=$("resultTrackTitle");
+  resultTitleWatcher?.disconnect();
+  if(title){
+    const [label,repeat]=title.children;
+    label.textContent=repeat.textContent=title.title=track.title;
+    const measure=()=>{
+      if(!title.isConnected){watcher.disconnect();return;}
+      const width=label.getBoundingClientRect().width;
+      title.toggleAttribute("data-overflow",width>title.clientWidth+1);
+      title.style.setProperty("--result-title-distance",(width+24)+"px");
+      title.style.setProperty("--result-title-time",Math.max(7,(width+24)/24)+"s");
+    };
+    const watcher=new ResizeObserver(measure);
+    watcher.observe(title);watcher.observe(label);
+    resultTitleWatcher=watcher;
+    measure();
+  }
   const artist=$("resultTrackArtist");
-  if(artist){artist.textContent=g.track.subtitle??"";artist.hidden=!artist.textContent;}
-  set("resultTrackDifficulty",group?"Difficulty shown for each player":difficultyName(g.track,g.diff));
+  if(artist){artist.textContent=track.subtitle??"";artist.hidden=!artist.textContent;}
+  set("resultTrackDifficulty",group?"Difficulty shown for each player":difficultyName(track,g.diff));
 }
 function mountSoloResultLab(g,result) {
   mountResultLab($("resultLab"),[{
@@ -40338,7 +40390,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=853");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=854");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=855");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
