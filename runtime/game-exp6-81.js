@@ -1,5 +1,6 @@
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup} from "./campaign-roguelike-860.mjs";
-import { highwayReadAhead } from "./highway-read-ahead-855.mjs";
+import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
+import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
 import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=856";
@@ -4030,7 +4031,8 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         }
       }
       const direction = normalizeScrollDirection2(specific.direction);
-      const lead = Number.isFinite(specific.speed) ? clamp6(specific.speed, 0.5, 3) : LOOKAHEAD;
+      const baseLead = Number.isFinite(specific.speed) ? clamp6(specific.speed, 0.5, 3) : LOOKAHEAD;
+      const lead=highwayReadAhead(baseLead,specific.highwayZoom,true);
       if (root.dataset.peerView !== direction) root.dataset.peerView = direction;
       if (root.dataset.peerLead !== String(lead)) root.dataset.peerLead = String(lead);
       drawHolds = live.holds ?? noHolds;
@@ -22454,6 +22456,7 @@ function normalizeReplayAppearance(value) {
     ...Object.hasOwn(value, "groupHighwayZoom") && Number.isFinite(value.groupHighwayZoom) ? { groupHighwayZoom: normalizeGroupHighwayZoom(value.groupHighwayZoom) } : {},
     ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {},
     ...value.highwayReadAhead===true ? {highwayReadAhead:true} : {},
+    ...value.highwayDepthV2===true ? {highwayDepthV2:true} : {},
     ...normalizeDogDock(value.multiplayerDogDock) ? { multiplayerDogDock: normalizeDogDock(value.multiplayerDogDock) } : {}
   };
 }
@@ -26253,7 +26256,7 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
   };
   stage.draw = (notes, time, lead, pressed2, keys3, active = [], guides = null) => {
     const zoomView=readZoomView?.();
-    if(zoomView) lead=highwayReadAhead(lead,zoomView.zoom,zoomView.group);
+    if(zoomView) lead=(zoomView.legacy?legacyHighwayReadAhead:highwayReadAhead)(lead,zoomView.zoom,zoomView.group);
     if (mode === "down") return guides ? original(notes, time, lead, pressed2, keys3, active, guides) : original(notes, time, lead, pressed2, keys3, active);
     const [width, height] = stage.mobile ? stage.measure.read() : [host.clientWidth || 400, host.clientHeight || 600];
     if (stage.canvas) {
@@ -30922,13 +30925,13 @@ var playfieldViewMarkup = `
         <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
        </div>
        <div class="highway-zoom-options">
-        <label class="settingrow"><span class="settings-label">Solo highway zoom<small>Adjust highway width. Zoom out to see notes earlier without changing your scroll-speed setting or the hit timing.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
-        <label class="settingrow"><span class="settings-label">Multiplayer highway zoom<small>Adjust only your highway. Lower zoom reveals more upcoming notes; 200% is the widest fit. Hit timing stays the same.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="80" max="200" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Free Play highway zoom<small>Zoom out to narrow the lane and see farther ahead. Also applies to other single-lane play; hit timing is unchanged.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
+        <label class="settingrow"><span class="settings-label">Campaign &amp; Multiplayer highway zoom<small>Zoom affects your lane width and how far ahead you see on all lanes. Opponent lane width has a separate control.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="80" max="200" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
        <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
        </div>
        <div class="highway-zoom-preview-row" aria-label="Highway zoom previews">
-        <figure><figcaption>Solo</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Solo highway zoom preview"></svg></figure>
-        <figure><figcaption>Multiplayer</figcaption><svg id="multiHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Multiplayer highway zoom preview, your lane in the center"></svg></figure>
+        <figure><figcaption>Free Play</figcaption><svg id="soloHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Free Play highway zoom preview"></svg></figure>
+        <figure><figcaption>Campaign &amp; Multiplayer</figcaption><svg id="multiHighwayPreview" viewBox="0 0 128 68" role="img" aria-label="Campaign and Multiplayer highway zoom preview, your lane in the center"></svg></figure>
        </div>
        <label class="settingrow"><span class="settings-label">Gameplay background visibility<small>Reduce background detail without changing lanes or notes.</small></span><select id="optHallway"><option value="full">Full</option><option value="dim">Dimmed</option><option value="off">Off</option></select></label>
        </section>
@@ -31301,7 +31304,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
  <div class="settings-pane-heading"><h3>${sections[i][0]}</h3><p>${sections[i][1]}</p></div>
  ${content}
 </section>`;
-function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onGroupZoomPreview, onAudioMusicPreview = () => {
+function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
   return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false } = {}) => {
     const s2 = store2.settings;
@@ -31517,7 +31520,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const landscape = direction === "left" || direction === "right";
       const rotation = direction === "up" ? 180 : direction === "left" ? 90 : direction === "right" ? -90 : 0;
       const pct = (id, multi) => normalizeHighwayZoom(el(id).valueAsNumber, multi);
-      const board = (x, y, w, h, zoom, local, crossOnly = false) => {
+      const board = (x, y, w, h, zoom, local, crossOnly = false, lead = 1) => {
         const perspective = direction === "perspective";
         const point = (lane, depth) => {
           const width = w * (perspective ? .36 + depth * .64 : 1);
@@ -31528,19 +31531,21 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           const [x1, y1] = point(a, b), [x2, y2] = point(c, d);
           return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
         };
-        const notes = [[.125,.28],[.625,.4],[.375,.59],[.875,.71]].map(([a,b]) => {
+        const notes = [[.125,.14],[.625,.3],[.375,.56],[.875,.78],[.625,1.08],[.125,1.27],[.875,1.46]]
+          .map(([lane,t])=>[lane,.82-.82*t/lead]).filter(([,depth])=>depth>=.035).map(([a,b]) => {
           const [cx, cy] = point(a,b);
           return `<rect class="zoom-mini-note" x="${cx-w*.055}" y="${cy-1.6}" width="${w*.11}" height="3.2" rx="1"/>`;
         }).join("");
         return `<g class="zoom-mini-board ${local ? 'is-local' : 'is-peer'}" transform="translate(${x} ${y}) rotate(${rotation}) scale(${zoom/100} ${crossOnly ? 1 : zoom/100})"><polygon points="${points([[0,0],[1,0],[1,1],[0,1]])}"/><g class="zoom-mini-grid">${[.25,.5,.75].map(v=>line(v,0,v,1)).join("")}${[.32,.56].map(v=>line(0,v,1,v)).join("")}</g><g class="zoom-mini-hit">${line(0,.82,1,.82)}</g>${notes}</g>`;
       };
-      el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false),true);
+      el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false),true,true,highwayReadAhead(1,pct("optHighwayZoom",false),false));
       const peerZoom=normalizeOpponentHighwayZoom(el("optOpponentHighwayZoom").valueAsNumber);
       const ownZoom=normalizeGroupHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber);
       const ownScale=ownZoom < 100 ? 70 + (ownZoom - 80) * .75 : 85 + (ownZoom - 100) * .15;
+      const groupLead=highwayReadAhead(1,ownZoom,true);
       el("multiHighwayPreview").innerHTML = landscape
-        ? board(64,9,10,57,peerZoom,false) + board(64,34,22,81,ownScale,true,true) + board(64,59,10,57,peerZoom,false)
-        : board(24,34,21,34,peerZoom,false) + board(64,34,43,53,ownScale,true,true) + board(104,34,21,34,peerZoom,false);
+        ? board(64,9,10,57,peerZoom,false,false,groupLead) + board(64,34,22,81,ownScale,true,true,groupLead) + board(64,59,10,57,peerZoom,false,false,groupLead)
+        : board(24,34,21,34,peerZoom,false,false,groupLead) + board(64,34,43,53,ownScale,true,true,groupLead) + board(104,34,21,34,peerZoom,false,false,groupLead);
     }
     function paintZoomControls() {
       for (const id of zoomControls) {
@@ -32191,6 +32196,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     for (const id of zoomControls) el(id).addEventListener("input", () => {
       paintZoomControls();
       if(id==="optMultiplayerHighwayZoom")onGroupZoomPreview?.(normalizeGroupHighwayZoom(el(id).valueAsNumber));
+      if(id==="optHighwayZoom")onSoloZoomPreview?.(normalizeHighwayZoom(el(id).valueAsNumber));
     });
     el("optAutoRecord").onchange = syncAutoRecord;
     if (returnToHud) {
@@ -33906,9 +33912,15 @@ function previewMusicSettings(draft) {
   songPreview.refresh();
   updateBannerPreview();
 }
+function previewSoloHighwayZoom(value) {
+  const g=game;
+  if (!g || g.ended || g.replay || gameUsesMultiplayerHud(g) || g.editorPreview || g.previewSoloHighwayZoom===value) return;
+  g.previewSoloHighwayZoom=value;
+  syncGameHud(g);
+}
 function previewGroupHighwayZoom(value) {
   const group=game?.group;
-  if (!group || game.replay || group.spectating) return;
+  if (!group || game.ended || game.replay || group.spectating) return;
   group.previewLocalZoom=value;
   group.board?.refresh();
 }
@@ -33926,6 +33938,7 @@ var settings = makeSettings({
   onDogPlacement: openDogPlacement,
   onAudioMusicPreview: previewMusicSettings,
   onGroupZoomPreview: previewGroupHighwayZoom,
+  onSoloZoomPreview: previewSoloHighwayZoom,
   onSoundPreview: (event, cfg) => audioContext().then(() => soundFx.play(event, cfg, { preview: true })).catch(() => false),
   onSave: () => {
     soundFx.stop();
@@ -33973,6 +33986,7 @@ function closeSettings({ retainTrackContext = false } = {}) {
   settingsNav = null;
   if (settingsMusicDraft) previewMusicSettings(null);
   previewGroupHighwayZoom(undefined);
+  previewSoloHighwayZoom(undefined);
   if (settingsModal.open) settingsModal.close();
   if (g && game === g && g.liveMenuOpen && !g.ended) {
     if (!modal.open) showOnlineGameMenu(g);
@@ -34005,6 +34019,7 @@ settingsModal.addEventListener("close", () => {
   settingsBackdropPointer = null;
   if (!settingsModal.open && settingsMusicDraft) previewMusicSettings(null);
   if (!settingsModal.open && game?.group?.previewLocalZoom !== undefined) previewGroupHighwayZoom(undefined);
+  if (!settingsModal.open && game?.previewSoloHighwayZoom !== undefined) previewSoloHighwayZoom(undefined);
 });
 settingsModal.addEventListener("click", (e) => {
   const fromBackdrop = settingsBackdropPointer !== null;
@@ -35159,7 +35174,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=862", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=863", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37864,6 +37879,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     multiplayerDogDock: legacyReplay ? null : store.settings.multiplayerDogDock,
     highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
     ...!legacyReplay && (!multiplayer || session?.highwayReadAhead) ? {highwayReadAhead:true} : {},
+    ...!legacyReplay ? {highwayDepthV2:true} : {},
     ...(multiplayer && !legacyReplay ? {opponentHighwayZoom:store.settings.opponentHighwayZoom} : {}),
     ...(multiplayer && !legacyReplay && Number.isFinite(session?.groupHighwayZoom) ? {groupHighwayZoom:session.groupHighwayZoom} : {}),
     backgroundSkin,
@@ -38471,15 +38487,16 @@ function configureStageZoomView(g,stage=g.stage) {
     const scope=g.group??g.groupPlayback??g.editorGroup;
     if(scope){
       const zoom=scope.previewLocalZoom??g.appearance.groupHighwayZoom;
-      return Number.isFinite(zoom)?{zoom,group:true,referenceWidth:stage===g.stage?scope.board?.referenceWidth():undefined}:null;
+      return Number.isFinite(zoom)?{zoom,group:true,legacy:!!g.replay&&!g.appearance.highwayDepthV2,referenceWidth:stage===g.stage?scope.board?.referenceWidth():undefined}:null;
     }
-    return {zoom:g.appearance.highwayZoom??100,group:false,referenceWidth:stage===g.stage?playfieldPosition.referenceWidth():undefined};
+    return {zoom:g.previewSoloHighwayZoom??g.appearance.highwayZoom??100,group:false,legacy:!!g.replay&&!g.appearance.highwayDepthV2,referenceWidth:stage===g.stage?playfieldPosition.referenceWidth():undefined};
   });
 }
 function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g.appearance.visibility, playfieldPosition: point = g.appearance.playfieldPosition } = {}) {
   configureStageZoomView(g);
   applyGameDirection(g.appearance.direction);
   playfieldPosition.set(point, { ...g.appearance,
+    ...(g.previewSoloHighwayZoom===undefined?{}:{highwayZoom:g.previewSoloHighwayZoom}),
     ...(g.group && !g.replay || g.editorGroup || Number.isFinite(g.appearance.groupHighwayZoom) ? {highwayZoom:100} : {}),
     online: Boolean(g.online || g.group || g.groupPlayback || g.editorGroup || g.replay?.opponent) });
   g.stage.setDirection?.(normalizeScrollDirection(g.appearance.direction));
@@ -40659,7 +40676,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
           onStageAppearance: snapshot=>dog?.appearance(snapshot),
           onStageHit:(time,grade)=>dog?.hit(time,grade),
           onStageMiss:(time,streak)=>dog?.miss(time,streak),
-          view:()=>({direction:g.appearance.direction,speed:watchLook?.speed??g.liveScrollSpeed,inputOffset:watchLook?.offset??g.prefs.offset,visualOffset:watchLook?.visualOffset??g.prefs.visualOffset,camera:watchLook?.camera??g.appearance.perspectiveCamera})
+          view:()=>({direction:g.appearance.direction,speed:watchLook?.speed??g.liveScrollSpeed,highwayZoom:!round.spectating&&g.appearance.highwayReadAhead&&(!g.replay||g.appearance.highwayDepthV2)?(scope.previewLocalZoom??g.appearance.groupHighwayZoom):undefined,inputOffset:watchLook?.offset??g.prefs.offset,visualOffset:watchLook?.visualOffset??g.prefs.visualOffset,camera:watchLook?.camera??g.appearance.perspectiveCamera})
         });
       },
       createPeerDog(sprite,member){
