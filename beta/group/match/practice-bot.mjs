@@ -157,6 +157,12 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
     if (references.size >= 4 && !references.has(key)) references.delete(references.keys().next().value);
     references.set(key,{judge:JudgeEngine,baseline:variant.baseline});
     actions=variant.actions;
+    // A perfect scripted rival would leave no possible winning score.
+    if(bot.beatable && variant.result.score>=1e6){
+      const first=actions.findIndex(action=>action.down);
+      const release=actions.findIndex((action,i)=>i>first&&!action.down&&action.lane===actions[first]?.lane);
+      if(first>=0)actions=actions.filter((_,i)=>i!==first&&i!==release);
+    }
   } else actions=preparePracticeBot(chart.notes,{...bot,bpm:chart.bpm});
 
   let events = 0, lastKind = null, lastTime = -Infinity, streak = 0, pulses = 0;

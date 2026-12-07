@@ -108,3 +108,49 @@
 @media (min-width: 760px) {
   #campaignWizardPanel { min-height: 24rem; }
 }
+
+#campaignWizard .campaign-create-form { max-width: 39rem; margin: 1.15rem auto 0; }
+#campaignWizard .campaign-create-toolbar {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end;
+  gap: .65rem; padding-bottom: 1rem; border-bottom: 1px solid var(--chrome-line);
+}
+#campaignWizard .campaign-create-toolbar .campaign-profile-name-controls { max-width: none; margin: 0; min-width: 0; }
+#campaignWizard .campaign-create-toolbar input { width: 100%; }
+#campaignWizard .campaign-create-toolbar #confirmCampaignNickname { min-height: 2.65rem; }
+#campaignWizard .campaign-create-form > .campaign-dog-picker {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem;
+  margin: .85rem 0 0; padding: 0; border: 0; min-width: 0;
+}
+#campaignWizard .campaign-create-legend { padding: 0; margin-bottom: .5rem; font-size: .9rem; font-weight: 700; }
+#campaignWizard .campaign-create-form .campaign-dog-card {
+  position: relative; display: flex; align-items: center; gap: .48rem; min-width: 0;
+  min-height: 3.65rem; padding: .4rem .62rem; border: 1px solid var(--chrome-line);
+  border-radius: 9px; background: var(--chrome-well); cursor: pointer; text-align: left;
+}
+#campaignWizard .campaign-create-form .campaign-dog-card:is(:hover,:has(input:checked)) {
+  border-color: var(--chrome-accent, #eac39e);
+}
+#campaignWizard .campaign-create-form .campaign-dog-card:has(input:checked) {
+  background: color-mix(in srgb, var(--chrome-well) 87%, var(--chrome-accent, #eac39e));
+  box-shadow: inset 0 0 0 1px var(--chrome-accent, #eac39e);
+}
+#campaignWizard .campaign-create-form .campaign-dog-card:has(input:focus-visible) {
+  outline: 2px solid var(--chrome-text, #fff0db); outline-offset: 2px;
+}
+#campaignWizard .campaign-create-form .campaign-dog-card input {
+  position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0;
+}
+#campaignWizard .campaign-create-form .campaign-dog-copy { display: grid; min-width: 0; gap: .12rem; overflow-wrap: anywhere; }
+#campaignWizard .campaign-create-form .campaign-dog-copy :is(strong,small) { font-size: .77rem; line-height: 1.17; }
+#campaignWizard .campaign-create-form .campaign-dog-copy small { font-size: .67rem; }
+#campaignWizard .campaign-create-footer { display: flex; margin-top: .8rem; }
+#campaignWizard .campaign-create-form #campaignNameStatus:empty { display: none; }
+@media (max-width: 560px) {
+  #campaignWizard .campaign-create-form > .campaign-dog-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #campaignWizard .campaign-create-toolbar { grid-template-columns: minmax(0, 1fr); gap: .48rem; }
+  #campaignWizard .campaign-create-toolbar #confirmCampaignNickname { width: 100%; }
+}
+#campaignWizard .campaign-profile-edit .campaign-create-toolbar .campaign-profile-name-controls {
+  width: 100%; max-width: none; margin: 0;
+}
+#campaignWizard .campaign-create-toolbar #campaignNickname { width: 100%; max-width: none; margin: 0; min-height: 2.65rem; }
