@@ -113,8 +113,45 @@ export function mountResultLab(root, players, samples) {
       button.onclick=()=>{metric=key;for(const [id,b] of toggles)b.setAttribute("aria-pressed",String(id===key));render();};
       toggles.set(key,button);group.append(button);
     }
+    const visible=new Set(series.map(player=>player.seat));
+    let syncPlayers=()=>{};
     controls.append(group);
-    panel.append(controls,chart,slider,outer,make("p","Samples align to song time. Gaps are left blank. Score gains use the closest recorded samples; they aren’t adjusted for different chart difficulties."));
+    if(series.length>1){
+      const legend=make("div","","result-lab-player-legend");
+      legend.setAttribute("role","group");
+      legend.setAttribute("aria-label","Players on timeline");
+      const heading=make("span","Players","result-lab-player-legend-label");
+      const chips=new Map();
+      for(const player of series){
+        const label=player.name+(player.you?" (you)":"");
+        const chip=make("button",null,"result-lab-player-chip");
+        chip.type="button";chip.title=label;
+        const swatch=make("span",null,"result-lab-swatch");
+        swatch.style.backgroundColor=player.color;swatch.setAttribute("aria-hidden","true");
+        chip.append(swatch,make("span",label,"result-lab-chip-name"));
+        chip.onclick=()=>{
+          if(visible.has(player.seat))visible.delete(player.seat);
+          else visible.add(player.seat);
+          syncPlayers();render();
+        };
+        chips.set(player.seat,chip);legend.append(chip);
+      }
+      const showAll=make("button","Show all","result-lab-show-all");
+      showAll.type="button";
+      showAll.onclick=()=>{
+        for(const player of series)visible.add(player.seat);
+        syncPlayers();render();chips.values().next().value?.focus({preventScroll:true});
+      };
+      syncPlayers=()=>{
+        for(const [seat,chip] of chips)chip.setAttribute("aria-pressed",String(visible.has(seat)));
+        showAll.disabled=visible.size===series.length;
+      };
+      legend.prepend(heading);legend.append(showAll);controls.append(legend);
+      syncPlayers();
+    }
+    const empty=make("p","No players selected. Select a player or choose Show all to display their curves.","result-lab-chart-empty");
+    empty.setAttribute("role","status");empty.hidden=true;
+    panel.append(controls,empty,chart,slider,outer,make("p","Samples align to song time. Gaps are left blank. Score gains use the closest recorded samples; they aren’t adjusted for different chart difficulties."));
     seek.oninput=render;
     function render(){
       const time=Number(seek.value), def=metrics[metric], ymax=def.maximum || Math.max(1,...series.flatMap(line=>line.points.map(p=>p[metric])));
@@ -130,6 +167,7 @@ export function mountResultLab(root, players, samples) {
       svg.append(part("line",{x1:x(time),x2:x(time),y1:18,y2:147,class:"result-lab-cursor"}));
       body.replaceChildren();
       for(const player of series){
+        if(!visible.has(player.seat))continue;
         for(const points of timelineSegments(player.points,bound)){
           const d=points.map((p,i)=>(i?"L":"M")+x(p.t).toFixed(1)+","+y(p[metric]).toFixed(1)).join(" ");
           svg.append(points.length===1 ? part("circle",{cx:x(points[0].t),cy:y(points[0][metric]),r:2,fill:player.color}) : part("path",{d,stroke:player.color,fill:"none","stroke-width":2,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}));
@@ -143,6 +181,8 @@ export function mountResultLab(root, players, samples) {
       seek.setAttribute("aria-valuetext",timestamp(time));
       title.textContent="Song time · "+timestamp(time);
       chart.replaceChildren(svg);
+      empty.hidden=visible.size>0;
+      chart.hidden=slider.hidden=outer.hidden=!empty.hidden;
     }
     render();
   }

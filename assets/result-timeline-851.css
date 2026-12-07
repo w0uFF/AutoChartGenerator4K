@@ -1,0 +1,58 @@
+.result-lab-player-legend {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.35rem;
+  margin:.45rem 0;
+  min-inline-size:0;
+}
+.result-lab-player-legend-label {
+  color:var(--muted);
+  font-size:.72rem;
+  font-weight:700;
+  margin-inline-end:.12rem;
+}
+#modal .result-lab-player-legend button {
+  display:inline-flex;
+  align-items:center;
+  gap:.33rem;
+  min-width:0;
+  max-width:min(100%,14rem);
+  min-height:1.9rem;
+  padding:.25rem .52rem;
+  border:1px solid #6a647080;
+  border-radius:1rem;
+  background:#24222b;
+  color:#e7e3ec;
+  font:650 .73rem/1.2 system-ui,sans-serif;
+}
+#modal .result-lab-player-legend button:not(:disabled):hover {
+  border-color:#cdd7df;
+}
+#modal .result-lab-player-chip[aria-pressed="true"] {
+  border-color:#8f9ea9;
+  background:#30353e;
+}
+#modal .result-lab-player-chip[aria-pressed="false"] {
+  color:#b0a9b5;
+}
+#modal .result-lab-player-chip[aria-pressed="false"] .result-lab-chip-name {
+  text-decoration:line-through;
+}
+.result-lab-chip-name {
+  min-inline-size:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.result-lab-player-chip .result-lab-swatch {
+  flex:none;
+  margin:0;
+}
+#modal .result-lab-player-legend .result-lab-show-all {
+  border-style:dashed;
+  white-space:nowrap;
+}
+#resultTimeline :is(.result-lab-chart,.result-lab-chart-range,.result-lab-table-wrap,.result-lab-chart-empty)[hidden] {
+  display:none;
+}

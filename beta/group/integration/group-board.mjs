@@ -1,3 +1,4 @@
+import { normalizeDogDock, placeDogDock } from "../layout/dog-dock.mjs?v=849";
 import { partyBoardGeometry } from "../layout/geometry.mjs?v=847";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
@@ -9,7 +10,7 @@ export function groupParticipantLabel(member, seat=member.seat??0) {
 }
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, observer = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat}) {
   if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
@@ -27,7 +28,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     read:index===1 && typeof readLocalCombo==="function" ? ()=>String(readLocalCombo()) : ()=>source?.textContent}));
   let localRank = null;
   let rootResize = null, ended = false, previousGeometry = "", geometryFrame = 0, lastDisplay = 0;
-  let mode = direction, companions = dogs, size = dogSize;
+  let mode = direction, companions = dogs, size = dogSize, dockTransform=normalizeDogDock(dogDock);
 
   function element(tag, cls, copy) {
     const node = doc.createElement(tag);
@@ -118,6 +119,13 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         root.append(board,state,cue);
         item.state = state;
       }
+      if(observer&&onWatchSeat){
+        const target=element("button","wb-group-track-watch");
+        target.type="button";target.setAttribute("aria-label","Watch "+name+"’s highway");
+        target.setAttribute("aria-pressed",String(member===local));
+        target.onclick=()=>onWatchSeat(currentSeat);
+        root.append(target);item.trackWatch=target;
+      }
       layout.append(root);
       if (own && localDog) {
         // Keep sprites as direct children so the production atlas selectors still apply.
@@ -174,7 +182,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
     const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
       direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:observer};
-    const serialized = JSON.stringify(inputs);
+    const serialized = JSON.stringify([inputs,dockTransform]);
     if (serialized === previousGeometry) return;
     previousGeometry = serialized;
     const geometry = partyBoardGeometry(inputs);
@@ -191,7 +199,9 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     layout.style.setProperty("--wb-group-height", geometry.height + "px");
     gameRoot.dataset.groupDirection = inputs.direction;
     gameRoot.dataset.groupArrangement = geometry.arrangement;
-    strip.hidden = !geometry.companions.length;
+    const placed = placeDogDock(geometry.companions.map(box=>({...box,plateHeight:Math.max(28,box.plateHeight)})),geometry.width,geometry.height,dockTransform);
+    const dogBoxes=placed?.tiles??geometry.companions;
+    strip.hidden = !geometry.companions.length || Boolean(placed);
     if (geometry.dogStrip) place(strip,{x:8,y:geometry.dogStrip.y,width:geometry.width-16,height:geometry.dogStrip.height});
     for (const box of geometry.boards) {
       const {root, dogRoot} = rails.get(members[box.seat].groupSeat);
@@ -199,10 +209,17 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       root.toggleAttribute("data-group-compact-stats",box.width<154 || box.labelHeight<44);
       root.toggleAttribute("data-group-narrow-stats",box.width<156);
       root.style.setProperty("--wb-group-label-h", box.labelHeight+"px");
-      const dogBox = geometry.companions.find(item=>item.seat===box.seat);
+      const dogBox=dogBoxes.find(item=>item.seat===box.seat);
       if (dogRoot) {
         dogRoot.toggleAttribute("data-group-no-space", !dogBox);
-        if (dogBox) place(dogRoot,dogBox);
+        dogRoot.toggleAttribute("data-group-dock-moved",Boolean(placed));
+        if(dogBox){
+          place(dogRoot,dogBox);
+          if(placed)dogRoot.style.setProperty("--wb-group-dock-plate-size",Math.max(1,dogBox.plateHeight-2)+"px");
+          else dogRoot.style.removeProperty("--wb-group-dock-plate-size");
+          if(dogBox.turn){dogRoot.style.rotate=dogBox.turn+"deg";dogRoot.dataset.groupDogTurn=String(dogBox.turn);}
+          else{dogRoot.style.removeProperty("rotate");delete dogRoot.dataset.groupDogTurn;}
+        }
       }
     }
   }
@@ -211,7 +228,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const target=members.find(member=>member.groupSeat===seat);
     if(!target)return false;
     local=target;
-    for(const [key,row] of rails){row.root.dataset.groupLocal=String(key===seat);row.watch?.setAttribute("aria-pressed",String(key===seat));}
+    for(const [key,row] of rails){row.root.dataset.groupLocal=String(key===seat);row.watch?.setAttribute("aria-pressed",String(key===seat));row.trackWatch?.setAttribute("aria-pressed",String(key===seat));}
     refresh();
     return true;
   }
@@ -219,6 +236,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if ("direction" in next) mode = next.direction;
     if ("dogs" in next) companions = next.dogs;
     if ("dogSize" in next) size = next.dogSize;
+    if ("dogDock" in next) dockTransform=normalizeDogDock(next.dogDock);
     refresh();
   }
   function update(from, snapshot, stamp) {
@@ -226,7 +244,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     if (ended || !item || item.own || item.disconnected || item.stage?.update(snapshot, stamp) === false) return false;
     return true;
   }
-  function setConnected(from, connected) {
+  function setConnected(from, connected, reason) {
     const item = aliases.get(from);
     if (!item || item.own || ended) return;
     item.disconnected = !connected;
@@ -236,7 +254,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const grade = item.root.querySelector(".duel-peer-judgment");
       if (grade) grade.hidden = true;
     }
-    if (!connected && item.state) item.state.textContent = "Disconnected";
+    if (!connected && item.state) item.state.textContent = reason==="left"?"Left the room":"Connection lost";
   }
   function draw(now, stamp = win.performance.now()) {
     if (ended) return;
@@ -269,6 +287,10 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
         node.classList.remove("wb-group-dog");
         node.querySelector(".stage-dog-nameplate")?.removeAttribute("title");
         node.removeAttribute("data-group-no-space");
+        node.removeAttribute("data-group-dock-moved");
+        delete node.dataset.groupDogTurn;
+        node.style.removeProperty("rotate");
+        node.style.removeProperty("--wb-group-dock-plate-size");
         for (const variable of ["x","y","w","h"]) node.style.removeProperty("--wb-group-" + variable);
       }
     }

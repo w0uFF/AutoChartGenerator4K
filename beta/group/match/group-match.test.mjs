@@ -6,7 +6,7 @@ const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{not
 const dogRoster=["beauceron","staffie","collie","husky","beagle","swiss","aussie","malinois"].map((id,i)=>({id,name:"Dog "+i}));
 function seed(offsets=[0,130,-210,480]){
  let now=1000, serial=0;
- const jobs=new Map(),starts=[],results=[],progress=[];
+ const jobs=new Map(),starts=[],results=[],progress=[],departures=[];
  const timers={setTimeout(fn,delay){const id=++serial;jobs.set(id,{fn,at:now+delay});return id;},clearTimeout:id=>jobs.delete(id)};
  const advance=(amount)=>{
   const end=now+amount;
@@ -20,12 +20,12 @@ function seed(offsets=[0,130,-210,480]){
  const players=offsets.map((offset,seat)=>createGroupMatch({seat,dogRoster,clock:()=>now+offset,timers,
   getTrack:id=>id==="test"?{charts,duration:20}:null,
   send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
-  onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows})}));
+  onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows}),onDeparture:(player,reason)=>departures.push({seat,player:player.seat,reason})}));
  const members=Array.from({length:players.length},(_,seat)=>roster[seat]??{seat,id:"player-"+seat,name:"Player "+seat});
  players.forEach(p=>p.roster(members));
  for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
  advance(100);
- return {players,starts,results,progress,advance,offsets};
+ return {players,starts,results,progress,departures,advance,offsets};
 }
 test("4 just-ready players synchronize one shared start and get the same results",()=>{
  const {players:p,starts,results,advance,offsets,progress}=seed();
@@ -448,4 +448,40 @@ test("a human takes precedence when the lobby fills without breaking the current
  assert.equal(p.getState().members.filter(m=>m.bot).length,0);
  for(const bot of starts[0].roster)assert.ok(p.finishBot(bot.seat,{score:100,accuracy:90,maxCombo:1}));
  assert.ok(results[0].rows.every(row=>row.bot&&row.state==="finished"));
+});
+test("an early departure preserves the last score for all survivors, unranked; a sent final wins over later disconnect",()=>{
+ const {players:p,results,advance}=seed([0,24,49,60]);
+ p[0].chooseTrack("test");advance(100);p.forEach(x=>x.setReady("normal",true));advance(100);p[0].startRound();advance(800);
+ advance(4100);
+ assert.ok(p[2].reportProgress({score:634123,accuracy:91,maxCombo:81,time:13}));
+ assert.ok(p[3].reportProgress({score:799000,accuracy:97,maxCombo:114,time:15}));
+ advance(200);
+ assert.ok(p[3].reportResult({score:845000,accuracy:98,maxCombo:133}));
+ advance(200);
+ p[0].peerState(2,"closed");p[0].peerState(3,"closed");
+ assert.ok(p[0].reportResult({score:532000,accuracy:83,maxCombo:70}));assert.ok(p[1].reportResult({score:751000,accuracy:93,maxCombo:96}));advance(400);
+ for(const item of results.filter(x=>x.seat<2)){
+  const provisional=item.rows.find(row=>row.seat===2), final=item.rows.find(row=>row.seat===3);
+  assert.equal(provisional.result,null);assert.deepEqual(provisional.partial,{score:634123,accuracy:91,maxCombo:81});
+  assert.equal(provisional.state,"disconnected");assert.equal(final.result.score,845000);assert.equal(final.partial,undefined);
+  const row=roundScoreboard(item.rows).players.find(x=>x.seat===2);assert.equal(row.place,null);assert.deepEqual(row.titles,[]);
+ }
+ assert.equal(results.filter(x=>x.seat<2).length,2);
+ p.forEach(c=>c.close());
+});
+
+test("explicit guest leave is announced once as voluntary; link loss stays distinct",()=>{
+ const {players:p,results,departures,advance}=seed([0,24,49,60]);
+ p[0].chooseTrack("test");advance(100);p.forEach(x=>x.setReady("normal",true));advance(100);p[0].startRound();advance(800);advance(4100);
+ assert.ok(p[2].reportProgress({score:634123,accuracy:91,maxCombo:81,time:13}));advance(120);
+ assert.ok(p[2].leaveRoom());advance(120);
+ p[0].peerState(2,"closed");p[0].peerState(3,"failed");advance(100);
+ for(const seat of [0,1])assert.deepEqual(departures.filter(x=>x.seat===seat).map(x=>[x.player,x.reason]),[[2,"left"],[3,"connection"]]);
+ assert.ok(p[0].reportResult({score:532000,accuracy:83,maxCombo:70}));assert.ok(p[1].reportResult({score:751000,accuracy:93,maxCombo:96}));advance(400);
+ for(const item of results.filter(x=>x.seat<2)){
+  assert.equal(item.rows.find(x=>x.seat===2).departureReason,"left");
+  assert.equal(item.rows.find(x=>x.seat===2).partial.score,634123);
+  assert.equal(item.rows.find(x=>x.seat===3).departureReason,"connection");
+ }
+ p.forEach(c=>c.close());
 });

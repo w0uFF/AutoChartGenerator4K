@@ -1,0 +1,68 @@
+#modal:has(#resultLab) .round-scoreboard {grid-auto-rows:1fr;align-items:stretch}
+#modal:has(#resultLab) .round-player {
+  position:relative;display:grid;align-content:stretch;align-items:center;
+  grid-template-rows:var(--round-portrait-height,0px) 2.38rem 3.75rem minmax(0,auto);
+  gap:.32rem;padding:2.22rem .67rem .69rem;
+}
+#modal:has(#resultLab) .round-scoreboard:has(.round-player-dog) .round-player {
+  --round-portrait-height:clamp(3.9rem,8vw,5.75rem);
+}
+#modal .round-player > :is(.round-player-place,.round-player-mvp) {
+  position:absolute;inset-block-start:.49rem;display:grid;place-items:center;
+  border:1px solid #a1b7b840;border-radius:.37rem;padding:.13rem .38rem;
+  min-inline-size:0;white-space:nowrap;overflow-wrap:normal;
+  font-size:.73rem;font-weight:850;line-height:1.18;
+}
+#modal .round-player > .round-player-place {
+  inset-inline-end:.5rem;color:#cce9df;background:#17302d;
+}
+#modal .round-player[data-mvp] > .round-player-place {
+  color:#ffe4a8;border-color:#bf9b587d;background:#3e3020;
+}
+#modal .round-player > .round-player-mvp {
+  inset-inline-start:.5rem;margin:0;color:#ffe4a8;border-color:#bf9b588c;background:#3e3020;
+}
+#modal .round-player-portrait {
+  position:relative;height:100%;display:grid;place-items:end center;
+}
+#modal .round-player-portrait .round-player-dog {
+  margin:0;height:calc(var(--round-portrait-height,5rem) - .85rem);max-height:100%;
+}
+#modal .round-player-crown {
+  display:none;position:absolute;inset-block-start:0;inset-inline-start:50%;
+  width:1.6rem;height:1.35rem;transform:translateX(-50%) rotate(-7deg);
+  fill:#ffc665;stroke:#774410;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 1px 5px #b66c267b);pointer-events:none;
+}
+#modal .round-player-portrait:has(.round-player-dog:not([hidden])) .round-player-crown {display:block}
+#modal .round-player .round-player-heading {
+  min-inline-size:0;height:100%;display:grid;align-content:center;text-align:center;
+}
+#modal .round-player .round-player-heading > div {width:100%;justify-items:stretch;gap:.12rem}
+#modal .round-player .round-player-heading :is(strong,.round-player-difficulty) {
+  display:block;min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;
+}
+#modal .round-player .round-player-heading strong {font-size:.87rem;line-height:1.15}
+#modal .round-player .round-player-difficulty {font-size:.73rem;line-height:1.15}
+#modal .round-player .round-player-celebration {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:1.9em 2.05em;align-content:start;align-items:center;
+  justify-items:center;min-height:0;padding:.12rem 0 0;gap:.14rem;text-align:center;
+}
+#modal .round-player-celebration > span {
+  font-size:.77rem;line-height:1.11;text-wrap:balance;
+}
+#modal .round-player-celebration > small {
+  align-self:start;color:#c0cfcb;max-width:23ch;font-size:.69rem;line-height:1.2;text-wrap:balance;
+}
+#modal:has(#resultLab) .round-player-stats {
+  min-inline-size:0;grid-template-columns:minmax(0,1.36fr) minmax(0,1.15fr) minmax(0,1fr);
+  align-items:start;border-top:1px solid #a3c4b42b;padding-top:.45rem;gap:.25rem;
+}
+#modal:has(#resultLab) .round-player-stats dt {
+  font-size:clamp(.53rem,4.2cqw,.72rem);white-space:nowrap;overflow-wrap:normal;line-height:1.14;
+}
+#modal:has(#resultLab) .round-player-stats dd {margin-top:.1rem;line-height:1.18}
+@media (max-width:560px){
+  #modal:has(#resultLab) .round-player {padding-inline:.8rem}
+  #modal .round-player-celebration > small {max-width:29ch}
+}

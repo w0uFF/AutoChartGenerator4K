@@ -3,7 +3,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=843";
+import {createGroupMatch,GROUP_QUEUE_LIMIT,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=848";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -1114,6 +1114,7 @@ export function mountGroupBeta(bridge){
     form.hidden=kind==="create";
     emit(backgroundJoin?"Preparing the connection. Choose your nickname to join.":"Connecting…");
     const connections=new Map();
+    let hostLeft=false;
     transfer=createGroupTrackTransfer({
       send:routePacket,
       authorize(from,meta){const row=activeSong();return row?.owner===from&&row.import?.key===meta.key&&row.import?.audioKey===meta.audioKey&&row.import?.setKey===meta.setKey;},
@@ -1148,6 +1149,11 @@ export function mountGroupBeta(bridge){
         if(!coordinator){
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,
+            onDeparture(player,reason){
+              if(player.seat===0&&reason==="left")hostLeft=true;
+              const notice=player.name+(reason==="left"?" left the room.":" lost their connection.");
+              emit(notice);bridge.notify?.(notice);bridge.playerDeparted?.(player.seat,reason);
+            },
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
@@ -1209,7 +1215,7 @@ export function mountGroupBeta(bridge){
       onPeerState(remote,phase){
         if(token!==epoch)return;
         if(kind==="join"&&(phase==="closed"||phase==="failed")){
-          void disconnect("The connection closed. Retry if the host’s room is still open.",false,room.hidden);
+          void disconnect(hostLeft?"The host left the room.":"Connection to the host was lost. Retry if the room is still open.",false,room.hidden);
           return;
         }
         if(phase==="prepared"){
@@ -1248,6 +1254,7 @@ export function mountGroupBeta(bridge){
   }
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false,keepInvite=false){
+    if(!message&&!pageExit)coordinator?.leaveRoom();
     ++epoch;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;priorCoHost=null;
     const old=transport;

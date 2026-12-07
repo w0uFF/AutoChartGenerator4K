@@ -95,7 +95,7 @@ function sanitizedProgress(value) {
 }
 
 export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], clock = () => performance.now(), timers = globalThis, onState = () => {},
-  onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}}) {
+  onStart = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}, onDeparture = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
@@ -424,7 +424,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return wire(0,"launch",{revision:view.revision});
   }
   function beginRound(id, song, roster, deadline, roundMode="ffa", step=1){
-    round={id,song,roster,deadline,mode:roundMode,results:new Map(),lastProgress:new Map(),positions:new Map(),disconnected:new Set()};
+    round={id,song,roster,deadline,mode:roundMode,results:new Map(),lastProgress:new Map(),positions:new Map(),lastScores:new Map(),departures:new Map(),disconnected:new Set()};
     lastSent=-Infinity;
     if(host){
       const seconds=Number(localTrack(song)?.duration);
@@ -453,6 +453,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     round.lastProgress.set(from,now);
     round.positions.set(from,value.time);
     const progress=sanitizedProgress(value);
+    if(progress.time>=0)round.lastScores.set(from,snap(progress));
     for(const to of channels)if(to!==from)wire(to,"progress",{id,seat:from,progress});
     if(from!==0)onProgress(from,progress);
     return true;
@@ -477,6 +478,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     timers.clearTimeout(finishTimer);
     finishTimer=null;
     const rows=round.roster.map(p=>({...p,result:round.results.get(p.seat)??null,
+      ...(!round.results.has(p.seat)&&round.lastScores.has(p.seat)&&{partial:round.lastScores.get(p.seat)}),
+      ...(round.disconnected.has(p.seat)&&{departureReason:round.departures.get(p.seat)??"connection"}),
       state:round.results.has(p.seat)?"finished":round.disconnected.has(p.seat)?"disconnected":"unfinished"})).sort((a,b)=>
       (b.result?.score??-1)-(a.result?.score??-1)||(b.result?.accuracy??-1)-(a.result?.accuracy??-1)||a.seat-b.seat);
     for(const to of channels)wire(to,"results",{id:round.id,rows});
@@ -492,10 +495,26 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!round||!round.roster.some(p=>p.seat===seat)||!resultOk(value))return false;
     return host?receiveResult(seat,value,round.id):wire(0,"result",{id:round.id,result:finishSnap(value)});
   }
+  const departed=new Set();
+  function announceDeparture(member, reason){
+    if(!member||member.seat===seat||departed.has(member.id))return false;
+    departed.add(member.id);
+    if(round?.roster.some(row=>row.id===member.id))round.departures.set(member.seat,reason);
+    onDeparture(member,reason);
+    if(host)for(const to of channels)if(to!==member.seat)wire(to,"departure",{seat:member.seat,reason});
+    return true;
+  }
+  function leaveRoom(){
+    if(!host)return wire(0,"leave");
+    let sent=false;
+    for(const to of channels)sent=wire(to,"departure",{seat,reason:"left"})||sent;
+    return sent;
+  }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
     const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name,...(members.find(old=>old.id===p.id)?.dogId&&{dogId:members.find(old=>old.id===p.id).dogId})})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
+      if(host&&channels.has(old.seat))announceDeparture(old,"connection");
       channels.delete(old.seat);cancelSwaps(old.id);
       players.delete(old.seat);builds.delete(old.seat);
       songEditors.delete(old.seat);coHosts.delete(old.seat);stageAccess.delete(old.seat);
@@ -524,10 +543,12 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(state==="open"){
       if(channels.has(remote))return;
       channels.add(remote);
+      if(host){const member=members.find(p=>p.seat===remote);if(member)departed.delete(member.id);}
       if(!host)wire(0,"hello",{build:builds.get(seat)});
     }
     else if(state==="closed"||state==="failed"){
       if(!channels.delete(remote))return;
+      if(host)announceDeparture(members.find(p=>p.seat===remote),"connection");
       players.delete(remote);builds.delete(remote);
       songEditors.delete(remote);coHosts.delete(remote);stageAccess.delete(remote);
       if(hostSeat===remote){hostSeat=0;coHosts.clear();}
@@ -566,10 +587,14 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         if([...pending.guests.values()].some(g=>g.required)&&[...pending.guests.values()].every(g=>!g.required||g.samples.size>=5))launch(pending);
       }else if(m.op==="progress")relayProgress(from,m.progress,m.id);
       else if(m.op==="result")receiveResult(from,m.result,m.id);
+      else if(m.op==="leave")announceDeparture(members.find(p=>p.seat===from),"left");
       return;
     }
     if(from!==0)return;
     if(m.op==="removed"){onRemoved();return;}
+    if(m.op==="departure"&&seatOk(m.seat)&&["left","connection"].includes(m.reason)){
+      announceDeparture(view?.members.find(p=>p.seat===m.seat&&!p.bot),m.reason);return;
+    }
     if(m.op==="lobby"&&Number.isSafeInteger(m.view?.version)&&m.view.version>(view?.version??0)&&rosterOk(m.view.members,false,true)&&m.view.members.some(p=>p.seat===seat)){
       view=m.view;
       publish();
@@ -577,7 +602,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     else if(m.op==="ping"&&Number.isSafeInteger(m.id)&&m.id>guestRound&&Number.isInteger(m.i)&&m.i>=0&&m.i<5)wire(0,"pong",{id:m.id,i:m.i,stamp:clock()});
     else if(m.op==="start")acceptStart(m);
     else if(m.op==="progress"&&round&&m.id===round.id&&m.seat!==seat&&round.roster.some(p=>p.seat===m.seat)&&progressOk(m.progress))onProgress(m.seat,sanitizedProgress(m.progress));
-    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>rosterMatches(r,p))&&(p.result===null||resultOk(p.result)))){
+    else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>rosterMatches(r,p))&&(p.result===null||resultOk(p.result))&&(p.partial===undefined||p.result===null&&resultOk(p.partial)))){
       round=null;onResults(m.rows);
     }
   }
@@ -589,5 +614,5 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   const reportBotProgress = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&relayProgress(virtual,value,round.id);
   const finishBot = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&receiveResult(virtual,value,round.id);
-  return {addBot,removeBot,reportBotProgress,finishBot,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {addBot,removeBot,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, setCampaignAccess, manage, startRound, setReady, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }

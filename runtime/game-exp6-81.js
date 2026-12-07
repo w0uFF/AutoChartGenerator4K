@@ -1,4 +1,5 @@
-import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=840";
+import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
+import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=848";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
@@ -5846,13 +5847,20 @@ function makeRecordedStageDogs(root, actors) {
       for (const sprite of sprites) {
         if (!sprite || sprite.hidden || sprite.hasAttribute("data-group-no-space")) continue;
         const style = view3.getComputedStyle(sprite);
-        const box = normalize(sprite.getBoundingClientRect());
+        let box = normalize(sprite.getBoundingClientRect());
         if (!box || !visible(style)) continue;
+        const turn=Number(sprite.dataset.groupDogTurn)||0;
         ctx2.save();
         ctx2.globalAlpha *= Number(style.opacity);
+        if(turn){
+          const w=(turn%180?box.h:box.w),h=(turn%180?box.w:box.h);
+          ctx2.translate(box.x+box.w/2,box.y+box.h/2);
+          ctx2.rotate(turn*Math.PI/180);
+          box={x:-w/2,y:-h/2,w,h};
+        }
         if (paintActor(ctx2, sprite, box)) {
           const label = sprite.querySelector(".stage-dog-nameplate");
-          const plate = normalize(label?.getBoundingClientRect());
+          const plate=turn&&label ? {x:-label.offsetWidth*scale/2,y:box.y+label.offsetTop*scale,w:label.offsetWidth*scale,h:label.offsetHeight*scale} : normalize(label?.getBoundingClientRect());
           if (plate && visible(view3.getComputedStyle(label))) {
             if (nameplate.complete && nameplate.naturalWidth) ctx2.drawImage(nameplate, plate.x, plate.y, plate.w, plate.h);
             ctx2.textAlign = "center";
@@ -22358,7 +22366,8 @@ function normalizeReplayAppearance(value) {
     ...Object.hasOwn(value, "direction") ? { direction: normalizeScrollDirection(value.direction) } : {},
     ...Object.hasOwn(value, "perspectiveCamera") ? { perspectiveCamera: normalizePerspectiveCamera({ ...value.perspectiveCamera, width: value.perspectiveCamera?.width ?? 100 }) } : {},
     ...Object.hasOwn(value, "playfieldPosition") ? { playfieldPosition: normalizePlayfieldPosition(value.playfieldPosition) } : {},
-    ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {}
+    ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {},
+    ...normalizeDogDock(value.multiplayerDogDock) ? { multiplayerDogDock: normalizeDogDock(value.multiplayerDogDock) } : {}
   };
 }
 
@@ -22429,6 +22438,7 @@ var CENTER = Object.freeze({ x: 50, y: 50 });
 var targets = Object.freeze({
   group: { label: "All HUD", icon: "\u2194", members: entries.map(([id]) => id) },
   field: { label: "Playfield", icon: "\u2725", selector: "#stage" },
+  multiplayerDogs: { label: "Multiplayer dog lineup", icon: "\u2194", selector: "[data-dog-dock-bounds]" },
   performance: { label: "Performance block", icon: "\u2194", members: ["player", "performanceLabel", "score", "accuracy", "maxCombo", "judgments"] },
   controls: { label: "Controls block", icon: "\u2194", members: ["controlsLabel", "keyLegend", "hold", "controlsHelp", "speed"] }
 });
@@ -22436,7 +22446,7 @@ var targetEntries = Object.entries(targets);
 var editorRows = [...entries.filter(([id]) => id === "combo" || id === "judgment"), ...entries.filter(([id]) => id !== "combo" && id !== "judgment")];
 var items = editorRows.map(([id, item]) => `<div class="hud-live-row"><button type="button" class="hud-live-select" data-select="${id}" aria-pressed="false">${item.label}</button><label class="hud-live-toggle"><input type="checkbox" data-show="${id}" aria-label="Show ${item.label.toLowerCase()}"><span aria-hidden="true">Show</span></label></div>`).join("");
 var markup2 = `
- <div class="hud-live-handles" data-live-handles role="group" aria-label="Move layout elements">${targetEntries.map(([id, item]) => `<button type="button" class="hud-live-wide-handle" data-handle="${id}" aria-label="Move ${item.label.toLowerCase()}" aria-pressed="false" title="${item.label}" hidden><span aria-hidden="true">${item.icon}</span></button>`).join("")}<div class="hud-live-outline" data-live-outline hidden></div>${entries.map(([id, item]) => `<button type="button" data-handle="${id}" aria-label="Move ${item.label.toLowerCase()}" aria-pressed="false" title="${item.label}" hidden><span aria-hidden="true">\u283F</span></button>`).join("")}</div>
+ <div class="hud-live-handles" data-live-handles role="group" aria-label="Move layout elements">${targetEntries.map(([id, item]) => `<button type="button" class="hud-live-wide-handle" data-handle="${id}" aria-label="Move ${item.label.toLowerCase()}" aria-pressed="false" title="${item.label}" hidden><span aria-hidden="true">${item.icon}</span></button>`).join("")}<div class="hud-live-outline" data-live-outline hidden></div><button type="button" class="hud-live-dog-resize" data-live-dog-grip aria-label="Resize multiplayer dog lineup" title="Drag to resize" hidden>↘</button>${entries.map(([id, item]) => `<button type="button" data-handle="${id}" aria-label="Move ${item.label.toLowerCase()}" aria-pressed="false" title="${item.label}" hidden><span aria-hidden="true">\u283F</span></button>`).join("")}</div>
  <aside class="hud-live-panel" aria-label="In-game HUD editor">
   <header><div><span class="hud-live-kicker">DISPLAY SETTINGS</span><h2>Edit layout</h2></div><div class="hud-live-panelactions"><button type="button" class="hud-live-reset" data-live-panel-move aria-label="Move editor panel with arrow keys" title="Drag to move the editor"><span aria-hidden="true">\u283F</span></button><button type="button" class="hud-live-reset" data-live-fold aria-expanded="true" aria-controls="liveHudPanelBody">Minimize</button><button type="button" class="hud-live-close wuff-close" data-live-cancel aria-label="Cancel HUD editing" title="Cancel HUD editing"><span aria-hidden="true">\xD7</span></button></div></header>
   <div class="hud-live-panelbody" id="liveHudPanelBody" data-live-body>
@@ -22447,6 +22457,8 @@ var markup2 = `
    <fieldset class="hud-live-position"><legend data-live-selected>Score position</legend>
      <label>Horizontal % <input type="number" step=".1" min="0" max="100" inputmode="decimal" data-live-x></label>
      <label>Vertical % <input type="number" step=".1" min="0" max="100" inputmode="decimal" data-live-y></label>
+     <label data-live-pack-size hidden>Size % <input type="number" step="1" min="50" max="175" inputmode="decimal" data-live-pack-scale></label>
+     <label data-live-pack-turn hidden>Rotation <select data-live-pack-angle aria-label="Rotation"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
      <button type="button" class="hud-live-reset" data-live-reset-item>Reset element</button>
    </fieldset>
    <details class="hud-live-elements" open><summary>Individual HUD elements</summary><div class="hud-live-list" aria-label="HUD elements">${items}</div></details>
@@ -22457,7 +22469,7 @@ var markup2 = `
    <button type="button" class="primary" data-live-save>Save layout</button>
   </footer>
  </aside>`;
-function mountLiveHudEditor({ root, layout, visibility, transport = false, playfieldPosition: playfieldPosition2 = CENTER, getPlayfieldTravel, onChange = () => {
+function mountLiveHudEditor({ root, layout, visibility, transport = false, playfieldPosition: playfieldPosition2 = CENTER, getPlayfieldTravel, multiplayerDogDock = null, getDogDockTravel, onDogDockSelect, onChange = () => {
 }, onSave = () => {
 }, onCancel = () => {
 }, onEscape = onCancel, onTransport = () => {
@@ -22469,6 +22481,8 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
   root.append(el);
   const get = (key) => el.querySelector("[data-live-" + key + "]");
   const x = get("x"), y = get("y"), transportButton = get("transport"), handleLayer = get("handles");
+  const packSize=get("pack-scale"),packAngle=get("pack-angle"),packGrip=get("dog-grip"),packDefault={x:50,y:0,size:100,turn:0};
+  let dock=normalizeDogDock(multiplayerDogDock), resizeDock=null;
   const controls = [...targetEntries, ...entries].map(([id, item]) => ({ id, item, handle: el.querySelector(`[data-handle="${id}"]`), toggle: el.querySelector(`[data-show="${id}"]`), select: el.querySelector(`[data-select="${id}"]`) }));
   let selected2 = controls[0], drag = null, playing = false, frame2 = 0, destroyed = false;
   const widgets = controls.filter((c) => c.toggle);
@@ -22519,7 +22533,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? moveHudPoint(p, 0, 0) : { ...fallback };
   }
   const shown = (id) => hudItemVisible(visible4, id);
-  const payload = () => ({ layout: normalizeHudLayout(positions), visibility: { ...visible4 }, playfieldPosition: { ...field } });
+  const payload = () => ({ layout: normalizeHudLayout(positions), visibility: { ...visible4 }, playfieldPosition: { ...field }, multiplayerDogDock:dock });
   function base2() {
     return root.querySelector(".custom-hud-layer")?.getBoundingClientRect() ?? { left: 8, top: 8, width: Math.max(1, win.innerWidth - 16), height: Math.max(1, win.innerHeight - 16) };
   }
@@ -22544,6 +22558,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
   }
   function point(control, rect2 = rendered(control)) {
     if (control.id === "field") return field;
+    if (control.id === "multiplayerDogs") return dock??packDefault;
     if (positions[control.id]) return positions[control.id];
     if (!rect2) return control.item.members ? CENTER : control.item;
     const area = base2();
@@ -22556,14 +22571,18 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
       control.handle.setAttribute("aria-pressed", active);
       if (control.toggle) control.toggle.checked = shown(control.id);
     }
+    const pack=selected2.id==="multiplayerDogs";
+    onDogDockSelect?.(pack);
+    get("pack-size").hidden=!pack;get("pack-turn").hidden=!pack;
+    packSize.value=(dock??packDefault).size;packAngle.value=(dock??packDefault).turn;
     const p = point(selected2);
     x.value = p.x;
     y.value = p.y;
     get("selected").textContent = selected2.item.label + " position";
     const shifted = field.x !== 50 || field.y !== 50, hasPositions = Object.keys(positions).length > 0, members = selected2.item.members;
     get("reset-item").textContent = selected2.id === "field" ? "Center playfield" : members ? "Reset group positions" : "Reset element";
-    get("reset-item").disabled = selected2.id === "field" ? !shifted : members ? !members.some((id) => Object.hasOwn(positions, id)) : !positions[selected2.id] && !Object.hasOwn(visible4, selected2.id);
-    get("reset").disabled = !hasPositions && !shifted && !Object.keys(visible4).length;
+    get("reset-item").disabled = pack ? !dock : selected2.id === "field" ? !shifted : members ? !members.some((id) => Object.hasOwn(positions, id)) : !positions[selected2.id] && !Object.hasOwn(visible4, selected2.id);
+    get("reset").disabled = !hasPositions && !shifted && !Object.keys(visible4).length && !dock;
   }
   function update() {
     onChange(payload());
@@ -22574,7 +22593,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     const overlay = handleLayer.getBoundingClientRect();
     for (const control of controls) {
       const { handle, id, select } = control;
-      const rect3 = (control.toggle ? !selected2.item.members && selected2.id !== "field" && shown(id) : control === selected2) ? rendered(control) : null;
+      const rect3 = (control.toggle ? !selected2.item.members && selected2.id !== "field" && selected2.id !== "multiplayerDogs" && shown(id) : control === selected2) ? rendered(control) : null;
       const hidden = !rect3 || rect3.bottom <= overlay.top || rect3.top >= overlay.bottom || rect3.right <= overlay.left || rect3.left >= overlay.right;
       if (handle.hidden !== hidden) {
         if (hidden && doc.activeElement === handle) select.focus({ preventScroll: true });
@@ -22588,6 +22607,8 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     }
     const outline2 = get("outline"), rect2 = selected2.toggle ? null : rendered(selected2);
     outline2.hidden = !rect2;
+    packGrip.hidden=!(selected2.id==="multiplayerDogs"&&rect2);
+    if(!packGrip.hidden)packGrip.style.transform=`translate3d(${Math.min(overlay.width-17,rect2.right-overlay.left)}px,${Math.min(overlay.height-17,rect2.bottom-overlay.top)}px,0) translate(-50%,-50%)`;
     if (rect2) {
       outline2.style.left = rect2.left - overlay.left + "px";
       outline2.style.top = rect2.top - overlay.top + "px";
@@ -22605,7 +22626,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     refresh();
   }
   function movement(c, rect2 = rendered(c)) {
-    const area = base2(), fieldTravel = c.id === "field" ? getPlayfieldTravel?.() : null;
+    const area = base2(), fieldTravel = c.id === "field" ? getPlayfieldTravel?.() : c.id === "multiplayerDogs" ? getDogDockTravel?.() : null;
     const width = Math.max(1, fieldTravel?.width ?? area.width - (rect2?.width ?? 0));
     const height = Math.max(1, fieldTravel?.height ?? area.height - (rect2?.height ?? 0));
     const points = c.item.members ? widgets.filter((w) => c.item.members.includes(w.id)).map((w) => {
@@ -22618,6 +22639,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
   function move(newPoint, from = movement(selected2)) {
     const p = moveHudPoint(newPoint, 0, 0);
     if (selected2.id === "field") field = p;
+    else if(selected2.id==="multiplayerDogs")dock=normalizeDogDock({...dock??packDefault,...p});
     else if (selected2.item.members) {
       const limit3 = (axis, span, delta) => {
         if (!from.points.length) return 0;
@@ -22647,6 +22669,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
       if (commit || !old.moved) return;
       positions = old.before;
       field = old.fieldBefore;
+      dock=old.dockBefore;
       update();
     };
     const { id, handle, select, toggle } = c;
@@ -22665,7 +22688,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
       const rect2 = rendered(c);
       if (!rect2) return;
       choose2(c);
-      drag = { ...movement(c, rect2), id, pointerId: e.pointerId, x: e.clientX, y: e.clientY, before: { ...positions }, fieldBefore: field, moved: false };
+      drag = { ...movement(c, rect2), id, pointerId: e.pointerId, x: e.clientX, y: e.clientY, before: { ...positions }, fieldBefore: field, dockBefore:dock, moved: false };
       handle.setPointerCapture(e.pointerId);
     });
     handle.addEventListener("pointermove", (e) => {
@@ -22680,6 +22703,35 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     handle.addEventListener("pointercancel", (e) => end(e, false));
     handle.addEventListener("lostpointercapture", (e) => end(e, false));
   }
+  function changeDock(values){
+    const normalized=normalizeDogDock({...dock??packDefault,...values});
+    if(normalized){dock=normalized;update();}
+  }
+  packSize.addEventListener("change",()=>{changeDock({size:Number.isFinite(packSize.valueAsNumber)?packSize.valueAsNumber:(dock??packDefault).size});});
+  packAngle.addEventListener("change",()=>changeDock({turn:Number(packAngle.value)}));
+  packGrip.addEventListener("pointerdown",e=>{
+    if(e.button!==0||!e.isPrimary||resizeDock)return;
+    const rect2=rendered(selected2);
+    if(!rect2)return;
+    resizeDock={id:e.pointerId,x:e.clientX,y:e.clientY,w:rect2.width,h:rect2.height,original:dock,start:(dock??packDefault).size};
+    packGrip.setPointerCapture(e.pointerId);
+  });
+  packGrip.addEventListener("pointermove",e=>{
+    if(resizeDock?.id!==e.pointerId)return;
+    const r=resizeDock;
+    const factor=((e.clientX-r.x)*r.w+(e.clientY-r.y)*r.h)/Math.max(1,r.w*r.w+r.h*r.h);
+    changeDock({size:r.start*(1+factor)});
+  });
+  for(const name of ["pointerup","pointercancel","lostpointercapture"])packGrip.addEventListener(name,e=>{
+    if(resizeDock?.id!==e.pointerId)return;
+    const old=resizeDock;resizeDock=null;
+    if(name==="pointercancel"){dock=old.original;update();}
+  });
+  packGrip.addEventListener("keydown",e=>{
+    if(!["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    changeDock({size:(dock??packDefault).size+((["ArrowUp","ArrowRight"].includes(e.key)?1:-1)*(e.shiftKey?10:1))});
+  });
   function setPlaying(value) {
     playing = Boolean(value);
     transportButton.textContent = playing ? "Pause" : "Play";
@@ -22705,6 +22757,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
   }
   get("reset-item").addEventListener("click", () => {
     if (selected2.id === "field") field = { ...CENTER };
+    else if(selected2.id==="multiplayerDogs")dock=null;
     else if (selected2.item.members) for (const id of selected2.item.members) delete positions[id];
     else {
       delete positions[selected2.id];
@@ -22717,6 +22770,7 @@ function mountLiveHudEditor({ root, layout, visibility, transport = false, playf
     positions = {};
     visible4 = {};
     field = { ...CENTER };
+    dock=null;
     update();
     selected2.select.focus();
   });
@@ -27180,6 +27234,7 @@ const oldDefaultCamera = s.perspectiveCameraVersion !== 2 && s.perspectiveCamera
 s.perspectiveCamera = normalizePerspectiveCamera(oldDefaultCamera ? null : s.perspectiveCamera);
 s.perspectiveCameraVersion = 2;
 s.playfieldPosition = normalizePlayfieldPosition(s.playfieldPosition);
+s.multiplayerDogDock = normalizeDogDock(s.multiplayerDogDock);
 for (const [key, allowed] of [["hallway", ["full", "dim", "off"]], ["renderer", ["auto", "canvas"]]]) {
   if (!allowed.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
 }
@@ -31333,7 +31388,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const x = el(id).valueAsNumber;
       return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : fallback;
     };
-    let keys3 = [...s2.keys], altKeys = [...s2.altKeys], awaiting = null, hudLayout = normalizeHudLayout(s2.hudLayout), hudVisibility = normalizeHudVisibility(s2.hudVisibility), playfieldPosition2 = s2.playfieldPosition;
+    let keys3 = [...s2.keys], altKeys = [...s2.altKeys], awaiting = null, hudLayout = normalizeHudLayout(s2.hudLayout), hudVisibility = normalizeHudVisibility(s2.hudVisibility), playfieldPosition2 = s2.playfieldPosition, multiplayerDogDock = normalizeDogDock(s2.multiplayerDogDock);
     let soundOptions, previewVolumeChanged = false;
     const musicDraft = () => ({ volume: number4("optVolume", 0, 1, DEFAULT_SETTINGS.volume), previewVolume: number4("optPreviewVolume", 0, 1, DEFAULT_SETTINGS.previewVolume), previewMuted: !previewVolumeChanged && s2.previewMuted });
     const syncAutoRecord = () => {
@@ -31487,6 +31542,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           flatDirection,
           perspectiveCamera: cameraDraft(),
           playfieldPosition: playfieldPosition2,
+          multiplayerDogDock,
           highwayZoom: normalizeHighwayZoom(el("optHighwayZoom").valueAsNumber),
           multiplayerHighwayZoom: normalizeHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber, true),
           renderer: el("optRenderer").value,
@@ -31728,6 +31784,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout,
       hudVisibility,
       playfieldPosition: playfieldPosition2,
+      multiplayerDogDock,
       previewVolumeChanged,
       previewMusic: musicDraft(),
       skin: { ...panel2.selected() },
@@ -31888,6 +31945,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout = {};
       hudVisibility = {};
       playfieldPosition2 = CENTER_PLAYFIELD;
+      multiplayerDogDock = null;
     }
     function restoreSkins() {
       setPlayfield(DEFAULT_SETTINGS);
@@ -32039,6 +32097,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       hudLayout = returnToHud.hudLayout;
       hudVisibility = returnToHud.hudVisibility;
       playfieldPosition2 = returnToHud.playfieldPosition;
+      multiplayerDogDock = normalizeDogDock(returnToHud.multiplayerDogDock);
       flatDirection = returnToHud.flatDirection ?? flatDirection;
       previewVolumeChanged = returnToHud.previewVolumeChanged === true;
       soundOptions.set(returnToHud.soundFx);
@@ -33899,10 +33958,11 @@ function closeLiveHudEditor(saveDraft) {
     const next = editor.draft;
     store.settings.hudLayout = normalizeHudLayout(next.layout);
     store.settings.playfieldPosition = normalizePlayfieldPosition(next.playfieldPosition);
+    store.settings.multiplayerDogDock = normalizeDogDock(next.multiplayerDogDock);
     store.settings.hudVisibility = normalizeHudVisibility(next.visibility);
     if (returnToHud) {
       const hudVisibility = { ...store.settings.hudVisibility }, controls = { ...returnToHud.controls };
-      returnToHud = { ...returnToHud, controls, hudVisibility, hudLayout: store.settings.hudLayout, playfieldPosition: store.settings.playfieldPosition };
+      returnToHud = { ...returnToHud, controls, hudVisibility, hudLayout: store.settings.hudLayout, playfieldPosition: store.settings.playfieldPosition, multiplayerDogDock:store.settings.multiplayerDogDock };
     }
     save();
     if (game && !game.replay) game.appearance = readGameAppearance(game.skin.id, game.hudSkin.id, game.appearance);
@@ -33910,6 +33970,7 @@ function closeLiveHudEditor(saveDraft) {
   if (game?.editorPreview && !game.paused) setHudEditorTransport(false);
   liveHudEditor = null;
   editor.controls.destroy();
+  editor.dogPreview?.destroy();
   $("game").style.removeProperty("--editor-judgment-preview");
   $("game").classList.remove("hud-editor-preview-badge");
   $("pause").hidden = editor.pauseHidden;
@@ -33926,8 +33987,48 @@ function closeLiveHudEditor(saveDraft) {
   if (returnToHud) openSettings({ section: SETTINGS_SECTION.DISPLAY, returnToHud });
   if (saveDraft) toast("HUD settings saved.");
 }
+function mountHudDogDockPreview(root,read){
+  const area=document.createElement("div"),bounds=document.createElement("span");
+  area.className="hud-dog-dock-preview";area.hidden=true;area.setAttribute("aria-hidden","true");
+  bounds.dataset.dogDockBounds="";area.append(bounds);
+  const roster=["beauceron","staffie","aussie","collie"].map(dog=>{
+    const actor=document.createElement("span"),tag=document.createElement("small");
+    const frame=recordedStageDogFrame(dog,undefined,false);
+    actor.className="hud-dog-dock-actor";
+    if(frame){
+      const sprite=new URL("../assets/side-stage/"+frame.stem+".webp?v="+frame.version,import.meta.url);
+      actor.style.backgroundImage=`url("${sprite.href}")`;
+      actor.style.backgroundSize=`${frame.columns*100}% ${frame.rows*100}%`;
+      actor.style.backgroundPosition=`${frame.columns>1?frame.col*100/(frame.columns-1):0}% ${frame.rows>1?frame.row*100/(frame.rows-1):0}%`;
+    }
+    tag.textContent=stageDogDisplayName(dog);
+    actor.append(tag);area.append(actor);return actor;
+  });
+  root.append(area);
+  const setBox=(el,box)=>{for(const [prop,value] of [["left",box.x],["top",box.y],["width",box.width],["height",box.height]])el.style[prop]=value+"px";};
+  let dock=null;
+  function update(){
+    if(area.hidden)return;
+    const rect=area.getBoundingClientRect();
+    const available=read();
+    const w=Math.min(68,Math.max(31,rect.width*.047),Math.max(29,rect.height*.071));
+    const tiles=roster.map((_,i)=>({x:i*(w+8),y:0,width:w,height:w*242/192,plateHeight:18}));
+    dock=placeDogDock(tiles,rect.width,rect.height,available??{x:50,y:0,size:100,turn:0});
+    if(!dock)return;
+    setBox(bounds,dock);
+    for(const [index,box] of dock.tiles.entries()){
+      const actor=roster[index];
+      setBox(actor,box);actor.style.rotate=box.turn+"deg";
+    }
+  }
+  const resize=typeof ResizeObserver==="function"?new ResizeObserver(update):null;
+  resize?.observe(area);
+  return {update,show(on){area.hidden=!on;root.toggleAttribute("data-hud-dock-preview",on);update();},
+    travel:()=>({width:dock?.travelX,height:dock?.travelY}),
+    destroy(){resize?.disconnect();root.removeAttribute("data-hud-dock-preview");area.remove();}};
+}
 function attachLiveHudEditor(g, settingsReturn) {
-  const draft = { layout: normalizeHudLayout(store.settings.hudLayout), visibility: normalizeHudVisibility(store.settings.hudVisibility), playfieldPosition: normalizePlayfieldPosition(store.settings.playfieldPosition) };
+  const draft = { layout: normalizeHudLayout(store.settings.hudLayout), visibility: normalizeHudVisibility(store.settings.hudVisibility), playfieldPosition: normalizePlayfieldPosition(store.settings.playfieldPosition), multiplayerDogDock:normalizeDogDock(store.settings.multiplayerDogDock) };
   const editor = { draft, pauseHidden: $("pause").hidden, backHidden: $("backToSongs").hidden, controls: null, settingsReturn };
   $("backToSongs").hidden = true;
   $("pause").hidden = true;
@@ -33936,14 +34037,17 @@ function attachLiveHudEditor(g, settingsReturn) {
   const root = $("game");
   root.style.setProperty("--editor-judgment-preview", !g.hudSkin.native && judgmentArt ? `url("${skinSpriteURL(g.hudSkin, judgmentArt)}")` : "none");
   root.classList.toggle("hud-editor-preview-badge", !g.hudSkin.native && Boolean(judgmentArt));
+  editor.dogPreview=mountHudDogDockPreview(root,()=>editor.draft.multiplayerDogDock);
   editor.controls = mountLiveHudEditor({
     root: $("game"),
     ...draft,
     getPlayfieldTravel: () => playfieldPosition.travel(),
+    getDogDockTravel:editor.dogPreview.travel,onDogDockSelect:editor.dogPreview.show,
     transport: g.editorPreview,
     onTransport: setHudEditorTransport,
     onChange(next) {
       editor.draft = next;
+      editor.dogPreview.update();
       syncGameHud(g, next);
       if (g.paused) paintHudEditStill(g);
     },
@@ -34294,9 +34398,9 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=847"),
+    import("../beta/group/integration/group-board.mjs?v=848"),
     import("../beta/group/match/practice-bot.mjs?v=843"),
-    import("../beta/group/match/group-match.mjs?v=843"),
+    import("../beta/group/match/group-match.mjs?v=848"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -34659,7 +34763,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=847", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=848", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35366,7 +35470,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=847");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=848");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37255,6 +37359,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     direction: notesRequirePerspective(notes) ? "perspective" : direction === "perspective" ? (session?.direction && session.direction !== "perspective" ? session.direction : "down") : direction,
     perspectiveCamera: store.settings.perspectiveCamera,
     playfieldPosition: store.settings.playfieldPosition,
+    multiplayerDogDock: legacyReplay ? null : store.settings.multiplayerDogDock,
     highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
     backgroundSkin,
     backgroundId,
@@ -37574,6 +37679,10 @@ async function start(options2 = {}) {
     $("pause").hidden = Boolean(replay);
     $("pause").disabled = Boolean(videoFormat);
     $("pause").setAttribute("aria-label", online ? "Open match menu" : "Pause track");
+    const back=$("backToSongs"), backLabel=group?.rivals?"Back to Rivals":group||online?"Back to lobby":
+      (replay?replay.mode==="campaign"&&t.official:mode==="campaign")?"Back to Campaign":"Back to Song Library";
+    back.querySelector("span").textContent=backLabel;
+    back.title=backLabel;back.setAttribute("aria-label",backLabel);
     $("backToSongs").hidden = Boolean(videoFormat || editorPreview || studioReturn);
     $("backToSongs").disabled = true;
     const monitor = $("videoMonitorMute");
@@ -38549,37 +38658,66 @@ function appendRoundStats(parent,items,className){
   }
   parent.append(list);
 }
+const roundAwardDescriptions = Object.freeze({
+  "MVP":"Best overall result in the match.",
+  "Combo Master":"Longest combo in the match.",
+  "Perfect Magnet":"Most Perfect judgments.",
+  "Marvelous Machine":"Most Marvelous judgments.",
+  "Top Accuracy":"Highest accuracy in the match.",
+  "Emotional Support Rhythm":"Last place with under 75% accuracy.",
+  "Pack Power":"Finished with at least 75% accuracy.",
+  "Rhythm Crew":"Finished the match."
+});
 function appendRoundPlayer(list,row,seat,track,number,dog,dogMotion){
   const card=document.createElement("li"), heading=document.createElement("div"), place=document.createElement("span"),
     identity=document.createElement("div"), name=document.createElement("strong"), difficulty=document.createElement("span");
+  const isMvp=Boolean(row.result)&&row.titles.includes("MVP");
+  const partial=row.result?null:row.partial;
   card.className="round-player";
-  if(row.place===1)card.dataset.mvp="";
+  if(isMvp)card.dataset.mvp="";
   if(row.seat===seat)card.dataset.you="";
-  heading.className="round-player-heading";
   place.className="round-player-place";
-  place.textContent=row.place?"#"+row.place:"—";
-  name.textContent=row.name+(row.seat===seat?" (you)":"");
-  difficulty.className="round-player-difficulty";
-  difficulty.textContent=row.difficulty?difficultyName(track,row.difficulty):"";
-  identity.append(name,difficulty);
-  heading.append(place,identity);
-  card.append(heading);
-  if(!row.result){
-    const status=document.createElement("p");
-    status.textContent=row.state==="disconnected"?"Disconnected":"No result";
-    card.append(status);
-    list.append(card);
-    return;
+  place.textContent=row.result&&row.place?"#"+row.place:"—";
+  place.setAttribute("aria-label",row.result&&row.place?"Place "+row.place:"Unranked");
+  card.append(place);
+  if(isMvp){
+    const award=document.createElement("span");
+    award.className="round-player-mvp";award.textContent="MVP";award.title=roundAwardDescriptions.MVP;
+    card.append(award);
   }
-  const r=row.result;
-  const strip=document.createElement("div"), title=document.createElement("span");
+
+  const portrait=document.createElement("div");
+  portrait.className="round-player-portrait";portrait.setAttribute("aria-hidden","true");
+  card.append(portrait);
+
+  heading.className="round-player-heading";
+  const botName=row.bot?row.name.replace(/(?: · (?:Easy|Normal|Hard|Expert) Bot| \(Bot\))$/,""):row.name;
+  name.textContent=botName+(row.seat===seat?" (you)":"");
+  name.title=row.name+(row.seat===seat?" (you)":"");
+  difficulty.className="round-player-difficulty";
+  const chartLevel=row.difficulty?difficultyName(track,row.difficulty):"";
+  const botLevel=row.bot&&["easy","normal","hard","expert"].includes(row.strength)?row.strength[0].toUpperCase()+row.strength.slice(1)+" Bot":"";
+  difficulty.textContent=botLevel?botLevel+(chartLevel?" · "+chartLevel+" chart":""):chartLevel;
+  difficulty.title=difficulty.textContent;
+  identity.append(name,difficulty);
+  heading.append(identity);
+  card.append(heading);
+
+  const strip=document.createElement("div"),title=document.createElement("span"),description=document.createElement("small");
   strip.className="round-player-celebration";
-  const displayedTitle=row.playful?"Emotional Support Rhythm":row.titles.find(x=>x!=="MVP")??row.titles[0];
-  const animate=dog&&!row.playful&&dogMotion==="animated"&&!stageDogReducedMotion.matches;
-  const frame=dog&&recordedStageDogFrame(dog,row.playful?"miss:0:1":animate?"0:0":"idle:"+dog+":0",false);
+  const displayedTitle=row.result?(row.playful?"Emotional Support Rhythm":row.titles.find(x=>x!=="MVP")??row.titles[0])
+    :partial?"Last reported · "+(row.state==="disconnected"?row.departureReason==="left"?"Left the room":"Connection lost":"Did not finish")
+    :(row.state==="disconnected"?row.departureReason==="left"?"Left the room":"Connection lost":"No result");
+  title.textContent=displayedTitle??"";
+  description.textContent=row.result?roundAwardDescriptions[displayedTitle]??"":partial?"Not ranked. No final result.":"No score was recorded.";
+  if(row.playful)strip.dataset.playful="";
+  strip.append(title,description);card.append(strip);
+
+  const animate=dog&&row.result&&!row.playful&&dogMotion==="animated"&&!stageDogReducedMotion.matches;
+  const frame=dog&&row.result&&recordedStageDogFrame(dog,row.playful?"miss:0:1":animate?"0:0":"idle:"+dog+":0",false);
   if(frame){
-    const pose=document.createElement("canvas"), image=new Image();
-    pose.className="round-player-dog";pose.setAttribute("aria-hidden","true");pose.hidden=true;
+    const pose=document.createElement("canvas"),image=new Image();
+    pose.className="round-player-dog";pose.hidden=true;
     image.onload=()=>{
       if(!pose.isConnected)return;
       const w=image.naturalWidth/frame.columns,h=image.naturalHeight/frame.rows,ctx=pose.getContext("2d");
@@ -38601,17 +38739,22 @@ function appendRoundPlayer(list,row,seat,track,number,dog,dogMotion){
       }
     };
     image.src=new URL("../assets/side-stage/"+frame.stem+".webp?v="+frame.version,import.meta.url).href;
-    card.prepend(pose);
+    portrait.append(pose);
+    if(isMvp){
+      const ns="http://www.w3.org/2000/svg";
+      const crown=document.createElementNS(ns,"svg"), shape=document.createElementNS(ns,"path");
+      crown.classList.add("round-player-crown");
+      crown.setAttribute("viewBox","0 0 24 20");
+      shape.setAttribute("d","M2 5.5 7.3 9 12 2l4.7 7L22 5.5l-2.6 10.3H4.6L2 5.5Zm2.7 12.2h14.6");
+      crown.append(shape);portrait.append(crown);
+    }
   }
-  title.textContent=displayedTitle??"";
-  if(row.playful)strip.dataset.playful="";
-  strip.append(title);card.append(strip);
-  if(row.titles.includes("MVP")){
-    const award=document.createElement("span");award.className="round-player-mvp";award.textContent="MVP";heading.append(award);
-  }
-  appendRoundStats(card,[["Score",number.format(r.score)],["Accuracy",r.accuracy.toFixed(2)+"%"],["Max combo",number.format(r.maxCombo)]],"round-player-stats");
+
+  const r=row.result??partial;
+  appendRoundStats(card,[["Score",r?number.format(r.score):"—"],["Accuracy",r?r.accuracy.toFixed(2)+"%":"—"],["Max combo",r?number.format(r.maxCombo):"—"]],"round-player-stats");
   list.append(card);
 }
+
 function failSoloLife(g) {
   if (game !== g || g.ended || g.life?.left !== 0) return;
   drawStageDog(g,g.clock.now());
@@ -39899,7 +40042,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
       roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
-      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,readLocalCombo:()=>g.engine.combo,
+      dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,readLocalCombo:()=>g.engine.combo,
       readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:round.spectating?watchSeat:null,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
@@ -39989,8 +40132,8 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=845");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=847");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=848");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=848");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=843");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -40393,6 +40536,10 @@ async function mountFourPlayerBeta() {
       await start({track,difficulty,group:{...callbacks,...round,practice,practiceDog,botRuns,wireToPlace,replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>makeGameGroupBoard(g,round,mountGroupBoard,groupParticipantLabel)}});
       if(!game?.group)throw Error("Could not start the group test.");
     },
+    playerDeparted(from,reason){
+      const scope=game?.group;
+      if(scope)scope.board?.setConnected(scope.wireToPlace?.get(from)??from,false,reason);
+    },
     update(from,snapshot){
       const g = game;
       const place=g?.group?.wireToPlace?.get(from)??from;
@@ -40401,7 +40548,7 @@ async function mountFourPlayerBeta() {
     waitForResults(){
       const g=game;
       if(!g?.group)return;
-      modalOpen(`<span class="eyebrow">WUFFBEAT MULTIPLAYER</span><h2>Round complete</h2>${resultTrackMarkup}<p>Waiting for the other players…</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>`,
+      modalOpen(`<span class="eyebrow">WUFFBEAT MULTIPLAYER</span><h2>Round complete</h2>${resultTrackMarkup}<p role="status">Waiting for the final scores. Stay in the room to see everyone’s results. If a player leaves early, their last reported score is shown when available.</p><div class="modal-actions"><button class="secondary" type="button" id="groupQuitResult">Leave room</button></div>`,
         {groupQuitResult:g.group.leave});
       showResultTrack(g);
     },
