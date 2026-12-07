@@ -72,7 +72,7 @@ function stageSnapshot(p){
     boundedInt(judgment.t,-10000,t) ? {kind:judgment.kind,t:judgment.t} : null;
   return {t,score,combo,pressed,pulses,holds:[...holds],judged:[...judged],
     ...(finite(accuracy)&&accuracy>=0&&accuracy<=100?{accuracy}:{}),...(ids&&{appearance:ids}),
-    ...(mapIdOk(stageDog)?{stageDog}:{}),...(effect&&{stageJudgment:effect}),...(boundedInt(missStreak,0,100)?{stageMissStreak:missStreak}:{}),...(boundedInt(stageMisses,0,LIMIT)?{stageMisses}:{})};
+    ...(mapIdOk(stageDog)?{stageDog}:{}),...(effect&&{stageJudgment:effect}),...(boundedInt(missStreak,0,256)?{stageMissStreak:missStreak}:{}),...(boundedInt(stageMisses,0,LIMIT)?{stageMisses}:{})};
 }
 function sanitizedProgress(value) {
   const stage = stageSnapshot(value.stage);

@@ -20,7 +20,7 @@
 - **Play with friends.** Invite friends to a private 2–4-player room. Compete in Free-for-All or clear Campaign stages as a team. Each player picks their own difficulty.
 - **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Play in Classic 2D or Perspective 3D, customize your skins, and pick a Stage Dog that dances on hits and reacts to misses.
-- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export video from eligible solo runs.
+- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible solo and multiplayer runs.
 - **Learn the controls.** The [Player Guide](https://wuffbeat.org/?view=guide) covers key bindings, calibration, scoring and getting started.
 
 </details>

@@ -1906,10 +1906,11 @@ function createOpponentPlayout(bufferSeconds = BUFFER_SECONDS) {
       pending.push(snapshot);
       return true;
     },
-    frame(stamp, songTime) {
+    frame(stamp, songTime, onSnapshot) {
       time = Math.max(time, songTime - bufferSeconds);
       while (pending.length && pending[0].t <= time * 1e3) {
         shown = pending.shift();
+        onSnapshot?.(shown);
         for (let i = 0; i < 4; i++) if (shown.pulses & 1 << i) flashes[i] = shown.t / 1e3 + PULSE_SECONDS;
       }
       const stale = stamp - arrived > STALE_MS;
@@ -3908,10 +3909,10 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
     }
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (painter) {
-      const live = playout.frame(stamp, localTime);
-      if (live.shown && live.shown !== shown) {
-        shown = live.shown;
-        onStageAppearance?.(shown);
+      const live = playout.frame(stamp, localTime, snapshot => {
+        const shown = snapshot;
+        onStageAppearance?.(snapshot);
+        const at = groupFeedback ? Math.max(0, Math.min(localTime,snapshot.t / 1e3)) : localTime;
         let deltaMisses = 0;
         if (Number.isSafeInteger(shown.stageMisses) && shown.stageMisses >= stageMisses && shown.stageMisses <= 1e6) {
           deltaMisses = shown.stageMisses - stageMisses;
@@ -3924,13 +3925,16 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         const freshJudgment = judgment && judgment.t > stageJudgmentTime;
         if (freshJudgment) stageJudgmentTime = judgment.t;
         if ((deltaMisses && (stageMissStreak > 0 || !freshJudgment || !hitGrades.has(judgment.kind))) || freshJudgment && judgment.kind === "Miss") {
-          onStageMiss?.(localTime, Math.max(1, stageMissStreak || deltaMisses));
+          onStageMiss?.(at, Math.max(1, stageMissStreak || deltaMisses));
         } else if (freshJudgment && hitGrades.has(judgment.kind)) {
-          onStageHit?.(localTime, judgment.kind);
+          onStageHit?.(at, judgment.kind);
         } else if (!judgment && shown.combo > stageCombo) {
-          onStageHit?.(localTime, "Good");
+          onStageHit?.(at, "Good");
         }
         stageCombo = shown.combo;
+      });
+      if (live.shown && live.shown !== shown) {
+        shown = live.shown;
         gone = new Set(shown.judged);
         write(score, shown.score.toLocaleString());
         write(combo, String(shown.combo));
@@ -5770,17 +5774,33 @@ function makeRecordedStageDogs(root, actors) {
     }
     return cache.get(url2);
   }
-  function loadActor(sprite) {
-    if (!sprite || sprite.hidden) return;
-    const dog = sprite.dataset.dog;
-    const idle = recordedStageDogFrame(dog);
-    if (!idle) return;
-    asset(idle);
-    if (!sprite.dataset.pose || !sprite.dataset.pose.startsWith("idle:") || actors.motion?.() === "animated") {
-      for (const pose of ["0:0", "miss:0:0", "fall:0:0", "tween:0", "flow:0", "stance:0"]) asset(recordedStageDogFrame(dog, pose));
+  const preload = new Set([nameplate]);
+  function loadDog(dog) {
+    for (const pose of [undefined, "0:0", "miss:0:0", "fall:0:0", "tween:0", "flow:0", "stance:0"]) {
+      const frame = recordedStageDogFrame(dog, pose, false);
+      if (frame) preload.add(asset(frame));
     }
+    const fitted = primeStageDogScale(dog);
+    if (fitted) preload.add(fitted);
+    primeStageDogReaction(dog);
+    primeStageDogTumble(dog);
   }
-  for (const sprite of actors()) loadActor(sprite);
+  for (const sprite of actors()) if (sprite && !sprite.hidden) loadDog(sprite.dataset.dog);
+  for (const id of actors.dogIds ?? []) loadDog(id);
+  function paintActor(ctx2, sprite, box) {
+    const dog = sprite.dataset.dog;
+    let frame = recordedStageDogFrame(dog, sprite.dataset.pose);
+    if (frame?.fitted && !primeStageDogScale(dog)?.naturalWidth) frame = recordedStageDogFrame(dog,sprite.dataset.pose,false);
+    if (!frame) return false;
+    const lower = frame.fitted ? primeStageDogScale(dog) : asset(frame);
+    const higher = box.w > 192 && !frame.singleDensity ? asset(frame, true) : null;
+    const image2 = higher?.naturalWidth ? higher : lower;
+    if (!image2.complete || !image2.naturalWidth || !(frame.row >= 0 && frame.row < frame.rows && frame.col >= 0 && frame.col < frame.columns)) return false;
+    const iw = image2.naturalWidth / frame.columns, ih = image2.naturalHeight / frame.rows;
+    const ratio = Math.min(box.w / iw, box.h / ih), w = iw * ratio, h = ih * ratio;
+    ctx2.drawImage(image2, frame.col * iw, frame.row * ih, iw, ih, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+    return true;
+  }
   function paintDogs(ctx2, width, height, scale, x, y) {
     const sprites = actors();
     if (!sprites.some((sprite) => sprite && !sprite.hidden)) return;
@@ -5788,6 +5808,31 @@ function makeRecordedStageDogs(root, actors) {
     const normalize = (box) => box?.width && box.height ? {
       x: x + box.left * scale, y: y + box.top * scale, w: box.width * scale, h: box.height * scale
     } : null;
+    if (root.hasAttribute("data-group-board")) {
+      for (const sprite of sprites) {
+        if (!sprite || sprite.hidden || sprite.hasAttribute("data-group-no-space")) continue;
+        const style = view3.getComputedStyle(sprite);
+        const box = normalize(sprite.getBoundingClientRect());
+        if (!box || !visible(style)) continue;
+        ctx2.save();
+        ctx2.globalAlpha *= Number(style.opacity);
+        if (paintActor(ctx2, sprite, box)) {
+          const label = sprite.querySelector(".stage-dog-nameplate");
+          const plate = normalize(label?.getBoundingClientRect());
+          if (plate && visible(view3.getComputedStyle(label))) {
+            if (nameplate.complete && nameplate.naturalWidth) ctx2.drawImage(nameplate, plate.x, plate.y, plate.w, plate.h);
+            ctx2.textAlign = "center";
+            ctx2.textBaseline = "middle";
+            const labelStyle = view3.getComputedStyle(label);
+            ctx2.fillStyle = labelStyle.color;
+            ctx2.font = `700 ${number(labelStyle.fontSize, 12) * scale}px ${labelStyle.fontFamily}`;
+            ctx2.fillText(label.textContent, plate.x + plate.w / 2, plate.y + plate.h / 2, plate.w * .8);
+          }
+        }
+        ctx2.restore();
+      }
+      return;
+    }
     const ownBox = normalize(ownField?.getBoundingClientRect()), peerBox = normalize(peerField?.getBoundingClientRect());
     if (!ownBox) return;
     const selectors = ".game-layout > .game-side > *, .game-top, .custom-hud-layer > *, .solo-life-hud";
@@ -5846,17 +5891,8 @@ function makeRecordedStageDogs(root, actors) {
         }
       }
       if (!box) continue;
+      if (!paintActor(ctx2, sprite, box)) continue;
       const dog = sprite.dataset.dog;
-      let frame = recordedStageDogFrame(dog, sprite.dataset.pose);
-      if (frame?.fitted && !primeStageDogScale(dog)?.naturalWidth) frame = recordedStageDogFrame(dog,sprite.dataset.pose,false);
-      if (!frame) continue;
-      const lower = frame.fitted ? primeStageDogScale(dog) : asset(frame);
-      const higher = box.w > 192 && !frame.singleDensity ? asset(frame, true) : null;
-      const image2 = higher?.naturalWidth ? higher : lower;
-      if (!image2.complete || !image2.naturalWidth || !(frame.row >= 0 && frame.row < frame.rows && frame.col >= 0 && frame.col < frame.columns)) continue;
-      const iw = image2.naturalWidth / frame.columns, ih = image2.naturalHeight / frame.rows;
-      const ratio = Math.min(box.w / iw, box.h / ih), w = iw * ratio, h = ih * ratio;
-      ctx2.drawImage(image2, frame.col * iw, frame.row * ih, iw, ih, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
       const plateW = Math.min(box.w, 118 * scale), plateH = 24 * scale;
       const plateX = box.x + (box.w - plateW) * .5, plateY = box.y + box.h + 2 * scale;
       if (plateW >= 40 * scale && nameplate.complete && nameplate.naturalWidth) {
@@ -5872,6 +5908,10 @@ function makeRecordedStageDogs(root, actors) {
       blocks.push({ ...box, h: box.h + plateRoom });
     }
   }
+  paintDogs.ready = actors.dogIds?.length ? Promise.race([
+    Promise.all([...preload].map(img => img.decode().catch(() => {}))),
+    new Promise(resolve => view3.setTimeout(resolve, 3500))
+  ]) : null;
   return paintDogs;
 }
 async function makeReplayScene(root, { sprites = [], stageSource, opponentSource, stageDogs, update } = {}) {
@@ -5885,6 +5925,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     }), new Promise((resolve) => view3.setTimeout(resolve, 2500))]);
   }
   const paintDogs = stageDogs ? makeRecordedStageDogs(root, stageDogs) : null;
+  await paintDogs?.ready;
   const rules = view3.getComputedStyle(root, "::before");
   await load(urlFrom(rules.backgroundImage));
   const instrumentSurface = root.querySelector(".game-side:not(.rightside)");
@@ -5933,6 +5974,11 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       ctx2.restore();
       return;
     }
+    if (element.tagName === "IMG" && element.complete && element.naturalWidth && box2.width && box2.height) {
+      containArt(ctx2, element, box2, style.objectFit === "cover" ? "cover" : "contain");
+      ctx2.restore();
+      return;
+    }
     const image2 = images.get(urlFrom(style.backgroundImage));
     if (image2 && element.matches(".game-side:not(.rightside)")) {
       ctx2.save();
@@ -5966,10 +6012,12 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       const w = number(before.width), h = number(before.height);
       containArt(ctx2, sprite2, rect(box2.x + (style.textAlign === "center" ? (box2.width - w) / 2 : 0), box2.y, w, h));
     }
+    const header = element.matches(".wb-group-rail") ? element.querySelector(":scope > .wb-group-track-head") : null;
     for (const node of element.childNodes) {
       if (node.nodeType === 3) paintText(ctx2, node, style, doc);
-      else if (node.nodeType === 1 && !node.matches("button,[data-replay-action],.game-bottom,.side-stage")) paint(ctx2, node);
+      else if (node.nodeType === 1 && node !== header && !node.matches("button,[data-replay-action],.game-bottom,.side-stage")) paint(ctx2, node);
     }
+    if (header) paint(ctx2, header);
     ctx2.restore();
   }
   return (ctx2, width, height, state2) => {
@@ -33000,31 +33048,29 @@ function drawStageDog(g, time, countdownTime = null) {
   const animate = g.stageDogMode === "animated" && !stageDogReducedMotion.matches;
   const life = g.life ?? g.replayDogHealth;
   const hp = life ? life.left / life.max : 1;
-  const draw = (target, state, strength, variation) => {
-    if (!target || target.hidden) return;
-    if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
-    if (target === sprite && (g.life?.left === 0 || g.failedReplayEnd != null && time >= g.failedReplayEnd - .001)) {
-      return paintDancer(target,0,-1,false,0,1,3,"idle",true,1);
-    }
-    // The highway clock is paused during resume. Animate a separate idle loop
-    // without advancing the underlying hit, miss, or recovery state.
-    if (countdownTime != null || time < 0) {
-      return paintDancer(target, stageDogIdleFrame(countdownTime ?? time), -1, false, 0, Infinity, 1, "idle");
-    }
-    if (state?.missed) {
-      return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
-    }
-    if (paintStageDogRecovery(target, state?.recovery, time)) return;
-    const dance = time >= 0 && (g.editorPreview || time < (state?.danceUntil ?? -Infinity));
-    const idleOrigin = Number.isFinite(state?.danceUntil) ? state.danceUntil : 0;
-    if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
-    const { col, bar } = stageDogCue(g, time, strength);
-    const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
-    paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity, 1, "dance", false, null, time);
-  };
-  draw(sprite, g.stageDogReactOwn, hp, 0);
-  draw(g.peerStageDogSprite, g.stageDogReactPeer, 1, 2);
+  const failed = g.life?.left === 0 || g.failedReplayEnd != null && time >= g.failedReplayEnd - .001;
+  drawStageDogActor(g, sprite, g.stageDogReactOwn, time, animate, hp, 0, countdownTime, failed);
+  drawStageDogActor(g, g.peerStageDogSprite, g.stageDogReactPeer, time, animate, 1, 2, countdownTime);
 }
+function drawStageDogActor(g, target, state, time, animate, strength, variation, countdownTime = null, failed = false) {
+  if (!target || target.hidden) return;
+  if (!animate) return paintDancer(target, 0, -1, false, 0, Infinity, 1, "still");
+  if (failed) return paintDancer(target,0,-1,false,0,1,3,"idle",true,1);
+  if (countdownTime != null || time < 0) {
+    return paintDancer(target, stageDogIdleFrame(countdownTime ?? time), -1, false, 0, Infinity, 1, "idle");
+  }
+  if (state?.missed) {
+    return paintDancer(target, stageDogIdleFrame(time), -1, false, 0, Math.max(0, time - state.at), state.tier, "idle", true);
+  }
+  if (paintStageDogRecovery(target, state?.recovery, time)) return;
+  const dance = g.editorPreview || time < (state?.danceUntil ?? -Infinity);
+  const idleOrigin = Number.isFinite(state?.danceUntil) ? state.danceUntil : 0;
+  if (!dance) return paintDancer(target, stageDogIdleFrame(Math.max(0,time-idleOrigin)), -1, false, 0, Infinity, 1, "idle");
+  const { col, bar } = stageDogCue(g, time, strength);
+  const phrase = strength < .55 ? -1 : strength < .75 ? Math.floor(bar / 2) : bar;
+  paintDancer(target, col, phrase, strength >= .75 && g.stageDogAccent, variation, Infinity, 1, "dance", false, null, time);
+}
+
 var STAGE_DOG_MISS_DURATIONS = [.54, .69, 1.05];
 function stageDogLatchedFrame(tier, age) {
   const u = age / STAGE_DOG_MISS_DURATIONS[tier - 1];
@@ -34279,7 +34325,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=822", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=824", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -34943,7 +34989,13 @@ async function startStoredReplay(run, videoFormat) {
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
       const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
-      return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, groupPlayback:{...playback, mountGroupBoard}});
+      const dogIds = new Set();
+      if (videoFormat && playback.showDogs) {
+        for (const peer of entry.group.roster) for (const frame of peer.frames ?? []) {
+          if (frame.stage.stageDog != null) dogIds.add(stageDogId(frame.stage.stageDog));
+        }
+      }
+      return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, videoFormat, groupPlayback:{...playback, mountGroupBoard, dogIds:[...dogIds]}});
     }
     const track = { id: run.trackId, title: run.title, charts: { [run.difficulty]: entry.chart }, chartNames: { [run.difficulty]: run.difficultyLabel }, duelAudio: entry.audio, duelOpponentChart: entry.opponent?.chart };
     return start({ track, difficulty: run.difficulty, replay: { ...run, events: entry.events, opponent: entry.opponent }, videoFormat });
@@ -34994,7 +35046,7 @@ function openReplayPreset() {
   if (!recent) set("replayPresetHint", hint + " Finish one run to preview the look here.");
 }
 function offerVideoExport(run, preferredFormat) {
-  if (busy || game || !run || run.failed || run.roomMode || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
+  if (busy || game || !run || run.failed || !(run.mode === "multiplayer" ? duelAvailable(run) : replayTrack(run))) return;
   const formats = replayVideoFormats();
   if (!formats.length) {
     toast("This browser does not support local video recording.");
@@ -35231,7 +35283,7 @@ function renderScores() {
     onExport: offerVideoExport,
     hasReplay: (run) => run.mode === "multiplayer" ? duelAvailable(run) : Array.isArray(run.events),
     canWatch: (run) => run.mode === "multiplayer" ? duelAvailable(run) : Boolean(replayTrack(run)),
-    canExport: run => !run.roomMode,
+    canExport: () => true,
     hasVideo: (run) => savedRunVideos.has(run.id) || pendingRunVideos.has(run.id) || sessionRunVideo?.id === run.id,
     onDownload: downloadRunVideo
   });
@@ -36443,7 +36495,7 @@ async function start(options2 = {}) {
     applyReplayPreset($("game"), replayPreset);
     playfieldPosition.set(appearance.playfieldPosition);
     applyGameDirection(appearance.direction);
-    const stageRenderer = mobileRender && autoVideo ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
+    const stageRenderer = (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     const perfParam = new URLSearchParams(location.search);
     const frameBudget = mobileRender ? mobileFrameBudget(perfParam.get("perf") === "low") : null;
@@ -36636,7 +36688,8 @@ async function start(options2 = {}) {
         const sprites = captureHud.native ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud), ...Object.values(captureHud.judgments)])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
         const stageSource = (current.recordingStage ? current.recordingShell.querySelector("#renderHost") : $("renderHost")).querySelector("canvas");
         const opponentSource = online ? $("opponentStage").querySelector("canvas") : null;
-        const stageDogs = Object.assign(() => [current.stageDogSprite, current.peerStageDogSprite], {
+        const stageDogs = Object.assign(() => groupPlayback ? [...$("game").querySelectorAll(".wb-group-dog")] : [current.stageDogSprite, current.peerStageDogSprite], {
+          dogIds: groupPlayback?.dogIds,
           motion: () => current.stageDogMode,
           appearance: () => current.appearance,
           position: () => current.replayDogLook?.point ?? store.settings.stageDogPosition,
@@ -36676,6 +36729,7 @@ async function start(options2 = {}) {
           current.stage.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           current.recordingStage?.draw(current.engine.notes, 0, current.liveScrollSpeed, current.pressed, prefs.keys.map(keyName), current.engine.holds, current.beatGuides);
           if (online) online.stage?.draw(performance.now(), -lead2);
+          if (groupPlayback?.board) groupPlayback.draw(groupPlayback.board, -lead2);
           drawStageDog(current, -lead2);
           video.draw(card);
           video.start(current.replayHitAudio?.captureGain ?? clock.captureGain);
@@ -36903,8 +36957,8 @@ function syncPerformanceReadout(g) {
   else g.fpsMeter ??= mobileFrameBudget(true);
   if (show) paintPerformanceReadout(g, element);
 }
-function publishGroupFrame(g, now, t, stamp = performance.now()) {
-  if (stamp - g.group.lastReport < 125) return;
+function publishGroupFrame(g, now, t, stamp = performance.now(), final = false) {
+  if (stamp - g.group.lastReport < (final ? 40 : 125)) return;
   g.group.lastReport=stamp;
   const stage=opponentSnapshot(g.engine,t,g.pressed,g.group.pulses,g.group.index,{notes:g.skin.id,hud:g.hudSkin.id,highway:g.appearance.highwaySkin},stageDogForGame(g),g.liveJudgment,g.lastEvent,g.stageDogMissStreak);
   const shift=Math.round(now*1000)-stage.t;
@@ -37577,6 +37631,8 @@ function finish() {
   g.ended = true;
   g.clock.pause();
   if (g.group) {
+    const now=g.clock.now();
+    publishGroupFrame(g,now,now+g.prefs.offset/1e3,performance.now(),true);
     g.group.campaignResult=r;
     g.group.result({score:r.score,accuracy:r.accuracy,maxCombo:r.maxCombo,counts:Object.fromEntries(JUDGES.map(name=>[name,r.counts?.[name]??0]))});
     return;
@@ -38766,19 +38822,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard) {
           hit(time,grade){queueStageHit(state,"own",time,grade);},
           miss(time,streak){queueStageMiss(state,"own",time,streak);},
           draw(now){
-            if(g.stageDogMode!=="animated"||stageDogReducedMotion.matches){
-              return paintDancer(sprite,0,-1,false,0,Infinity,1,"still");
-            }
-            const reaction=state.stageDogReactOwn;
-            if(reaction?.missed){
-              return paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Math.max(0,now-reaction.at),reaction.tier,"idle",true);
-            }
-            if(paintStageDogRecovery(sprite,reaction?.recovery,now))return;
-            if(now>=0&&now<(reaction?.danceUntil??-Infinity)){
-              const {col,bar}=stageDogCue(state,now,1);
-              return paintDancer(sprite,col,bar,state.stageDogAccent,member.seat,Infinity,1,"dance",false,null,now);
-            }
-            paintDancer(sprite,stageDogIdleFrame(now),-1,false,0,Infinity,1,"idle");
+            drawStageDogActor(state,sprite,state.stageDogReactOwn,now,g.stageDogMode==="animated"&&!stageDogReducedMotion.matches,1,member.seat);
           },
           close(){clearStageDogTween(sprite);clearStageDogScale(sprite);}
         };
@@ -38804,7 +38848,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=822");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=824");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=821");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
