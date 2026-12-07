@@ -1,8 +1,8 @@
 # Replay video export
 
-Use **Export video** in the results of a completed run or beside a replay in **History**. Select a **Background** MP4 or WebM option when available. WuffBeat renders locally without playing the replay in real time. Keep WuffBeat open until the export finishes. You can stay on the tab or switch to another one. This works for saved solo and multiplayer replays with songs up to ten minutes, on browsers with supported encoders. Use **Real-time** if background export is unavailable; that option takes roughly the length of the track and needs the tab visible and focused.
+Use **Export video** beside a replay in **History** or after a completed solo run. Choose MP4 or WebM, depending on browser support. WuffBeat opens a separate export tab. Keep that tab and your game tab open; the export tab does not need focus. You can browse WuffBeat or start another run, although rendering may slow down while you play. Background export supports songs up to ten minutes. Real-time capture is only used for live Auto-record.
 
-At the end, **History → Latest video → Download video** retrieves the file. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
+When the export finishes, WuffBeat starts the browser download and closes the export tab. If your browser blocks it, use **Download again** or **History → Latest video → Download video**. This card shows the latest successful recording, whether recorded automatically during play or exported from a replay. The most recent manual export is kept in this browser profile when storage allows it, so reopening the page does not hide the download. If browser storage is full, download from the current page before closing it. The next successful manual export replaces that manual copy; any file you already downloaded is unaffected.
 
 If encoding fails, History shows the error and a retry. MP4 is preferred where the browser supports it, with an explicit WebM fallback. Recording or retrying never changes the run, scores, or campaign progress.
 
@@ -36,7 +36,7 @@ New runs remember the equipped note and HUD skins along with scroll direction, p
 
 The replay performance panel separates current combo from maximum combo. Exported videos show running totals for Marvelous, Perfect, Great, Good, Bad and Miss; they are based on the actual replayed hits and misses.
 
-New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Only the real-time export option requires the tab to stay in the foreground.
+New exports remove measured recorder startup delay before the countdown when detected, keeping the opening keyframe, the full countdown and audio timing. Previously downloaded files are unchanged; re-export the replay for the updated capture. Only live auto-recording requires the game tab to stay in the foreground.
 
 Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
 
