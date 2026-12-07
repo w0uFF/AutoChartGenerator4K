@@ -9,19 +9,20 @@
   <p><sub>Chart shown: <a href="https://github.com/stepmania/stepmania/tree/5_1-new/Songs/StepMania%205/Goin'%20Under">Goin’ Under (Hard)</a> · Music by NegaRen · Steps by Fraxtil, from StepMania.</sub></p>
 </div>
 
-## Play, create, and share
+## What’s playable today
 
-- **Play solo.** Jump into Free Play or start a Campaign. Clear the three-track Starter Playlist to unlock more campaigns, then earn themed cosmetics as you progress.
-- **Play with a friend.** Use an experimental private lobby to duel in 1v1 or progress through Campaign together.
-- **Make beatmaps from your music.** Import an audio file and generate a chart, refine it in Chart Studio, or build one by hand. Import and export compatible osu!mania 4K maps, or share WuffBeat map packs.
-- **Make the game yours.** Change the scroll and timing settings, customize notes and the HUD, and pick a Stage Dog that reacts as you play.
-- **Review your runs.** Check judgment counts and timing in History, watch replays, and export videos on supported browsers.
+- **Play in your browser.** PulseFour is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, or clear Starter to unlock Dog Campaign and L’Empire du Gaming.
+- **Play with friends.** Invite friends to a private 2–4-player room. Compete in Free-for-All or clear Campaign stages as a team. Each player picks their own difficulty.
+- **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
+- **Make it yours.** Play in Classic 2D or Perspective 3D, customize your skins, and pick a Stage Dog that dances on hits and reacts to misses.
+- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export video from eligible solo runs.
+- **Learn the controls.** The [Player Guide](https://wuffbeat.org/?view=guide) covers key bindings, calibration, scoring and getting started.
 
 ## Get started
 
-1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Free Play** or **Campaign**.
+1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Play** for Free Play or **Campaign** for progression.
 2. Pick a built-in song, or import your own audio in **Free Play** or **Chart Studio**.
-3. To play with a friend, open **Multiplayer**, create a private lobby, and share the join code.
+3. To play with a friend, open **Multiplayer**, create a private lobby, and share the invite link.
 
 > [!NOTE]
 > Imported songs, Campaign saves, drafts, and run history are stored in your browser. Export a Campaign backup before clearing site data or switching browsers. A Campaign backup does not include music, recordings, or replays.
