@@ -20,3 +20,26 @@ test("all dogs have distinct real specialties; a specialist misses fewer matchin
  assert.ok(hits("malinois","normal")>hits("beauceron","normal"));
  assert.ok(hits("malinois","expert")>hits("malinois","easy"));
 });
+test("Bloom specializes in taps during a hold, not a held note by itself",()=>{
+ const hold={t:1,lane:0,end:1.9};
+ const same={t:1.12,lane:0}, start={t:1,lane:3}, tail={t:1.9,lane:2}, outside={t:2.1,lane:1};
+ const tap={t:1.2,lane:1}, another={t:1.36,lane:2}, overlappingHold={t:1.33,lane:3,end:1.6};
+ const input=[outside,tail,same,start,hold,another,tap,overlappingHold];
+ const tags=classifyPracticePatterns(input,150);
+ for(const note of [hold,tap,another,overlappingHold])assert.ok(tags.get(note)?.has("lnLayering"),JSON.stringify(note));
+ for(const note of [same,start,tail,outside])assert.ok(!tags.get(note)?.has("lnLayering"),JSON.stringify(note));
+ const heldOnly=Array.from({length:48},(_,i)=>({t:1+i*3,end:2.3+i*3,lane:0}));
+ const layered=heldOnly.flatMap(held=>[held,{t:held.t+.25,lane:1},{t:held.t+.57,lane:2}]);
+ let bloom=0, baseline=0, bloomDropped=0, baselineDropped=0;
+ for(let seed=0;seed<36;seed++){
+  const config={difficulty:"normal",seed,bpm:150};
+  assert.deepEqual(preparePracticeBot(heldOnly,{...config,dogId:"collie"}),preparePracticeBot(heldOnly,{...config,dogId:"unknown"}));
+  const b=preparePracticeBot(layered,{...config,dogId:"collie"}),u=preparePracticeBot(layered,{...config,dogId:"unknown"});
+  bloom+=b.filter(x=>x.down&&x.lane!==0).length;
+  baseline+=u.filter(x=>x.down&&x.lane!==0).length;
+  const early=a=>a.filter(x=>x.lane===0&&!x.down&&Math.abs((x.t-2.3)%3)>.01).length;
+  bloomDropped+=early(b);baselineDropped+=early(u);
+ }
+ assert.ok(bloom>baseline,"Bloom misses fewer taps during holds");
+ assert.ok(bloomDropped<baselineDropped,"Bloom releases fewer overlapping holds early");
+});

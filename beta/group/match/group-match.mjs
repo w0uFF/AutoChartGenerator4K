@@ -1,4 +1,4 @@
-import {pickPracticeBotDog} from "./practice-bot.mjs?v=843";
+import {pickPracticeBotDog} from "./practice-bot.mjs?v=850";
 import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
 import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";

@@ -1,0 +1,27 @@
+#campaignProfilesView,
+.campaign-hub { width: min(100%, 58rem); margin-inline: auto; }
+.campaign-hub { min-width: 0; padding: clamp(1.25rem, 4vw, 3rem) clamp(.75rem, 3vw, 1.75rem); }
+.campaign-hub-heading { text-align: center; margin: 0 auto clamp(1.1rem, 4vw, 2rem); max-width: 36rem; }
+.campaign-hub-heading h1 { margin: .28rem 0 .4rem; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.03; }
+.campaign-hub-heading p { color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.campaign-mode-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.campaign-mode-card.secondary {
+  text-align: start; min-height: 11rem; display: flex; flex-direction: column; align-items: flex-start;
+  justify-content: flex-start; gap: .55rem; padding: clamp(.85rem, 3vw, 1.4rem); width: 100%; min-width: 0;
+  white-space: normal; border: 1px solid #ffd1a05c; border-radius: .8rem;
+  background: linear-gradient(140deg, #6746385c, #3e253069 80%), #201921;
+}
+.campaign-mode-card:nth-child(2) { border-color: #dbb2fa73; background: linear-gradient(140deg, #59426b83, #33233692 80%), #211b29; }
+.campaign-mode-card:hover { border-color: #ffe2c8; }
+.campaign-mode-card:focus-visible { outline: 2px solid #ffe2c8; outline-offset: 3px; }
+.campaign-mode-card strong { font-size: clamp(1.35rem, 3vw, 1.85rem); line-height: 1.03; letter-spacing: normal; }
+.campaign-mode-card strong + span { font-size: .9rem; font-weight: 400; line-height: 1.4; color: #ede4ed; }
+.campaign-mode-icon { color: #f7c698; font-size: 1.45rem; line-height: 1; }
+.campaign-mode-card:nth-child(2) .campaign-mode-icon { color: #e7c7ff; }
+.campaign-card-action { margin-top: auto; padding-top: .35rem; font-size: .75rem; }
+.campaign-hub-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: 1.2rem; }
+#campaignRivalsView { max-width: 46rem; }
+@media (max-width: 520px) {
+  .campaign-mode-cards { grid-template-columns: minmax(0, 1fr); }
+  .campaign-mode-card.secondary { min-height: 9.5rem; }
+}

@@ -1,6 +1,7 @@
 const patterns={
   rolls:["Rolls","Fast staircases across all four lanes."],
   holds:["Long notes","Notes you keep held to the end."],
+  lnLayering:["LN layering","Keep one lane held while tapping notes in other lanes."],
   jumpstreams:["Jumpstreams","Steady single notes mixed with two-key chords."],
   handstreams:["Handstreams","Steady streams that include three-key chords."],
   jacks:["Jacks","Three or more fast repeated notes in one lane."],
@@ -10,7 +11,7 @@ const patterns={
   anchors:["Anchors","A heavily repeated lane with other notes woven around it."],
 };
 export const DOG_SPECIALTY=Object.freeze({
-  beauceron:"rolls", collie:"holds", swiss:"handstreams", aussie:"trills",
+  beauceron:"rolls", collie:"lnLayering", swiss:"handstreams", aussie:"trills",
   malinois:"jacks", beagle:"anchors", staffie:"shields", husky:"jumpstreams", corgi:"chordjacks",
 });
 export const practiceSpecialty=dogId=>patterns[DOG_SPECIALTY[dogId]]??null;
@@ -41,6 +42,19 @@ export function classifyPracticePatterns(notes,bpm){
     if(last&&n.t-last.t<=.004){last.notes.push(n);last.bits|=bit;}
     else groups.push({notes:[n],t:n.t,bits:bit});
     if(n.end>n.t)mark([n],"holds");
+  }
+  const heldByLane=[null,null,null,null];
+  for(const note of heads){
+    if(note.end>note.t){
+      const held=heldByLane[note.lane];
+      if(!held||note.end>held.end)heldByLane[note.lane]=note;
+      continue;
+    }
+    for(let lane=0;lane<heldByLane.length;lane++){
+      const held=heldByLane[lane];
+      if(lane===note.lane||!held||note.t-held.t<=.004||held.end-note.t<=.004)continue;
+      mark([held,note],"lnLayering");
+    }
   }
   for(const lane of lanes)for(let i=1;i<lane.length;i++){
     const a=lane[i-1],b=lane[i];

@@ -25143,10 +25143,10 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
   page.innerHTML = `
   <header class="campaign-profile-hero">
    <div class="page-banner" data-page-banner="campaign-profiles">
-    <div class="page-banner-art"><h1 id="campaignProfileTitle" tabindex="-1">Campaign profiles</h1><img data-page-banner-image src="assets/wuffbeat/page-banners/campaign-profiles.webp" alt="" width="1440" height="480" loading="lazy"></div>
+    <div class="page-banner-art"><h1 id="campaignProfileTitle" tabindex="-1">Choose a profile</h1><img data-page-banner-image src="assets/wuffbeat/page-banners/campaign-profiles.webp" alt="" width="1440" height="480" loading="lazy"></div>
    </div>
-   <div class="page-banner-context"><div><span class="eyebrow">PULSEFOUR \xB7 CAMPAIGN</span>
-    <p>Pick up where you left off or start a new campaign. Progress and medals are saved in this browser.</p>
+   <div class="page-banner-context"><div><span class="eyebrow">CAMPAIGN · STEP 1 OF 2</span>
+    <p>Choose a saved profile, create one, or import a backup. Next, pick how you want to play.</p>
    </div><button id="leaveCampaignProfiles" class="secondary" type="button"></button></div>
   </header>
   <div class="campaign-profile-grid">
@@ -25313,7 +25313,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
     action.innerHTML = `<span class="campaign-dog-step">STEP 2 OF 2</span><h2 id="campaignProfileActionTitle">Choose your companion</h2>
       <p>Your dog will join you on this profile’s Campaign runs. You can change them whenever you like.</p>
       <form id="newCampaignCompanionForm">${campaignDogChoices("")}
-        <div class="campaign-profile-actions"><button type="submit" class="primary">Start campaign</button><button type="button" class="secondary" id="backCampaignName">Back</button></div>
+        <div class="campaign-profile-actions"><button type="submit" class="primary">Create profile</button><button type="button" class="secondary" id="backCampaignName">Back</button></div>
         <p id="newCampaignCompanionStatus" role="status"></p>
       </form>`;
     el("backCampaignName").onclick = () => edit("new", null, draftNickname);
@@ -25418,8 +25418,8 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
         tag2.textContent = "Last used";
         identity.append(tag2);
       }
-      const loadButton = button("Load", () => load(slot.id), "primary"), renameButton = button("Rename", () => edit("rename", slot)), deleteButton = button("Delete", () => edit("remove", slot));
-      for (const [control, key] of [[loadButton, "load"], [renameButton, "rename"], [deleteButton, "delete"]]) {
+      const loadButton = button("Continue", () => load(slot.id), "primary"), renameButton = button("Rename", () => edit("rename", slot)), deleteButton = button("Delete", () => edit("remove", slot));
+      for (const [control, key] of [[renameButton, "rename"], [deleteButton, "delete"]]) {
         const label2 = control.textContent, art = document.createElement("span"), copy = document.createElement("span");
         art.dataset.wordmark = key;
         copy.className = "word-copy";
@@ -25427,7 +25427,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
         art.append(copy);
         control.replaceChildren(art);
       }
-      loadButton.setAttribute("aria-label", "Load save: " + name.textContent);
+      loadButton.setAttribute("aria-label", "Continue as " + name.textContent);
       renameButton.setAttribute("aria-label", "Rename: " + name.textContent);
       deleteButton.setAttribute("aria-label", "Delete save: " + name.textContent);
       controls.append(loadButton, renameButton, deleteButton);
@@ -25435,7 +25435,7 @@ function mountCampaignProfilePage(before, { read, load, create, rename, chooseCo
       list2.append(item);
       rows.set(slot.id, { load: loadButton, rename: renameButton, remove: deleteButton, dog: dogButton, meta });
     }
-    action.innerHTML = `<h2 id="campaignProfileActionTitle">Start a new campaign</h2>
+    action.innerHTML = `<h2 id="campaignProfileActionTitle">Create a profile</h2>
    <p>Create a separate profile with its own progress, medals and best scores.</p>
    <button type="button" class="primary" id="newCampaignSave"><span data-wordmark="new-profile"><span class="word-copy">New profile</span></span> <span aria-hidden="true">\u2192</span></button>
    <p id="campaignSaveLimit" hidden>All profile slots are in use. Delete one to free a slot.</p>`;
@@ -34392,7 +34392,7 @@ var chapterPicker = document.createElement("section");
 chapterPicker.className = "campaign-chapter-picker";
 chapterPicker.hidden = true;
 chapterPicker.setAttribute("aria-labelledby", "campaignChapterTitle");
-chapterPicker.innerHTML = '<h3 id="campaignChapterTitle">Choose a campaign</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignChapterTitle"></div>';
+chapterPicker.innerHTML = '<h3 id="campaignChapterTitle">Choose a collection</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignChapterTitle"></div>';
 $("trackList").before(chapterPicker);
 function renderCampaignChapters() {
   const chapters = publishedChapters(tracks);
@@ -34429,7 +34429,6 @@ function renderCampaignChapters() {
     button.onclick = () => chooseCampaignChapter(chapter.id);
     return button;
   }));
-  list2.append(rivalsBaseButton());
   if (focused) Array.from(list2.children).find((button) => button.dataset.chapter === focused)?.focus({ preventScroll: true });
 }
 const RIVALS_STORE_KEY="wuffbeat-rivals-1";
@@ -34454,27 +34453,24 @@ function writeRivalsProfile(id,state){
   }catch{return false;}
 }
 const rivalTitle=id=>STAGE_DOGS.find(row=>row[0]===id)?.[1]??"Stage Dog";
-function rivalsBaseButton(){
-  const button=document.createElement("button"),title=document.createElement("strong"),sub=document.createElement("span");
-  button.type="button";button.id="openRivalsCampaign";button.className="secondary rivals-chapter-launch";
-  title.textContent="Rivals";sub.textContent="Solo · Duel the Stage Dogs";
-  button.append(title,sub);button.onclick=()=>void openRivalsCampaign();return button;
-}
 async function openRivalsCampaign(){
-  if(game||busy||tab!=="campaign"||rivalsLoading)return;
+  if(game||busy||tab!=="campaign-rivals")return;
   const profile=activeCampaignSave(store);
   if(!profile)return;
+  $("rivalsLevel").disabled=true;
+  $("rivalsProgress").textContent="Loading…";
+  $("rivalsStages").replaceChildren();
   if(!rivalsModule){
+    if(rivalsLoading)return;
     rivalsLoading=true;
     try{rivalsModule=await import("../beta/rivals/campaign.mjs?v=847");}
-    catch{toast("Rivals could not load. Refresh and try again.");return;}
+    catch{$("rivalsProgress").textContent="Could not load Rivals. Go back and try again.";return;}
     finally{rivalsLoading=false;}
   }
-  if(game||busy||tab!=="campaign"||activeCampaignSave(store)?.id!==profile.id)return;
+  if(game||busy||tab!=="campaign-rivals")return;
+  if(activeCampaignSave(store)?.id!==profile.id){void openRivalsCampaign();return;}
   const data=readRivalsProfile(profile.id), current=data.level, cleared=data.cleared[current];
-  modalOpen('<section class="rivals-campaign"><span class="eyebrow">SOLO CAMPAIGN</span><h2>Rivals</h2><p>Beat a Stage Dog to unlock the next song. In the finale, finish ahead of both rivals. Everyone plays the same chart.</p><div class="rivals-tools"><label for="rivalsLevel">Campaign difficulty</label><select id="rivalsLevel"></select><span id="rivalsProgress"></span></div><ol id="rivalsStages" class="rivals-stages"></ol><div class="modal-actions"><button class="secondary" type="button" id="rivalsBack">Back to Campaign</button></div></section>',
-    {rivalsBack:()=>{closeModal();$("openRivalsCampaign")?.focus({preventScroll:true});}});
-  const pick=$("rivalsLevel");pick.replaceChildren(...rivalsModule.RIVAL_LEVELS.map(id=>new Option(title(id),id)));pick.value=current;
+  const pick=$("rivalsLevel");pick.replaceChildren(...rivalsModule.RIVAL_LEVELS.map(id=>new Option(title(id),id)));pick.value=current;pick.disabled=false;
   pick.onchange=()=>{
     writeRivalsProfile(profile.id,{...data,level:pick.value});
     void openRivalsCampaign().then(()=>$("rivalsLevel")?.focus({preventScroll:true}));
@@ -34495,7 +34491,7 @@ async function openRivalsCampaign(){
   }
 }
 async function startRivalsRun(profileId,level,index){
-  if(game||busy||rivalsLoading||tab!=="campaign"||activeCampaignSave(store)?.id!==profileId||!rivalsModule.RIVAL_LEVELS.includes(level))return;
+  if(game||busy||rivalsLoading||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId||!rivalsModule.RIVAL_LEVELS.includes(level))return;
   const stage=rivalsModule.RIVAL_STAGES[index], state=readRivalsProfile(profileId);
   if(!stage||index>state.cleared[level])return;
   const track=tracks.find(t=>t.id===stage.track), chart=track?.charts?.[level];
@@ -34504,10 +34500,10 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=849"),
-    import("../beta/group/match/practice-bot.mjs?v=843"),
-    import("../beta/group/match/group-match.mjs?v=848"),
+    import("../beta/group/match/practice-bot.mjs?v=850"),
+    import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
-  if(game||busy||tab!=="campaign"||activeCampaignSave(store)?.id!==profileId)return;
+  if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
   const arena={profileId,level,index,stage,relaunch:()=>{exitGame();void startRivalsRun(profileId,level,index);}};
   const roster=[{seat:0,id:"rival-player",name:playerName(activeCampaignSave(store).nickname),difficulty:level},...stage.dogs.map((dogId,i)=>({
@@ -34524,7 +34520,7 @@ async function startRivalsRun(profileId,level,index){
     result(result){showRivalsResult(game,arena,roster,result,finishes,results.roundScoreboard,boardModule.groupParticipantLabel);},
     leave:()=>leavePlaySession(),mount:g=>makeGameGroupBoard(g,round,boardModule.mountGroupBoard,boardModule.groupParticipantLabel)};
   await start({track,difficulty:level,group});
-  if(!game&&tab==="campaign")void openRivalsCampaign();
+  if(!game&&tab==="campaign-rivals")void openRivalsCampaign();
 }
 function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel){
   const {profileId,level,index,stage}=arena;
@@ -34589,7 +34585,7 @@ function campaignSlots() {
   return saves;
 }
 var campaignPageChoice = createCampaignPageChoice();
-function enterCampaign(slot) {
+function enterCampaign(slot, view = "campaign-modes") {
   if (!slot) return;
   campaignPageChoice.select(slot.id);
   const persisted = save();
@@ -34597,12 +34593,18 @@ function enterCampaign(slot) {
   activeChapter = chapterUnlocked(slot.lastChapter, publishedChapters(tracks), slot.cleared) ? slot.lastChapter : CLASSIC_CHAPTER;
   selected = nextCampaignTrack(chapterTracks(tracks, activeChapter), slot.cleared);
   diff = "normal";
-  tabTo("campaign");
+  tabTo(view);
   if (!persisted) toast("Browser storage is unavailable. This save lasts for this session only.");
 }
 var CAMPAIGN_PROFILES_TAB = "campaign-profiles";
+const campaignViews = new Set(["campaign-modes", "campaign", "campaign-rivals"]);
 var profileOrigin = "home";
-var campaignProfileReturn = () => profileOrigin === "campaign" && activeCampaignSave(store)?.id !== campaignPageChoice.id ? "home" : profileOrigin;
+var campaignProfileReturn = () => campaignViews.has(profileOrigin) && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id) ? "home" : profileOrigin;
+$("openCollectionsCampaign").onclick = () => tabTo("campaign");
+$("openRivalsCampaign").onclick = () => tabTo("campaign-rivals");
+$("campaignChangeProfile").onclick = () => openCampaignSaves();
+$("campaignModesHome").onclick = () => tabTo("home");
+$("campaignChangeMode").onclick = $("rivalsBack").onclick = () => tabTo("campaign-modes");
 var campaignProfilePage = mountCampaignProfilePage($("sectionIntro"), {
   read: () => ({
     ...campaignSlots(),
@@ -34612,7 +34614,7 @@ var campaignProfilePage = mountCampaignProfilePage($("sectionIntro"), {
     nickname: store.settings.nickname,
     canExportBackup: hasCampaignBackupData(store),
     canResetCampaign: hasCampaignProgress(store),
-    backLabel: { home: "Back to main menu", free: "Back to Free Play", scores: "Back to History", multiplayer: "Back to party room", campaign: "Back to campaign" }[campaignProfileReturn()] ?? "Back to main menu"
+    backLabel: { home: "Back to main menu", free: "Back to Free Play", scores: "Back to History", multiplayer: "Back to party room", campaign: "Back to Collections", "campaign-modes": "Back to campaign modes", "campaign-rivals": "Back to Rivals" }[campaignProfileReturn()] ?? "Back to main menu"
   }),
   back: () => tabTo(campaignProfileReturn()),
   exportBackup: () => {
@@ -34677,13 +34679,7 @@ function requestCampaign() {
     toast("The campaign is still loading.");
     return;
   }
-  const slot = availableCampaignProfile(campaignSlots(), campaignPageChoice.id);
-  if (!slot) {
-    openCampaignSaves();
-    return;
-  }
-  if (tab === "campaign" && activeCampaignSave(store)?.id === slot.id && campaignPageChoice.id === slot.id) return;
-  enterCampaign(selectCampaignSave(store, slot.id));
+  if (tab !== CAMPAIGN_PROFILES_TAB && !campaignViews.has(tab)) openCampaignSaves();
 }
 function openCampaignSaves() {
   if (game || busy) return;
@@ -34868,7 +34864,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=849", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=850", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -34897,13 +34893,13 @@ function openPatchNotes({ focus = true } = {}) {
   });
 }
 const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
-const RELOAD_SCREENS = new Set(["home", "free", "campaign", CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
+const RELOAD_SCREENS = new Set(["home", "free", ...campaignViews, CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
 function rememberMenuScreen(screen) {
   if (rendererToken || !RELOAD_SCREENS.has(screen)) return;
   try {
     sessionStorage.setItem(RELOAD_SCREEN_KEY, JSON.stringify({
       screen,
-      profile: screen === "campaign" ? campaignPageChoice.id : null
+      profile: campaignViews.has(screen) ? campaignPageChoice.id : null
     }));
   } catch {}
 }
@@ -34922,9 +34918,9 @@ function menuScreenForReload() {
 const reloadMenuScreen = menuScreenForReload();
 function restoreMenuScreen() {
   if (!reloadMenuScreen || tab !== "home" || busy || game) return;
-  if (reloadMenuScreen.screen === "campaign") {
+  if (campaignViews.has(reloadMenuScreen.screen)) {
     const slot = campaignSlots().slots.find(slot => slot.id === reloadMenuScreen.profile);
-    if (slot) enterCampaign(selectCampaignSave(store, slot.id));
+    if (slot) enterCampaign(selectCampaignSave(store, slot.id), reloadMenuScreen.screen);
     else openCampaignSaves();
   } else {
     tabTo(reloadMenuScreen.screen, { focus: false, restoreFree: reloadMenuScreen.screen === "free" });
@@ -34938,8 +34934,8 @@ window.addEventListener("pageshow", ({ persisted }) => {
 function tabTo(t, { focus = true, restoreFree = false } = {}) {
   if (t === "multiplayer" && !multiplayerDraft) return;
   if (game || busy && t !== "home") return;
-  if (t === "campaign" && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id)) {
-    requestCampaign();
+  if (campaignViews.has(t) && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id)) {
+    openCampaignSaves();
     return;
   }
   if (tab === "home" && t !== "home") saveLandingProfile();
@@ -34980,13 +34976,15 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   const library = t === "free" || t === "campaign";
   importManager.update({ enabled: t === "free", tracks: available(), busy });
   document.querySelectorAll("#nav button").forEach((b) => {
-    const active = b.dataset.tab === (profiles ? "campaign" : t);
+    const active = b.dataset.tab === (profiles || campaignViews.has(t) ? "campaign" : t);
     b.classList.toggle("active", active);
     if (active) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
   $("landingView").hidden = t !== "home";
-  $("sectionIntro").hidden = t === "home" || profiles || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  $("sectionIntro").hidden = t === "home" || profiles || t === "campaign-modes" || t === "campaign-rivals" || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  $("campaignModesView").hidden = t !== "campaign-modes";
+  $("campaignRivalsView").hidden = t !== "campaign-rivals";
   $("playerGuideView").hidden = t !== "guide";
   $("patchNotesView").hidden = t !== "patch-notes";
   $("multiplayerView").hidden = t !== "multiplayer";
@@ -34996,7 +34994,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   $("scoreView").hidden = t !== "scores";
   if (focus && pageChanged) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   if (focus && pageChanged && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    for (const panel2 of document.querySelectorAll("#landingView,#sectionIntro,#freeLibraryToolbar,#studioView,#libraryView,#scoreView,#campaignProfilesView,#multiplayerView")) {
+    for (const panel2 of document.querySelectorAll("#landingView,#sectionIntro,#freeLibraryToolbar,#studioView,#libraryView,#scoreView,#campaignProfilesView,#campaignModesView,#campaignRivalsView,#multiplayerView")) {
       panel2.getAnimations().filter((animation) => animation.id === "menu-fade").forEach((animation) => animation.cancel());
       panel2.animate([{ opacity: 0.63 }, { opacity: 1 }], { duration: 160, easing: "ease-out", id: "menu-fade" });
     }
@@ -35008,6 +35006,16 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     return;
   }
   campaignProfilePage.hide();
+  if (t === "campaign-modes") {
+    set("campaignModeProfile", playerName(activeCampaignSave(store).nickname));
+    if (focus) $("campaignModeTitle").focus({preventScroll:true});
+    return;
+  }
+  if (t === "campaign-rivals") {
+    if (focus) $("campaignRivalsTitle").focus({preventScroll:true});
+    void openRivalsCampaign();
+    return;
+  }
   if (t === "guide") {
     syncGuideBindings("Choose a key to rebind it.");
     if (focus) $("playerGuideTitle").focus({ preventScroll: true });
@@ -35033,7 +35041,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   $("sectionIntro").dataset.section = t;
   syncLibraryMode();
   set("sectionKicker", t === "campaign" ? currentChapter().label.toUpperCase() : t === "free" ? "SONG LIBRARY" : "YOUR PROFILE");
-  set("pageTitle", t === "campaign" ? "Campaign" : t === "free" ? "Free Play" : "History");
+  set("pageTitle", t === "campaign" ? "Collections" : t === "free" ? "Free Play" : "History");
   $("pageTitle").dataset.sceneHeading = t;
   set("pageDescription", t === "campaign" ? currentChapter().description : t === "free" ? "Play any official chart or generate your own." : "See your recent runs across all songs.");
   if (focus) $("pageTitle").focus({ preventScroll: true });
@@ -35231,6 +35239,7 @@ function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackLis
 function renderMenu() {
   const campaign = tab === "campaign";
   $("campaignSavesButton").hidden = !campaign;
+  $("campaignChangeMode").hidden = !campaign;
   paintActiveCampaignDog();
   paintFreePlayDog();
   $("campaignExportSave").hidden = !campaign || !activeCampaignSave(store);
@@ -40241,10 +40250,10 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=848");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=850");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=849");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=843");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
