@@ -37,19 +37,13 @@
 #multiplayerView .group-bot-card strong {font-size:.77rem}
 #multiplayerView .group-bot-card small {margin-top:.1rem;color:#dbc7bc;font-size:.63rem}
 
-#multiplayerView #groupBetaRoster button.group-bot-level {
-  appearance:none;display:inline-flex;align-items:center;justify-content:flex-end;justify-self:end;
-  gap:.5rem;width:auto;min-width:0;min-height:44px;margin:0;padding:0 .2rem;
-  border:0;border-radius:4px;background:none;color:#f0d7c6;box-shadow:none;
-  font-family:inherit;font-size:.78rem;font-weight:650;line-height:1.25;
-  white-space:nowrap;cursor:pointer;transform:none;
+#multiplayerView .group-live #groupBetaRoster button.group-bot-level[data-player-ready] {
+  appearance:none;display:inline-flex;align-items:center;width:auto;min-width:0;min-height:0;
+  background:transparent;box-shadow:none;font-family:inherit;font-size:smaller;
+  line-height:inherit;cursor:pointer;transform:none;
 }
-#multiplayerView #groupBetaRoster button.group-bot-level:is(:hover,[aria-expanded=true]) {
-  color:#fff1e0;text-decoration:underline;text-underline-offset:.2em;
-}
-#multiplayerView #groupBetaRoster button.group-bot-level::after {
-  content:"";width:.32rem;height:.32rem;border:solid currentColor;
-  border-width:0 1px 1px 0;rotate:45deg;translate:0 -.08rem;opacity:.72;
+#multiplayerView .group-live #groupBetaRoster button.group-bot-level:is(:hover,[aria-expanded=true]) {
+  background:#eac29e1a;border-color:#deb693;
 }
 #multiplayerView .group-bot-picker.group-bot-difficulty-picker {
   width:min(11.5rem,calc(100vw - 16px));padding:.4rem;

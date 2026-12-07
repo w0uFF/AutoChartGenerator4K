@@ -944,9 +944,11 @@ export function mountGroupBeta(bridge){
       if(p.bot){
         const level=botLevelLabel(p.strength??"normal")+" Bot";
         badge.textContent=level;
+        badge.dataset.state="bot";
         if(isLobby&&isHost){
           const trigger=document.createElement("button");
           trigger.type="button";trigger.className="group-bot-level";
+          trigger.dataset.playerReady="";trigger.dataset.state="bot";
           trigger.textContent=level;
           trigger.setAttribute("aria-label",level+" · Change difficulty for "+p.name.replace(/ \(Bot\)$/,""));
           trigger.setAttribute("aria-expanded","false");
