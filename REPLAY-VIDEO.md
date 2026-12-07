@@ -30,7 +30,7 @@ Download an older video again from History to try indexing the existing recordin
 
 The background encoder and video indexing worker use [Mediabunny 1.66.5](https://github.com/Vanilagy/mediabunny) (MPL-2.0). Its unmodified licensed source is available in the [Mediabunny 1.66.5 source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz); see `licenses/Mediabunny-MPL-2.0.txt`.
 
-Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. The header keeps WuffBeat PulseFour, the song, difficulty, and player name visible. Solo auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
+Set a nickname under **Settings → General**. Videos show the song title, difficulty and the name saved with the run. Changing your nickname does not rename older runs; unnamed runs show **Player**. New video filenames use the saved mode instead of PulseFour (for example, WuffBeat - Free-for-All (3 Players) - Song - Hard.mp4). The song dock keeps the track title and difficulty visible in the video. Solo auto-recording uses at least a three-second lead-in even if the player selected a shorter gameplay countdown.
 
 New runs remember the equipped note and HUD skins along with scroll direction, playfield position, hallway and HUD settings. Watching a replay restores that look. The video compositor uses the run's actual score, combo and judgment sprites, respecting hidden feedback. Older runs without a saved appearance use the current skin; removed local skin packs fall back to Arrow Neon. A video that was already downloaded must be exported again.
 

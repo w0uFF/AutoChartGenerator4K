@@ -3700,8 +3700,15 @@ function loadSkin(id) {
   cache2.set(id, p);
   return p;
 }
-function spriteSize(skin, lw) {
-  const w = Math.min(lw * skin.noteScale, skin.id === "classic-bars" ? 92 : 76);
+function responsiveLiveNotes(host) {
+  const root=host?.closest("#game[data-aligned-dock]");
+  if(!root || root.matches("[data-replay],[data-mobile-render],[data-scroll-axis=horizontal]"))return false;
+  return root.ownerDocument.documentElement.clientWidth>=1100;
+}
+function spriteSize(skin, lw, proportional = false) {
+  const bars=skin.id==="classic-bars";
+  const cap=bars?92:76;
+  const w=Math.min(lw*skin.noteScale,proportional?Math.max(cap,lw*(bars?.67:.59)):cap);
   return [w, w / skin.noteAspect];
 }
 function drawPreview(host, skin) {
@@ -3978,7 +3985,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         notes, time: (groupFeedback ? localTime + (specific.inputOffset ?? 0) / 1e3 : live.time) + (Number.isFinite(specific.visualOffset) ? specific.visualOffset / 1e3 : 0), lead,
         pressed: [Boolean(live.lit & 1), Boolean(live.lit & 2), Boolean(live.lit & 4), Boolean(live.lit & 8)],
         keys: [], active: [], visible: liveVisible, skin: noteSkin?.sprites ? noteSkin : null,
-        highwaySkin: highway, doc: root.ownerDocument, guides
+        highwaySkin: highway, doc: root.ownerDocument, guides, responsiveNotes:responsiveLiveNotes(root)
       });
       return;
     }
@@ -3993,7 +4000,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
       ctx2.translate(-w / 2, -h / 2);
     }
     const lw = w / 4, line2 = h * (replay ? 0.83 : 0.82), skin = noteSkin ?? FALLBACK;
-    const [nw, nh] = spriteSize(skin, lw);
+    const [nw, nh] = spriteSize(skin, lw, responsiveLiveNotes(root));
     if (replay) {
       if (localTime >= 0) replay.queue.advance(replay.engine, localTime + replay.offset / 1e3);
       const replayEvents = replay.engine.events.splice(0), holdHeads = replay.queue.takeHoldHeads();
@@ -5995,7 +6002,7 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
     } else if (image2) containArt(ctx2, image2, box2);
     if (element.id === "soloLifeMeter" && box2.width > 2 && box2.height > 2) {
       const meterStyle = view3.getComputedStyle(element, "::-webkit-progress-value");
-      const color = element.closest("[data-low]") ? ["#b44661", "#ff95a4"] : ["#a384cc", "#e5ceff"];
+      const color = [style.getPropertyValue("--p835-hp-start").trim() || "#62ae92",style.getPropertyValue("--p835-hp-end").trim() || "#ade2b9"];
       const fraction = Math.max(0, Math.min(1, element.position));
       const w = Math.max(0, (box2.width - 2) * fraction), h = box2.height - 2;
       if (w > 0) {
@@ -25588,7 +25595,7 @@ function perspectiveDeck(source2, doc, camera) {
 function flatSprite(painter, image2, x, y, w, h, alpha = 1, angle = 0) {
   if (image2 && w > 0 && h > 0) painter.sprite(image2, x, y, w, h, alpha, angle);
 }
-function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera }) {
+function drawProjectedField(painter, { width, height, direction, notes, time, lead, pressed: pressed2, keys: keys3, active, visible: visible4, skin, splashAlpha, highwaySkin, doc, guides, camera, responsiveNotes=false }) {
   const f = projectedPlayfield(width, height, direction, camera), [far, near] = f.bounds;
   const colors = skin?.colors ?? COLORS3;
   const starterSignal = f.perspective;
@@ -25599,7 +25606,7 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY, { bridge, beam } = surface;
   const deck = !starterDeck && painter.textureQuad ? highwayDeckArt(highwaySkin, doc, f.perspective) : null;
   const lw = f.span / 4 * (f.perspective ? PERSPECTIVE_LANE_SPAN : 1);
-  const [noteW, noteH] = skin ? spriteSize(skin, lw) : [Math.max(14, lw - 16), 14];
+  const [noteW, noteH] = skin ? spriteSize(skin, lw, responsiveNotes && !f.perspective && !f.horizontal) : [Math.max(14, lw - 16), 14];
   const noteAlong = Math.min(noteH, f.travel * 0.13);
   const travelAngle = direction === "up" ? Math.PI : direction === "left" ? Math.PI / 2 : direction === "right" ? -Math.PI / 2 : 0;
   const drawPoly = (u0, p0, u1, p1, color2, alpha) => painter.poly(quad(f, u0, p0, u1, p1), color2, alpha);
@@ -25952,7 +25959,7 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
       stage.ctx.setTransform(d, 0, 0, d, 0, 0);
       painter ??= new ProjectedCanvasPainter(stage.ctx, stage.mobile);
     } else painter ??= new ProjectedThreePainter(stage.T, stage.r);
-    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, camera, splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
+    drawProjectedField(painter, { width, height, direction: mode, notes, time, lead, pressed: pressed2, keys: stage.mobile ? [] : keys3, active, visible: visible4, doc: host.ownerDocument, highwaySkin: highwayIdForHost(host), skin: skin?.native ? null : skin, guides, camera, responsiveNotes:responsiveLiveNotes(host), splashAlpha: stage.mobileReduced ? null : stage.opacity?.bind(stage) });
   };
   stage.dispose = () => {
     painter?.dispose?.();
@@ -26189,7 +26196,7 @@ var MobileBatchedStage = class {
       gl.uniform2f(this.sizeUniform, w, h);
     }
     const lw = w / 4, y = h * HIT2, skin = this.skin, thisColor = this.colors;
-    const dims = skin ? spriteSize(skin, lw) : null, nw = dims?.[0], nh = dims?.[1];
+    const dims = skin ? spriteSize(skin, lw, responsiveLiveNotes(this.host)) : null, nw = dims?.[0], nh = dims?.[1];
     this.quads = 0;
     const highway = highwayIdForHost(this.host), p = highwayPalette(highway, { skinned: Boolean(skin) }), t = tints(p);
     const art = highwayDeckArt(highway, this.host.ownerDocument), deck = art && this.deck;
@@ -26375,7 +26382,7 @@ var CanvasSkin = class extends Effects {
     this.ctx = this.canvas.getContext("2d", mobile ? { alpha: false } : void 0);
   }
   draw(notes, t, lead, pressed2, keys3, active = [], guides = null) {
-    const [w, h] = this.measure.read(), d = this.mobile ? mobileRenderScale(w, h, this.mobileReduced) : Math.min(devicePixelRatio || 1, 2), c = this.ctx, lw = w / 4, y = h * HIT3, [nw, nh] = spriteSize(this.skin, lw), s2 = this.skin;
+    const [w, h] = this.measure.read(), d = this.mobile ? mobileRenderScale(w, h, this.mobileReduced) : Math.min(devicePixelRatio || 1, 2), c = this.ctx, lw = w / 4, y = h * HIT3, [nw, nh] = spriteSize(this.skin, lw, responsiveLiveNotes(this.host)), s2 = this.skin;
     if (this.canvas.width !== Math.round(w * d) || this.canvas.height !== Math.round(h * d)) {
       this.canvas.width = Math.round(w * d);
       this.canvas.height = Math.round(h * d);
@@ -26498,7 +26505,7 @@ var ThreeSkin = class extends Effects {
       this.camera.bottom = -h;
       this.camera.updateProjectionMatrix();
     }
-    const lw = w / 4, y = h * HIT3, [nw, nh] = spriteSize(this.skin, lw), s2 = this.skin, p = highwayPalette(highwayIdForHost(this.host), { skinned: true });
+    const lw = w / 4, y = h * HIT3, [nw, nh] = spriteSize(this.skin, lw, responsiveLiveNotes(this.host)), s2 = this.skin, p = highwayPalette(highwayIdForHost(this.host), { skinned: true });
     const deck = paintModelDeck(this, p, w, h);
     for (let i = 0; i < 4; i++) {
       const x = (i + 0.5) * lw, type = pressed2[i] ? 2 : i % 2;
@@ -28490,8 +28497,19 @@ function cleanName2(value, fallback) {
   const result = String(value ?? "").normalize("NFKC").replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, "-").replace(/\s+/g, " ").replace(/^[. -]+|[. -]+$/g, "").slice(0, 90).trim();
   return result || fallback;
 }
-function filenameFor(title2, difficulty, extension) {
-  return `WuffBeat - PulseFour - ${cleanName2(title2, "Untitled replay")}${difficulty ? " - " + cleanName2(difficulty, "Replay") : ""}.${extension}`;
+function replayModeLabel(run) {
+  const mode=typeof run==="string"?run:run?.mode;
+  if(mode==="free")return "Free Play";
+  if(mode==="campaign")return "Campaign";
+  if(mode==="multiplayer"){
+    const label=run?.roomMode==="coop"?"Campaign Co-op":run?.roomMode==="ffa"?"Free-for-All":"Multiplayer";
+    const count=Number.isInteger(run?.playerCount) && run.playerCount>=2 && run.playerCount<=4 ? run.playerCount : !run?.roomMode?2:null;
+    return label+(count?" ("+count+" Players)":"");
+  }
+  return "Replay";
+}
+function filenameFor(title2, difficulty, extension, modeLabel = "Replay") {
+  return `WuffBeat - ${cleanName2(modeLabel, "Replay")} - ${cleanName2(title2, "Untitled replay")}${difficulty ? " - " + cleanName2(difficulty, "Replay") : ""}.${extension}`;
 }
 function timeLabel2(seconds = 0) {
   const t = Math.floor(Math.max(0, Number.isFinite(seconds) ? seconds : 0));
@@ -28739,7 +28757,7 @@ function videoBitrate(duration) {
   if (!Number.isFinite(duration) || duration <= 0) return 5e6;
   return Math.min(5e6, Math.max(3e5, Math.floor(MAX_CAPTURE_BYTES * 0.77 * 8 / duration - 16e4)));
 }
-async function prepareReplayVideo({ audioContext: audioContext2, stageCanvas, title: title2, difficulty, nickname, keys: keys3, hallway = "full", hudSkin, hudVisibility, direction, format: format2, duration, kind, scene } = {}) {
+async function prepareReplayVideo({ audioContext: audioContext2, stageCanvas, title: title2, difficulty, nickname, keys: keys3, hallway = "full", hudSkin, hudVisibility, direction, format: format2, duration, kind, modeLabel, scene } = {}) {
   const Recorder = globalThis.MediaRecorder, selected2 = chooseFormat(format2, Recorder);
   if (!audioContext2 || typeof audioContext2.createMediaStreamDestination !== "function") throw Error("Replay audio capture is unavailable.");
   if (!stageCanvas || typeof document === "undefined" || typeof globalThis.MediaStream !== "function") throw Error("Replay canvas capture is unavailable.");
@@ -28833,7 +28851,7 @@ async function prepareReplayVideo({ audioContext: audioContext2, stageCanvas, ti
       return;
     }
     const blob = new Blob(chunks, { type: wantedType });
-    const filename = filenameFor(title2, difficulty, selected2.extension);
+    const filename = filenameFor(title2, difficulty, selected2.extension, modeLabel);
     phase = "done";
     clean4();
     resolveReady();
@@ -34347,7 +34365,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=834", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=835", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35546,7 +35564,7 @@ async function renderBackgroundReplay(g,hudSkin) {
     const data=await worker.request("finish");
     signal.throwIfAborted();
     const extension=g.videoFormat.extension, type="video/"+extension;
-    const video={blob:new Blob([data],{type}),extension,mime:type,filename:filenameFor(g.track.title,difficultyName(g.track,g.diff),extension),
+    const video={blob:new Blob([data],{type}),extension,mime:type,filename:filenameFor(g.track.title,difficultyName(g.track,g.diff),extension,replayModeLabel(g.replay)),
       title:g.track.title,date:new Date().toISOString(),finishedAt:new Date().toISOString()};
     if(job.renderer && rendererParent)postExportMessage(rendererParent,rendererToken,{type:"done",video});
   } finally {worker.close();}
@@ -37174,7 +37192,7 @@ async function start(options2 = {}) {
       campaignSave,
       replayPreset,
       replayDogLook,
-      replayDogHealth: replayDogLook?.hp || replay?.failed ? createSoloHealth(replay.settings?.healthProfile) : null,
+      replayDogHealth: replay && replay.mode !== "multiplayer" && replay.settings?.noFail !== true && (replay.settings?.healthProfile || replayDogLook?.hp || replay.failed) ? createSoloHealth(replay.settings?.healthProfile) : null,
       failedReplayEnd: replay?.failed && Number.isFinite(replay.endAt) ? Math.min(buffer.duration+.2, replay.endAt) : null,
       replayHitAudio,
       replay,
@@ -37326,7 +37344,7 @@ async function start(options2 = {}) {
           current.recordingStage = createStage(shell.querySelector("#renderHost"), captureNotes, "canvas", normalizeScrollDirection(appearance.direction), { camera: appearance.perspectiveCamera });
         }
         const captureHud = current.recordingLook?.hud ?? hudSkin;
-        const sprites = captureHud.native ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud), ...Object.values(captureHud.judgments)])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
+        const sprites = captureHud.native || !captureHud.sprites ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud ?? {}), ...Object.values(captureHud.judgments ?? {})])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
         const stageSource = (current.recordingStage ? current.recordingShell.querySelector("#renderHost") : $("renderHost")).querySelector("canvas");
         const opponentSource = online ? $("opponentStage").querySelector("canvas") : null;
         const stageDogs = Object.assign(() => groupPlayback ? [...$("game").querySelectorAll(".wb-group-dog")] : [current.stageDogSprite, current.peerStageDogSprite], {
@@ -37352,7 +37370,8 @@ async function start(options2 = {}) {
           direction: appearance.direction,
           format: videoFormat,
           duration: buffer.duration,
-          kind: videoFormat ? "replay" : "run"
+          kind: videoFormat ? "replay" : "run",
+          modeLabel: replayModeLabel(replay ?? mode)
         });
         if (game !== current || !videoFormat && current.videoNotice) {
           video.cancel();
@@ -37484,7 +37503,7 @@ function syncReplayFrame(g) {
   }
   const source2 = $("judgment"), target = shell.querySelector("#judgment");
   target.style.cssText = source2.style.cssText;
-  const hud = g.recordingLook?.hud, badge = hud?.judgments[g.liveJudgment];
+  const hud = g.recordingLook?.hud, badge = hud?.judgments?.[g.liveJudgment];
   if (hud) {
     if (badge && !hud.native) target.style.setProperty("--badge", `url("${skinSpriteURL(hud, badge)}")`);
     else target.style.removeProperty("--badge");
@@ -37559,8 +37578,9 @@ function processEvents(g, t, { background = false } = {}) {
   }
   if (events.length || heads.length) updateStageMissStreak(g, events, g.clock.now(), heads.find((grade) => hitGrades.has(grade)));
   if (g.replayDogHealth && events.length && g.clock.now() >= 0) {
+    const before = g.replayDogHealth.left;
     applySoloHealth(g.replayDogHealth, events);
-    if (g.replay?.failed) paintSoloLife(g.replayDogHealth);
+    if (g.replayDogHealth.left !== before) paintSoloLife(g.replayDogHealth);
   }
   if (events.length) {
     if (g.life && g.clock.now() >= 0) {
@@ -39492,7 +39512,7 @@ async function saveGroupRoundReplay(g, id, captured) {
   }
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=825");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=836");
   const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=834");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=825");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);

@@ -1,0 +1,300 @@
+/* One visual system for live play, watched replays and compositor mirrors.
+   Keep the playfield, custom HUD coordinates and skin-driven judgments intact. */
+#game#game {
+  --p835-base:#141920;
+  --p835-raised:#20272f;
+  --p835-deep:#0c1016;
+  --p835-edge:#66717c;
+  --p835-rule:#8c99a34d;
+  --p835-ink:#f6f2ec;
+  --p835-muted:#c6cbd0;
+  --p835-accent:#e8c69f;
+  --p835-hp-start:#62ae92;
+  --p835-hp-end:#ade2b9;
+}
+#game#game[data-replay][data-replay-palette=midnight] {
+  --p835-base:#151e30;--p835-raised:#22334a;--p835-edge:#62769b;--p835-accent:#b9d1ff;
+}
+#game#game[data-replay][data-replay-palette=noir] {
+  --p835-base:#181a1d;--p835-raised:#2b2e32;--p835-edge:#757981;--p835-accent:#e0e1e4;
+}
+
+/* A bigger 3D viewport, not a zoom: the renderer keeps the player's lens/width settings. */
+@media (min-width:1100px) and (min-height:570px) {
+  #game#game[data-aligned-dock][data-direction=perspective]:not([data-online],[data-replay],[data-group-board],[data-mobile-render]) > .game-layout {
+    --p835-perspective-lane:max(42.667rem,43vw);
+    --p835-perspective-side:clamp(10rem,15.625vw,18rem);
+    grid-template-columns:minmax(0,var(--p835-perspective-side)) minmax(0,var(--p835-perspective-lane)) minmax(0,var(--p835-perspective-side));
+  }
+}
+
+/* Separate controls and song capsule from the stage; no backdrop across the screen. */
+#game#game[data-aligned-dock]:not([hidden]) > :is(.game-top,.game-bottom) {
+  background:none;
+  border-color:transparent;
+  box-shadow:none;
+}
+#game#game:not([hidden]) > .game-top > .game-time,
+#game#game:not([hidden]) .custom-hud-layer .hud-widget > .game-time {
+  background-color:var(--p835-base);
+  background-image:linear-gradient(180deg,var(--p835-raised),var(--p835-base));
+  color:var(--p835-ink);
+  border:1px solid var(--p835-edge);
+  border-radius:.8rem;
+  padding-inline:clamp(.65rem,1.35vw,1.15rem);
+  box-shadow:0 .25rem .9rem #04070b70;
+}
+#game#game:not([hidden]) .game-top .game-time > #gameTitle {
+  color:var(--p835-ink);font-weight:770;
+  font-size:clamp(.92rem,1.45vw,1.22rem);letter-spacing:-.02em;
+}
+#game#game:not([hidden]) .game-top .game-time > #gameDifficulty,
+#game#game:not([hidden]) :is(.game-time,.hud-widget > .game-time) .game-time-row {
+  color:var(--p835-muted);
+}
+#game#game:not([hidden]) :is(.game-time,.hud-widget > .game-time) .progress {
+  background:var(--p835-deep);border:1px solid var(--p835-rule);
+}
+#game#game:not([hidden]) :is(.game-time,.hud-widget > .game-time) .progress i {
+  background:linear-gradient(90deg,#ac9479,var(--p835-accent));
+}
+#game#game:not([hidden]) > .game-bottom {
+  color:var(--p835-muted);font-size:.68rem;letter-spacing:.07em;
+}
+#game#game:not([hidden]) .game-top :is(#backToSongs,#pause):not([hidden]) {
+  color:var(--p835-ink);background:var(--p835-base);border-color:var(--p835-edge);
+  box-shadow:0 .22rem .7rem #04070b70;
+}
+#game#game:not([hidden]) .game-top :is(#backToSongs,#pause):is(:hover,:focus-visible) {
+  border-color:var(--p835-accent);outline-color:var(--p835-accent);
+}
+
+/* Performance card leaves the identities, counts and selected artwork on their existing elements. */
+#game#game:not([hidden]) .game-layout > :is(.game-side:not(.rightside),#opponentStage) {
+  background-color:var(--p835-base);
+  background-image:linear-gradient(152deg,var(--p835-raised),var(--p835-base) 53%,var(--p835-deep));
+  border:1px solid var(--p835-edge);border-radius:.9rem;
+  box-shadow:0 .45rem 1.15rem #04070b64;
+}
+#game#game:not([hidden]) .custom-hud-layer .hud-widget:has(>small,>#judges) {
+  background:var(--p835-base);border-color:var(--p835-edge);border-radius:.75rem;
+}
+#game#game:not([hidden]) .game-side #performanceLabel {
+  color:var(--p835-accent);letter-spacing:.125em;font-weight:840;
+  padding-block-end:.34rem;border-block-end:1px solid var(--p835-rule);
+}
+#game#game:not([hidden]) :is(.game-side,.hud-widget) > small,
+#game#game:not([hidden]) .replay-live-combo > small,
+#game#game:not([hidden]) .opponent-stat-label {
+  color:var(--p835-muted);font-weight:690;
+}
+#game#game:not([hidden]) :is(#accuracy,#maxCombo,#replayLiveComboValue) {
+  color:var(--p835-ink);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.035em;
+}
+#game#game:not(.themed):not([hidden]) #score {
+  color:var(--p835-ink);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.035em;
+}
+#game#game:not([hidden]) :is(#judges,.replay-live-combo) {border-color:var(--p835-rule);}
+#game#game:not([hidden]) #judges .judge-row {border-color:var(--p835-rule);}
+#game#game:not([hidden]) #judges .judge-row > :last-child {color:var(--p835-ink);font-variant-numeric:tabular-nums;}
+
+/* Full-height performance column on roomy vertical layouts, consistent with replays. */
+@media (min-width:1200px) and (min-height:720px) {
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden]) > .game-layout > .game-side:not(.rightside) {
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    align-self:stretch;
+    min-block-size:0;
+    max-block-size:none;
+    padding:clamp(.85rem,1.3vw,1.4rem);
+  }
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden]) .game-side:not(.rightside) > small {
+    margin-block-start:clamp(.5rem,1.5dvh,1.2rem);
+  }
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden]) .game-side:not(.rightside) > :is(#score,#accuracy,#maxCombo) {
+    font-size:clamp(1.35rem,2.4vw,2.35rem);
+  }
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden]) .game-side:not(.rightside) > #judges {
+    margin-block-start:clamp(.75rem,2.1dvh,1.6rem);
+    padding-block-start:.45rem;
+    font-size:clamp(.72rem,.9vw,.9rem);
+  }
+  #game#game[data-aligned-dock]:not([data-online],[data-group-board],[data-replay],[data-scroll-axis=horizontal],[data-mobile-render],[hidden]) .game-side:not(.rightside) #judges > .judge-row {
+    padding-block:clamp(.25rem,.66dvh,.58rem);
+  }
+}
+
+/* HP has the same presentation in the live DOM and the rendered frame. */
+#game#game > #soloLifeHud:not([hidden]) {
+  display:grid!important;
+  background-color:var(--p835-base);
+  background-image:linear-gradient(150deg,var(--p835-raised),var(--p835-base));
+  border:1px solid var(--p835-edge);border-image:none;border-radius:.75rem;
+  padding-inline:clamp(.45rem,1vw,.9rem);
+  color:var(--p835-ink);filter:none;box-shadow:0 .25rem .8rem #04070b70;
+  --hp-fill:linear-gradient(90deg,var(--p835-hp-start),var(--p835-hp-end));
+}
+#game#game > #soloLifeHud[data-low] {
+  --p835-hp-start:#b74659;--p835-hp-end:#ff9b9a;border-color:#d67b82;
+}
+#game#game > #soloLifeHud .solo-hp-label {color:var(--p835-muted);letter-spacing:.1em;}
+#game#game > #soloLifeHud progress {background:var(--p835-deep);border-color:var(--p835-rule);box-shadow:none;}
+#game#game > #soloLifeHud progress::-webkit-progress-bar {background:var(--p835-deep);}
+
+/* Match stats need predictable dimensions across seat counts and screen sizes. */
+#game#game[data-group-board] .wb-group-track-head {
+  color:var(--p835-ink);
+  background-color:var(--p835-base);
+  background-image:linear-gradient(157deg,var(--p835-raised),var(--p835-base));
+  border-color:var(--p835-edge);
+  border-radius:.6rem .6rem 0 0;
+}
+#game#game[data-group-board] .wb-group-rail[data-group-local=true] .wb-group-track-head {
+  background-color:var(--p835-base);
+  background-image:linear-gradient(157deg,var(--p835-raised),var(--p835-base));
+  border-color:var(--p835-accent);
+}
+#game#game[data-group-board] .wb-group-seat {color:var(--p835-accent);font-weight:820;}
+#game#game[data-group-board] .wb-group-stat small {color:var(--p835-muted);}
+#game#game[data-group-board] .wb-group-stat strong {color:var(--p835-ink);}
+#game#game[data-group-board] .wb-group-stat + .wb-group-stat {
+  border-inline-start:1px solid var(--p835-rule);padding-inline-start:clamp(.15rem,.38vw,.35rem);
+}
+@media (max-width:620px), (max-height:520px) {
+  #game#game:not([hidden]) .game-top .game-time > #gameTitle {font-size:clamp(.79rem,2.4vw,.97rem);}
+  #game#game[data-group-board] .wb-group-stat + .wb-group-stat {border:0;padding-inline-start:0;}
+}
+@media (forced-colors:active) {
+  #game#game > #soloLifeHud:not([hidden]) {background:Canvas;color:CanvasText;border-color:CanvasText;}
+}
+/* Playback controls only; game settings, room lobby, and results use their own surfaces. */
+#modal:has(> #modalContent :is(.pause-window-title,#keepGroupPlaying)) {
+  --pause-ink:#f4efe9;
+  --pause-muted:#b8afa8;
+  --pause-edge:#4d4641;
+  --pause-accent:#e8bc91;
+  box-sizing:border-box;
+  width:min(28rem, calc(100vw - 1.5rem));
+  max-width:calc(100vw - 1.5rem);
+  max-height:calc(100dvh - 1.5rem);
+  padding:0;
+  overflow:auto;
+  color:var(--pause-ink);
+  background:linear-gradient(150deg,#242220 0%,#181716 48%,#151413 100%);
+  border:1px solid var(--pause-edge);
+  border-radius:1rem;
+  box-shadow:0 12px 40px #0008, inset 0 1px #fff1;
+}
+#modal:has(> #modalContent :is(.pause-window-title,#keepGroupPlaying))::backdrop {
+  background:#080808a6;
+  backdrop-filter:none;
+}
+#modal:has(> #modalContent :is(.pause-window-title,#keepGroupPlaying)) > #modalContent {
+  padding:clamp(.9rem,3vw,1.35rem);
+}
+#modal #modalContent > .pause-window-title {
+  padding-block:0 .7rem;
+  margin:0;
+  border-bottom:1px solid #fff2;
+}
+#modal #modalContent > .pause-window-title::before { content:none; }
+#modal #modalContent > .pause-window-title .eyebrow {
+  display:block;
+  color:var(--pause-accent);
+  letter-spacing:.14em;
+  font-size:.66rem;
+}
+#modal #modalContent > .pause-window-title h2,
+#modal #modalContent:has(#keepGroupPlaying) > h2 {
+  margin:.25rem 0 0;
+  padding-inline-end:2.6rem;
+  font-size:clamp(1.45rem,4vw,1.9rem);
+  line-height:1.13;
+  letter-spacing:-.03em;
+}
+#modal #modalContent > [data-pause-drag]:focus-visible {
+  outline:2px solid var(--pause-accent);
+  outline-offset:3px;
+  border-radius:.3rem;
+}
+#modal:has(> #modalContent :is(.pause-window-title,#keepGroupPlaying)) .pause-window-hint {
+  color:var(--pause-muted);
+  font-size:.65rem;
+}
+#modal #modalContent:has(> :is(.pause-window-title,h2) ~ .modal-actions > :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) > p {
+  margin:.7rem 0 0;
+  color:var(--pause-muted);
+  font-size:.85rem;
+  line-height:1.4;
+}
+#modal #modalContent > :is(#pauseVideoNotice,#pauseSkinNotice):not([hidden]) {
+  padding:.55rem .65rem;
+  border-left:2px solid var(--pause-accent);
+  border-radius:.15rem;
+  background:#ffffff0b;
+}
+#modal #modalContent > .pause-difficulty {
+  margin:.75rem 0 0;
+  min-width:0;
+  padding:.55rem .65rem;
+  gap:.35rem .65rem;
+  border:1px solid var(--pause-edge);
+  border-radius:.55rem;
+  background:#100f0e70;
+}
+#modal #modalContent > .pause-difficulty :is(label,small) { color:var(--pause-muted); }
+#modal #modalContent #pauseDifficulty {
+  min-height:2.35rem;
+  border:1px solid var(--pause-edge);
+  border-radius:.45rem;
+  background:#25221f;
+  color:var(--pause-ink);
+}
+#modal #modalContent > .modal-actions:has(> :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.4rem;
+  margin:.85rem 0 0;
+}
+#modal #modalContent > .modal-actions > :is(#resume,#backToOnlineMatch,#keepGroupPlaying) {
+  grid-column:1/-1;
+  min-height:2.75rem;
+  padding:.55rem .8rem;
+  border:1px solid #e8bc91;
+  border-radius:.55rem;
+  background:#e4b587;
+  color:#22170d;
+  letter-spacing:.055em;
+  font-size:.83rem;
+}
+#modal #modalContent > .modal-actions:has(> :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) > .secondary {
+  min-height:2.65rem;
+  padding:.45rem .55rem;
+  background:#262321;
+  color:var(--pause-ink);
+  border:1px solid var(--pause-edge);
+  border-radius:.55rem;
+  font-size:.8rem;
+  line-height:1.2;
+}
+#modal #modalContent > .modal-actions > :is(#quit,#quitGroupTest) {
+  grid-column:1/-1;
+  color:#dec0b3;
+}
+#modal #modalContent > .modal-actions > :is(#resume,#backToOnlineMatch,#keepGroupPlaying,.secondary):focus-visible,
+#modal #modalContent #pauseDifficulty:focus-visible {
+  outline:2px solid var(--pause-accent);
+  outline-offset:2px;
+}
+#modal #modalContent > .modal-actions:has(> :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) > button:hover {
+  filter:brightness(1.12);
+}
+@media(min-width:660px) and (max-height:490px) {
+  #modal:has(> #modalContent :is(.pause-window-title,#keepGroupPlaying)) > #modalContent {padding:.78rem .95rem;}
+  #modal #modalContent > .pause-window-title {padding-bottom:.42rem;}
+  #modal #modalContent > .pause-difficulty {padding:.35rem .55rem;}
+  #modal #modalContent > .modal-actions:has(> :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) {margin-top:.55rem;}
+  #modal #modalContent > .modal-actions > :is(#resume,#backToOnlineMatch,#keepGroupPlaying),
+  #modal #modalContent > .modal-actions:has(> :is(#resume,#backToOnlineMatch,#keepGroupPlaying)) > .secondary {min-height:2.35rem;}
+}

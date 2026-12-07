@@ -226,3 +226,111 @@ test("no joke badge for a good last place, a low-score tie or penalties alone",(
  assert.equal(roundScoreboard([a,resultRow(1,630000,92)]).players[1].playful,false);
  assert.equal(roundScoreboard([a,resultRow(1,800000,65)]).players[1].playful,false);
 });
+
+test("host can grant a co-host operational controls without transferring ownership",()=>{
+ const {players:p,advance,starts}=seed();
+ assert.equal(p[0].manage("grant-cohost",1),true);
+ advance(100);
+ assert.ok(p.every(c=>c.getState().hostSeat===0));
+ assert.ok(p.every(c=>c.getState().members[1].coHost));
+ assert.equal(p[1].getState().members[1].canPickSong,true);
+ assert.equal(p[1].manage("transfer",2),false);
+ assert.equal(p[1].manage("grant-cohost",2),false);
+ assert.equal(p[1].manage("kick",0),false);
+ assert.equal(p[1].manage("kick",3),false);
+ // The transport identifies the sender. UI restrictions are not the authority.
+ for(const [action,target] of [["transfer",2],["grant-cohost",2],["revoke-cohost",1],["kick",0],["kick",3]]){
+   p[0].receive(1,{protocol:"wuffbeat-group-1",op:"manage",action,target,id:roster[target].id});
+ }
+ assert.equal(p[0].getState().members.length,4);
+ assert.equal(p[0].getState().hostSeat,0);
+ assert.equal(p[0].getState().members[1].coHost,true);
+ assert.equal(p[0].getState().members[2].coHost,false);
+ assert.equal(p[0].chooseTrack("test"),true);
+ advance(100);
+ assert.equal(p[1].editQueue("remove","test"),true);
+ advance(100);
+ assert.equal(p[0].getState().track,null);
+ assert.equal(p[1].changeMode("coop"),true);
+ advance(100);
+ assert.equal(p[0].getState().mode,"coop");
+ p.slice(0,3).forEach(c=>assert.ok(c.setCampaignAccess(["test"])));
+ advance(100);
+ assert.equal(p[1].chooseTrack("test"),true);
+ advance(100);
+ assert.equal(p[0].getState().track,null,"the other player has not selected a profile");
+ assert.ok(p[3].setCampaignAccess(["test"]));
+ advance(100);
+ assert.ok(p[1].chooseTrack("test"));
+ advance(100);
+ assert.equal(p[0].getState().track,"test");
+ assert.equal(p[1].startRound(),false);
+ p.forEach(c=>assert.ok(c.setReady("normal",true)));
+ advance(100);
+ assert.equal(p[2].startRound(),false);
+ assert.equal(p[1].startRound(),true);
+ advance(800);
+ assert.ok(starts.length===4&&starts.every(event=>event.mode==="coop"));
+ p.forEach(c=>c.close());
+});
+
+test("host revoke takes effect on old snapshots and preserves independently granted song access",()=>{
+ const {players:p,advance}=seed([0,24,49]);
+ assert.ok(p[0].manage("grant",1));
+ assert.ok(p[0].manage("grant-cohost",1));
+ advance(100);
+ assert.ok(p[0].manage("revoke-cohost",1));
+ // The co-host still has its previous view; the creator rejects the now-unauthorized command.
+ assert.ok(p[1].changeMode("coop"));
+ assert.ok(p[0].chooseTrack("test"));
+ advance(100);
+ assert.equal(p[0].getState().mode,"ffa");
+ assert.equal(p[1].getState().members[1].coHost,false);
+ assert.equal(p[1].getState().members[1].canPickSong,true);
+ assert.equal(p[1].changeMode("coop"),false);
+ assert.ok(p[1].editQueue("remove","test"));
+ advance(100);
+ assert.equal(p[0].getState().track,"test", "song-only access cannot remove another player's song");
+ assert.ok(p[0].manage("revoke",1));
+ advance(100);
+ assert.equal(p[1].getState().members[1].canPickSong,false);
+ p.forEach(c=>c.close());
+});
+
+test("host transfer clears co-host grants and only the active host can issue new ones",()=>{
+ const {players:p,advance}=seed();
+ p[0].manage("grant-cohost",1);
+ p[0].manage("grant-cohost",3);
+ advance(100);
+ assert.ok(p[0].manage("transfer",2));
+ advance(100);
+ assert.ok(p.every(c=>c.getState().hostSeat===2&&!c.getState().members.some(m=>m.coHost)));
+ assert.equal(p[0].manage("grant-cohost",1),false);
+ assert.equal(p[1].changeMode("coop"),false);
+ assert.ok(p[2].manage("grant-cohost",1));
+ advance(100);
+ assert.equal(p[0].getState().members[1].coHost,true);
+ assert.equal(p[0].getState().hostSeat,2);
+ p[0].peerState(2,"closed");
+ assert.equal(p[0].getState().hostSeat,0);
+ assert.equal(p[0].getState().members[1].coHost,false);
+ p.forEach(c=>c.close());
+});
+
+test("co-host grant does not survive connection close or a replaced roster identity",()=>{
+ const {players:p,advance}=seed([0,24,49]);
+ p[0].manage("grant-cohost",1);
+ advance(100);
+ p[0].peerState(1,"closed");
+ p[0].peerState(1,"open");
+ assert.equal(p[0].getState().members[1].coHost,false);
+ assert.ok(p[0].manage("grant-cohost",1));
+ assert.ok(p[0].roster([roster[0],{...roster[1],id:"replacement"},roster[2]]));
+ p[0].peerState(1,"open");
+ p[0].receive(1,{protocol:"wuffbeat-group-1",op:"mode",value:"coop"});
+ assert.equal(p[0].getState().mode,"ffa");
+ p[0].receive(1,{protocol:"wuffbeat-group-1",op:"manage",action:"grant-cohost",target:2,id:roster[2].id});
+ assert.equal(p[0].getState().members[2].coHost,false);
+ assert.equal(p[0].getState().members[1].coHost,false);
+ p.forEach(c=>c.close());
+});
