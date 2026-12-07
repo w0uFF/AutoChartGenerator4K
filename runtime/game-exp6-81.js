@@ -21677,6 +21677,14 @@ function highwayZoomRect(box, direction, camera, zoom, viewportWidth, keepLength
 function mountPlayfieldPosition({ stage, slot, space, root }) {
   let value = CENTER_PLAYFIELD, zoom = 100, camera = null, keepLength = false, referenceWidth;
   const geometryKeys = ["left", "top", "width", "height"];
+  const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
+  let panelShift=0;
+  const dockPanel=(shift=0)=>{
+    if(panelShift===shift)return;
+    panelShift=shift;
+    if(shift)root.style.setProperty("--performance-dock-x",shift+"px");
+    else root.style.removeProperty("--performance-dock-x");
+  };
   const currentRects = () => {
     const rect2 = slot.getBoundingClientRect(), zone = space.getBoundingClientRect();
     const viewWidth = document.documentElement.clientWidth;
@@ -21699,24 +21707,27 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
     stage.toggleAttribute("data-local-highway-zoom", groupBoard && zooming);
     if (!placed) for (const axis of ["x", "y"]) root.style.removeProperty("--hallway-shift-" + axis);
     referenceWidth=undefined;
-    if (!placed && !zooming) return;
+    if(groupBoard){dockPanel();if(!zooming)return;}
     const { rect: rect2, bounds } = currentRects();
-    if (rect2.width <= 0 || rect2.height <= 0) return;
+    if (rect2.width <= 0 || rect2.height <= 0) {dockPanel();return;}
     const placement = placed ? playfieldPlacement(rect2, bounds, value) : {left:0,top:0,width:rect2.width,height:rect2.height};
     if (zooming && keepLength && !groupBoard && root.dataset.direction==="perspective") referenceWidth=placement.width;
     let position = zooming ? highwayZoomRect(placement, root.dataset.direction, camera, zoom, document.documentElement.clientWidth, keepLength && !groupBoard) : placement;
     if (!groupBoard) {
-      const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
       const panel=performancePanel?.getBoundingClientRect();
       const stageTop=rect2.top+position.top, stageBottom=stageTop+position.height;
-      const panelAtLeft=panel?.width>0&&panel.height>0&&panel.bottom>stageTop&&panel.top<stageBottom&&panel.right<rect2.left+rect2.width/2;
+      const dockable=!root.matches("[data-replay],[data-online],[data-scroll-axis=horizontal]");
+      const panelRight=panel?.right-(dockable?panelShift:0);
+      const panelAtLeft=panel?.width>0&&panel.height>0&&panel.bottom>stageTop&&panel.top<stageBottom&&panelRight<rect2.left+rect2.width/2;
       const viewport=document.documentElement.clientWidth;
-      const left=Math.max(position.left,6-rect2.left,panelAtLeft?panel.right+10-rect2.left:-Infinity);
+      const left=Math.max(position.left,6-rect2.left,panelAtLeft?panelRight+10-rect2.left:-Infinity);
       const right=Math.min(position.left+position.width,viewport-6-rect2.left);
       if(right-left>24&&(left>position.left||right<position.left+position.width)) {
         const center=position.left+position.width/2, symmetric=2*Math.min(center-left,right-center);
         position=symmetric>24?{...position,left:center-symmetric/2,width:symmetric}:{...position,left,width:right-left};
       }
+      dockPanel(dockable&&panelAtLeft?Math.max(0,rect2.left+position.left-panelRight-10):0);
+      if(!placed&&!zooming&&position.left===0&&position.width===rect2.width)return;
     }
     for (const [key, pixels] of Object.entries(position)) {
       if (groupBoard) stage.style.setProperty("--highway-zoom-" + key, pixels + "px");
@@ -21730,7 +21741,6 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
   const observer = new ResizeObserver(update);
   observer.observe(slot);
   observer.observe(space);
-  const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
   if(performancePanel)observer.observe(performancePanel);
   window.addEventListener("resize", update);
   return {
@@ -33938,6 +33948,12 @@ function repaintPausedHighway(g) {
     g.group?.board?.draw(t,stamp);
   });
 }
+window.addEventListener("resize",()=>{
+  const g=game;
+  if(!g||!g.paused||g.ended)return;
+  g.group?.board?.refresh();
+  repaintPausedHighway(g);
+});
 function previewSoloHighwayZoom(value) {
   const g=game;
   if (!g || g.ended || g.replay || gameUsesMultiplayerHud(g) || g.editorPreview || g.previewSoloHighwayZoom===value) return;
@@ -35213,7 +35229,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=865", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=866", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
