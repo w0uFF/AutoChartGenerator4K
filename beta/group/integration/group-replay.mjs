@@ -29,7 +29,7 @@ export function createGroupReplayCapture(roster, seat) {
   };
 }
 
-export function createGroupReplayPlayer(group, validateStage, charts, ownDifficulty) {
+export function createGroupReplayPlayer(group, validateStage, charts, ownDifficulty, { allowMissingPeers = false } = {}) {
   if (!group || !["ffa", "coop"].includes(group.mode) || !Array.isArray(group.roster) ||
       group.roster.length < 1 || group.roster.length > 4) return null;
   const seen = new Set(), timelines = [];
@@ -42,6 +42,10 @@ export function createGroupReplayPlayer(group, validateStage, charts, ownDifficu
     roster.push({ seat: row.seat, name: row.name, difficulty: row.difficulty });
     if (row.seat === group.seat) {
       if (row.difficulty !== ownDifficulty || row.frames != null) return null;
+      continue;
+    }
+    if (allowMissingPeers && (row.frames == null || Array.isArray(row.frames) && row.frames.length === 0)) {
+      roster[roster.length - 1].replayUnavailable = true;
       continue;
     }
     if (!Array.isArray(row.frames) || !row.frames.length || row.frames.length > MAX_FRAMES) return null;

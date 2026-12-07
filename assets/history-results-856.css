@@ -1,0 +1,13 @@
+#scoreView .run-history-metrics-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:.22rem .48rem;min-width:0}
+#scoreView .run-history-metrics-wrap .run-history-stats{flex:1 1 11rem}
+#scoreView button.run-history-results{
+ display:inline-flex;align-items:center;justify-content:center;gap:.28rem;
+ flex:0 0 auto;min-height:32px;width:auto;padding:.22rem .28rem;
+ border:0;background:none;box-shadow:none;
+ color:var(--text,#f0e2d2);font:inherit;font-size:.74rem;font-weight:650;white-space:nowrap;cursor:pointer
+}
+#scoreView button.run-history-results:hover span{text-decoration:underline;text-underline-offset:.18em}
+#scoreView button.run-history-results:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+#scoreView button.run-history-results svg{flex:none}
+#modal .history-results #historyResultNote:not(:empty){margin:.7rem 0;color:var(--muted)}
+#modal .history-results #historyResultPlayers[hidden]{display:none}

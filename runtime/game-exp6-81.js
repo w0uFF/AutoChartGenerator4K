@@ -1,7 +1,8 @@
 import { highwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=855";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
-import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=848";
+import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=856";
+import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=856";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
@@ -5476,7 +5477,9 @@ function mountLiveDock(root, stage, camera = () => null) {
       }
     }
     if (!root.hasAttribute("data-aligned-dock")) return;
-    const panel2 = dock.getBoundingClientRect(), field = stage.getBoundingClientRect();
+    const focusedStage=root.hasAttribute("data-replay-focus-peer")
+      ?root.querySelector('.wb-group-rail[data-group-local="true"] .wb-group-canvas')??stage:stage;
+    const panel2 = dock.getBoundingClientRect(), field = focusedStage.getBoundingClientRect();
     if (!panel2.width || !field.width) return;
     const placement = liveDockPlacement(panel2.width, field.left - panel2.left, field.width);
     if (root.hasAttribute("data-replay")) Object.assign(placement, replayProgressPlacement(panel2.width, placement.axis, placement.span));
@@ -24834,7 +24837,7 @@ function paintGradeLetter(element, fallback, rank, className) {
 }
 
 function historyRunRank(run) {
-  return run.mode === "multiplayer" ? songRank(run.accuracy) : soloScoreRank(run.score);
+  return run.mode === "multiplayer" || run.rivals ? songRank(run.accuracy) : soloScoreRank(run.score);
 }
 var difficultyOrder = ["easy", "normal", "hard", "expert"];
 function bestRankedResult(rows) {
@@ -25173,23 +25176,34 @@ function planCampaignBackupImport(store2, text3) {
 }
 
 // src/campaign-profile-page.js
+const CAMPAIGN_WIZARD_COPY = Object.freeze({
+  profiles:["CAMPAIGN · STEP 1 OF 2","Choose a saved profile, create one, or import a backup. Next, pick how you want to play."],
+  new:["CAMPAIGN · NEW PROFILE","Choose a name to save your progress under."],
+  "new-dog":["CAMPAIGN · COMPANION","Choose the Stage Dog who’ll join this profile’s Campaign runs."],
+  rename:["CAMPAIGN · MANAGE SAVES","Rename this profile without changing its progress."],
+  remove:["CAMPAIGN · MANAGE SAVES","Review the selected profile before deleting it."],
+  "campaign-modes":["CAMPAIGN · STEP 2 OF 2","Choose Collections or challenge the Stage Dogs in Rivals."],
+  "campaign-rivals-difficulty":["CAMPAIGN · RIVALS","Choose a difficulty for this run of Rivals."],
+  "campaign-rivals":["CAMPAIGN · RIVALS","Choose an unlocked duel to play."]
+});
+function updateCampaignWizardCopy(step) {
+  const [kicker,caption]=CAMPAIGN_WIZARD_COPY[step]??CAMPAIGN_WIZARD_COPY.profiles;
+  set("campaignWizardKicker",kicker);
+  set("campaignWizardCaption",caption);
+}
 function mountCampaignProfilePage(container, { read, load, create, rename, chooseCompanion, remove, back, exportBackup, importBackup, resetCampaign }) {
   const page = document.createElement("section");
-  page.id = "campaignProfilesView";
+  page.id = "campaignProfileStep";
   page.className = "campaign-profiles";
   page.hidden = true;
-  page.setAttribute("aria-labelledby", "campaignProfileTitle");
+  page.setAttribute("aria-labelledby", "campaignSaveListTitle");
   page.innerHTML = `
   <div id="campaignProfileChoices">
-  <div class="campaign-hub-heading"><span class="eyebrow">CAMPAIGN · PROFILE</span>
-   <h1 id="campaignProfileTitle" tabindex="-1">Choose a profile</h1>
-   <p>Continue your campaign or start a new one.</p>
-  </div>
+  <div class="campaign-profile-panel-heading"><h2 id="campaignSaveListTitle">Saved profiles</h2></div>
   <ul id="campaignSaveList" class="campaign-profile-list" aria-label="Campaign profiles"></ul>
   <p id="campaignEmptyProfiles" class="campaign-profile-empty" hidden>No profiles yet. Create one to play the first stage.</p>
   <p id="campaignProfileStatus" role="status"></p>
   <div class="campaign-hub-actions">
-   <button id="leaveCampaignProfiles" class="secondary" type="button"></button>
    <button type="button" class="secondary" id="campaignBackupImport">Import backup</button>
    <button type="button" class="secondary" id="campaignManageProfiles" aria-expanded="false" aria-controls="campaignBackupPanel">Manage saves</button>
   </div>
@@ -25217,7 +25231,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   </div>
   <div id="campaignProfileAction" class="campaign-profile-edit" hidden></div>`;
   container.prepend(page);
-  const el = (id) => page.querySelector("#" + id);
+  const el = (id) => page.querySelector("#" + id) ?? container.closest("#campaignProfilesView").querySelector("#" + id);
   el("leaveCampaignProfiles").onclick = back;
   const list2 = el("campaignSaveList"), action = el("campaignProfileAction"), choices=el("campaignProfileChoices");
   let mode = "default", returnFocus = null, rows, importing = false, draftNickname = "", managing=false;
@@ -25228,7 +25242,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     el("campaignManageProfiles").textContent=managing?"Done managing":"Manage saves";
   }
   el("campaignManageProfiles").onclick=()=>{if(mode==="hard-reset")cancelReset();managing=!managing;paintManage();};
-  function showForm(on){choices.hidden=on;action.hidden=!on;page.setAttribute("aria-labelledby",on?"campaignProfileActionTitle":"campaignProfileTitle");}
+  function showForm(on){choices.hidden=on;action.hidden=!on;page.setAttribute("aria-labelledby",on?"campaignProfileActionTitle":"campaignSaveListTitle");updateCampaignWizardCopy(on?mode:"profiles");}
   const backupInput = el("campaignBackupFile");
   const backupStatus = (text3) => {
     el("campaignBackupStatus").textContent = text3;
@@ -28119,14 +28133,6 @@ function recoverHistoryStats(run, chart, events = run?.events) {
     return null;
   }
 }
-function historyTimingLabel(value, locale) {
-  if (!Number.isFinite(value)) return { value: "\u2014", direction: "No timed hits" };
-  const rounded = Math.round(Math.abs(value) * 10) / 10;
-  if (!rounded) return { value: "0 ms", direction: "On time" };
-  const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rounded);
-  return { value: (value < 0 ? "\u2212" : "+") + formatted + " ms", direction: value < 0 ? "Early" : "Late" };
-}
-
 // src/run-history.js
 var RUN_HISTORY_KEY = "pulse-four-run-history-v1:" + new URL("../", import.meta.url).pathname;
 const RUN_HISTORY_CLEARED_KEY = RUN_HISTORY_KEY + ":cleared-at";
@@ -28188,7 +28194,6 @@ function loadRunSummaryArchive() {
   })().catch(() => { runSummaryLoad = null; });
 }
 
-var historyDetailsId = 0;
 var historyDetailsState = /* @__PURE__ */ new WeakMap();
 var trim = (v, n) => typeof v === "string" ? v.slice(0, n).trim() : "";
 var label = (s2) => s2 ? s2[0].toUpperCase() + s2.slice(1) : "\u2014";
@@ -28206,7 +28211,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const roomMetadata = mode === "multiplayer" && ["ffa", "coop"].includes(raw.roomMode) &&
     Number.isInteger(raw.playerCount) && raw.playerCount >= 1 && raw.playerCount <= 4 ?
-    { roomMode: raw.roomMode, playerCount: raw.playerCount } : {};
+    { roomMode: raw.roomMode, playerCount: raw.playerCount, ...(raw.practice===true&&{practice:true}) } : {};
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
   const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
   const healthProfile = soloHealthProfile(raw.settings?.healthProfile);
@@ -28220,6 +28225,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const appearance = legacy ? null : normalizeReplayAppearance(raw.appearance);
   const stageCompanion = legacy ? null : normalizeReplayCompanion(raw.stageCompanion);
   const stats = normalizeHistoryStats(raw.stats ?? raw);
+  const savedResults = legacy ? null : normalizeHistoryResult(raw.savedResults);
   const id = trim(raw.historyId ?? raw.runId ?? raw.id, 128) || (legacy ? `old|${trackId}|${difficulty}|${date}|${score}|${accuracy}` : makeId());
   return {
     id,
@@ -28229,6 +28235,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     ...trim(raw.difficultyLabel, 100) ? { difficultyLabel: trim(raw.difficultyLabel, 100) } : {},
     mode,
     ...roomMetadata,
+    ...(mode==="campaign"&&raw.rivals===true ? {rivals:true} : {}),
     ...raw.failed === true ? { failed: true, ...(Number.isFinite(raw.endAt) && raw.endAt >= 0 && raw.endAt <= 10800 ? {endAt:raw.endAt} : {}) } : {},
     date,
     nickname: normalizeNickname(raw.nickname),
@@ -28244,7 +28251,9 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     useRecordedAdvance: raw.useRecordedAdvance === true,
     ...appearance ? { appearance } : {},
     ...stageCompanion ? { stageCompanion } : {},
-    ...stats ? { stats } : {}
+    ...stats ? { stats } : {},
+    ...raw.historyComboUnavailable===true || !Number.isFinite(raw.maxCombo) ? { historyComboUnavailable:true } : {},
+    ...savedResults ? { savedResults } : {}
   };
 }
 function fromStore(storage) {
@@ -28265,7 +28274,12 @@ function readRunHistory(legacy = [], { storage } = {}) {
   const saved = sorted(storage ? localRows : [...localRows, ...runSummaryArchive.values()]);
   const seenIds = /* @__PURE__ */ new Map(), seenScores = /* @__PURE__ */ new Map(), entries2 = [];
   for (const r of saved) {
-    if (!afterHistoryCutoff(r,cutoff) || seenIds.has(r.id)) continue;
+    if (!afterHistoryCutoff(r,cutoff)) continue;
+    const existing = seenIds.get(r.id);
+    if (existing) {
+      if (!existing.savedResults && r.savedResults) existing.savedResults = r.savedResults;
+      continue;
+    }
     seenIds.set(r.id, r);
     seenScores.set(signature(r), r);
     entries2.push(r);
@@ -28296,7 +28310,7 @@ function saveRun(raw, { storage } = {}) {
   if (!run) throw Error("Run summary is incomplete.");
   const unique = new Map(),cutoff=historyCutoff(storage);
   for (const row of [run, ...sessionFallback, ...fromStore(storage)]) if (afterHistoryCutoff(row,cutoff)&&!unique.has(row.id)) unique.set(row.id, row);
-  const rows = sorted([...unique.values()]).slice(0, MAX_RUNS);
+  const rows = sorted([...unique.values()]).slice(0, MAX_RUNS).map(({savedResults,...summary})=>summary);
   if (!storage) void storeRunSummaries([run]).catch(() => {});
   let payload = JSON.stringify(rows);
   while (payload.length > MAX_CHARS && dropOldestReplay(rows)) payload = JSON.stringify(rows);
@@ -28319,7 +28333,7 @@ function saveRun(raw, { storage } = {}) {
     return { run: rows.find((r) => r.id === run.id) ?? run, stored: false, replayStored: false };
   }
 }
-function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch, onExport, onDownload, hasVideo = () => false, hasReplay: hasStoredReplay = (run) => Array.isArray(run.events), canWatch = () => true, canExport = () => true, renderCover, loadStats } = {}) {
+function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch, onExport, onDownload, hasVideo = () => false, hasReplay: hasStoredReplay = (run) => Array.isArray(run.events), canWatch = () => true, canExport = () => true, renderCover, onResults } = {}) {
   const doc = host.ownerDocument ?? document;
   const el = (tag2, cls, text3) => {
     const e = doc.createElement(tag2);
@@ -28328,7 +28342,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
     return e;
   };
   const state2 = historyDetailsState.get(host) ?? {
-    opened: new Set(), cached: new Map(), page: 1, advanced: false,
+    page: 1, advanced: false,
     filters: { query: "", difficulty: "", mode: "", grade: "", replay: "", result: "", range: "", order: "newest" }
   };
   historyDetailsState.set(host, state2);
@@ -28468,7 +28482,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       if (rank) meta.append(rank);
       meta.append(badge);
       if (run.failed) meta.append(el("span", "run-history-failed", "Out of HP"));
-      if (run.mode) meta.append(el("span", "run-history-mode", run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? run.roomMode ? (run.roomMode === "coop" ? "Co-op" : "FFA") + " (" + run.playerCount + " Players)" : "Multiplayer \xB7 1v1" : "Campaign"));
+      if (run.mode) meta.append(el("span", "run-history-mode", run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? run.roomMode ? (run.roomMode === "coop" ? "Co-op" : run.practice ? "Bot Practice" : "FFA") + " (" + run.playerCount + " Players)" : "Multiplayer \xB7 1v1" : run.rivals ? "Rivals" : "Campaign"));
       const credits = el("div", "run-history-credits");
       const player = el("span", "run-history-player", playerName(run.nickname));
       const playedBy = el("span", "run-history-played-by", "Played by ");
@@ -28481,7 +28495,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       detail.append(titleRow, meta, credits);
       identity.append(cover, detail);
       const stats = el("dl", "run-history-stats");
-      for (const [name, value] of [["Score", fmtNumber.format(run.score)], ["Accuracy", run.accuracy.toFixed(2) + "%"], ["Combo", fmtNumber.format(run.maxCombo)]]) {
+      for (const [name, value] of [["Score", fmtNumber.format(run.score)], ["Accuracy", run.accuracy.toFixed(2) + "%"], ["Combo", run.historyComboUnavailable ? "—" : fmtNumber.format(run.maxCombo)]]) {
         const metric = el("div", "run-history-metric");
         metric.append(el("dt", "", name), el("dd", "", value));
         stats.append(metric);
@@ -28514,80 +28528,21 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
         action.title = reason;
       }
       if (available2) action.addEventListener("click", () => onWatch(run));
-      const more = el("button", "run-history-more run-history-stats-toggle");
-      more.type = "button";
-      more.setAttribute("aria-label", "More stats");
-      more.title = "More stats";
-      more.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 19.5h17M6.5 16v-4m5.5 4V8m5.5 8V4"/></svg>';
-      const panel2 = el("section", "run-history-more-panel");
-      panel2.id = "runHistoryDetails" + ++historyDetailsId;
-      panel2.setAttribute("aria-label", "Detailed stats for " + run.title);
-      more.setAttribute("aria-controls", panel2.id);
-      more.setAttribute("aria-expanded", "false");
-      panel2.hidden = true;
-      const paintDetails = (detail2) => {
-        if (!detail2) {
-          panel2.replaceChildren(el("p", "run-history-more-unavailable", "Detailed stats were not saved for this run, and its original replay could not be verified."));
-          return;
-        }
-        const grid = el("dl", "run-history-judgments");
-        for (const j of JUDGES) {
-          const tile = el("div", "run-history-metric");
-          tile.dataset.judgment = j;
-          tile.append(el("dt", "", j), el("dd", "", fmtNumber.format(detail2.counts[j])));
-          grid.append(tile);
-        }
-        const extra = el("dl", "run-history-extra");
-        const timing = historyTimingLabel(detail2.meanOffset);
-        const metrics = [["Average timing", timing.value, timing.direction]];
-        if (detail2.completedHolds != null) metrics.push(["Long notes cleared", fmtNumber.format(detail2.completedHolds)]);
-        if (detail2.total != null) metrics.push(["Chart notes", fmtNumber.format(detail2.total)]);
-        for (const [name, value, note] of metrics) {
-          const tile = el("div", "run-history-metric"), dd = el("dd", "", value);
-          if (note) dd.append(el("span", "run-history-timing-note", note));
-          tile.append(el("dt", "", name), dd);
-          extra.append(tile);
-        }
-        panel2.replaceChildren(grid, extra);
-      };
-      let requested = false;
-      const setExpanded = (open2) => {
-        panel2.hidden = !open2;
-        more.title = open2 ? "Hide stats" : "More stats";
-        more.setAttribute("aria-label", more.title);
-        more.setAttribute("aria-expanded", String(open2));
-        if (!open2) {
-          state2.opened.delete(run.id);
-          return;
-        }
-        state2.opened.add(run.id);
-        const saved = run.stats ?? state2.cached.get(run.id);
-        if (saved) {
-          paintDetails(saved);
-          return;
-        }
-        if (!loadStats) {
-          paintDetails(null);
-          return;
-        }
-        if (requested) return;
-        requested = true;
-        const pending = el("p", "run-history-more-unavailable", "Checking this run\u2019s replay\u2026");
-        pending.setAttribute("role", "status");
-        panel2.replaceChildren(pending);
-        void Promise.resolve().then(() => loadStats(run)).catch(() => null).then((result) => {
-          requested = false;
-          if (result) {
-            if (state2.cached.size >= MAX_RUNS) state2.cached.delete(state2.cached.keys().next().value);
-            state2.cached.set(run.id, result);
-          }
-          paintDetails(result);
-        });
-      };
-      more.addEventListener("click", () => setExpanded(panel2.hidden));
-      titleRow.prepend(more);
-      if (state2.opened.has(run.id)) setExpanded(true);
-      item.append(identity, stats, actionBox, panel2);
+      const metricsBox = el("div", "run-history-metrics-wrap");
+      metricsBox.append(stats);
+      if (onResults) {
+        const results = el("button", "run-history-results");
+        results.type = "button";
+        results.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 19.5h17M6.5 16v-4m5.5 4V8m5.5 8V4"/></svg><span>More Stats</span>';
+        results.setAttribute("aria-label", "More stats for "+run.title);
+        results.setAttribute("aria-haspopup", "dialog");
+        results.onclick = () => onResults(run,results);
+        metricsBox.append(results);
+        item.ondblclick = e => {
+          if (!e.target.closest("button,a,input,select,textarea,summary,[role=button]")) onResults(run,results);
+        };
+      }
+      item.append(identity, metricsBox, actionBox);
       list2.append(item);
     }
   };
@@ -34582,7 +34537,7 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=855"),
+    import("../beta/group/integration/group-board.mjs?v=856"),
     import("../beta/group/match/practice-bot.mjs?v=850"),
     import("../beta/group/match/group-match.mjs?v=850"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
@@ -34617,6 +34572,11 @@ function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel
     const tied=rows.filter(other=>other.result?.score===row.result.score).length>1;
     return {...row,place:higher+1,titles:tied?row.titles.filter(t=>t!=="MVP"):row.titles};
   });
+  const detailedRows=scoreRows.map(row=>({...row,difficultyLabel:difficultyName(g.track,row.difficulty),
+    result:row.seat===0&&row.result?{...row.result,...g.group.campaignResult}:row.result}));
+  saveRun({trackId:g.track.id,title:g.track.title,difficulty:level,difficultyLabel:difficultyName(g.track,level),
+    mode:"campaign",rivals:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
+    stats:g.group.campaignResult,savedResults:captureHistoryResult(0,detailedRows,g.resultTimeline)});
   modalOpen('<section class="rivals-results"><span class="eyebrow">RIVALS · '+title(level).toUpperCase()+'</span><h2>'+(won?(final?"Rivals champion":"Duel won"):(final?"Finale not won":"Duel lost"))+'</h2>'+resultTrackMarkup+
    '<p>'+(won?(final?"You finished ahead of both rivals.":"You beat your rival."):"Finish with a higher score than "+(final?"both rivals":"your rival")+" to win.")+
    (!persisted?" Progress is saved for this session only.":"")+'</p>'+
@@ -34630,7 +34590,7 @@ function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel
     const dog=motion==="off"?null:row.bot?row.dogId:stageDogForGame(g);
     appendRoundPlayer($("rivalsResults"),row,0,g.track,fmtScore,dog,motion);
   }
-  mountResultLab($("resultLab"),scoreRows.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:difficultyName(g.track,row.difficulty),result:row.result})),g.resultTimeline);
+  mountResultLab($("resultLab"),detailedRows.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
 }
 
 function chooseCampaignChapter(chapter) {
@@ -34690,7 +34650,7 @@ $("campaignChangeProfile").onclick = () => openCampaignSaves();
 $("campaignModesHome").onclick = () => tabTo("home");
 $("campaignChangeMode").onclick = $("rivalsDifficultyBack").onclick = () => tabTo("campaign-modes");
 $("rivalsBack").onclick = () => tabTo("campaign-rivals-difficulty");
-var campaignProfilePage = mountCampaignProfilePage($("campaignWizard"), {
+var campaignProfilePage = mountCampaignProfilePage($("campaignWizardPanel"), {
   read: () => ({
     ...campaignSlots(),
     total: tracks.length,
@@ -34949,7 +34909,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=855", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=856", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35068,7 +35028,8 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   });
   $("landingView").hidden = t !== "home";
   $("sectionIntro").hidden = t === "home" || isCampaignWizardStep(t) || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
-  $("campaignWizard").hidden = !isCampaignWizardStep(t);
+  $("campaignWizard").hidden = $("campaignProfilesView").hidden = !isCampaignWizardStep(t);
+  if (isCampaignWizardStep(t)) updateCampaignWizardCopy(t);
   $("campaignRivalsDifficultyView").hidden = t !== "campaign-rivals-difficulty";
   $("campaignModesView").hidden = t !== "campaign-modes";
   $("campaignRivalsView").hidden = t !== "campaign-rivals";
@@ -35348,7 +35309,7 @@ function personalFreeRankRuns() {
   if (freeRankRuns) return freeRankRuns;
   freeRankRuns = /* @__PURE__ */ new Map();
   for (const row of readRunHistory()) {
-    if (row.failed || row.mode !== "free" && row.mode !== "campaign") continue;
+    if (row.failed || row.rivals || row.mode !== "free" && row.mode !== "campaign") continue;
     const key = row.trackId + "/" + row.difficulty, rows = freeRankRuns.get(key) ?? [];
     rows.push(row);
     freeRankRuns.set(key, rows);
@@ -35672,11 +35633,11 @@ async function startStoredReplay(run, videoFormat, prepared) {
     const entry = prepared?.entry ?? (sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id));
     if (!entry || chartFingerprint(entry.chart) !== run.fingerprint) throw Error("This replay is no longer available on this device.");
     if (run.roomMode) {
-      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=839");
-      const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
+      const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=856");
+      const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty, {allowMissingPeers:!videoFormat});
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=855");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=856");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -35684,7 +35645,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
           if (frame.stage.stageDog != null) dogIds.add(stageDogId(frame.stage.stageDog));
         }
       }
-      return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, videoFormat, groupPlayback:{...playback, mountGroupBoard, dogIds:[...dogIds]}});
+      return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, videoFormat, groupPlayback:{...playback, watchReplay:!videoFormat, mountGroupBoard, dogIds:[...dogIds]}});
     }
     const track = { id: run.trackId, title: run.title, charts: { [run.difficulty]: entry.chart }, chartNames: { [run.difficulty]: run.difficultyLabel }, duelAudio: entry.audio, duelOpponentChart: entry.opponent?.chart };
     return start({ track, difficulty: run.difficulty, replay: { ...run, events: entry.events, opponent: entry.opponent }, videoFormat });
@@ -36408,14 +36369,71 @@ async function downloadRunVideo(run) {
     void refreshRunVideos();
   }
 }
-async function loadHistoryStats(run) {
+async function loadHistoryStats(run, knownEntry) {
   if (run.mode === "multiplayer") {
-    const entry = sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id);
+    const entry = knownEntry === undefined ? (sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id)) : knownEntry;
     return entry ? recoverHistoryStats(run, entry.chart, entry.events) : null;
   }
   const rows = (store.campaignSaves?.slots ?? []).flatMap((slot) => getCampaignScores(slot, run.trackId, run.difficulty));
   const stored = rows.find((score) => score.historyId === run.id || score.date === run.date && score.score === run.score && score.accuracy === run.accuracy);
   return normalizeHistoryStats(stored) ?? recoverHistoryStats(run, replayTrack(run)?.charts[run.difficulty]);
+}
+
+function showHistoryResults(run,track,trigger) {
+  if (game||busy||modal.open) return;
+  const multi=run.mode==="multiplayer"||run.rivals;
+  const number=new Intl.NumberFormat();
+  modalOpen(`<section class="history-results" aria-labelledby="historyResultsTitle"><span class="eyebrow">RUN HISTORY</span><h2 id="historyResultsTitle">Saved results</h2>
+    ${resultTrackMarkup}
+    ${resultViews(`<div id="historyResultSummary" class="failed-scoreboard-summary">
+      <div class="failed-grade-area"><div id="historyResultGrade"></div><span>Final grade</span></div>
+      <dl class="failed-scoreboard-metrics">
+        <div><dt>Score</dt><dd>${number.format(run.score)}</dd></div>
+        <div><dt>Accuracy</dt><dd>${run.accuracy.toFixed(2)}%</dd></div>
+        <div><dt>Max combo</dt><dd>${run.historyComboUnavailable?"—":number.format(run.maxCombo)}</dd></div>
+      </dl></div><div id="historyResultNote" role="status"></div><ol class="round-scoreboard" id="historyResultPlayers" aria-label="Player scoreboard" hidden></ol>`)}
+    <div class="modal-actions"><button type="button" class="primary" id="historyResultsBack">Back to History</button></div>
+    </section>`,{historyResultsBack:closeModal});
+  modal.addEventListener("close",()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
+  const displayTrack=track&&track.title===run.title?track:{title:run.title};
+  showResultTrack({track:displayTrack,diff:run.difficulty});
+  set("resultTrackDifficulty",run.difficultyLabel||difficultyName(displayTrack,run.difficulty));
+  fillRankBadge("historyResultGrade",run.failed?"F":historyRunRank(run));
+  const root=$("resultLab"), note=$("historyResultNote"), list=$("historyResultPlayers");
+  function paint(players,ownSeat,samples,complete) {
+    if(!modal.open||!root.isConnected)return;
+    const local=players.find(row=>row.seat===ownSeat)?.result;
+    if(multi&&complete){
+      list.hidden=false;
+      for(const row of players)
+        appendRoundPlayer(list,row,ownSeat,{chartNames:{[row.difficulty]:row.difficultyLabel}},number,row.dogId||null,"still");
+    }
+    note.textContent=multi&&!complete
+      ? samples ? "Final opponent results were not saved. The timeline shows only recorded opponent updates." : "Only your result is available for this older match."
+      : !local?.counts || !Object.keys(local.counts).length ? "Detailed judgments were not saved for this attempt." : "";
+    mountResultLab(root,players.map(row=>({
+      seat:row.seat,name:row.name,you:row.seat===ownSeat,difficulty:row.difficultyLabel||difficultyName(track,row.difficulty),
+      result:row.result
+    })),samples);
+  }
+  function paintArchive(saved) {
+    if(!saved)return false;
+    paint(saved.players,saved.ownSeat,restoreHistoryTimeline(saved.timeline),true);
+    return true;
+  }
+  if(paintArchive(run.savedResults))return;
+  note.textContent="Checking saved statistics…";
+  void (async()=>{
+    const archived=runSummaryArchive.get(run.id)?.savedResults ??
+      normalizeHistoryResult((await runSummaryRequest("readonly",store=>store.get(run.id)).catch(()=>null))?.savedResults);
+    if (!root.isConnected || paintArchive(archived)) return;
+    const entry=multi?(sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id).catch(()=>null)):null;
+    const stats=run.stats ?? await loadHistoryStats(run,entry).catch(()=>null);
+    const old=entry?.group ? legacyOpponentTimeline(entry.group,entry.chart?.duration) : null;
+    const seat=old?.ownSeat??0;
+    paint([{seat,name:playerName(run.nickname),difficulty:run.difficulty,difficultyLabel:run.difficultyLabel,
+      result:{...stats,score:run.score,accuracy:run.accuracy,maxCombo:run.historyComboUnavailable?undefined:run.maxCombo}},...old?.players??[]],seat,old?.timeline,false);
+  })();
 }
 
 function clearBrowserHistory() {
@@ -36503,7 +36521,7 @@ function renderScores() {
   renderRunHistory($("scoreTable"), {
     entries: entries2,
     renderCover,
-    loadStats: loadHistoryStats,
+    onResults: (run,trigger) => showHistoryResults(run,byId.get(run.trackId),trigger),
     onWatch: watchReplay,
     onExport: offerVideoExport,
     hasReplay: (run) => run.mode === "multiplayer" ? duelAvailable(run) : Array.isArray(run.events),
@@ -38899,9 +38917,15 @@ function showResultTrack(g, group = false) {
   if(artist){artist.textContent=track.subtitle??"";artist.hidden=!artist.textContent;}
   set("resultTrackDifficulty",group?"Difficulty shown for each player":difficultyName(track,g.diff));
 }
+function captureSoloHistoryResult(g,r) {
+  return captureHistoryResult(0,[{
+    seat:0,name:playerName(g.nickname),difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),
+    state:"finished",result:{...r,score:soloFinalScore(r.score,g.modifier,g.prefs.noFail)}
+  }],g.resultTimeline);
+}
 function mountSoloResultLab(g,result) {
   mountResultLab($("resultLab"),[{
-    seat:0,name:g.nickname??"Player",you:true,difficulty:difficultyName(g.track,g.diff),result
+    seat:0,name:playerName(g.nickname),you:true,difficulty:difficultyName(g.track,g.diff),result
   }],g.resultTimeline);
 }
 function appendRoundStats(parent,items,className){
@@ -39031,6 +39055,7 @@ function failSoloLife(g) {
     events: g.recorder.snapshot(), useRecordedAdvance: true, stageCompanion:g.runStageCompanion,
     score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score,
     accuracy: g.engine.accuracy, maxCombo: g.engine.maxCombo, settings: g.prefs,
+    savedResults: captureSoloHistoryResult(g,g.engine.result(false)),
     stats: { counts: g.engine.counts, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
       meanOffset: offsets.length ? offsets.reduce((a,b)=>a+b,0)/offsets.length*1000 : undefined }
   });
@@ -39147,6 +39172,7 @@ function finish() {
       accuracy: r.accuracy,
       maxCombo: r.maxCombo,
       stats: r,
+      savedResults: captureSoloHistoryResult(g,r),
       chartVersion: g.chart.version ?? "",
       fingerprint: chartFingerprint(g.chart),
       settings: g.prefs,
@@ -39928,6 +39954,7 @@ window.addEventListener("keydown", (e) => {
       return;
     }
     if (modal.open && $("cancelCampaignCompanion")) return $("cancelCampaignCompanion").click();
+    if (modal.open && $("historyResultsTitle")) {closeModal();return;}
     if (game?.videoFormat) {
       cancelVideo();
       return;
@@ -40274,17 +40301,27 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
       scope.pulses = 0;
       scope.lastReport = -Infinity;
     }
-    let watchLook=null, pick=null;
-    const watchRoster=round.spectating?[...round.roster].sort((a,b)=>a.seat-b.seat):[];
+    let watchLook=null,pick=null,originalDock=null;
+    const watchRoster=(round.spectating||round.watchReplay)?round.roster.filter(row=>!row.replayUnavailable).sort((a,b)=>a.seat-b.seat):[];
+    const replayFocus=round.watchReplay&&watchRoster.length>1;
+    const selectable=round.spectating||replayFocus;
     let watchedSeat=round.seat;
     const watchSeat=focus=>{
       const player=round.roster.find(row=>row.seat===focus);
-      if(!player)return;
+      if(!player||player.replayUnavailable||!board.setFocus(focus))return;
       watchedSeat=focus;
       if(pick)pick.value=String(focus);
       setLook(player);
-      board.setPreferences({direction:g.appearance.direction});
-      board.setFocus(focus);
+      board.setPreferences({direction:g.appearance.direction},g.clock.now());
+      if(replayFocus){
+        const peer=focus!==round.seat;
+        originalDock??={player:$("replayPlayerName").textContent,difficulty:$("gameDifficulty").textContent};
+        groupRoot.toggleAttribute("data-replay-focus-peer",peer);
+        set("replayPlayerName",peer?participantLabel(player):originalDock.player);
+        set("gameDifficulty",peer?difficultyName(g.track,player.difficulty)+" · "+participantLabel(player):originalDock.difficulty);
+        refreshLiveDock();
+        board.draw(g.clock.now());
+      }
     };
     const setLook=player=>{
       if(!round.spectating)return;
@@ -40299,9 +40336,9 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
     setLook(round.roster.find(p=>p.seat===round.seat));
     const board = mountGroupBoard({
       gameRoot:groupRoot,layout:groupRoot.querySelector(".game-layout"),localSlot:$("stageSlot"),localDog:$("stageDog"),
-      roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,
+      roster:round.roster,seat:round.seat,direction:g.appearance.direction,observer:round.spectating===true,replayFocus,
       dogs:scope.showDogs,dogSize:g.replayDogLook?.size ?? store.settings.stageDogSize,dogDock:g.appearance.multiplayerDogDock,opponentZoom:()=>g.appearance.opponentHighwayZoom,localZoom:()=>scope.previewLocalZoom??g.appearance.groupHighwayZoom,readLocalCombo:()=>g.engine.combo,
-      readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:round.spectating?watchSeat:null,
+      readLocalRank:()=>gameLiveRank(g), paintLiveGrade,onWatchSeat:selectable?watchSeat:null,
       createPeerStage(root,member,dog){
         return mountOpponentStage(root,g.track.charts[member.difficulty],{
           groupFeedback:true,
@@ -40346,10 +40383,14 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
       }
     });
     scope.board=board;
-    if(round.spectating){
+    if(selectable){
       const label=document.createElement("label"), caption=document.createElement("span");
       pick=document.createElement("select");
-      label.id="groupWatchFocus";caption.textContent="Watching";pick.setAttribute("aria-label","Player to watch");
+      label.id="groupWatchFocus";caption.textContent=replayFocus?"Replay view":"Watching";pick.setAttribute("aria-label",replayFocus?"Player to follow in replay":"Player to watch");
+      if(replayFocus){
+        label.dataset.replayFocus="";
+        label.title="Other players’ views are reconstructed from updates saved by the original recorder.";
+      }
       pick.append(...watchRoster.map(player=>new Option(participantLabel(player),String(player.seat))));
       pick.value=String(round.seat);
       pick.onchange=()=>watchSeat(Number(pick.value));
@@ -40368,7 +40409,7 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
         }
       }
       const destroy=board.destroy;
-      board.destroy=()=>{label.remove();arrows.forEach(arrow=>arrow.remove());destroy();};
+      board.destroy=()=>{label.remove();arrows.forEach(arrow=>arrow.remove());groupRoot.removeAttribute("data-replay-focus-peer");destroy();};
     }
     for(const [from,snapshot] of scope.latest?.() ?? [])if(snapshot && board.update(scope.wireToPlace?.get(from) ?? from,snapshot))scope.replayCapture?.add(scope.wireToPlace?.get(from) ?? from,snapshot,g.clock.now());
 }
@@ -40390,7 +40431,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=853");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=855");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=856");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=850");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
@@ -40642,7 +40683,7 @@ async function mountFourPlayerBeta() {
     if(onlineGrades)return onlineGrades;
     onlineGrades=new Map();
     for(const run of readRunHistory()){
-      if(run.mode!=="multiplayer"||run.failed)continue;
+      if(run.mode!=="multiplayer"||run.failed||run.practice)continue;
       const previous=onlineGrades.get(run.trackId);
       if(!previous||run.accuracy>previous.accuracy||run.accuracy===previous.accuracy&&run.score>previous.score)onlineGrades.set(run.trackId,run);
     }
@@ -40816,19 +40857,25 @@ async function mountFourPlayerBeta() {
       const myPlace=g.group.spectating?-1:g.group.wireToPlace?.get(seat)??seat;
       rows=rows.map(row=>({...row,name:row.bot?groupParticipantLabel(row):row.name,seat:g.group.wireToPlace?.get(row.seat)??row.seat}));
       const mine=rows.find(row=>row.seat===myPlace&&row.state==="finished"&&row.result);
-      if(mine&&!g.group.practice&&!g.group.personalRunSaved){
-        g.group.personalRunSaved=true;
-        const id=g.track.sourceId??g.track.id;
-        const saved = saveRun({trackId:id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),nickname:mine.name,
-          mode:"multiplayer",roomMode:g.group.mode,playerCount:g.group.roster.length,score:mine.result.score,accuracy:mine.result.accuracy,stats:g.group.campaignResult,chartVersion:g.chart.version,
-          fingerprint:chartFingerprint(g.chart),settings:g.prefs, maxCombo:mine.result.maxCombo,
-          appearance:replaySkinSnapshot(g.appearance,g.replaySkinIds), stageCompanion:g.runStageCompanion, useRecordedAdvance:true});
-        void saveGroupRoundReplay(g,saved.run.id,g.group.replayCapture.snapshot());
-        onlineGrades=null;
-      }
       const isCoop=g.group.mode==="coop";
       const team=isCoop?campaignTeamResults(rows):null;
       const scoreboard=team??roundScoreboard(rows);
+      sampleResultTimeline(g,g.clock.now(),true);
+      const resultDetails=scoreboard.players.map(row=>({...row,
+        difficultyLabel:difficultyName(g.track,row.difficulty),
+        result:row.seat===myPlace&&row.result?{...row.result,...g.group.campaignResult}:row.result
+      }));
+      if(mine&&!g.group.personalRunSaved){
+        g.group.personalRunSaved=true;
+        const id=g.track.sourceId??g.track.id;
+        const saved = saveRun({trackId:id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),nickname:mine.name,
+          mode:"multiplayer",roomMode:g.group.mode,practice:g.group.practice,playerCount:g.group.roster.length,score:mine.result.score,accuracy:mine.result.accuracy,stats:g.group.campaignResult,chartVersion:g.chart.version,
+          fingerprint:chartFingerprint(g.chart),settings:g.prefs, maxCombo:mine.result.maxCombo,
+          savedResults:captureHistoryResult(myPlace,resultDetails,g.resultTimeline),
+          appearance:replaySkinSnapshot(g.appearance,g.replaySkinIds), stageCompanion:g.runStageCompanion, useRecordedAdvance:true});
+        if(!g.group.practice)void saveGroupRoundReplay(g,saved.run.id,g.group.replayCapture.snapshot());
+        onlineGrades=null;
+      }
       const passed=team?.passed===true;
       let progressSaved=false;
       if(passed&&!g.group.progressSaved){
@@ -40866,10 +40913,8 @@ async function mountFourPlayerBeta() {
         const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):(row.bot?row.dogId:remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog)):null;
         appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion);
       }
-      sampleResultTimeline(g,g.clock.now(),true);
-      mountResultLab($("resultLab"),scoreboard.players.map(row=>({
-        seat:row.seat,name:row.name,you:row.seat===myPlace,difficulty:difficultyName(g.track,row.difficulty),
-        result:row.seat===myPlace&&row.result?{...row.result,...g.group.campaignResult}:row.result
+      mountResultLab($("resultLab"),resultDetails.map(row=>({
+        seat:row.seat,name:row.name,you:row.seat===myPlace,difficulty:row.difficultyLabel,result:row.result
       })),g.resultTimeline);
       const stopUpNext=mountResultUpNext($("resultUpNext"),upNext,drawArtwork);
       modal.addEventListener("close",stopUpNext,{once:true});

@@ -75,7 +75,7 @@ export function mountResultLab(root, players, samples) {
     return { outer, body:el.createTBody() };
   };
   function details(panel) {
-    const { outer, body }=table(["Player","Accuracy","Max combo",...grades,"Holds","Average timing"],"Judgment and timing comparison");
+    const { outer, body }=table(["Player","Accuracy","Max combo",...grades,"Holds","Chart notes","Average timing"],"Judgment and timing comparison");
     for(const {name,difficulty,result:r,you} of players) {
       const row=body.insertRow(), identity=cell("th",name+(you?" (you)":""),"row");
       if(difficulty)identity.append(make("small",difficulty));
@@ -85,7 +85,8 @@ export function mountResultLab(root, players, samples) {
         Number.isFinite(r?.maxCombo)?number.format(r.maxCombo):"—",
         ...grades.map(judgment=>Number.isFinite(r?.counts?.[judgment])?number.format(r.counts[judgment]):"—"),
         Number.isFinite(r?.completedHolds)?number.format(r.completedHolds):"—",
-        Number.isFinite(r?.meanOffset)?(r.meanOffset>=0?"+":"") + r.meanOffset.toFixed(1)+" ms":"—"
+        Number.isFinite(r?.total)?number.format(r.total):"—",
+        grades.some(judgment=>judgment!=="Miss"&&r?.counts?.[judgment]>0)&&Number.isFinite(r?.meanOffset)?(r.meanOffset>=0?"+":"") + r.meanOffset.toFixed(1)+" ms":"—"
       ])row.append(cell("td",value));
     }
     const tip=make("p","Negative timing means early; positive means late. A dash means the stat is unavailable. Counts can differ by chart and difficulty.");
@@ -168,15 +169,22 @@ export function mountResultLab(root, players, samples) {
       body.replaceChildren();
       for(const player of series){
         if(!visible.has(player.seat))continue;
-        for(const points of timelineSegments(player.points,bound)){
-          const d=points.map((p,i)=>(i?"L":"M")+x(p.t).toFixed(1)+","+y(p[metric]).toFixed(1)).join(" ");
-          svg.append(points.length===1 ? part("circle",{cx:x(points[0].t),cy:y(points[0][metric]),r:2,fill:player.color}) : part("path",{d,stroke:player.color,fill:"none","stroke-width":2,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}));
+        for(const segment of timelineSegments(player.points,bound)){
+          for(const points of segment.reduce((runs,p)=>{
+            if(!Number.isFinite(p[metric])){if(runs.at(-1).length)runs.push([]);}
+            else runs.at(-1).push(p);
+            return runs;
+          },[[]]).filter(run=>run.length)){
+            const d=points.map((p,i)=>(i?"L":"M")+x(p.t).toFixed(1)+","+y(p[metric]).toFixed(1)).join(" ");
+            svg.append(points.length===1 ? part("circle",{cx:x(points[0].t),cy:y(points[0][metric]),r:2,fill:player.color}) : part("path",{d,stroke:player.color,fill:"none","stroke-width":2,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}));
+          }
         }
         const current=sampleAt(player.points,time,bound), prior=sampleAt(player.points,time-10000,bound);
-        if(current)svg.append(part("circle",{cx:x(current.t),cy:y(current[metric]),r:4,fill:player.color}));
+        const hasValue=Number.isFinite(current?.[metric]);
+        if(hasValue)svg.append(part("circle",{cx:x(current.t),cy:y(current[metric]),r:4,fill:player.color}));
         const row=body.insertRow(), name=cell("th",player.name+(player.you?" (you)":""),"row");
         const swatch=make("span","","result-lab-swatch");swatch.style.backgroundColor=player.color;swatch.setAttribute("aria-hidden","true");name.prepend(swatch);
-        row.append(name,cell("td",current?def.show(current[metric]):"—"),cell("td",current&&prior&&prior.t<current.t&&current.score>=prior.score&&timelineSegments(player.points.filter(p=>p.t>=prior.t&&p.t<=current.t),bound).length===1?"+"+number.format(current.score-prior.score):"—"));
+        row.append(name,cell("td",hasValue?def.show(current[metric]):"—"),cell("td",current&&prior&&prior.t<current.t&&current.score>=prior.score&&timelineSegments(player.points.filter(p=>p.t>=prior.t&&p.t<=current.t),bound).length===1?"+"+number.format(current.score-prior.score):"—"));
       }
       seek.setAttribute("aria-valuetext",timestamp(time));
       title.textContent="Song time · "+timestamp(time);

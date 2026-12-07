@@ -26,18 +26,11 @@
   .campaign-mode-card.secondary { min-height: 9.5rem; }
 }
 
-#campaignWizard.campaign-hub {
-  width: min(calc(100% - 1rem), 58rem);
-  margin: clamp(.85rem, 3.8vw, 2.8rem) auto 1.4rem;
-  padding: clamp(1.05rem, 4vw, 2.15rem);
-  border: 1px solid #e6c6ab40;
-  border-radius: 1.05rem;
-  background: linear-gradient(155deg,#262334 0%,#1d202d 65%,#241d26 100%);
-  box-shadow: 0 1.25rem 3rem #140e1470;
-  box-sizing: border-box;
+#campaignWizardPanel {
+  grid-column: 1 / -1;
 }
 #campaignWizard [hidden] { display: none !important; }
-#campaignWizard #campaignProfilesView,
+#campaignWizard #campaignProfileStep,
 #campaignWizard .campaign-wizard-step { width: 100%; max-width: none; margin: 0; padding: 0; }
 #campaignWizard .campaign-hub-heading h1 { font-size: clamp(2rem, 5vw, 3.3rem); overflow-wrap: anywhere; }
 #campaignWizard .campaign-profile-list {
@@ -47,15 +40,15 @@
 #campaignWizard .campaign-profile-card {
   position: relative; display: flex; flex-direction: column; justify-content: flex-start;
   align-items: center; gap: .28rem; width: 100%; height: 100%; min-height: 10.1rem; min-width: 0;
-  padding: .8rem .35rem; text-align: center; white-space: normal; border: 1px solid #e6c6ab40;
-  border-radius: .7rem; background: linear-gradient(145deg,#49353d,#2e293b);
+  padding: .8rem .35rem; text-align: center; white-space: normal; border: 1px solid var(--chrome-line);
+  border-radius: 10px; background: #2b201bdf;
 }
 #campaignWizard .campaign-profile-card strong { max-width: 100%; overflow-wrap: anywhere; font-size: .98rem; letter-spacing: normal; }
 #campaignWizard .campaign-dog-art { --companion-art-width: 3.65rem; }
 #campaignWizard .campaign-profile-dog-name { font-size: .74rem; color: #f0dfda; }
 #campaignWizard .campaign-profile-card small { font-size: .63rem; color: #d7cad4; }
 #campaignWizard .campaign-profile-card-tag { color: #f4cb9d !important; }
-#campaignWizard .campaign-profile-new { background: #232433; border: 1px dashed #c5acc171; justify-content: center; }
+#campaignWizard .campaign-profile-new { justify-content: center; }
 #campaignWizard .campaign-profile-new span { font-size: 2rem; color: #ecd6bd; line-height: 1; }
 #campaignWizard .campaign-profile-card:hover:not(:disabled),
 #campaignWizard .campaign-difficulty-card:hover { border-color: #ffdebf; background-color: #564254; }
@@ -93,5 +86,5 @@
 }
 
 @media (min-width: 760px) {
-  #campaignWizard.campaign-hub { min-height: 25rem; }
+  #campaignWizardPanel { min-height: 24rem; }
 }
