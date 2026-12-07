@@ -34187,7 +34187,7 @@ chapterPicker.innerHTML = '<h3 id="campaignChapterTitle">Choose a campaign</h3><
 $("trackList").before(chapterPicker);
 function renderCampaignChapters() {
   const chapters = publishedChapters(tracks);
-  chapterPicker.hidden = tab !== "campaign" || chapters.length < 2;
+  chapterPicker.hidden = tab !== "campaign";
   const list2 = chapterPicker.querySelector(".campaign-chapter-list"), focused = list2.contains(document.activeElement) ? document.activeElement.dataset.chapter : null;
   list2.replaceChildren(...chapters.map((chapter) => {
     const button = document.createElement("button"), title2 = document.createElement("strong"), detail = document.createElement("span");
@@ -34220,8 +34220,131 @@ function renderCampaignChapters() {
     button.onclick = () => chooseCampaignChapter(chapter.id);
     return button;
   }));
+  list2.append(rivalsBaseButton());
   if (focused) Array.from(list2.children).find((button) => button.dataset.chapter === focused)?.focus({ preventScroll: true });
 }
+const RIVALS_STORE_KEY="wuffbeat-rivals-1";
+let rivalsModule=null, rivalsLoading=false;
+const rivalsSessions=new Map();
+function readRivalsProfile(id){
+  if(rivalsSessions.has(id))return rivalsSessions.get(id);
+  let data;
+  try {data=JSON.parse(localStorage.getItem(RIVALS_STORE_KEY)??"{}")?.[id];} catch {}
+  const state=rivalsModule.rivalProgress(data);
+  rivalsSessions.set(id,state);
+  return state;
+}
+function writeRivalsProfile(id,state){
+  rivalsSessions.set(id,state);
+  try {
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem(RIVALS_STORE_KEY)??"{}");}catch{saved={};}
+    const profileData={...saved,[id]:state};
+    localStorage.setItem(RIVALS_STORE_KEY,JSON.stringify(profileData));
+    return true;
+  }catch{return false;}
+}
+const rivalTitle=id=>STAGE_DOGS.find(row=>row[0]===id)?.[1]??"Stage Dog";
+function rivalsBaseButton(){
+  const button=document.createElement("button"),title=document.createElement("strong"),sub=document.createElement("span");
+  button.type="button";button.id="openRivalsCampaign";button.className="secondary rivals-chapter-launch";
+  title.textContent="Rivals";sub.textContent="Solo · Duel the Stage Dogs";
+  button.append(title,sub);button.onclick=()=>void openRivalsCampaign();return button;
+}
+async function openRivalsCampaign(){
+  if(game||busy||tab!=="campaign"||rivalsLoading)return;
+  const profile=activeCampaignSave(store);
+  if(!profile)return;
+  if(!rivalsModule){
+    rivalsLoading=true;
+    try{rivalsModule=await import("../beta/rivals/campaign.mjs?v=847");}
+    catch{toast("Rivals could not load. Refresh and try again.");return;}
+    finally{rivalsLoading=false;}
+  }
+  if(game||busy||tab!=="campaign"||activeCampaignSave(store)?.id!==profile.id)return;
+  const data=readRivalsProfile(profile.id), current=data.level, cleared=data.cleared[current];
+  modalOpen('<section class="rivals-campaign"><span class="eyebrow">SOLO CAMPAIGN</span><h2>Rivals</h2><p>Beat a Stage Dog to unlock the next song. In the finale, finish ahead of both rivals. Everyone plays the same chart.</p><div class="rivals-tools"><label for="rivalsLevel">Campaign difficulty</label><select id="rivalsLevel"></select><span id="rivalsProgress"></span></div><ol id="rivalsStages" class="rivals-stages"></ol><div class="modal-actions"><button class="secondary" type="button" id="rivalsBack">Back to Campaign</button></div></section>',
+    {rivalsBack:()=>{closeModal();$("openRivalsCampaign")?.focus({preventScroll:true});}});
+  const pick=$("rivalsLevel");pick.replaceChildren(...rivalsModule.RIVAL_LEVELS.map(id=>new Option(title(id),id)));pick.value=current;
+  pick.onchange=()=>{
+    writeRivalsProfile(profile.id,{...data,level:pick.value});
+    void openRivalsCampaign().then(()=>$("rivalsLevel")?.focus({preventScroll:true}));
+  };
+  $("rivalsProgress").textContent=cleared+" / "+rivalsModule.RIVAL_STAGES.length+" won";
+  for(const [index,entry] of rivalsModule.RIVAL_STAGES.entries()){
+    const stage=tracks.find(t=>t.id===entry.track);
+    const li=document.createElement("li"),copy=document.createElement("div"),name=document.createElement("strong"),sub=document.createElement("small"),action=document.createElement("button");
+    const final=entry.dogs.length>1;
+    name.textContent=(index+1)+". "+(stage?.title??"Loading track…");
+    sub.textContent=(final?"Finale · Finish first vs ":"Duel · vs ")+entry.dogs.map(rivalTitle).join(" and ");
+    action.className=index===cleared?"primary":"secondary";action.type="button";
+    action.textContent=index>cleared?"Locked":!stage?.charts?.[current]?"Unavailable":index<cleared?"Play again":final?"Play finale":"Play duel";
+    action.disabled=index>cleared||!stage?.charts?.[current]?.notes?.length;
+    action.setAttribute("aria-label",action.textContent+" · "+name.textContent);
+    action.onclick=()=>void startRivalsRun(profile.id,current,index);
+    copy.append(name,sub);li.append(copy,action);$("rivalsStages").append(li);
+  }
+}
+async function startRivalsRun(profileId,level,index){
+  if(game||busy||rivalsLoading||tab!=="campaign"||activeCampaignSave(store)?.id!==profileId||!rivalsModule.RIVAL_LEVELS.includes(level))return;
+  const stage=rivalsModule.RIVAL_STAGES[index], state=readRivalsProfile(profileId);
+  if(!stage||index>state.cleared[level])return;
+  const track=tracks.find(t=>t.id===stage.track), chart=track?.charts?.[level];
+  if(!chart?.notes?.length)return;
+  rivalsLoading=true;
+  let boardModule,botModule,results;
+  try{[boardModule,botModule,results]=await Promise.all([
+    import("../beta/group/integration/group-board.mjs?v=847"),
+    import("../beta/group/match/practice-bot.mjs?v=843"),
+    import("../beta/group/match/group-match.mjs?v=843"),
+  ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
+  if(game||busy||tab!=="campaign"||activeCampaignSave(store)?.id!==profileId)return;
+  closeModal();
+  const arena={profileId,level,index,stage,relaunch:()=>{exitGame();void startRivalsRun(profileId,level,index);}};
+  const roster=[{seat:0,id:"rival-player",name:playerName(activeCampaignSave(store).nickname),difficulty:level},...stage.dogs.map((dogId,i)=>({
+    seat:i+1,id:"rival-"+dogId,name:rivalTitle(dogId)+" (Bot)",difficulty:level,bot:true,dogId,strength:level
+  }))];
+  const botRuns=roster.slice(1).map(row=>({seat:row.seat,run:botModule.createPracticeBotRun(chart,
+    {difficulty:level,seed:rivalsModule.rivalSeed(track.id,row.dogId,level),dogId:row.dogId},
+    {JudgeEngine,snapshot:opponentSnapshot,scoring:{holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
+  const packetCache=new Map(),finishes=new Map();
+  const round={seat:0,roster,mode:"ffa",showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdownStep:countdownStep(chart.bpm)};
+  const group={...round,rivals:arena,practice:true,botRuns,latest:()=>packetCache,progress:()=>{},
+    botProgress(seat,snapshot){if(snapshot.stage){packetCache.set(seat,snapshot.stage);game?.group?.board?.update(seat,snapshot.stage);}},
+    botFinish(seat,result){finishes.set(seat,result);},
+    result(result){showRivalsResult(game,arena,roster,result,finishes,results.roundScoreboard,boardModule.groupParticipantLabel);},
+    leave:()=>leavePlaySession(),mount:g=>makeGameGroupBoard(g,round,boardModule.mountGroupBoard,boardModule.groupParticipantLabel)};
+  await start({track,difficulty:level,group});
+  if(!game&&tab==="campaign")void openRivalsCampaign();
+}
+function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel){
+  const {profileId,level,index,stage}=arena;
+  const state=readRivalsProfile(profileId), updated=rivalsModule.rivalFinish(state,level,index,result.score,roster.slice(1).map(row=>bots.get(row.seat)?.score));
+  const won=updated.won, persisted=won?writeRivalsProfile(profileId,updated.next):true;
+  const hasNext=won&&index<rivalsModule.RIVAL_STAGES.length-1, final=index===rivalsModule.RIVAL_STAGES.length-1;
+  const rows=roster.map(row=>({...row,result:row.bot?bots.get(row.seat):result,name:row.bot?participantLabel(row):row.name,state:row.bot&&!bots.has(row.seat)?"unfinished":"finished"}));
+  const scoreRows=scoreboard(rows).players.map(row=>{
+    if(!row.result)return row;
+    const higher=rows.filter(other=>other.result?.score>row.result.score).length;
+    const tied=rows.filter(other=>other.result?.score===row.result.score).length>1;
+    return {...row,place:higher+1,titles:tied?row.titles.filter(t=>t!=="MVP"):row.titles};
+  });
+  modalOpen('<section class="rivals-results"><span class="eyebrow">RIVALS · '+title(level).toUpperCase()+'</span><h2>'+(won?(final?"Rivals champion":"Duel won"):(final?"Finale not won":"Duel lost"))+'</h2>'+resultTrackMarkup+
+   '<p>'+(won?(final?"You finished ahead of both rivals.":"You beat your rival."):"Finish with a higher score than "+(final?"both rivals":"your rival")+" to win.")+
+   (!persisted?" Progress is saved for this session only.":"")+'</p>'+
+   resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Rivals scoreboard"></ol>')+
+   '<div class="modal-actions">'+(hasNext?'<button id="rivalsNext" class="primary" type="button">'+(index===rivalsModule.RIVAL_STAGES.length-2?'Play finale':'Next duel')+'</button>':'')+
+   '<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button><button id="rivalsReturn" class="secondary" type="button">Back to Rivals</button></div></section>',
+   {...hasNext&&{rivalsNext:()=>{exitGame();void startRivalsRun(profileId,level,index+1);}},rivalsRetry:arena.relaunch,rivalsReturn:()=>leavePlaySession()});
+  showResultTrack(g);
+  const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
+  for(const row of scoreRows){
+    const dog=motion==="off"?null:row.bot?row.dogId:stageDogForGame(g);
+    appendRoundPlayer($("rivalsResults"),row,0,g.track,fmtScore,dog,motion);
+  }
+  mountResultLab($("resultLab"),scoreRows.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:difficultyName(g.track,row.difficulty),result:row.result})),g.resultTimeline);
+}
+
 function chooseCampaignChapter(chapter) {
   if (busy || game || chapter === activeChapter || !chapterTracks(tracks, chapter).length) return;
   const slot = activeCampaignSave(store);
@@ -34536,7 +34659,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=846", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=847", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35243,7 +35366,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty);
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=846");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=847");
       const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -37096,6 +37219,7 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
 }
 function leavePlaySession() {
   const g = game, restore2 = g?.studioReturn, online = g?.online;
+  if(g?.group?.rivals){exitGame();void openRivalsCampaign();return;}
   if (online) {
     exitGame();
     tabTo("multiplayer");
@@ -37603,7 +37727,7 @@ async function start(options2 = {}) {
       return;
     }
     const lead = videoIntroSeconds({ replay: Boolean(replay), recording: Boolean(current.video), preferred: store.settings.countdown });
-    if (online || group) {
+    if (online || group&&!group.rivals) {
       const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
       if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
       current.countdownLead = 3;
@@ -38121,7 +38245,7 @@ function closeOnlineGameMenu(g) {
   closeModal();
 }
 function pauseDifficultySlots(g) {
-  if (g.online || g.replay || g.editorPreview || g.studioReturn || !["free","campaign"].includes(g.mode)) return [];
+  if (g.group?.rivals || g.online || g.replay || g.editorPreview || g.studioReturn || !["free","campaign"].includes(g.mode)) return [];
   return DIFF.filter(level => g.track.charts[level]?.notes?.length);
 }
 function showPauseMenu(g) {
@@ -38155,7 +38279,7 @@ function clearResumeCountdown(g) {
   set("countdown", "");
 }
 function pause(lostFocus = false, { showMenu = true } = {}) {
-  if (game?.group) {
+  if (game?.group&&!game.group.rivals) {
     const g=game;
     if (g.ended)return;
     for (const lane of g.inputs) lane.clear();
@@ -38255,6 +38379,7 @@ function resume() {
 }
 function restart(nextDifficulty) {
   if (!game || game.online) return;
+  if(game.group?.rivals){game.group.rivals.relaunch();return;}
   const g = game;
   const difficulty = typeof nextDifficulty === "string" && pauseDifficultySlots(g).includes(nextDifficulty) ? nextDifficulty : g.diff;
   exitGame();
@@ -39350,6 +39475,7 @@ document.addEventListener("drop", event => {
 $("backToSongs").onclick = () => {
   const g = game;
   if (!g || g.videoFormat || liveHudEditor || g.editorPreview || g.studioReturn) return;
+  if(g.group?.rivals){leavePlaySession();return;}
   if (g.ended && g.mode === "free" && !g.replay && !g.online) {
     leavePlaySession();
     return;
@@ -39748,9 +39874,12 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
       scope.lastReport = -Infinity;
     }
     let watchLook=null, pick=null;
+    const watchRoster=round.spectating?[...round.roster].sort((a,b)=>a.seat-b.seat):[];
+    let watchedSeat=round.seat;
     const watchSeat=focus=>{
       const player=round.roster.find(row=>row.seat===focus);
       if(!player)return;
+      watchedSeat=focus;
       if(pick)pick.value=String(focus);
       setLook(player);
       board.setPreferences({direction:g.appearance.direction});
@@ -39821,12 +39950,25 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
       const label=document.createElement("label"), caption=document.createElement("span");
       pick=document.createElement("select");
       label.id="groupWatchFocus";caption.textContent="Watching";pick.setAttribute("aria-label","Player to watch");
-      pick.append(...round.roster.map(player=>new Option(participantLabel(player),String(player.seat))));
+      pick.append(...watchRoster.map(player=>new Option(participantLabel(player),String(player.seat))));
       pick.value=String(round.seat);
       pick.onchange=()=>watchSeat(Number(pick.value));
       label.append(caption,pick);groupRoot.append(label);
+      const arrows=[];
+      if(watchRoster.length>1){
+        for(const [delta,id,description,icon] of [[-1,"groupWatchPrev","Watch previous player","‹"],[1,"groupWatchNext","Watch next player","›"]]){
+          const arrow=document.createElement("button");
+          arrow.type="button";arrow.id=id;arrow.className="wb-group-watch-arrow";arrow.textContent=icon;
+          arrow.title=description;arrow.setAttribute("aria-label",description);
+          arrow.onclick=()=>{
+            const index=watchRoster.findIndex(player=>player.seat===watchedSeat);
+            watchSeat(watchRoster[(index+delta+watchRoster.length)%watchRoster.length].seat);
+          };
+          arrows.push(arrow);groupRoot.append(arrow);
+        }
+      }
       const destroy=board.destroy;
-      board.destroy=()=>{label.remove();destroy();};
+      board.destroy=()=>{label.remove();arrows.forEach(arrow=>arrow.remove());destroy();};
     }
     for(const [from,snapshot] of scope.latest?.() ?? [])if(snapshot && board.update(scope.wireToPlace?.get(from) ?? from,snapshot))scope.replayCapture?.add(scope.wireToPlace?.get(from) ?? from,snapshot,g.clock.now());
 }
@@ -39848,7 +39990,7 @@ async function saveGroupRoundReplay(g, id, captured) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=845");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=846");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=847");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=843");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);

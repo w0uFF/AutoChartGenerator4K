@@ -2,7 +2,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const layouts = new Set(["down", "up", "left", "right", "perspective"]);
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true}) {
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false}) {
   if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
@@ -80,8 +80,8 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const sizeFraction = clamp(Number.isFinite(dogSize) ? dogSize : 57, 35, 100) / 100;
   const dogGap = width < 550 ? 8 : 12;
   const localBoard = boards.find(board => board.seat === localIndex);
-  const dogOrder = [...boards].sort((a,b) => a.x-b.x || a.y-b.y || a.seat-b.seat);
-  if (!sideBySide) {
+  const dogOrder = fixedDogOrder ? boards : [...boards].sort((a,b) => a.x-b.x || a.y-b.y || a.seat-b.seat);
+  if (!fixedDogOrder && !sideBySide) {
     dogOrder.splice(dogOrder.indexOf(localBoard), 1);
     dogOrder.splice(Math.ceil(peers.length / 2), 0, localBoard);
   }
@@ -97,7 +97,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const ownPosition = dogOrder.indexOf(localBoard);
   const ownCenter = localBoard.x + localBoard.width / 2;
   const nearCenter = Math.floor(ownCenter - dogWidth / 2 - ownPosition * (dogWidth + dogGap));
-  const dogLeft = clamp(nearCenter, localBoard.x + 3, localBoard.x + localBoard.width - 3 - dogSpan);
+  const dogLeft = fixedDogOrder ? Math.floor((width-dogSpan)/2) : clamp(nearCenter, localBoard.x + 3, localBoard.x + localBoard.width - 3 - dogSpan);
   const dogY = stageY + Math.floor((dogHeight - (dogWidth / DOG_ASPECT + dogPlateHeight)) / 2);
   const companions = dogWidth ? dogOrder.map((board, index) => ({
     seat:board.seat, x:dogLeft+index*(dogWidth+dogGap),
