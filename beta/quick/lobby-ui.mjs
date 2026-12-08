@@ -646,6 +646,8 @@ export function mountGroupBeta(bridge){
     };
     coopStart.textContent=c.stage?"New campaign run":"Start campaign run";
     coopPreview.hidden=!c.stage;
+    const rivalTrackControl=el("coopCourseTrackControl");
+    if(rivalTrackControl)rivalTrackControl.hidden=available.length>2;
     const previewKey=JSON.stringify([c.index,c.difficulty,c.stage]);
     if(coopPreview.dataset.key!==previewKey){
       coopPreview.dataset.key=previewKey;

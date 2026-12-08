@@ -34547,7 +34547,7 @@ chapterPicker.setAttribute("aria-labelledby", "campaignChapterTitle");
 const routePicker=document.createElement("section");
 routePicker.className="campaign-chapter-picker rogue-route-picker";
 routePicker.hidden=true;
-routePicker.innerHTML='<h3 id="campaignRouteLengthTitle">Choose your run</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignRouteLengthTitle"></div><p class="campaign-run-hint">Beat the Stage Dogs to reach Purrgath. Every new run takes a different route.</p>';
+routePicker.innerHTML='<h3 id="campaignRouteLengthTitle">Choose your run</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignRouteLengthTitle"></div><p class="campaign-run-hint">Pick a run length to reveal your songs. Beat the Stage Dogs to reach Purrgath.</p>';
 chapterPicker.innerHTML = '<h3 id="campaignChapterTitle">Choose a collection</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignChapterTitle"></div>';
 $("trackList").before(chapterPicker);
 function renderCampaignChapters() {
@@ -34859,7 +34859,7 @@ function setRogueDifficulty(level){
 }
 function renderRogueRecords(){
   const shell=$("rogueCampaignRecords"),slot=activeCampaignSave(store);
-  shell.hidden=tab!=="campaign"||campaignClassic||!slot;
+  shell.hidden=tab!=="campaign"||campaignClassic||!slot||Boolean(routeLength(activeChapter)&&!rogueChapterTracks().length);
   if(shell.hidden)return;
   const chapter=activeChapter,bucket=rogueBucket(slot,chapter,diff), ids=rogueChapterTracks(chapter).map(t=>t.id);
   const n=roguePrefix(slot,chapter,diff), complete=n===ids.length&&n>0;
@@ -34930,13 +34930,14 @@ async function startRogueTrack(track,level){
     {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
   const arena={profileId:slot.id,level,chapter,index,rematch,run,expectedRun:bucket.run?.id??null,relaunch:()=>{exitGame();void startRogueTrack(track,level);}};
+  const showRivalTracks=campaignRivalTracks;
   const packetCache=new Map(),finishes=new Map(), round={seat:0,roster,mode:"ffa",showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdownStep:countdownStep(chart.bpm)};
   const group={...round,rivals:arena,roguelike:true,practice:true,practiceDog:roguePlayerDog(slot,chapter),bossChallenge:challenge,botRuns,latest:()=>packetCache,progress:()=>{},
     botProgress(seat,snapshot){if(snapshot.stage){packetCache.set(seat,snapshot.stage);game?.group?.board?.update(seat,snapshot.stage);}bossHud?.update(seat,snapshot);},
     botFinish(seat,result){finishes.set(seat,result);},
     result(result){showRogueResult(game,arena,roster,result,finishes,results.roundScoreboard,board.groupParticipantLabel,allyRows);},
     leave:()=>leavePlaySession(),mount:g=>{
-      const result=makeGameGroupBoard(g,round,board.mountGroupBoard,board.groupParticipantLabel);
+      const result=makeGameGroupBoard(g,showRivalTracks?round:{...round,roster:roster.slice(0,1)},board.mountGroupBoard,board.groupParticipantLabel);
       if(bossHud&&g.group.board){const destroy=g.group.board.destroy;g.group.board.destroy=()=>{bossHud.destroy();destroy();};}
       return result;
     }};
@@ -34948,7 +34949,9 @@ async function startRogueTrack(track,level){
       if(!await playSoloBossCinematic())return;
     }finally{rogueLoading=false;}
     if(game||busy||tab!=="campaign"||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level)return;
-    bossHud=mountCoopRivalHud([...roster.slice(1),...allyRows],false,[0]);
+    bossHud=mountCoopRivalHud([...roster.slice(1),...allyRows],!showRivalTracks,[0]);
+  }else if(!showRivalTracks){
+    bossHud=mountCoopRivalHud(roster.slice(1),true,[0],true);
   }
   await start({track,difficulty:chartLevel,group});
   if(!game?.group)bossHud?.destroy();
@@ -35012,7 +35015,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
 
 function chooseCampaignChapter(chapter) {
   roguePendingChapter=null;
-  if (busy || game || rogueLoading || chapter === activeChapter || !routeLength(chapter)&&!chapterTracks(tracks, chapter).length) return;
+  if (busy || game || rogueLoading || (chapter === activeChapter && (!routeLength(chapter)||rogueChapterTracks(chapter).length)) || !routeLength(chapter)&&!chapterTracks(tracks, chapter).length) return;
   const slot = activeCampaignSave(store);
   if (!slot || !(campaignClassic?chapterUnlocked(chapter,publishedChapters(tracks),slot.cleared):rogueAccess(slot,chapter)))return;
   activeChapter = chapter;
@@ -35057,11 +35060,10 @@ function enterCampaign(slot, view = "campaign") {
   const savedChapter=slot.lastChapter===EMPIRE_CHAPTER?EMPIRE_FIRST:slot.lastChapter;
   const hasSavedChapter=Boolean(routeLength(savedChapter)||savedChapter&&savedChapter!==CLASSIC_CHAPTER);
   const last=hasSavedChapter?savedChapter:"route-3";
-  const deferred=!rogueChapterTracks(last,slot).length&&(routeLength(last)||CAMPAIGN_CHAPTERS.some(c=>c.id===last));
+  const deferred=routeLength(last)?!rogueAccess(slot,last):!rogueChapterTracks(last,slot).length&&CAMPAIGN_CHAPTERS.some(c=>c.id===last);
   roguePendingChapter=deferred&&(view==="campaign"||view==="campaign-modes")?{id:slot.id,chapter:last}:null;
   activeChapter=rogueAccess(slot,last)?last:CLASSIC_CHAPTER;
   diff=rogueRunState(slot).level;
-  ensureProceduralCampaign(slot,activeChapter,diff);
   selected=roguePreferred(slot,activeChapter,diff);
   tabTo(view==="campaign-modes"?"campaign":view);
   if (!persisted) toast("Browser storage is unavailable. This save lasts for this session only.");
@@ -35347,7 +35349,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=866", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=873", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35737,6 +35739,8 @@ function renderMenu() {
   $("campaignSavesButton").hidden = !campaign;
   $("campaignChangeMode").hidden = !campaign||!campaignClassic;
   $("campaignChangeMode").textContent="Back to Campaign";
+  const awaitingRoute=campaign&&!campaignClassic&&routeLength(activeChapter)&&!rogueChapterTracks().length;
+  $("libraryView").toggleAttribute("data-awaiting-route",Boolean(awaitingRoute));
   renderRogueRecords();
   paintActiveCampaignDog();
   paintFreePlayDog();
@@ -35879,6 +35883,18 @@ function renderLabButtons(official2) {
   $("generateCurrent").disabled = busy;
 }
 var campaignMedalDialog = mountCampaignMedalDialog($("campaignRewards"), { store, readStore: readSavedCampaignState, trackTitle: (id) => tracks.find((track) => track.id === id)?.title, activeChapter: () => activeChapter });
+const campaignRivalTrackKey="wuffbeat.campaign.showRivalTracks";
+const campaignRivalTrackInputs=[$("campaignRivalPreviewTrack"),$("coopCourseTrack")];
+let campaignRivalTracks=true;
+try{campaignRivalTracks=localStorage.getItem(campaignRivalTrackKey)!=="off";}catch{}
+for(const input of campaignRivalTrackInputs){
+  input.checked=campaignRivalTracks;
+  input.addEventListener("change",()=>{
+    campaignRivalTracks=input.checked;
+    for(const mirror of campaignRivalTrackInputs)mirror.checked=campaignRivalTracks;
+    try{localStorage.setItem(campaignRivalTrackKey,campaignRivalTracks?"on":"off");}catch{}
+  });
+}
 function renderCampaignRivalPreview(node, dogs, level) {
   const titleNode = $("campaignRivalPreviewTitle"), cards = $("campaignRivalPortraits");
   node.hidden = !dogs.length;
@@ -40781,7 +40797,6 @@ async function addAlbumChapters() {
     roguePendingChapter=null;
     if(slot?.id===pending.id&&rogueAccess(slot,pending.chapter)){
       activeChapter=pending.chapter;
-      ensureProceduralCampaign(slot,activeChapter,diff);
       selected=roguePreferred(slot,activeChapter,diff);
       tabTo("campaign",{focus:false});
     }else renderMenu();
@@ -40966,10 +40981,10 @@ async function saveGroupRoundReplay(g, id, captured) {
     // The History result remains readable if audio or browser replay storage is unavailable.
   }
 }
-function mountCoopRivalHud(rows, showCards, humans) {
+function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   const panel=document.createElement("section"), heading=document.createElement("h3"), list=document.createElement("ul");
   panel.className="coop-rival-hud";panel.setAttribute("aria-label","Team race: score, combo, accuracy and grade");
-  heading.textContent="Your Team  0  ·  0  Rival Team";panel.append(heading,list);
+  heading.textContent=solo?"Rivals":"Your Team  0  ·  0  Rival Team";panel.append(heading,list);
   const final=rows.some(row=>row.dogId===BOSS_RIVAL), pack=document.createElement("ul");
   pack.className="coop-pack-portraits";pack.setAttribute("aria-label","Stage Dogs playing with you");
   if(final&&rows.some(r=>r.ally))panel.append(pack);
@@ -40993,6 +41008,7 @@ function mountCoopRivalHud(rows, showCards, humans) {
       if(!item)return;
       item.score=packet.score;
       item.stats.textContent=format.format(packet.score)+" · "+(packet.stage?.combo??0)+"× · "+packet.accuracy.toFixed(1)+"% · "+(snapshotLiveRank(packet)??"—");
+      if(solo)return;
       const scope=game?.group, snapshots=scope?.latest?.();
       const allyStats=[...items.values()].filter(r=>r.ally), rivalStats=[...items.values()].filter(r=>!r.ally);
       const humanScore=humans.reduce((sum,id)=>sum+(id===(scope?.wireSeat??scope?.seat)&&!scope?.spectating?game.engine.score:snapshots?.get(id)?.score??0),0);
@@ -41004,7 +41020,7 @@ function mountCoopRivalHud(rows, showCards, humans) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=872");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=873");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
@@ -41447,7 +41463,7 @@ async function mountFourPlayerBeta() {
       const allyRows=round.rivalRound?.stage.allies?.map((dogId,i)=>({
         seat:32+i,dogId,name:rivalTitle(dogId),bot:true,ally:true,difficulty
       }))??[];
-      const rivalLanes=rivalRows.length>0&&round.roster.length<=2;
+      const rivalLanes=campaignRivalTracks&&rivalRows.length>0&&round.roster.length<=2;
       for(const bot of [...rivalRows,...allyRows])botRuns.push({seat:bot.seat,run:coopBotRun(track.charts[difficulty],difficulty,bot.dogId,track.id,round.id,round.rivalRound.modifier)});
       const coopHud=rivalRows.length?mountCoopRivalHud([...rivalRows,...allyRows],!rivalLanes,networkRound.roster.map(row=>row.seat)):null;
       const drawRound=rivalLanes?{...round,allowFive:true,roster:[...round.roster,...rivalRows]}:round;

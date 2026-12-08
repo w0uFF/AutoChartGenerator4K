@@ -24,3 +24,64 @@
 #campaignRivalPortraits strong,#campaignRivalPortraits small {display:block;overflow-wrap:anywhere;line-height:1.2;}
 #campaignRivalPortraits strong {font-size:.87rem;}
 #campaignRivalPortraits small {margin-top:.14rem;font-size:.73rem;color:var(--chrome-muted,#d5bcac);}
+
+.campaign-rival-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.15rem .75rem;
+  margin-bottom:.3rem;
+}
+.campaign-rival-heading h3 {
+  flex:1 1 7rem;
+  margin:0;
+  color:var(--chrome-muted,#d5bcac);
+  font-size:.73rem;
+  font-weight:750;
+}
+.campaign-track-switch {
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:.48rem;
+  min-height:2.75rem;
+  flex-shrink:0;
+  color:var(--chrome-muted,#e4c9b8);
+  font-size:.76rem;
+  font-weight:700;
+  cursor:pointer;
+}
+.campaign-track-switch[hidden] {display:none;}
+.campaign-track-switch input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
+.campaign-switch-rail {
+  display:inline-flex;
+  align-items:center;
+  width:2.1rem;
+  height:1.16rem;
+  padding:.14rem;
+  box-sizing:border-box;
+  background:var(--chrome-well,#241b19);
+  border:1px solid var(--chrome-line,#a17a65);
+  border-radius:1rem;
+}
+.campaign-switch-rail::after {
+  content:"";
+  width:.72rem;
+  height:.72rem;
+  background:currentColor;
+  border-radius:50%;
+  transition:transform 150ms ease;
+}
+.campaign-track-switch input:checked + .campaign-switch-rail {background:#dca780;color:#352019;border-color:#dca780;}
+.campaign-track-switch input:checked + .campaign-switch-rail::after {transform:translateX(.88rem);}
+.campaign-track-switch input:focus-visible + .campaign-switch-rail {outline:2px solid currentColor;outline-offset:3px;}
+.campaign-switch-state {min-width:1.45rem;}
+.campaign-switch-state::before {content:"Off";}
+.campaign-track-switch input:checked ~ .campaign-switch-state::before {content:"On";}
+@media (prefers-reduced-motion: reduce) {.campaign-switch-rail::after{transition:none;}}
+
+#libraryView[data-awaiting-route]:not([hidden]) {grid-template-columns:minmax(0,1fr);}
+#libraryView[data-awaiting-route] > .selection,
+#libraryView[data-awaiting-route] #trackList,
+#libraryView[data-awaiting-route] #progressText {display:none;}
