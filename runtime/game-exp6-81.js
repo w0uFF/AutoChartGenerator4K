@@ -4,7 +4,7 @@ import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./m
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=933";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=933";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=934";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
@@ -5381,7 +5381,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   dialog.innerHTML = `
  <header class="campaign-medal-head">
   <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">←</span><span>Back</span><kbd aria-hidden="true">Esc</kbd></button>
-  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p></div>
+  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
   <div class="medal-shop-music" data-shop-music></div>
  </header>
  <div class="campaign-medal-content">
@@ -5428,6 +5428,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     masteryHost.hidden=shopMode!=="mastery"||Boolean(detail);
     gear.hidden=shopMode!=="gear";
     previewHost.hidden=!detail;
+    find("[data-challenge-shortcut]").hidden=shopMode!=="skins"||Boolean(detail);
     skinsTab.setAttribute("aria-pressed",String(shopMode==="skins"));
     masteryTab.setAttribute("aria-pressed",String(shopMode==="mastery"));
     gearTab.setAttribute("aria-pressed",String(shopMode==="gear"));
@@ -5710,6 +5711,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     catalog?.destroy();
     const search=browseState[shopMode]??{};
     catalog=mountMedalShopCatalog(list2,{products:collectionRows,initialMode:search.mode,initialRole:search.role,initialQuery:search.query,
+      challengeShortcut:find("[data-challenge-shortcut]"),
       onChange:view=>{browseState[shopMode]=view;},
       onClaim:async id=>{
         if(id!=="boss-encore-reward")return;
@@ -31924,11 +31926,12 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <details class="settings-note settings-recording-details"><summary>How automatic recording works</summary><p>Download saved videos from Results or History. The game keeps up to five videos within 512 MiB. It uses MP4 when supported, otherwise WebM. Nothing is uploaded.</p></details>
      `)}
      ${settingsPane(1, `
-      <div class="settings-group">
+      <section class="settings-group settings-volume-panel" aria-labelledby="optMusicLevels">
+       <h4 id="optMusicLevels" class="settings-group-title">Music volumes</h4>
        <label class="settingrow"><span class="settings-label">Game volume<small>Music during a run.</small></span><span class="volume-control"><input id="optVolume" type="range" min="0" max="1" step=".01"><output for="optVolume"></output></span></label>
        <label class="settingrow"><span class="settings-label">Preview volume<small>Music in the song browser.</small></span><span class="volume-control"><input id="optPreviewVolume" type="range" min="0" max="1" step=".01"><output for="optPreviewVolume"></output></span></label>
        <label class="settingrow"><span class="settings-label">Play menu music at startup<small>Dog Force is selected when WuffBeat opens. Keep this off to start music yourself.</small></span><input id="optStartupMusic" type="checkbox" class="settings-switch"></label>
-      </div>
+      </section>
       ${soundMixSettingsMarkup}
      `)}
      ${settingsPane(2, `
@@ -31937,12 +31940,12 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <input id="optSpeed" type="number" step="any" hidden>
        <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
-       ${timingCalibrationMarkup}
        <label class="settingrow"><span class="settings-label">Solo countdown length</span><select id="optCountdown">${Array.from({ length: 10 }, (_, i) => `<option value="${i+1}">${i+1} count${i ? "s" : ""}</option>`).join("")}</select></label>
        <label class="settingrow"><span class="settings-label">Countdown voice</span><select id="optCountdownVoice"><option value="1">Voice 1</option><option value="2">Voice 2</option><option value="3">Voice 3</option><option value="4">Voice 4 (default)</option><option value="off">Off</option></select></label>
        <button class="secondary" type="button" id="optCountdownListen">Preview countdown</button>
        <p id="countdownVoiceStatus" class="muted" role="status">Matches the song tempo. Voices use the gameplay effects volume. Multiplayer keeps a shared start.</p>
       </div>
+      ${timingCalibrationMarkup}
      `)}
      ${settingsPane(3, `
       <div id="bindKeys" class="key-bindings"></div>

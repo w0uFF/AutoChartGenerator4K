@@ -26,6 +26,14 @@ if (root) {
   const list = find("guideSearchList");
   const status = find("guideSearchStatus");
   const nav = root.querySelector(".guide-atlas-nav");
+  const layout = root.querySelector(".guide-atlas-layout");
+  const measureGuide=()=>{
+    if(root.hidden)return;
+    root.style.setProperty("--guide-search-height",form.getBoundingClientRect().height+"px");
+    root.style.setProperty("--guide-nav-height",nav.getBoundingClientRect().height+"px");
+  };
+  const measure=new ResizeObserver(measureGuide);
+  measure.observe(form);measure.observe(nav);
   const chapters = [...root.querySelectorAll("[data-guide-chapter]")];
   const overview = chapters[0];
   const entries = [...root.querySelectorAll("[data-guide-entry]")].map(node => {
@@ -63,10 +71,18 @@ if (root) {
     input.value = filter.value = "";
     filter.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  function alignReadingArea(){
+    const position=layout.getBoundingClientRect().top;
+    const railTop=parseFloat(getComputedStyle(nav).insetBlockStart);
+    if(Number.isFinite(railTop)&&position<railTop-1){
+      window.scrollBy({top:position-railTop,behavior:"instant"});
+    }
+  }
   function renderSearch() {
     const query = input.value.trim();
     const scope = filter.value;
     const searching = Boolean(query || scope);
+    const entering=searching&&results.hidden;
     clear.hidden = results.hidden = !searching;
     list.replaceChildren();
     if (!searching) return;
@@ -96,6 +112,7 @@ if (root) {
       row.append(link);
       list.append(row);
     }
+    if(entering)alignReadingArea();
   }
   function show(id, { move = false, write = false } = {}) {
     const target = targets.get(id) || overview;
@@ -117,10 +134,12 @@ if (root) {
       }
     }
     if (move) {
+      measureGuide();
       const focus = target.matches("h3") ? target : target.querySelector("h2, h3, summary") || target;
       if (!focus.matches("summary")) focus.tabIndex = -1;
       focus.focus({ preventScroll: true });
-      focus.scrollIntoView({ block: "start" });
+      if(target===chapter)alignReadingArea();
+      else focus.scrollIntoView({ block: "start" });
     }
   }
   form.addEventListener("submit", event => {

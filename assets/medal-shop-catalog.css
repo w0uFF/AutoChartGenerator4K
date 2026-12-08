@@ -246,3 +246,10 @@ html:has(#campaignMedalDialog[data-storefront][open]) {overflow:hidden;scrollbar
 .medal-catalog-card[data-catalog-challenge] .medal-catalog-copy {margin:0;color:var(--chrome-text,#fff1dc);}
 .medal-catalog-card[data-catalog-challenge=locked] .medal-catalog-image {object-position:center;}
 .medal-catalog-card[data-catalog-challenge] .medal-catalog-action-buy {justify-content:center;}
+
+.medal-catalog-summary {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+#campaignMedalDialog .medal-catalog-challenge-jump {
+ min-height:40px;padding:.3rem .44rem;border:0;background:none;color:#f5c995;
+ font-size:.78rem;text-decoration:underline;text-underline-offset:.18em;
+}
+.medal-catalog-challenge-jump[hidden] {display:none;}

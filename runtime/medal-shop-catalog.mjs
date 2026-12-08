@@ -5,7 +5,7 @@ const pieceNames = {notes:"Notes",highway:"Highway",background:"Background",hud:
 const pointsFormat = new Intl.NumberFormat("en");
 
 
-export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onClaim, onChange, initialMode, initialRole, initialQuery} = {}) {
+export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onClaim, onChange, challengeShortcut, initialMode, initialRole, initialQuery} = {}) {
   const d = host.ownerDocument;
   const suffix = ++catalogCount;
   const node = (tag, cls, copy) => {
@@ -61,7 +61,18 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
   const count = node("p", "medal-catalog-result-count");
   count.setAttribute("role", "status");
   const results = node("div", "medal-catalog-results");
-  root.append(filter, count, results);
+  const summary=node("div","medal-catalog-summary");
+  const challengeJump=node("button","medal-catalog-challenge-jump");
+  challengeJump.type="button";challengeJump.hidden=true;
+  challengeJump.addEventListener("click",()=>{
+    const heading=results.querySelector('[data-catalog-kind="challenge"] h3');
+    if(!heading)return;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:"start"});
+  });
+  summary.append(count);
+  (challengeShortcut??summary).append(challengeJump);
+  root.append(filter,summary,results);
 
 
   function appendGroup(items, title, lead, kind) {
@@ -215,7 +226,10 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
     buyControls.clear();
     results.replaceChildren();
     count.textContent = visible.length + (visible.length === 1 ? " result" : " results");
-    appendGroup(visible.filter(product=>product.kind==="challenge"),"Challenge rewards","","challenge");
+    const challenges=visible.filter(product=>product.kind==="challenge");
+    challengeJump.hidden=!challenges.length;
+    challengeJump.textContent=challenges.some(product=>product.challenge==="eligible")?"Claim a free reward ↓":
+      challenges.some(product=>product.challenge==="locked")?"Locked challenge reward ↓":"Challenge rewards ↓";
     const cosmetics=visible.filter(product=>product.kind!=="challenge");
     if (role && cosmetics.some(product => product.pieces?.[role])) {
       appendGroup(cosmetics, roles.find(([id]) => id === role)[1],
@@ -223,6 +237,9 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
     } else {
       appendGroup(cosmetics.filter(product => product.kind !== "single"), "Skin collections",
         "Explore themed looks for your playfield.", "collection");
+    }
+    appendGroup(challenges,"Challenge rewards","","challenge");
+    if(!role||!cosmetics.some(product=>product.pieces?.[role])){
       appendGroup(cosmetics.filter(product => product.kind === "single"), "Individual cosmetics",
         "Pick out a single piece for your own mix.", "single");
     }
@@ -252,6 +269,6 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
       ((buyButton && !buyButton.disabled ? buyButton : controls.get(id)) ??
         controls.values().next().value ?? modeChoice.buttons.get(mode))?.focus({preventScroll:true});
     },
-    destroy() { root.remove(); }
+    destroy() { challengeJump.remove();root.remove(); }
   };
 }

@@ -1,7 +1,7 @@
 #settingsModal{
-  width:min(1160px,calc(100vw - 48px));
-  height:min(820px,calc(100vh - 48px));
-  height:min(820px,calc(100dvh - 48px));
+  width:min(max(1240px,66vw),calc(100vw - 32px));
+  height:min(max(880px,82vh),calc(100vh - 36px));
+  height:min(max(880px,82dvh),calc(100dvh - 36px));
   max-width:none;
   max-height:none;
   padding:0;
@@ -83,6 +83,7 @@
 .settings-tab svg{width:19px;height:19px;flex:none;color:#a8bbc9}
 .settings-tab[aria-selected="true"] svg{color:#8cebd1}
 .settings-scroll{
+  container: settings-view / inline-size;
   min-width:0;
   min-height:0;
   overflow:auto;
@@ -101,6 +102,25 @@
 .settings-shell p,.settings-shell .settings-label small{color:var(--settings-muted);line-height:1.45}
 .settings-shell .settings-group{padding:0 12px;border:1px solid var(--settings-line);border-radius:10px;background:#111a27}
 .settings-shell .settingrow{min-width:0;min-height:57px;margin:0;padding:10px 0;gap:10px}
+#settingsModal .settings-group-title {margin:14px 0 0;font-size:.95rem;color:var(--chrome-text,#eef6ff);}
+@container settings-view (min-width: 860px) {
+  #settingsModal :is(#settingsPane1,#settingsPane2,#settingsPane4):not([hidden]) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:clamp(16px,2cqw,26px);
+    row-gap:16px;
+  }
+  #settingsModal :is(#settingsPane1,#settingsPane2,#settingsPane4) > .settings-pane-heading {
+    grid-column:1 / -1;
+  }
+  #settingsModal :is(#settingsPane1,#settingsPane2,#settingsPane4) > :not(.settings-pane-heading) {
+    min-inline-size:0;
+    align-self:start;
+  }
+  #settingsModal .settings-volume-panel {align-self:stretch;}
+  #settingsModal #settingsPane1 :is(.settings-volume-panel,.sound-fx-group) {padding-inline:16px;}
+  #settingsModal #settingsPane1 .volume-control input {width:clamp(88px,15cqw,235px);}
+  #settingsModal #settingsPane4 .settings-hud-entry {padding:16px;}
+}
 .settings-shell .settings-group>.settingrow:last-child{border-bottom:0}
 .settings-shell .settings-label{display:grid;gap:3px;min-width:0;font-size:13px;font-weight:650;line-height:1.22}
 .settings-shell .settings-label small{font-size:11px;font-weight:400}
