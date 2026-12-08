@@ -14,9 +14,15 @@
 #libraryView[data-awaiting-route] > .library {grid-column:1 / -1;min-width:0;}
 #libraryView[data-awaiting-route] > .selection {display:none!important;}
 #campaignBlindSetup[hidden] {display:none;}
-.campaign-blind-settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.8rem;margin-block:.6rem .8rem;}
+.campaign-blind-settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.8rem;margin-block:.6rem .8rem;}
 .campaign-blind-settings h3 {margin:0 0 .45rem;font-size:.88rem;}
-#campaignBlindRivalMount .campaign-rival-preview:not([hidden]) {margin:0;}
+#libraryView #campaignBlindRivalMount .campaign-rival-preview:not([hidden]) {
+  box-sizing:border-box;inline-size:max-content;max-inline-size:100%;
+  margin:0 0 0 auto;padding:.24rem .75rem;
+}
+#campaignBlindRivalMount .campaign-rival-heading {gap:.22rem .8rem;margin:0;}
+#campaignBlindRivalMount .campaign-rival-heading h3 {flex:0 1 auto;margin:0;}
+#campaignBlindRivalMount #campaignRivalPortraits:not(:empty) {margin-block:.24rem .28rem;}
 .campaign-blind-action {display:grid;gap:.4rem;margin-bottom:.75rem;}
 .campaign-blind-action p {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.82rem;}
 .campaign-blind-action button {min-block-size:3rem;}
