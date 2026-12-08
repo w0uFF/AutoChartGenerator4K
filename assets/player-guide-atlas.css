@@ -88,11 +88,11 @@ html:has(#playerGuideView:not([hidden])) {scroll-padding-block-start:var(--quick
 .guide-search-results small {font-size:.8rem;line-height:1.35;color:#e4cdb9;}
 .guide-atlas :is([data-guide-entry],.guide-chapter h2,.guide-chapter h3,.guide-chapter summary) {scroll-margin-block-start:calc(var(--guide-search-height,104px) + var(--guide-stacked-nav) + 10px);}
 .guide-atlas .guide-topic-card details {border:1px solid var(--atlas-line);border-radius:12px;background:var(--atlas-bg);}
+.guide-atlas .guide-topic-card details details {margin:0 clamp(10px,2vw,18px) clamp(10px,2vw,18px);}
 .guide-atlas .guide-topic-card details summary {min-height:44px;padding:.72rem 1rem;cursor:pointer;color:var(--atlas-text);font-weight:700;}
 .guide-atlas .guide-topic-card details summary::marker {color:var(--atlas-accent);}
 .guide-atlas .guide-topic-card details p {color:#e6d0be;margin:.4rem 1rem .85rem;line-height:1.55;}
 .guide-atlas .guide-topic-card .guide-bot-patterns {background:#30251e;}
-.guide-atlas .guide-topic-card .guide-multiplayer-extra {margin:0 1rem 1rem;}
 .guide-atlas .guide-score-detail {overflow-wrap:anywhere;}
 @media (max-width:760px) {
  .guide-atlas {--guide-stacked-nav:calc(var(--guide-nav-height,52px) + 8px);}
