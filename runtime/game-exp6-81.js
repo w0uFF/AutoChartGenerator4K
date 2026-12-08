@@ -8,7 +8,7 @@ import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./m
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=933";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=935";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=948";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
@@ -5394,7 +5394,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
  </header>
  <header class="campaign-medal-head">
   <button type="button" class="medal-close medal-shop-back" aria-label="Back" autofocus><span aria-hidden="true">←</span><span>Back</span></button>
-  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
+  <div class="medal-shop-heading"><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><div data-medal-filter-host hidden></div><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
+  <aside class="medal-shop-point-policy" aria-label="How purchases work"><strong>No real money. No microtransactions.</strong><span>Earn Medal Points by playing. Some rewards are free.</span></aside>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
@@ -5430,14 +5431,23 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const close = find(".medal-close"), list2 = find(".campaign-reward-groups"), confirm = find(".campaign-medal-confirm");
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
   const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),masteryTab=find("[data-shop-mastery]"),gear=find("#campaignShopGear");
-  const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
+  const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]"), filterHost=find("[data-medal-filter-host]");
+  const shortShopViewport=win.matchMedia("(max-width:575px), (max-width:760px) and (max-height:690px), (max-height:420px)");
   let pending=null,purchaseOrigin=null,purchaseRow=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
   let shopReturn=null, shopExitDestination="", shopCloseCallback=null, undockMusic=null;
   const browseState={skins:{},mastery:{}};
+  const visibleFilters=()=>shopMode!=="gear"&&!detail&&!shortShopViewport.matches;
+  shortShopViewport.addEventListener("change",()=>{
+    if(!dialog.open)return;
+    filterHost.hidden=!visibleFilters();
+    catalog?.dockFilters(visibleFilters()?filterHost:null);
+  });
   const syncSections=()=>{
     close.setAttribute("aria-label",detail?"Back to catalog":shopExitDestination||"Back");
     list2.hidden=shopMode==="gear"||Boolean(detail);
+    filterHost.hidden=!visibleFilters();
+    catalog?.dockFilters(visibleFilters()?filterHost:null);
     masteryHost.hidden=shopMode!=="mastery";
     gear.hidden=shopMode!=="gear";
     previewHost.hidden=!detail;
@@ -5725,7 +5735,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     catalog?.destroy();
     const search=browseState[shopMode]??{};
     catalog=mountMedalShopCatalog(list2,{products:collectionRows,initialMode:search.mode,initialRole:search.role,initialQuery:search.query,
-      challengeShortcut:find("[data-challenge-shortcut]"),
+      challengeShortcut:find("[data-challenge-shortcut]"),filterHost:visibleFilters()?filterHost:null,
       onChange:view=>{browseState[shopMode]=view;},
       onClaim:async id=>{
         if(id!=="boss-encore-reward")return;

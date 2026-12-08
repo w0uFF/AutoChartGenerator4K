@@ -5,7 +5,7 @@ const pieceNames = {notes:"Notes",highway:"Highway",background:"Background",hud:
 const pointsFormat = new Intl.NumberFormat("en");
 
 
-export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onClaim, onChange, challengeShortcut, initialMode, initialRole, initialQuery} = {}) {
+export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onClaim, onChange, challengeShortcut, filterHost, initialMode, initialRole, initialQuery} = {}) {
   const d = host.ownerDocument;
   const suffix = ++catalogCount;
   const node = (tag, cls, copy) => {
@@ -73,6 +73,14 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
   summary.append(count);
   (challengeShortcut??summary).append(challengeJump);
   root.append(filter,summary,results);
+  function dockFilters(target) {
+    const destination=target??root;
+    if(filter.parentElement===destination)return;
+    const focus=filter.contains(d.activeElement)?d.activeElement:null;
+    destination.prepend(filter);
+    if(focus?.isConnected&&!destination.closest("[hidden]"))focus.focus({preventScroll:true});
+  }
+  if(filterHost)dockFilters(filterHost);
 
 
   function appendGroup(items, title, lead, kind) {
@@ -274,6 +282,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
       ((buyButton && !buyButton.disabled ? buyButton : controls.get(id)) ??
         controls.values().next().value ?? modeChoice.buttons.get(mode))?.focus({preventScroll:true});
     },
-    destroy() { challengeJump.remove();root.remove(); }
+    dockFilters,
+    destroy() { challengeJump.remove();filter.remove();root.remove(); }
   };
 }

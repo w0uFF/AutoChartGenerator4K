@@ -121,13 +121,13 @@ test("A cosmetic filter exposes only that piece for direct confirmation, with cl
 
 test("Collections quote only a supplied bundle, passes all to confirmation, and still allows inspect", () => {
   const { host } = fixture();
-  const requests = [];
+  const requests = [], opened = [];
   mountMedalShopCatalog(host,{products:[
     {id:"jazz",name:"Jazz",owned:2,total:4,bundle:{price:64,eligible:true,affordable:true}},
     {id:"kit",name:"Kit",owned:4,total:4,bundle:{price:0,owned:true,eligible:true,affordable:true}},
     {id:"locked",name:"Locked",bundle:{price:92,eligible:false,affordable:true,status:"Campaign unlock required"}},
     {id:"legacy",name:"Legacy"}
-  ],onBuy:(id,opener,context)=>requests.push([id,context])});
+  ],onBuy:(id,opener,context)=>requests.push([id,context]),onOpen:(id)=>opened.push(id)});
   assert.ok(host.select(el=>el.tagName==="button"&&el.textContent==="Collections").length);
   assert.ok(host.select(el=>el.textContent==="Set complete").length);
   assert.ok(host.select(el=>el.textContent==="Campaign unlock required").length);
@@ -140,5 +140,6 @@ test("Collections quote only a supplied bundle, passes all to confirmation, and 
   blocked.trigger("click",{detail:1});
   const [card,complete,locked] = host.select(el=>el.getAttribute("data-catalog-bundle"));
   for (const row of [card,complete,locked]) row.events.get("dblclick")?.({target:{closest:()=>null}});
-  assert.deepEqual(requests,[["jazz",{mode:"flat",role:"all"}],["jazz",{mode:"flat",role:"all"}]]);
+  assert.deepEqual(requests,[["jazz",{mode:"flat",role:"all"}]]);
+  assert.deepEqual(opened,["jazz","kit","locked"]);
 });

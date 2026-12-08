@@ -106,7 +106,7 @@
 .medal-catalog-modes,.medal-catalog-roles {display:flex;flex-wrap:wrap;gap:.34rem}
 .medal-catalog-roles {grid-column:1/-1}
 .medal-shop-catalog :is(.medal-catalog-modes,.medal-catalog-roles) button,
-#campaignMedalDialog .medal-shop-catalog :is(.medal-catalog-modes,.medal-catalog-roles) button {
+#campaignMedalDialog :is(.medal-shop-catalog,[data-medal-filter-host]) :is(.medal-catalog-modes,.medal-catalog-roles) button {
   min-block-size:44px;
   max-inline-size:100%;
   padding:.36rem .63rem;
@@ -114,8 +114,8 @@
   background:#2c231f;color:#f3dcc6;font:inherit;font-size:.81rem;font-weight:650;
   letter-spacing:normal;text-transform:none;text-align:center;cursor:pointer;
 }
-#campaignMedalDialog .medal-shop-catalog :is(.medal-catalog-modes,.medal-catalog-roles) button:hover,
-#campaignMedalDialog .medal-shop-catalog :is(.medal-catalog-modes,.medal-catalog-roles) button[aria-pressed="true"] {border-color:var(--catalog-copper,#deaf88);background:#4b3325;color:#ffebd4}
+#campaignMedalDialog :is(.medal-shop-catalog,[data-medal-filter-host]) :is(.medal-catalog-modes,.medal-catalog-roles) button:hover,
+#campaignMedalDialog :is(.medal-shop-catalog,[data-medal-filter-host]) :is(.medal-catalog-modes,.medal-catalog-roles) button[aria-pressed="true"] {border-color:var(--catalog-copper,#deaf88);background:#4b3325;color:#ffebd4}
 .medal-catalog-search {display:grid;gap:.25rem;min-inline-size:0;color:#ebd5c1;font-size:.77rem;font-weight:650}
 .medal-catalog-search-input {
   box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:44px;padding:.43rem .62rem;
@@ -253,3 +253,30 @@ html:has(#campaignMedalDialog[data-storefront][open]) {overflow:hidden;scrollbar
  font-size:.78rem;text-decoration:underline;text-underline-offset:.18em;
 }
 .medal-catalog-challenge-jump[hidden] {display:none;}
+
+#campaignMedalDialog[data-storefront] .campaign-medal-head:has(> .medal-shop-back:first-child):has(> .medal-shop-point-policy) {
+  grid-template-columns:auto minmax(0,1fr) clamp(11rem,21%,15rem);
+  align-items:start;
+}
+#campaignMedalDialog .medal-shop-heading {min-inline-size:0;}
+#campaignMedalDialog .medal-shop-heading [data-medal-filter-host]:not([hidden]) {margin-block-start:.46rem;}
+#campaignMedalDialog .medal-shop-heading [data-medal-filter-host][hidden] {display:none;}
+#campaignMedalDialog .medal-shop-point-policy {
+  display:grid;gap:.22rem;align-self:start;padding:.55rem .65rem;
+  border:1px solid #97714f;border-radius:.55rem;background:#3a2a21;color:#ffdc91;
+  min-inline-size:0;font-size:.81rem;line-height:1.32;
+}
+#campaignMedalDialog .medal-shop-point-policy span {color:var(--chrome-muted,#dbc7b4);font-size:.77rem;}
+#campaignMedalDialog .medal-shop-heading .medal-catalog-filters {padding:.43rem .48rem;gap:.38rem .55rem;}
+@media (min-width:761px) and (pointer:fine) {
+  #campaignMedalDialog .medal-shop-heading .medal-catalog-filters button,
+  #campaignMedalDialog .medal-shop-heading .medal-catalog-search-input {min-block-size:36px;min-height:36px;}
+}
+@media (max-width:760px) {
+  #campaignMedalDialog[data-storefront] .campaign-medal-head:has(> .medal-shop-back:first-child):has(> .medal-shop-point-policy) {
+    grid-template-columns:auto minmax(0,1fr);
+    gap:.4rem .55rem;
+  }
+  #campaignMedalDialog[data-storefront] .campaign-medal-head:has(> .medal-shop-back:first-child) > .medal-shop-heading {grid-column:1/-1;grid-row:2;}
+  #campaignMedalDialog .medal-shop-point-policy {grid-column:2;grid-row:1;justify-self:end;padding:.34rem .5rem;}
+}
