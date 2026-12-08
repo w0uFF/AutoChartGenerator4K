@@ -32048,6 +32048,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const settingsDialog = modal2;
     const html = `<div class="settings-shell">
    <div class="settings-header">
+    <button class="secondary menu-utility-back" type="button" id="settingsBackTop"><span aria-hidden="true">←</span> Back</button>
     <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${onlineMatch ? '<p class="settings-pause-context">This match keeps playing while Settings is open. Saved view, note and HUD skins, scroll speed and volume apply to your current run.</p>' : fromPause ? '<p class="settings-pause-context">Paused. Saved skins, scroll speed, HUD, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>' : ""}</div>
     <span class="options-window-hint" aria-hidden="true">Drag title to move \xB7 Drag corner to resize</span>
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph("M6 4h12v16H6Zm5 13h2")}<span>THIS DEVICE</span></span>
@@ -35019,6 +35020,8 @@ function openSettings({ section = 0, customization = null, returnToHud = null, r
   settingsDismiss.setAttribute("aria-label", label2);
   settingsDismiss.title = label2;
   settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, directSection: Boolean(settingsTrackReturn), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
+  const backTop=settingsModal.querySelector("#settingsBackTop");
+  if(backTop)backTop.onclick=settingsBack;
 }
 function openPauseSettings(g) {
   if (game === g && g.paused && !g.ended) openSettings();
@@ -36786,12 +36789,23 @@ function restoreMenuScroll(top) {
   const target = Math.min(top, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
   if (Math.abs(window.scrollY - target) >= 1) window.scrollTo({ top: target, behavior: "instant" });
 }
-function tabTo(t, { focus = true, restoreFree = false } = {}) {
+const utilityReturnPages=new Set(["scores","guide","patch-notes"]);
+const utilityReturns=new Map();
+function returnFromUtility(){
+  const from=tab, saved=utilityReturns.get(from)??{screen:"home",top:0};
+  utilityReturns.delete(from);
+  tabTo(saved.screen,{restoreFree:true,returnTop:saved.top,rememberUtility:false});
+  if(saved.opener?.isConnected&&!saved.opener.closest("[hidden]"))saved.opener.focus({preventScroll:true});
+}
+function tabTo(t, { focus = true, restoreFree = false, returnTop = null, rememberUtility = true } = {}) {
   const previous = tab;
   if (previous !== t) menuNavigationRevision++;
-  const scrollTop = focus && previous !== t && !(isCampaignWizardStep(previous) && isCampaignWizardStep(t))
-    ? window.scrollY : null;
+  const scrollTop = returnTop ?? (focus && previous !== t && !(isCampaignWizardStep(previous) && isCampaignWizardStep(t))
+    ? window.scrollY : null);
+  const from=rememberUtility&&focus&&previous!==t&&utilityReturnPages.has(t)
+    ?{screen:previous,top:window.scrollY,opener:document.activeElement}:null;
   renderMenuTab(t, { focus, restoreFree, scrollTop });
+  if(tab===t&&from)utilityReturns.set(t,from);
   if (tab === t && previous !== t && t !== "patch-notes" && scrollTop !== null) restoreMenuScroll(scrollTop);
 }
 function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
@@ -36848,6 +36862,7 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   });
   $("landingView").hidden = t !== "home";
   const wizardStep = isCampaignWizardStep(t), intro = $("sectionIntro");
+  $("historyBack").hidden=t!=="scores";
   intro.hidden = t === "home" || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
   intro.toggleAttribute("data-campaign-wizard-banner-only", wizardStep);
   $("campaignWizard").hidden = $("campaignProfilesView").hidden = !isCampaignWizardStep(t);
@@ -42329,7 +42344,9 @@ if(!rendererToken)mountQuickMore({
     patches:()=>$("patchNotesLink").click()
   }
 });
-$("guideBack").onclick = () => tabTo("home");
+$("guideBack").onclick = returnFromUtility;
+$("historyBack").onclick = returnFromUtility;
+$("patchNotesBack").onclick = returnFromUtility;
 $("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
 const guideTopicActions = new Map([

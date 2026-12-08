@@ -155,3 +155,19 @@
  inline-size:auto;block-size:auto;line-height:1;
  background:none;border:0;box-shadow:none;
 }
+
+#menu .menu-utility-back:not([hidden]),
+#settingsModal .menu-utility-back:not([hidden]) {
+ display:inline-flex;align-items:center;justify-content:center;gap:.45rem;
+ min-block-size:40px;padding:.35rem .65rem;margin:0 0 .45rem;
+ border:1px solid var(--chrome-line,#695141);border-radius:.5rem;
+ background:var(--chrome-well,#251c17);color:var(--chrome-text,#fff1de);white-space:nowrap;
+}
+#menu .menu-utility-back:focus-visible,
+#settingsModal .menu-utility-back:focus-visible {outline:2px solid #ffc990;outline-offset:2px;}
+#settingsModal .settings-header {justify-content:flex-start;column-gap:clamp(.45rem,1.3vw,1.1rem);}
+#settingsModal .settings-header .menu-utility-back {margin:0;align-self:start;flex:none;}
+#settingsModal .settings-header .settings-device {margin-inline-start:auto;}
+@media (max-width:560px) {
+ #settingsModal .settings-header .settings-device {display:none;}
+}
