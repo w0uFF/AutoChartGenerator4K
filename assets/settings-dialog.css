@@ -260,7 +260,14 @@
 #settingsModal .settings-song-card p {margin:0 0 .45rem;}
 #settingsModal .settings-song-card button {min-height:44px;}
 #settingsModal .settings-song-actions {display:flex;flex-wrap:wrap;gap:.55rem;}
-#settingsModal #settingsTab7 .word-copy {font-weight:850;font-style:italic;text-transform:uppercase;letter-spacing:.02em;}
+#settingsModal [data-wordmark="song"] {
+ --word-image:url("wuffbeat/nav-wordmarks/song-954.webp");
+ --word-ratio:3.21;
+}
+#settingsModal [data-wordmark="song"][data-wordmark-fallback]::after {display:none;}
+#settingsModal [data-wordmark="song"][data-wordmark-fallback] > .word-copy {
+ opacity:1;color:var(--chrome-text,#fff1de);font-weight:850;font-style:italic;text-transform:uppercase;
+}
 
 
 .folder-generation-setup{display:grid;gap:.8rem}

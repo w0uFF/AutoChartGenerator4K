@@ -5160,7 +5160,7 @@ var clips = Object.freeze({
 });
 var HIT_SOUND_VOICES = Object.freeze(["original", "arcade"]);
 var cooldown = { hover: 130, generated: 550, chat: 180, hit: 66, miss: 115 };
-var cueTrim = Object.freeze({ hover: 0.55, generated: 0.88, chat: 0.85, hit: 0.65, miss: 0.65 });
+var cueTrim = Object.freeze({ hover: 0.33, generated: 0.88, chat: 0.85, hit: 0.65, miss: 0.65 });
 var ui = (event) => event === "hover" || event === "generated" || event === "chat";
 var DEFAULT_SOUND_FX = Object.freeze({
   hover: true,
@@ -5308,7 +5308,7 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
         }
       }
       const gain = ctx2.createGain(), source2 = ctx2.createBufferSource();
-      gain.gain.value = volume * cueTrim[event];
+      gain.gain.value = volume * (event === "hit" && voice === "original" ? 0.42 : cueTrim[event]);
       source2.buffer = buffer;
       source2.connect(gain);
       gain.connect(output ?? ctx2.destination);
@@ -33314,7 +33314,7 @@ document.addEventListener("pointerdown", unlockEffects, true);
 document.addEventListener("keydown", unlockEffects, true);
 document.addEventListener("pointerover", (event) => {
   if (game && !game.paused && !game.ended || event.pointerType === "touch" || document.hidden) return;
-  const target = event.target.closest?.("button[data-ui-hover]");
+  const target = event.target.closest?.("button[data-ui-hover],a[data-ui-hover]");
   if (!target || target.matches(':disabled,[aria-disabled="true"]') || target.closest("[inert]")) return;
   if (event.relatedTarget instanceof Node && target.contains(event.relatedTarget)) return;
   void soundFx.play("hover", store.settings.soundFx);
@@ -35022,6 +35022,13 @@ function openSettings({ section = 0, customization = null, returnToHud = null, r
   settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, directSection: Boolean(settingsTrackReturn), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
   const backTop=settingsModal.querySelector("#settingsBackTop");
   if(backTop)backTop.onclick=settingsBack;
+  const songLabel=settingsModal.querySelector('[data-wordmark="song"]');
+  if(songLabel){
+    const art=new Image();
+    songLabel.toggleAttribute("data-wordmark-fallback",true);
+    art.onload=()=>songLabel.removeAttribute("data-wordmark-fallback");
+    art.src="assets/wuffbeat/nav-wordmarks/song-954.webp";
+  }
 }
 function openPauseSettings(g) {
   if (game === g && g.paused && !g.ended) openSettings();
