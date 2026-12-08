@@ -25309,10 +25309,6 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   <div id="campaignProfileChoices">
   <div class="campaign-profile-panel-heading campaign-saves-heading">
     <h2 id="campaignSaveListTitle">Saved profiles</h2>
-    <div class="campaign-save-transfer" aria-label="Campaign backups">
-      <button type="button" class="secondary" id="campaignBackupExport" aria-label="Export Campaign backup">Export</button>
-      <button type="button" class="secondary" id="campaignBackupImport" aria-label="Import Campaign backup">Import</button>
-    </div>
   </div>
   <ul id="campaignSaveList" class="campaign-profile-list" aria-label="Campaign profiles"></ul>
   <p id="campaignEmptyProfiles" class="campaign-profile-empty" hidden>No profiles yet. Create one to play the first stage.</p>
@@ -25321,6 +25317,10 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
   <input id="campaignBackupFile" type="file" accept=".json,application/json" hidden>
   <div class="campaign-saves-footer">
     <button type="button" class="secondary campaign-profile-danger" id="openCampaignHardReset" aria-haspopup="dialog">Reset Progress</button>
+    <div class="campaign-save-transfer" aria-label="Campaign backups">
+      <button type="button" class="secondary" id="campaignBackupExport" aria-label="Export Campaign backup">Export</button>
+      <button type="button" class="secondary" id="campaignBackupImport" aria-label="Import Campaign backup">Import</button>
+    </div>
   </div>
   <dialog class="campaign-save-confirm" id="campaignResetConfirm" aria-labelledby="campaignResetTitle">
     <h3 id="campaignResetTitle">Reset every Campaign profile?</h3>

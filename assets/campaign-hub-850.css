@@ -175,7 +175,8 @@
 #campaignWizard .campaign-card-quick-actions { display:flex; gap:.15rem; justify-content:center; flex-wrap:wrap; margin-top:.15rem; }
 #campaignWizard .campaign-card-quick-actions button { background:transparent; border-color:transparent; font-size:.67rem; }
 #campaignWizard .campaign-card-quick-actions button:hover { border-color:var(--chrome-line); }
-#campaignWizard .campaign-saves-footer { display:flex; justify-content:flex-start; margin-top:.8rem; }
+#campaignWizard .campaign-saves-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.45rem .8rem; margin-top:.8rem; }
+#campaignWizard .campaign-saves-footer .campaign-save-transfer { margin-inline-start:auto; }
 #campaignWizard #openCampaignHardReset { color:#ffc2b5; border-color:#a95a55; background:#5228274d; font-size:.75rem; }
 #campaignWizard #openCampaignHardReset:hover:not(:disabled) { background:#75353388; }
 #campaignWizard .campaign-save-confirm {
