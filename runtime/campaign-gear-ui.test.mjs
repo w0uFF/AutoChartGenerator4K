@@ -64,3 +64,25 @@ test("Quick buy quotes totals, gates quantities, serializes clicks and restores 
   assert.equal(closedFor,"purchase");
   assert.equal(d.activeElement,opener);
 });
+
+test("shop gear shows current balance, cost and after balance before spending", async () => {
+  const d=fixture(), purchases=[];
+  const {dialog} = openGearQuickBuy(d,{
+    confirmPurchase:true,quote:{cost:12,balance:70,allowedQuantities:[1,5]},
+    onBuy(quantity){purchases.push(quantity);return {ok:true};}
+  });
+  const [, ,choices,,confirmation]=dialog.children;
+  const [totals,actions]=confirmation.children;
+  assert.equal(confirmation.hidden,true);
+  choices.children[1].events.click();
+  assert.equal(choices.hidden,true);
+  assert.deepEqual(totals.children.map(row=>row.children[1].textContent),["70","60","10"]);
+  assert.deepEqual(purchases,[]);
+  actions.children[0].events.click();
+  assert.equal(choices.hidden,false);
+  choices.children[0].events.click();
+  assert.deepEqual(totals.children.map(row=>row.children[1].textContent),["70","12","58"]);
+  await actions.children[1].events.click();
+  assert.deepEqual(purchases,[1]);
+  assert.equal(dialog.open,false);
+});

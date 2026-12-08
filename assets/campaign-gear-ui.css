@@ -60,3 +60,10 @@
   content:"";position:absolute;inset:auto;inset-block-start:50%;inset-inline-start:50%;
   inline-size:44px;block-size:44px;transform:translate(-50%,-50%);
 }
+.gear-quick-buy-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin:0 0 .65rem;}
+.gear-quick-buy-totals > div {padding:.4rem;border:1px solid #71523d;border-radius:.45rem;background:#211915;}
+.gear-quick-buy-totals dt {font-size:.72rem;line-height:1.2;color:#dec6b2;}
+.gear-quick-buy-totals dd {font-size:1.04rem;font-weight:800;color:#ffe0a6;margin:0;}
+.gear-quick-confirm-actions {display:flex;justify-content:space-between;gap:.45rem;}
+.gear-quick-confirm-actions > button {inline-size:auto;min-block-size:42px;padding:.45rem .7rem;}
+.gear-quick-confirm-actions .gear-quick-confirm-buy {background:#ffce42;color:#241800;}

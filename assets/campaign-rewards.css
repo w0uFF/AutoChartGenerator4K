@@ -310,3 +310,18 @@
 #campaignMedalDialog .medal-shop-no-money span {
   color:var(--chrome-muted,#dbc7b4);
 }
+#campaignMedalDialog .campaign-shop-gear-card {position:relative;}
+#campaignMedalDialog .campaign-shop-gear-card:has(> .campaign-shop-gear-action:enabled):hover {
+  border-color:var(--chrome-primary,#deaf88);
+}
+#campaignMedalDialog .campaign-shop-gear-card > .campaign-shop-gear-action {
+  position:static;min-block-size:40px;padding:.3rem .66rem;
+  border:1px solid #735643;border-radius:.45rem;background:#3a2a21;color:#f4ddca;
+  font-weight:800;
+}
+#campaignMedalDialog .campaign-shop-gear-action:enabled::before {
+  content:"";position:absolute;inset:0;z-index:2;
+}
+#campaignMedalDialog .campaign-shop-gear-card > .campaign-shop-gear-action[data-affordable]:enabled {
+  background:#ffce42;border-color:#ffdc73;color:#241800;
+}

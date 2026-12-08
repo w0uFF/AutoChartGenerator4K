@@ -46,7 +46,7 @@ export function gearAvailability(doc, {kind,name="Run gear",owned=0,onBuy} = {})
   return action;
 }
 
-export function openGearQuickBuy(doc, {name="Run gear",level,quote,onBuy,onClose,onEscape} = {}) {
+export function openGearQuickBuy(doc, {name="Run gear",level,quote,onBuy,onClose,onEscape,confirmPurchase=false} = {}) {
   const opener = doc.activeElement;
   const suffix = ++quickBuyCount;
   const dialog = node(doc,"dialog","gear-quick-buy");
@@ -79,6 +79,30 @@ export function openGearQuickBuy(doc, {name="Run gear",level,quote,onBuy,onClose
   let busy = false;
   let closed = false;
   const buttons = [];
+  let selected=null;
+  const confirmation=node(doc,"div","gear-quick-confirmation");
+  confirmation.hidden=true;
+  const totals=node(doc,"dl","gear-quick-buy-totals");
+  const values=["Your balance","Price","After purchase"].map(label=>{
+    const row=node(doc,"div");
+    const amount=node(doc,"dd");
+    row.append(node(doc,"dt","",label),amount);
+    totals.append(row);
+    return amount;
+  });
+  const commands=node(doc,"div","gear-quick-confirm-actions"),
+    back=node(doc,"button","secondary","Back"),
+    confirm=node(doc,"button","primary gear-quick-confirm-buy","Confirm purchase");
+  back.type=confirm.type="button";commands.append(back,confirm);
+  confirmation.append(totals,commands);dialog.append(confirmation);
+  function stepBack(){
+    if(!selected||busy)return;
+    const previous=selected.button;
+    selected=null;choices.hidden=false;confirmation.hidden=true;
+    status.textContent="";
+    previous.focus({preventScroll:true});
+  }
+  back.addEventListener("click",stepBack);
   const firstAllowed = () => buttons.find(({canBuy}) => canBuy)?.button ?? closeButton;
   const dismiss = (why="dismiss") => {
     if (busy || closed) return;
@@ -95,6 +119,7 @@ export function openGearQuickBuy(doc, {name="Run gear",level,quote,onBuy,onClose
     busy = value;
     dialog.setAttribute("aria-busy", String(value));
     closeButton.setAttribute("aria-disabled", String(value));
+    back.disabled=confirm.disabled=value;
     for (const {button,canBuy} of buttons) button.setAttribute("aria-disabled", String(value || !canBuy));
   };
 
@@ -113,25 +138,35 @@ export function openGearQuickBuy(doc, {name="Run gear",level,quote,onBuy,onClose
     }
     choices.append(button);
     buttons.push({button,canBuy});
-    button.addEventListener("click", async () => {
-      if (!canBuy || busy || closed) return;
-      setBusy(true);
-      status.textContent = "Purchasing…";
-      let result;
-      try { result = await onBuy(quantity); } catch { result = null; }
-      setBusy(false);
-      if (result?.ok) dismiss("purchase");
-      else {
-        status.textContent = "Purchase couldn’t be completed. Try again.";
-        if (!dialog.contains(doc.activeElement)) button.focus({preventScroll:true});
-      }
+    button.addEventListener("click", () => {
+      if (!canBuy || busy || closed || selected) return;
+      if(!confirmPurchase){void purchase(quantity,button);return;}
+      selected={quantity,button};choices.hidden=true;confirmation.hidden=false;
+      for(const [i,amount] of [wallet,total,wallet-total].entries())values[i].textContent=format(amount);
+      confirm.textContent="Spend "+format(total)+" points";
+      back.focus({preventScroll:true});
     });
   }
+
+  async function purchase(quantity,button){
+    if (busy || closed) return;
+    setBusy(true);
+    status.textContent = "Purchasing…";
+    let result;
+    try { result = await onBuy(quantity); } catch { result = null; }
+    setBusy(false);
+    if (result?.ok) dismiss("purchase");
+    else {
+      status.textContent = "Purchase couldn’t be completed. Try again.";
+      if (!dialog.contains(doc.activeElement)) button.focus({preventScroll:true});
+    }
+  }
+  confirm.addEventListener("click",()=>{if(selected)void purchase(selected.quantity,confirm);});
 
   closeButton.addEventListener("click", () => dismiss());
   dialog.addEventListener("cancel", event => {
     event.preventDefault();
-    dismiss("escape");
+    if(selected)stepBack();else dismiss("escape");
   });
   dialog.addEventListener("focusin", event => {
     if (event.target === dialog) firstAllowed().focus({preventScroll:true});

@@ -1,7 +1,7 @@
 import {CINEMATIC_LANGUAGES,normalizeCinematicLanguage,resolveCinematicLanguage} from "./cinematic-language.mjs?v=916";
 import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./medal-shop-collections.mjs?v=900";
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=900";
-import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
+import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=909";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
@@ -2055,10 +2055,10 @@ async function purchaseCampaignGear(slot,kind,level,quantity){
   try{return await (navigator.locks?.request?navigator.locks.request(campaignPointsLock,buy):buy());}
   catch{return {ok:false,reason:"unavailable"};}
 }
-function chooseCampaignGearQuick(slot,kind,level,refresh,onEscape){
+function chooseCampaignGearQuick(slot,kind,level,refresh,onEscape,{confirmPurchase=false}={}){
   if(!slot||!campaignGearNames[kind]||kind==="none")return;
   return openGearQuickBuy(document,{name:campaignGearNames[kind],level,quote:campaignGearQuote(slot,kind,level),
-    onBuy:quantity=>purchaseCampaignGear(slot,kind,level,quantity),onClose:refresh,onEscape});
+    onBuy:quantity=>purchaseCampaignGear(slot,kind,level,quantity),onClose:refresh,onEscape,confirmPurchase});
 }
 function campaignEconomyBuy(slot,runId,kind,level,length,options){
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot))return {ok:false,reason:"unavailable"};
@@ -5446,12 +5446,20 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       card.className="campaign-shop-gear-card rogue-choice-tile";
       head.textContent=name;detail.textContent=description;
       price.textContent=kind==="none"?"":quote?quote.cost+" points each"+(quote.bonusPercent?" · +"+quote.bonusPercent+"% on a finale win":""):"Choose a difficulty";
-      const open=()=>chooseCampaignGearQuick(slot,kind,level,()=>{if(dialog.open)render();},()=>dialog.close());
-      const tag=gearAvailability(doc,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name,owned:stock?.owned??0,onBuy:slot?open:null});
-      card.append(head,detail,price,...tag?[tag]:[]);
-      if(kind!=="none"&&stock?.owned>0){
-        const more=doc.createElement("button");more.type="button";more.className="secondary";more.textContent="Buy more";
-        more.onclick=open;card.append(more);
+      card.append(head,detail,price);
+      if(kind==="none"||stock?.owned>0){
+        card.append(gearAvailability(doc,{kind:kind==="none"?"standard":"bonus",name,owned:stock?.owned??0}));
+      }
+      if(kind!=="none"){
+        const buyCard=doc.createElement("button"), call=doc.createElement("span");
+        buyCard.type="button";buyCard.className="campaign-shop-gear-action";
+        buyCard.setAttribute("aria-label","Buy "+name);
+        buyCard.setAttribute("aria-haspopup","dialog");
+        buyCard.disabled=!slot;
+        buyCard.toggleAttribute("data-affordable",stock?.allowed===true);
+        call.textContent=stock?.owned>0?"Buy more":"Buy";buyCard.append(call);
+        buyCard.onclick=()=>chooseCampaignGearQuick(slot,kind,level,()=>{if(dialog.open)render();},null,{confirmPurchase:true});
+        card.append(buyCard);
       }
       gearCards.append(card);
     }
