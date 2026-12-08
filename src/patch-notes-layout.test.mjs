@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const html = readFileSync(new URL("../patch-notes.html", import.meta.url), "utf8");
+
+test("current and future release cards follow the established summary and full-details layout", () => {
+  const cards = [...html.matchAll(/<article\b[^>]*\bid="v(\d+)-(\d+)"[^>]*>([\s\S]*?)<\/article>/g)];
+  const current = cards.filter(([, major, minor]) => Number(major) > 8 || major === "8" && Number(minor) >= 62);
+  assert.ok(current.length >= 4, "Expected the recent release groups");
+  for (const [_, major, minor, card] of current) {
+    const version = major + "." + minor;
+    assert.equal((card.match(/class="patch-overview"/g) ?? []).length, 1, version);
+    assert.equal((card.match(/<details\b/g) ?? []).length, 1, version);
+    assert.match(card, /<\/ul>\s*<\/div>\s*<details class="patch-details"><summary>Full details<\/summary>/, version);
+    const details = /<div class="patch-detail-body">([\s\S]*?)<\/div><\/details>/.exec(card)?.[1];
+    assert.ok(details, version);
+    assert.match(details, /<h3>[^<]+<\/h3>\s*<p>/, version);
+    assert.doesNotMatch(details, /class="patch-(?:tag|changes)/, version);
+  }
+});
