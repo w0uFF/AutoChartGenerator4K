@@ -16,7 +16,7 @@
 :root #landingView #landingHistory { --menu-art:url(arcade/utility-943/history.webp); }
 :root #landingView #landingMedalShop { --menu-art:url(arcade/medal-shop-938.webp);--tile-accent:#e9bb80; }
 :root #landingView #landingGuide { --menu-art:url(arcade/utility-943/guide.webp); }
-:root #landingView #patchNotesLink {--menu-art:url(arcade/utility-943/patch-notes.webp);text-decoration:none;}
+:root #landingView #patchNotesLink {--menu-art:url(arcade/utility-930/patch-notes-938.webp);text-decoration:none;}
 :root #landingView #patchNotesLink:focus-visible {outline:2px solid var(--chrome-primary,#ffc990);outline-offset:2px;}
 
 :root #landingView .pf-destination:is(:hover,:focus-visible):not(:disabled) {
@@ -33,7 +33,7 @@
  transition:transform 180ms ease-out;
 }
 #landingView .pf-utility-grid {
- display:grid;grid-template-columns:minmax(0,1fr);row-gap:0;
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
 }
 :root #landingView .pf-utility-grid .pf-destination {
  display:grid;grid-template-columns:minmax(0,1fr);align-items:center;
@@ -48,12 +48,26 @@
  mask-image:linear-gradient(90deg,transparent 0%,transparent 7%,#0007 24%,#000d 42%,#000 62%);
  transform-origin:right center;
 }
+#landingView .pf-utility-grid #patchNotesLink {grid-column:1/-1;}
+:root #landingView .pf-utility-grid #patchNotesLink::before {
+ inset-inline-start:25%;
+ background:var(--menu-art) 72% center/cover no-repeat;
+ mask-image:linear-gradient(90deg,transparent 0%,#0007 16%,#000d 38%,#000 60%);
+}
 #landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
 @media (max-width:570px) {
  :root #landingView .pf-utility-grid .pf-destination {min-height:54px;padding:8px 11px;}
  :root #landingView .pf-utility-grid :is(button,a).pf-destination::before {
   background-image:linear-gradient(90deg,#241a1766,#241a178f 33%,#241a170f 82%),var(--menu-art);
   background-position:69% center;
+ }
+ :root #landingView .pf-utility-grid :is(button,a).pf-destination:not(#patchNotesLink)::before {
+  inset-inline-start:38%;
+  background-position:82% center;
+  mask-image:linear-gradient(90deg,transparent 0%,#0005 35%,#0009 65%,#000b 100%);
+ }
+ :root #landingView .pf-utility-grid #patchNotesLink::before {
+  background-image:linear-gradient(90deg,#241a1766,#241a178f 33%,#241a170f 82%),var(--menu-art);
  }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
