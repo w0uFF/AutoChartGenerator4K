@@ -5390,6 +5390,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   <button type="button" class="medal-close medal-shop-back" aria-label="Exit shop" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true" data-shop-nav-icon>×</span><span data-shop-nav-label>Exit shop</span><kbd aria-hidden="true">Esc</kbd></button>
   <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
   <div class="medal-shop-music" data-shop-music></div>
+  <nav class="medal-quick-nav" aria-label="Quick navigation"></nav>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
@@ -5803,11 +5804,44 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     dialog.dataset.shopReturn=shopExitDestination;
     showSection(section);
     if (!dialog.open) dialog.showModal();
+    for(const [source,item] of mirroredLinks)item.hidden=source.hidden;
     undockMusic?.();
     undockMusic=showMusic(find("[data-shop-music]"));
     content.scrollTop = 0;
     close.focus({ preventScroll: true });
     if (!medalWallet(store2).readable) message2("Choose a profile to earn and spend medal points.");
+  }
+  const shopNav=find(".medal-quick-nav"),sourceNav=doc.getElementById("nav"),sourceMore=doc.getElementById("navMorePanel");
+  const mirroredLinks=[];
+  let shopQuickMenu=null,afterShopNavigation=null;
+  const navigateFromShop=action=>{
+    if(submitting||confirm.open||!dialog.open)return;
+    afterShopNavigation=action;
+    dialog.close();
+  };
+  if(sourceNav&&sourceMore){
+    const morePanel=sourceMore.cloneNode(true);
+    morePanel.id="shopMorePanel";morePanel.hidden=true;dialog.append(morePanel);
+    for(const source of sourceNav.querySelectorAll(".nav-tile")){
+      const item=source.cloneNode(true);
+      item.removeAttribute("id");item.removeAttribute("aria-current");item.removeAttribute("data-ui-hover");
+      const image=item.querySelector("img");
+      if(image){
+        const update=()=>{image.hidden=!image.naturalWidth;};
+        image.addEventListener("load",update);image.addEventListener("error",update);
+        if(image.complete)update();
+      }
+      if(source.id==="navMore"){
+        item.classList.add("shop-more-trigger");
+        item.setAttribute("aria-controls",morePanel.id);
+        const actions=Object.fromEntries([...sourceMore.querySelectorAll("[data-quick-more]")].map(link=>[
+          link.dataset.quickMore,()=>link.dataset.quickMore==="shop"?showSection("skins"):navigateFromShop(()=>link.click())
+        ]));
+        shopQuickMenu=mountQuickMore({button:item,panel:morePanel,actions,canOpen:()=>dialog.open&&!confirm.open&&!submitting});
+      }else item.addEventListener("click",()=>navigateFromShop(()=>source.click()));
+      mirroredLinks.push([source,item]);
+      shopNav.append(item);
+    }
   }
   trigger.onclick = () => openShop();
   function shopBack(){
@@ -5827,6 +5861,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     shopBack();
   });
   dialog.addEventListener("close", () => {
+    shopQuickMenu?.close();
     undockMusic?.();undockMusic=null;
     closeDetails();
     pending=purchaseOrigin=purchaseRow=null;
@@ -5834,6 +5869,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     if(shopReturn?.isConnected)shopReturn.focus({preventScroll:true});
     shopReturn=null;
     const onClose=shopCloseCallback;shopCloseCallback=null;onClose?.();
+    const go=afterShopNavigation;afterShopNavigation=null;go?.();
   });
   win.addEventListener("storage", (event) => {
     if (event.key === MEDAL_WALLET_KEY && dialog.open && !pending) render();
