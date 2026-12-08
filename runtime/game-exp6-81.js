@@ -34156,6 +34156,7 @@ function fitStageDog(track, left, point, obstacles, size, dock) {
   }
   return null;
 }
+const stageDogDensityReady = new WeakMap();
 function syncStageDogDensity(sprite, width, animate) {
   const dog = sprite.dataset.dog;
   const dense = Boolean(dog && width * (window.devicePixelRatio || 1) > 200);
@@ -34164,6 +34165,7 @@ function syncStageDogDensity(sprite, width, animate) {
   if (key === sprite.stageDensityKey) return;
   sprite.stageDensityKey = key;
   for (const kind of ["Dance", "Idle", "Miss", "Fall"]) delete sprite.dataset["hi" + kind];
+  stageDogDensityReady.delete(sprite);
   if (!dense) return;
   const assets = [["Idle", dog]];
   if (reaction) assets.push(["Dance", dog]);
@@ -34171,16 +34173,18 @@ function syncStageDogDensity(sprite, width, animate) {
     assets.push(["Miss", "reaction-" + stageDogReactionGroup(STAGE_DOG_REACTION_ORDER.indexOf(dog))]);
     assets.push(["Fall", "tumble-" + stageDogReactionGroup(STAGE_DOG_TUMBLE_ORDER.indexOf(dog))]);
   }
-  for (const [kind, name] of assets) {
+  const preparation = assets.map(([kind, name]) => {
     const image = new Image();
-    image.onload = () => {
-      if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
-    };
     const stem = kind === "Idle" ? "idle/" + name : name;
     const cache = kind === "Idle" || kind === "Dance" || name.endsWith("-a") ? "?v=4" : "?v=3";
     const gamine = { Idle: "idle", Dance: "dance", Miss: "miss", Fall: "fall" };
     image.src = new URL("../assets/side-stage/hd/" + (dog === "husky" ? "gamine/" + gamine[kind] + ".webp?v=1" : stem + ".webp" + cache), import.meta.url).href;
-  }
+    return image.decode().then(() => {
+      if (sprite.stageDensityKey === key && sprite.dataset.dog === dog && !sprite.hidden) sprite.dataset["hi" + kind] = name;
+      return image;
+    });
+  });
+  stageDogDensityReady.set(sprite, Promise.allSettled(preparation));
 }
 function centeredDuelDogs(left, right, dock, size, screenHeight) {
   if (!left?.width || !right?.width) return null;
@@ -37276,9 +37280,11 @@ function renderTrackList() {
     drawArtwork(button.querySelector(".miniart"), button.querySelector(".mini-cover-image"), t);
     button.querySelector("b").textContent = t.title;
     const reference = libraryReferenceSlot(t), chart = t.charts[reference ?? studioDifficulty(t, diff)], source2 = t.official ? "Fixed charts" : t.imported && !t.persisted ? "Session only" : t.source === "youtube" || t.source === "link" ? "Link import \xB7 saved locally" : t.source === "studio" ? "Studio chart" : t.source === "osu" ? "osu!mania \xB7 4K" : t.source === "native" ? "Shared map \xB7 4K" : "Imported";
-    const rowStars = free2 ? referenceRating(t) : null;
+    const hard = free2 && t.charts.hard?.notes?.length;
+    const rowStars = hard && !libraryRatingsUnavailable && ratings.get(t)?.ratings?.find(row => row.slot === "hard");
     button.querySelector("small").textContent = `${fmt(chart.duration)} \xB7 ${chart.bpm} BPM est. \xB7 ${source2}`;
-    if (rowStars) button.querySelector("small").append(" \xB7 " + starsLabel(rowStars.stars) + (rowStars.slot === "normal" ? " (Normal)" : isDifficultySort(librarySearchState.sort) ? " (" + title(rowStars.slot) + ")" : " (Reference)"));
+    if (rowStars && Number.isFinite(rowStars.stars)) button.querySelector("small").append(" \xB7 " + starsLabel(rowStars.stars) + " (Hard)");
+    else if (free2 && !hard) button.querySelector("small").append(" \xB7 No Hard chart");
     const state2 = button.querySelector(".trackstate");
     const rank = free2 || rankProfile ? rankedLibraryResult(t, rankProfile) : null;
     if (rank) {
@@ -39803,19 +39809,47 @@ async function warmPlayfield(g, audio, deadline) {
   draw();
   // Leave the synced countdown alone. Solo can wait briefly for the render thread to settle.
   const cutoff=deadline==null?Infinity:deadline-Math.max(1500,3*g.countdownStep*1000-100);
-  const budget=Math.min(850,cutoff-performance.now());
+  const startedAt=performance.now(), budget=Math.min(850,cutoff-startedAt);
   if (budget <= 0 || document.hidden) return;
   const assets = [];
   if (audio) assets.push(audio);
   if (g.backgroundArt?.url) assets.push(prepareImage(g.backgroundArt.url));
+  if (budget >= 160 && !g.hudSkin.native) {
+    // Encode and decode the equipped judgment sprites before the first hit or miss.
+    g.warmJudgmentArt = [];
+    for (const grade of JUDGES) {
+      const name = g.hudSkin.judgments?.[grade];
+      if (!name || !g.hudSkin.sprites?.[name]) continue;
+      if (cutoff - performance.now() < 45) break;
+      try {
+        const image = new Image();
+        image.src = skinSpriteURL(g.hudSkin, name);
+        g.warmJudgmentArt.push(image);
+        assets.push(image.decode());
+      } catch {
+        // An optional sprite must not prevent the countdown from starting.
+      }
+    }
+  }
   for (const sprite of [g.stageDogSprite, g.peerStageDogSprite]) {
     if (!sprite || sprite.hidden) continue;
     const url = getComputedStyle(sprite).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
     if (url) assets.push(prepareImage(url));
   }
+  const visibleDogs = [...new Set([g.stageDogSprite, g.peerStageDogSprite, ...$("game").querySelectorAll(".wb-group-dog")])];
+  for (const sprite of visibleDogs) {
+    if (!sprite || sprite.hidden || g.stageDogMode !== "animated" || stageDogReducedMotion.matches) continue;
+    const dog = sprite.dataset.dog, index = STAGE_DOG_REACTION_ORDER.indexOf(dog);
+    if (index < 0) continue;
+    const reaction = stageDogReactionImages.get(dog === "husky" ? "gamine" : stageDogReactionGroup(index));
+    if (reaction) assets.push(reaction.decode());
+    const density = stageDogDensityReady.get(sprite);
+    if (density) assets.push(density);
+  }
   let timer;
   try {
-    await Promise.race([Promise.allSettled(assets), new Promise(resolve => { timer = setTimeout(resolve, budget); })]);
+    const remaining = startedAt + budget - performance.now();
+    await Promise.race([Promise.allSettled(assets), new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, remaining)); })]);
   } finally { clearTimeout(timer); }
   const paintBudget=Math.min(360,cutoff-performance.now());
   if(paintBudget<45 || document.hidden || game!==g || g.group?.active?.()===false)return;
@@ -40442,7 +40476,7 @@ function processEvents(g, t, { background = false } = {}) {
     $("judgment").style.color = { Marvelous: "#70efc9", Perfect: "#e7f2ff", Great: "#a0c9ff", Good: "#f8d78c", Bad: "#f7a878", Miss: "#fc758a" }[e.judge];
     set("combo", g.engine.combo >= 2 ? g.engine.combo : "");
   }
-  if (t - g.lastEvent > 0.65 && (!g.mobileRender || g.liveJudgment)) {
+  if (g.liveJudgment && t - g.lastEvent > 0.65) {
     g.liveJudgment = "";
     if (background) return;
     set("judgment", "");
