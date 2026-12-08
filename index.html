@@ -391,6 +391,8 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <link rel="stylesheet" href="assets/result-timeline-851.css?v=851">
 <link rel="stylesheet" href="assets/campaign-hub-850.css?v=862">
 <link rel="stylesheet" href="assets/campaign-rival-preview.css?v=869">
+<link rel="stylesheet" href="assets/campaign-route-871.css"><link rel="stylesheet" href="assets/campaign-procedural-872.css?v=872">
+<link rel="stylesheet" href="assets/campaign-coop-870.css?v=871">
 <style id="wuff-hud-profile-editor">
 #game .hud-live-panel [hidden],#game .hud-live-row[hidden],#game .hud-preview-group-stats[hidden]{display:none!important}
 #game .hud-preview-group-stats{position:absolute;left:50%;top:5%;translate:-50% 0;z-index:7;color:#e3fcf4}
@@ -545,6 +547,12 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
             <section id="groupCampaignProfile" class="group-campaign-profile" hidden>
               <div><p id="groupCampaignProfileName"></p><button id="groupCampaignChooseProfile" type="button" class="secondary">Choose profile</button></div>
               <div><label for="groupCampaignStage">Choose a stage</label><select id="groupCampaignStage" data-native-select></select></div>
+              <div id="coopCourseControls" class="coop-course-controls" hidden>
+                <label for="coopCourseCollection">Campaign run</label><select id="coopCourseCollection" data-native-select></select>
+                <strong id="coopCourseDifficultyLabel">Team difficulty</strong><div id="coopCourseDifficulty" class="difficulty" role="group" aria-labelledby="coopCourseDifficultyLabel"></div>
+                <button id="coopCourseStart" type="button" class="primary">Start collection</button>
+              </div>
+              <section id="coopCoursePreview" class="campaign-rival-preview coop-course-preview" aria-label="Rival team" hidden><h3 id="coopCourseStage"></h3><ul id="coopCourseRivals" class="coop-course-rivals"></ul></section>
               <p id="groupCampaignHelp" role="status"></p>
             </section>
           </section>
@@ -657,7 +665,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <p id="librarySortHint" class="library-outside" hidden></p>
   <p id="libraryOutside" class="library-outside" hidden>Your selected song is outside these results.</p>
  </section><div class="library-utilities"><button id="campaignChangeMode" type="button" class="secondary" hidden>Classic modes</button><button id="campaignSavesButton" type="button" class="secondary" hidden>Change profile</button><button id="campaignCompanion" class="secondary campaign-dog-chip" type="button" hidden></button><button id="campaignExportSave" class="secondary" type="button" title="Export the active Campaign profile" hidden>Export save</button><button id="bulkExportMapsButton" type="button" class="secondary" hidden><span data-wordmark="export-maps"><span class="word-copy">Export maps</span></span></button></div><details id="rogueCampaignRecords" class="rogue-campaign-records" hidden>
-<summary>Collection records · <span id="rogueRecordSummary"></span></summary>
+<summary>Run records · <span id="rogueRecordSummary"></span></summary>
 <p id="rogueRunStatus"></p><ol id="rogueRunScores" hidden></ol>
 <button id="rogueNewRun" class="secondary" type="button" hidden>Start a new run</button>
 </details><div id="importManager" hidden></div><div id="libraryNoResults" class="library-no-results" hidden><strong>No matching songs</strong><p id="libraryEmptyHint"></p><button id="libraryResetSearch" class="secondary" type="button">Clear search and filters</button></div><div id="trackList" class="tracklist"></div><input id="osuFolder" type="file" webkitdirectory multiple hidden><input id="osuPackageFile" type="file" accept=".pfmap,.osz,.osu" hidden><input id="osuAudioFile" type="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,.opus" hidden><input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.mp4" hidden></section><aside class="selection"><div class="cover" id="cover"><img id="coverImage" class="cover-image" draggable="false" alt="" hidden><div class="covergrid"></div><div class="cover-orbit"></div><div class="cover-core"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="coverlabel" id="coverLabel">STAGE 01</span></div><div class="selectionbody"><span class="eyebrow" id="trackSource">CAMPAIGN TRACK</span><h2 id="trackTitle">Loading…</h2><div class="trackmeta" id="trackMeta">—</div><section class="song-preview" id="songPreview" aria-label="Song preview" hidden>
@@ -809,7 +817,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     <h2 id="guide-topics-title">More about WuffBeat</h2>
     <div class="guide-topics">
       <div class="guide-topics-column">
-        <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Clear the three Starter tracks to unlock more campaigns. Medals unlock themed cosmetics.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><span>Open Campaign</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
+        <div class="guide-topic-card"><details><summary>Campaign &amp; rewards</summary><p>Create a profile and pick a Stage Dog. Choose a procedural run of 3, 5, 7 or all built-in songs, followed by Purrgath. Or open Collections for the original progression and earn medals for themed cosmetics.</p><button class="secondary guide-topic-jump" type="button" aria-label="Open Campaign" title="Open Campaign" data-guide-jump="campaign"><span>Open Campaign</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></details></div>
         <div class="guide-topic-card guide-multiplayer-card">
           <details>
             <summary>Play with a friend</summary>
@@ -830,7 +838,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
                 <dt>Co-host permissions</dt>
                 <dd>Open a player’s <strong>⋯</strong> menu to grant or revoke co-host permissions. Co-hosts can choose the mode, manage songs and stages, and start when everyone is ready. You keep the host role and the invite link.</dd>
                 <dt>Campaign Co-op</dt>
-                <dd>Choose profiles and a stage everyone has unlocked. Everyone must finish and the team must average <strong>75% accuracy</strong> to clear.</dd>
+                <dd>Choose Campaign profiles, a run length or collection, and one difficulty. Beat the rivals’ average score to advance. In the Purrgath finale, the unpicked Stage Dogs join your team. Everyone must vote to skip the intro, or finish watching, then choose Ready before the shared countdown.</dd>
                 <dt>Playfield &amp; audio</dt>
                 <dd>Your track stays larger than the other tracks. Their headers show score, combo, and accuracy; recent judgments appear on their lanes. Your playfield, Stage Dogs, and lobby music settings affect only your screen or audio. Dogs dance on good hits by default unless reduced motion is enabled.</dd>
                 <dt>Replays &amp; export</dt>
@@ -869,7 +877,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.69 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.72 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -894,7 +902,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=3a045cf2fdd36788"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=f4e18ec839752635"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}

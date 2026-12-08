@@ -1,0 +1,10 @@
+[
+  {
+    "id": "cat-boss-finale",
+    "title": "Boss Finale",
+    "subtitle": "Purrgath, Devourer of Kibble",
+    "audio": "assets/audio/cat-boss-finale.mp3",
+    "chart": "assets/charts/cat-boss-finale.json",
+    "art": "assets/side-stage/purrgath-871.webp"
+  }
+]

@@ -4,7 +4,7 @@ import {createGroupMatch,campaignTeamResults,roundScoreboard} from "./group-matc
 const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
 const dogRoster=["beauceron","staffie","collie","husky","beagle","swiss","aussie","malinois"].map((id,i)=>({id,name:"Dog "+i}));
-function seed(offsets=[0,130,-210,480]){
+function seed(offsets=[0,130,-210,480], opts={}){
  let now=1000, serial=0;
  const jobs=new Map(),starts=[],results=[],progress=[],departures=[];
  const timers={setTimeout(fn,delay){const id=++serial;jobs.set(id,{fn,at:now+delay});return id;},clearTimeout:id=>jobs.delete(id)};
@@ -17,10 +17,10 @@ function seed(offsets=[0,130,-210,480]){
   }
   now=end;
  };
- const players=offsets.map((offset,seat)=>createGroupMatch({seat,dogRoster,clock:()=>now+offset,timers,
-  getTrack:id=>id==="test"?{charts,duration:20}:null,
+ const players=offsets.map((offset,seat)=>createGroupMatch({seat,dogRoster,...opts,clock:()=>now+offset,timers,
+  getTrack:id=>["test","first","final","encore","cat-boss-finale"].includes(id)?{charts,duration:20}:null,
   send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
-  onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:rows=>results.push({seat,rows}),onDeparture:(player,reason)=>departures.push({seat,player:player.seat,reason})}));
+  onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:(rows,campaignResult)=>results.push({seat,rows,campaignResult}),onDeparture:(player,reason)=>departures.push({seat,player:player.seat,reason})}));
  const members=Array.from({length:players.length},(_,seat)=>roster[seat]??{seat,id:"player-"+seat,name:"Player "+seat});
  players.forEach(p=>p.roster(members));
  for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
@@ -137,7 +137,7 @@ test("campaign mode is host-selected, requires a common unlocked stage, and reta
  assert.equal(results.length,4);
  assert.equal(p[0].getState().track,"test");
  assert.equal(p[0].changeMode("ffa"),true);advance(100);
- assert.equal(p[1].getState().track,"test");
+ assert.equal(p.at(-1).getState().track,"test");
  assert.equal(p[1].getState().mode,"ffa");
  p.forEach(c=>c.close());
 });
@@ -512,4 +512,130 @@ test("host can adjust an existing bot's skill while ready without replacing its 
  advance(800);
  assert.ok(starts.every(round=>round.roster.find(row=>row.bot).strength==="expert"));
  assert.equal(p[0].setBotStrength(2,previous.id,"easy"),false);
+});
+const campaignCatalog=()=>[{id:"starter",title:"Starter",tracks:["first","final"],requires:[]},{id:"dogs",title:"Dogs",tracks:["encore"],requires:["starter"]}];
+const rivalScores=(_track,_diff,ids)=>ids.map(id=>({id,finished:true,score:870000,accuracy:90,maxCombo:80}));
+for(const size of [1,2,3,4])test("Rival Campaign Co-op shares difficulties, retries and finale without consuming seats: "+size,()=>{
+ const {players:p,starts,results,advance}=seed([0,24,49,100].slice(0,size),{campaignCatalog,rivalScores});
+ assert.equal(p[0].changeMode("coop"),true);advance(140);
+ assert.equal(p[0].setCampaignCourse("starter","normal"),false);
+ for(const player of p)assert.equal(player.setCampaignAccess([]),true);advance(140);
+ assert.equal(p[0].setCampaignCourse("dogs","hard"),false);
+ assert.equal(p[0].setCampaignCourse("starter","hard"),true);advance(140);
+ assert.equal(p.at(-1).getState().campaign.difficulty,"hard");
+ assert.equal(p[0].setReady("normal",true),false);
+ const play=(scores)=>{
+   p.forEach(c=>assert.ok(c.setReady("hard",true)));
+   advance(140);assert.equal(p[0].startRound(),true);advance(5200);
+   p.forEach((c,i)=>assert.ok(c.reportResult({score:scores[i]??910000,accuracy:85,maxCombo:50})));advance(300);
+ };
+ play(Array(size).fill(850000));
+ assert.equal(results.length,size);
+ assert.ok(results.every(x=>x.campaignResult.won===false&&x.campaignResult.nextTrack==="first"));
+ assert.equal(p.at(-1).getState().track,"first");
+ play([990000,780000]);
+ assert.equal(p.at(-1).getState().track,"final");
+ assert.equal(p.at(-1).getState().campaign.stage.rivals.length,size+1);
+ play([]);
+ assert.equal(starts.at(-1).roster.length,size);
+ assert.equal(starts.at(-1).rivalRound.stage.rivals.length,size+1);
+ assert.ok(results.slice(-size).every(x=>x.campaignResult.done===true&&x.campaignResult.won===true));
+ assert.equal(p.at(-1).getState().campaign.collections.find(x=>x.id==="dogs").locked,false);
+ p.forEach(c=>c.close());
+});
+test("an interrupted coop team cannot advance after a player drops",()=>{
+ const {players:p,results,advance}=seed([0,24,49],{campaignCatalog,rivalScores});
+ p[0].changeMode("coop");advance(140);p.forEach(c=>c.setCampaignAccess([]));advance(140);
+ assert.equal(p[0].setCampaignCourse("starter","normal"),true);advance(140);
+ p.forEach(c=>c.setReady("normal",true));advance(140);p[0].startRound();advance(5200);
+ p[0].peerState(2,"closed");
+ assert.ok(p[0].reportResult({score:999000,accuracy:99,maxCombo:90}));
+ assert.ok(p[1].reportResult({score:999000,accuracy:99,maxCombo:90}));
+ advance(250);
+ assert.equal(p[1].getState().campaign.teamChanged,true);
+ assert.equal(results[0].campaignResult.complete,false);
+ assert.equal(results[0].campaignResult.nextTrack,"first");
+ assert.equal(p[0].startRound(),false);
+ p.forEach(c=>c.close());
+});
+test("the Cat Boss is hidden until either Empire collection is finished",()=>{
+ const rivalRoutes=()=>[
+  {id:"starter",title:"Starter",tracks:["first"],routes:[]},
+  {id:"dog-campaign",title:"Dogs",tracks:["test"],routes:[["starter"]]},
+  {id:"empire-gaming-i",title:"Empire I",tracks:["final"],routes:[["dog-campaign"]]},
+  {id:"empire-gaming-ii",title:"Empire II",tracks:["final"],routes:[["dog-campaign"]]},
+  {id:"boss-finale",title:"Boss Finale",tracks:["encore"],routes:[["empire-gaming-i"],["empire-gaming-ii"]]}
+ ];
+ const {players:p,starts,advance}=seed([0,24],{campaignCatalog:rivalRoutes,rivalScores});
+ p[0].changeMode("coop");advance(140);p.forEach(c=>c.setCampaignAccess([]));advance(140);
+ assert.deepEqual(p[1].getState().campaign.collections.map(c=>c.id),["starter"]);
+ assert.equal(p[0].setCampaignCourse("boss-finale","easy"),false);
+ function win(id){
+  assert.ok(p[0].setCampaignCourse(id,"normal"));advance(140);
+  p.forEach(c=>c.setReady("normal",true));advance(140);
+  assert.ok(p[0].startRound());advance(5200);
+  p.forEach(c=>c.reportResult({score:990000,accuracy:95,maxCombo:60}));advance(350);
+ }
+ win("starter");
+ assert.deepEqual(p[1].getState().campaign.collections.map(c=>c.id),["starter","dog-campaign"]);
+ win("dog-campaign");
+ assert.deepEqual(p[1].getState().campaign.collections.map(c=>c.id),["starter","dog-campaign","empire-gaming-i","empire-gaming-ii"]);
+ win("empire-gaming-ii");
+ assert.deepEqual(p[1].getState().campaign.collections.map(c=>c.id),["starter","dog-campaign","empire-gaming-i","empire-gaming-ii","boss-finale"]);
+ assert.ok(p[0].setCampaignCourse("boss-finale","hard"));advance(140);
+ assert.equal(p[1].getState().campaign.difficulty,"expert");
+ assert.equal(p[1].getState().campaign.modifier,"standard");
+ assert.ok(p[0].setCampaignCourse("boss-finale","expert"));advance(140);
+ assert.equal(p[1].getState().campaign.modifier,"boss-timing");
+ p.forEach(c=>c.setReady("expert",true));advance(140);
+ assert.ok(p[0].startRound());advance(5200);
+ const before=starts.length;
+ assert.equal(p[0].getState().bossIntro?.phase,"intro");
+ assert.equal(p[1].getState().bossIntro?.phase,"intro");
+ assert.ok(p[0].setBossIntroAction("skip"));
+ assert.equal(p[0].setBossIntroAction("ready"),false);
+ advance(5200);
+ assert.equal(p[1].getState().bossIntro?.phase,"intro");
+ assert.deepEqual(p[1].getState().bossIntro?.skipped,[0]);
+ assert.equal(starts.length,before);
+ assert.ok(p[1].setBossIntroAction("skip"));advance(120);
+ assert.equal(p[0].getState().bossIntro?.phase,"ready");
+ assert.equal(p[1].getState().bossIntro?.phase,"ready");
+ assert.ok(p[1].setBossIntroAction("ready"));advance(5200);
+ assert.equal(starts.length,before);
+ assert.ok(p[0].setBossIntroAction("ready"));advance(5200);
+ assert.equal(starts.length,before+2);
+ assert.equal(p[0].getState().bossIntro,null);
+ assert.deepEqual(starts.at(-1).rivalRound.stage.rivals,["cat-boss"]);
+ p.forEach(c=>c.close());
+});
+
+test("procedural finale keeps individual skips optional and stops on a required disconnect",()=>{
+ const tracks=["first","final","test","encore","cat-boss-finale"];
+ const trackInfo=Object.fromEntries(tracks.map((id,i)=>[id,{chapter:"set-"+i,levels:
+   Object.fromEntries(Object.keys(charts).map(d=>[d,{density:1+i,peak:2+i,bpm:120+i}]))}]));
+ const catalog=()=>[{id:"route-3", title:"3 Tracks", tracks,routes:[],procedural:true,trackInfo}];
+ const {players:p,starts,advance}=seed([0,31],{campaignCatalog:catalog,rivalScores});
+ p[0].changeMode("coop");advance(140);p.forEach((c,i)=>c.setCampaignAccess([],dogRoster[i].id));advance(140);
+ assert.ok(p[0].setCampaignCourse("route-3","easy"));advance(140);
+ for(let i=0;i<3;i++){
+   const state=p[1].getState().campaign;
+   assert.equal(state.difficulty,"easy");assert.equal(state.baseDifficulty,"easy");assert.equal(state.stage.rivals.length,2);
+   p.forEach(c=>c.setReady("easy",true));advance(140);assert.ok(p[0].startRound());advance(5200);
+   p.forEach(c=>c.reportResult({score:999000,accuracy:99,maxCombo:99}));advance(140);
+ }
+ const state=p[1].getState().campaign;
+ assert.deepEqual([state.stage.track,state.stage.rivals,state.difficulty,state.baseDifficulty,state.modifier],["cat-boss-finale",["cat-boss"],"normal","easy","standard"]);
+ assert.deepEqual(state.stage.allies,dogRoster.slice(2).map(dog=>dog.id));
+ p.forEach(c=>c.setReady("normal",true));advance(140);
+ const before=starts.length;
+ assert.ok(p[0].startRound());advance(140);
+ p[0].setBossIntroAction("skip");p[0].setBossIntroAction("ended");advance(140);
+ assert.equal(p[1].getState().bossIntro.phase,"intro");
+ p[1].setBossIntroAction("ended");advance(140);
+ assert.equal(p[1].getState().bossIntro.phase,"ready");
+ p[0].setBossIntroAction("ready");advance(140);
+ p[0].peerState(1,"closed");advance(1200);
+ assert.equal(p[0].getState().bossIntro,null); assert.equal(starts.length,before);
+ p.forEach(c=>c.close());
 });

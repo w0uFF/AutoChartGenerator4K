@@ -59,13 +59,13 @@ export function rogueGoals(difficulty,chart) {
     ...holds?[{id:"holds",title:"Long-note control",target:Math.min(holds,Math.max(1,Math.ceil(holds*[.6,.7,.8,.9][i]))),detail:"holds"}]:[]
   ];
 }
-export function rogueResult(bucket,run,track,chart,difficulty,result,bots){
+export function rogueResult(bucket,run,track,chart,difficulty,result,bots,teamVerdict){
   const pos=run?.wins.length;
   const candidate=row({track,score:result?.score,accuracy:result?.accuracy});
   if(!candidate||!bounded(result.maxCombo,0,2e5)||!bounded(result.completedHolds,0,2e5)||
     !Array.isArray(bots)||!bots.length||bots.length>2||!bots.every(score)||!level(difficulty)||
     !run||run.tracks[pos]!==track||run.attempts>=NUMBER_LIMIT)return null;
-  const won=bots.every(n=>candidate.score>n);
+  const won=teamVerdict??bots.every(n=>candidate.score>n);
   const earned=rogueGoals(difficulty,chart).filter(goal=>({precision:result.accuracy,combo:result.maxCombo,holds:result.completedHolds})[goal.id]>=goal.target).map(x=>x.id);
   const next={...run,attempts:run.attempts+1,wins:won?[...run.wins,candidate]:run.wins};
   const done=next.wins.length===next.tracks.length;

@@ -1,0 +1,27 @@
+.campaign-dog-art[data-companion-art="cat-boss"], .campaign-boss-sprite {
+  background-image:url("side-stage/purrgath-871.webp");
+  background-position:center;
+  background-repeat:no-repeat;
+  background-size:contain;
+}
+#game .wb-group-dog.campaign-boss-sprite {
+  background-image:url("side-stage/purrgath-871.webp");
+  background-position:center bottom;
+  background-size:contain;
+}
+.round-player-portrait > .campaign-boss-sprite {
+  display:block;
+  inline-size:100%;
+  block-size:100%;
+  min-block-size:64px;
+}
+#campaignRivalPortraits .campaign-boss-card {
+  gap: .72rem;
+}
+#campaignRivalPortraits .campaign-boss-card .campaign-dog-art {
+  --companion-art-width: clamp(3.75rem, 18vw, 4.65rem);
+  aspect-ratio: 4 / 3;
+}
+#campaignRivalPortraits .campaign-boss-title {
+  color: #e7bd94;
+}

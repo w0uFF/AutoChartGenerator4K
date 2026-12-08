@@ -4,8 +4,8 @@ export const normalizeOpponentHighwayZoom = value => Number.isFinite(value) ? Ma
 export const normalizeGroupHighwayZoom = value => Number.isFinite(value) ? Math.round(clamp(value,80,200)) : 100;
 export const DOG_ASPECT = 192 / 242;
 
-export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false, opponentZoom = 100, localZoom, safeDogNames = true}) {
-  if (!Number.isInteger(count) || count < 1 || count > 4) throw new RangeError("Expected 1–4 seats");
+export function partyBoardGeometry({width, height, count, direction, dogs = true, dogSize = 57, localIndex = 0, wide = false, balancedFocus = true, fixedDogOrder = false, opponentZoom = 100, localZoom, safeDogNames = true, allowFive = false}) {
+  if (!Number.isInteger(count) || count < 1 || count > (allowFive ? 5 : 4)) throw new RangeError("Expected 1–4 seats");
   if (!Number.isInteger(localIndex) || localIndex < 0 || localIndex >= count) throw new RangeError("Expected a visible local seat");
   if (!layouts.has(direction)) throw new RangeError("Unknown scroll direction");
   width = Math.max(240, Math.floor(width));
@@ -24,7 +24,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const minBoardHeight = horizontal ? 44 : 68;
   const peers = Array.from({length: count}, (_, seat) => seat).filter(seat => seat !== localIndex);
   const sideBySide = count === 1 || !horizontal && (width >= 790 || width >= 620 && height < 475);
-  const remoteCols = Math.min(peers.length, horizontal && width < 520 && height >= 560 ? 2 : 3);
+  const remoteCols = Math.min(peers.length, count===5&&width<520 ? 2 : horizontal && width < 520 && height >= 560 ? 2 : 3);
   const remoteRows = peers.length ? Math.ceil(peers.length / remoteCols) : 0;
   const rows = sideBySide ? 1 : 1 + remoteRows;
   const wantedDogHeight = dogs ? (compact ? Math.floor(clamp(height * .17, 47, 76)) : Math.floor(clamp(height * .18, 88, 132))) : 0;
@@ -96,7 +96,7 @@ export function partyBoardGeometry({width, height, count, direction, dogs = true
   const dogPlateHeight = safeDogNames ? dogNameplateHeight + dogNameplateGap : compact ? 12 : 16;
   const nameClearance = safeDogNames ? Math.max(0, 12 - gutter) : 0;
   const dogContentHeight = Math.max(0, dogHeight - nameClearance);
-  const dogScale = count === 3 ? .91 : count === 4 ? .83 : 1;
+  const dogScale = count === 3 ? .91 : count === 4 ? .83 : count === 5 ? .72 : 1;
   const sizeFraction = clamp(Number.isFinite(dogSize) ? dogSize : 57, 35, 100) / 100;
   const dogGap = width < 550 ? 8 : 12;
   const localBoard = boards.find(board => board.seat === localIndex);

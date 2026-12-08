@@ -1,5 +1,5 @@
 import { normalizeDogDock, placeDogDock } from "../layout/dog-dock.mjs?v=849";
-import { partyBoardGeometry } from "../layout/geometry.mjs?v=857";
+import { partyBoardGeometry } from "../layout/geometry.mjs?v=871";
 
 const enabled = (value) => typeof value === "function" ? value() : value;
 const labelFor = (member, seat) => String(member.nickname || member.name || "Player " + (seat + 1)).trim().slice(0, 40);
@@ -10,8 +10,8 @@ export function groupParticipantLabel(member, seat=member.seat??0) {
 }
 const seatKey = (member, index) => member.seat ?? index;
 
-export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, opponentZoom = 100, localZoom, observer = false, replayFocus = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat, legacyDogGeometry = false}) {
-  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > 4)
+export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, seat, direction, dogs = true, dogSize = 57, dogDock = null, opponentZoom = 100, localZoom, observer = false, replayFocus = false, readLocalCombo, readLocalRank, paintLiveGrade, createPeerStage, createPeerDog, onWatchSeat, legacyDogGeometry = false, allowFive = false}) {
+  if (!gameRoot || !layout || !localSlot || !Array.isArray(roster) || roster.length < 1 || roster.length > (allowFive ? 5 : 4))
     throw new TypeError("Group board requires the game layout and two to four fixed seats");
   if (gameRoot.hasAttribute("data-group-board")) throw new Error("Group board is already mounted");
 
@@ -83,10 +83,11 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       root.dataset.groupSeat = String(currentSeat);
       root.dataset.groupLocal = String(member === local);
       root.toggleAttribute("data-replay-unavailable",member.replayUnavailable===true);
-      root.setAttribute("aria-label", `Player ${currentSeat + 1}: ${name}`);
+      const rival=Number.isInteger(member.coopRivalNumber);
+      root.setAttribute("aria-label", rival ? `Rival ${member.coopRivalNumber}: ${name}` : `Player ${currentSeat + 1}: ${name}`);
       const header = element("div", "wb-group-track-head");
       const identity = element("span", "wb-group-track-id");
-      const number = element("strong", "wb-group-seat", `P${currentSeat+1}${own ? " · YOU" : ""}`);
+      const number = element("strong", "wb-group-seat", rival ? `R${member.coopRivalNumber}` : `P${currentSeat+1}${own ? " · YOU" : ""}`);
       const nickname = element("span", "wb-group-name", name);
       nickname.title = name;
       const rank = element("strong", "wb-group-rank live-grade-letter", "—");
@@ -202,7 +203,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
     const fallbackBottom=win.innerHeight-footerHeight-(footerDock && !detachedDock ? dockBox.height : 0);
     const boardBottom=footerDock && detachedDock ? Math.min(fallbackBottom,dockBox.top-6) : fallbackBottom;
     const availableHeight=Math.floor(Math.max(212,boardBottom-layoutTop));
-    const inputs = {width:availableWidth,height:availableHeight,count:members.length,localIndex:members.indexOf(local),
+    const inputs = {width:availableWidth,height:availableHeight,count:members.length,allowFive,localIndex:members.indexOf(local),
       direction:enabled(mode) || "down", dogs:Boolean(enabled(companions)),dogSize:enabled(size),wide:!gameRoot.hasAttribute("data-replay"),balancedFocus:!gameRoot.hasAttribute("data-replay"),fixedDogOrder:selectable,opponentZoom:enabled(opponentZoom),localZoom:enabled(localZoom),safeDogNames:!legacyDogGeometry&&!dockTransform};
     const serialized = JSON.stringify([inputs,dockTransform]);
     if (serialized === previousGeometry) return;

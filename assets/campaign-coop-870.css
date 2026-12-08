@@ -1,0 +1,43 @@
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled) {
+  color: #fff3e2;
+  background: linear-gradient(160deg,#8b5138 0%,#6e3d2c 100%);
+  border-color: #e0a071;
+  box-shadow: inset 0 1px #ffd9a836,0 5px 16px #100b0955;
+}
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled):hover {
+  background: linear-gradient(160deg,#93583b,#774431);
+  border-color: #f3bf92;
+}
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):focus-visible {
+  outline: 2px solid #ffd1a6;
+  outline-offset: 3px;
+}
+.coop-course-controls:not([hidden]) {display:grid;grid-template-columns:1fr;gap:.45rem;min-width:0;}
+.coop-course-controls select {max-width:100%;width:100%;}
+.coop-course-controls .difficulty {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem;}
+.coop-course-controls .difficulty > button {min-width:0;min-height:44px;}
+.coop-course-preview:not([hidden]) {padding:.56rem .66rem;border:1px solid var(--chrome-line,#735546);border-radius:.5rem;}
+.coop-course-rivals {display:flex;flex-wrap:wrap;gap:.4rem .8rem;list-style:none;padding:0;margin:0;}
+.coop-course-rivals li {display:flex;align-items:center;gap:.32rem;font-size:.81rem;}
+.coop-course-rivals .campaign-dog-art {--companion-art-width:1.75rem;}
+.coop-rival-hud {box-sizing:border-box;width:min(64rem,100%);margin:0 auto .32rem;padding:.28rem .4rem;
+  background:#221a17;color:#fff0df;border:1px solid #80604d;border-radius:.5rem;}
+.coop-rival-hud h3 {margin:0 0 .24rem;font-size:.76rem;text-align:center;}
+.coop-rival-hud ul {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.25rem .4rem;padding:0;margin:0;list-style:none;}
+.coop-rival-hud li {display:flex;align-items:center;gap:.28rem;min-width:0;padding:0 .24rem;border:1px solid #65493e;border-radius:.36rem;}
+.coop-rival-hud .campaign-dog-art {--companion-art-width:1.35rem;}
+.coop-rival-hud li strong,.coop-rival-hud li small {display:block;line-height:1.2;font-size:.70rem;font-variant-numeric:tabular-nums;}
+.coop-rival-hud li small {color:#ebcbb1;}
+#coopResultRivals li {padding:.22rem .45rem;border:1px solid var(--chrome-line,#735546);border-radius:.45rem;}
+#coopResultRivals li small {display:block;}
+#libraryView #trackList .track.locked:disabled {
+  opacity: .76;
+  cursor: not-allowed;
+  border-color: var(--chrome-line,#6a5650);
+  box-shadow: none;
+  filter: saturate(.18);
+  transform: none;
+}
+#libraryView #trackList .track.locked:disabled .trackstate {
+  color: var(--chrome-muted,#d3bbab);
+}
