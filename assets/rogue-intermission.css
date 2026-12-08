@@ -1,0 +1,59 @@
+.rogue-intermission {
+  --run-line: var(--chrome-line,#7a5643);
+  --run-accent: var(--chrome-accent,#ebc190);
+  --run-text: var(--chrome-text,#fff3e5);
+  --run-muted: var(--chrome-muted,#d3bbab);
+  display:grid;gap:.65rem;min-inline-size:0;
+  padding:clamp(.65rem,2vw,1.05rem);
+  border:1px solid var(--run-line);border-radius:.7rem;
+  background:linear-gradient(145deg,#8b604325,transparent 65%),#271e19;
+}
+.rogue-intermission[hidden] {display:none!important;}
+.rogue-intermission :is(h2,h3,p) {margin:0;}
+.rogue-intermission p {color:var(--run-muted);line-height:1.45;font-size:.82rem;}
+.rogue-choice-list {
+  display:grid;gap:.55rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));
+  min-inline-size:0;align-items:stretch;
+}
+.rogue-choice-card, #menu .rogue-choice-card, #modal .rogue-choice-card {
+  position:relative;display:grid;align-content:start;justify-items:start;gap:.28rem;
+  padding:.65rem .72rem;min-block-size:5.1rem;min-inline-size:0;
+  text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.25;
+  color:var(--run-text,#fff3e5);border:1px solid var(--run-line,#7a5643);border-radius:.64rem;
+  background:linear-gradient(145deg,#4b3329,#2f231e);
+  box-shadow:inset 0 1px #ffdbb31c;
+}
+.rogue-choice-card:is(:hover,[aria-pressed=true],[aria-checked=true]):not(:disabled),
+#menu .rogue-choice-card:is(:hover,[aria-pressed=true],[aria-checked=true]):not(:disabled),
+#modal .rogue-choice-card:is(:hover,[aria-pressed=true],[aria-checked=true]):not(:disabled) {
+  border-color:var(--run-accent,#ebc190);background:linear-gradient(145deg,#664631,#3b2b21);
+}
+.rogue-choice-card:focus-visible {outline:2px solid #ffdbb5;outline-offset:3px;}
+.rogue-choice-card strong {font-size:.92rem;}
+.rogue-choice-card small {font-size:.75rem;color:var(--run-muted,#d9bcaa);line-height:1.3;}
+.rogue-choice-card .campaign-dog-art {--companion-art-width:2.55rem;}
+[data-perk=none] {--perk-art:url("rogue-cards/none.webp");}
+[data-perk=pressure] {--perk-art:url("rogue-cards/pressure.webp");}
+[data-perk=prime] {--perk-art:url("rogue-cards/prime.webp");}
+[data-perk=clean] {--perk-art:url("rogue-cards/clean.webp");}
+[data-perk=combo] {--perk-art:url("rogue-cards/combo.webp");}
+[data-perk=closer] {--perk-art:url("rogue-cards/closer.webp");}
+[data-perk=double-down] {--perk-art:url("rogue-cards/double-down.webp");}
+[data-perk=second-chance] {--perk-art:url("rogue-cards/second-chance.webp");}
+[data-perk=high-stakes] {--perk-art:url("rogue-cards/high-stakes.webp");}
+.rogue-choice-card[data-perk]::before {
+  content:"";display:block;width:100%;height:clamp(3.1rem,9vw,5.75rem);
+  background:var(--perk-art,none) center/contain no-repeat;
+  border-radius:.35rem;pointer-events:none;
+}
+.rogue-choice-card:is([data-perk=double-down],[data-perk=high-stakes]) {--run-line:#ad7259;--run-accent:#f5ae80;}
+.rogue-choice-card:is([data-perk=double-down],[data-perk=high-stakes]) strong {color:#ffd2af;}
+@media (max-width:440px) {
+  .rogue-choice-list {grid-template-columns:minmax(0,1fr);}
+  .rogue-choice-card[data-perk] {
+    grid-template-columns:3.1rem minmax(0,1fr);column-gap:.6rem;align-content:center;
+  }
+  .rogue-choice-card[data-perk]::before {grid-column:1;grid-row:1/span 3;height:3.1rem;}
+  .rogue-choice-card[data-perk] > :is(strong,small,span) {grid-column:2;}
+}
+#rogueSoloIntermission, #rogueSoloRewardMount {grid-column:1/-1;}

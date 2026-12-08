@@ -163,3 +163,47 @@
 #campaignMedalDialog .campaign-medal-achievements ul{padding:0;list-style:none;margin:8px 0 0;}
 #campaignMedalDialog .campaign-medal-achievements li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:5px 0;border-top:1px solid var(--chrome-line,#695141);}
 #campaignMedalDialog .campaign-medal-achievements span{color:var(--chrome-muted,#dbc7b4);font-size:.875rem;}
+
+#campaignMedalDialog .campaign-medal-wallet div:first-child {
+ border-color:var(--chrome-primary,#deaf88);
+ background:color-mix(in srgb,var(--chrome-well,#251c17) 82%,var(--chrome-primary,#deaf88));
+}
+#campaignMedalDialog .campaign-medal-wallet div:last-child {border-color:var(--chrome-line,#695141);}
+#campaignMedalDialog .campaign-shop-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-block:1rem;}
+#campaignMedalDialog .campaign-shop-filters button {inline-size:100%;border:1px solid var(--chrome-line,#695141);border-radius:.5rem;}
+#campaignMedalDialog .campaign-shop-filters button[aria-pressed=true] {
+ border-color:var(--chrome-primary,#deaf88);color:var(--chrome-text,#fff1de);
+ background:color-mix(in srgb,var(--chrome-well,#251c17) 76%,var(--chrome-primary,#deaf88));
+}
+#campaignMedalDialog button:focus-visible {outline:2px solid var(--chrome-primary,#deaf88);outline-offset:3px;}
+#campaignMedalDialog .campaign-shop-gear:not([hidden]) {display:grid;gap:.7rem;}
+#campaignMedalDialog .campaign-shop-gear-cards {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem;
+}
+#campaignMedalDialog .campaign-shop-gear-card {
+ display:grid;align-content:end;gap:.45rem;min-block-size:12rem;overflow:hidden;padding:.85rem;
+ border:1px solid var(--chrome-line,#695141);border-radius:.66rem;
+ background-color:var(--chrome-well,#251c17);
+}
+#campaignMedalDialog .campaign-shop-gear-card strong {color:var(--chrome-primary,#deaf88);font-size:.86rem;}
+#campaignMedalDialog .campaign-shop-gear-card :is(h3,strong,button,p) {position:relative;}
+#campaignMedalDialog .campaign-shop-gear-card button {font-size:.8rem;}
+#campaignMedalDialog .campaign-reward-groups > details {padding:.76rem 0;border-bottom:1px solid var(--chrome-line,#695141);}
+#campaignMedalDialog .campaign-shop-gear-card::before {
+ content:"";display:block;width:100%;height:4.65rem;pointer-events:none;
+ background:var(--perk-art,none) center/contain no-repeat;
+}
+#campaignMedalDialog .campaign-medal-head {
+ background:linear-gradient(125deg,#453125,#2c221e 82%);
+}
+#campaignMedalDialog :is(.campaign-shop-filters,.campaign-shop-gear,.reward-info) button.secondary {
+ border:1px solid var(--chrome-line,#695141);border-radius:.5rem;
+ background-color:var(--chrome-well,#251c17);color:var(--chrome-text,#fff1de);
+}
+#campaignMedalDialog :is(.campaign-shop-filters,.campaign-shop-gear,.reward-info) button.secondary:not(:disabled):hover {
+ border-color:var(--chrome-primary,#deaf88);color:var(--chrome-primary,#deaf88);
+}
+#campaignMedalDialog .campaign-shop-filters button.secondary[aria-pressed=true] {
+ border-color:var(--chrome-primary,#deaf88);
+ background:color-mix(in srgb,var(--chrome-well,#251c17) 76%,var(--chrome-primary,#deaf88));
+}

@@ -1,9 +1,11 @@
+import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=892";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
-import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=872";
-import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=872";
+import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=892";
+import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
-import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup} from "./campaign-roguelike-860.mjs";
+import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=892";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkReward,rogueRivalPressure,rogueRandom} from "./rogue-intermission.mjs?v=892";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -1938,52 +1940,84 @@ function createOpponentPlayout(bufferSeconds = BUFFER_SECONDS) {
 }
 
 // src/campaign-medal-wallet.js
-var MEDAL_BONUS_COST = Object.freeze({ "classic-bars": 2, "copper-signal": 2, "vinyl-gold": 5 });
+var LEGACY_MEDAL_COST = Object.freeze({ "classic-bars": 2, "copper-signal": 2, "vinyl-gold": 5 });
 var MEDAL_WALLET_KEY = "wuffbeat-campaign-medal-wallet-v1";
-var lockName = "wuffbeat-campaign-medal-purchase";
-var costFor = (id) => Object.hasOwn(MEDAL_BONUS_COST, id) ? MEDAL_BONUS_COST[id] : 0;
-var epochFor = (store2) => store2?.campaignRewardEpoch ?? "legacy";
-var goals = /* @__PURE__ */ new Set(["precision", "combo", "holds"]);
-function readPurchases(storage, store2) {
-  const item = JSON.parse(storage.getItem(MEDAL_WALLET_KEY) ?? "null");
-  if (item === null || item.epoch !== epochFor(store2)) return [];
-  if (!Array.isArray(item.purchases) || item.purchases.length > Object.keys(MEDAL_BONUS_COST).length || item.purchases.some((id) => typeof id !== "string" || !costFor(id)) || new Set(item.purchases).size !== item.purchases.length)
-    throw new Error("The saved medal wallet could not be read.");
-  return item.purchases;
-}
-function medalWallet(store2, storage) {
-  const medals = /* @__PURE__ */ new Set();
-  const entries2 = store2?.campaignRewards?.medals;
-  if (Array.isArray(entries2)) for (const item of entries2) {
-    if (Array.isArray(item) && typeof item[0] === "string" && item[0] && goals.has(item[1])) medals.add(JSON.stringify([item[0], item[1]]));
-  }
-  let purchased = [], readable = true;
+const campaignPointsLock = "wuffbeat-campaign-medal-purchase";
+function readLegacyMedalPurchases(store2) {
   try {
-    purchased = readPurchases(storage ?? globalThis.localStorage, store2);
-  } catch {
-    readable = false;
-  }
-  const spent = purchased.reduce((sum, id) => sum + costFor(id), 0);
-  return { earned: medals.size, spent, balance: Math.max(0, medals.size - spent), purchased, readable };
+    const raw=JSON.parse(localStorage.getItem(MEDAL_WALLET_KEY)??"null");
+    if(raw?.epoch!==(store2?.campaignRewardEpoch??"legacy")||!Array.isArray(raw.purchases))return [];
+    return [...new Set(raw.purchases.filter(id=>Object.hasOwn(LEGACY_MEDAL_COST,id)))];
+  } catch { return []; }
 }
-async function spendCampaignMedals(id, { readStore, storage, locks = globalThis.navigator?.locks } = {}) {
-  const cost = costFor(id);
-  if (!cost) return { ok: false, reason: "unknown" };
-  if (!locks?.request) return { ok: false, reason: "unavailable" };
-  try {
-    return await locks.request(lockName, () => {
-      storage ??= globalThis.localStorage;
-      const store2 = readStore();
-      const wallet = medalWallet(store2, storage);
-      if (!wallet.readable) return { ok: false, reason: "unavailable" };
-      if (wallet.purchased.includes(id) || store2?.campaignRewards?.unlocked?.includes(id)) return { ok: false, reason: "owned" };
-      if (wallet.balance < cost) return { ok: false, reason: "balance" };
-      storage.setItem(MEDAL_WALLET_KEY, JSON.stringify({ epoch: epochFor(store2), purchases: [...wallet.purchased, id] }));
-      return { ok: true };
-    });
-  } catch {
-    return { ok: false, reason: "unavailable" };
+function existingCampaignTier(slot){
+  const buckets=slot?.roguelike?.buckets??{};
+  return [...ROGUE_LEVELS].reverse().find(level=>Object.entries(buckets).some(([key,bucket])=>{
+    if(!/^route-(3|5|7|all)\//.test(key)||key.split("/")[1]!==level)return false;
+    const run=bucket?.run;
+    return (run?.tracks?.at(-1)===BOSS_TRACK&&run.wins?.length===run.tracks.length)||
+      bucket?.records?.some(entry=>Number.isInteger(entry?.stages)&&entry.stages>=4);
+  }))??null;
+}
+function campaignSlotEconomy(slot){
+  if(!slot)return readCampaignEconomy(null);
+  if(!slot.medalEconomy){
+    slot.medalEconomy=migrateCampaignEconomy(slot.medals);
+    slot.medalEconomy.tier=existingCampaignTier(slot);
   }
+  return slot.medalEconomy;
+}
+function medalWallet(store2) {
+  const slot=activeCampaignSave(store2), row=campaignSlotEconomy(slot);
+  const purchased=[...new Set([...readLegacyMedalPurchases(store2),...(store2.campaignRewards?.shopPurchased??[])])];
+  return {earned:row.earned,spent:row.spent,balance:row.earned-row.spent,tier:row.tier,purchased,
+    medals:row.goals.length,readable:Boolean(slot)};
+}
+function campaignEconomyQuote(slot,kind,level,length){
+  return quoteCampaignLoadout(campaignSlotEconomy(slot),kind,level,length);
+}
+function campaignEconomyBuy(slot,runId,kind,level,length){
+  if(!slot||!(store.campaignSaves?.slots??[]).includes(slot))return {ok:false,reason:"unavailable"};
+  const before=campaignSlotEconomy(slot), next=readCampaignEconomy(before);
+  const purchase=buyCampaignLoadout(next,runId,kind,level,length);
+  if(!purchase.ok||purchase.unchanged)return purchase;
+  slot.medalEconomy=next;
+  if(!save()&&kind!=="none"){slot.medalEconomy=before;return {...purchase,ok:false,reason:"unavailable"};}
+  return purchase;
+}
+function campaignEconomyAward(slot,outcome){
+  const next=readCampaignEconomy(campaignSlotEconomy(slot));
+  const award=awardCampaignEconomy(next,outcome);
+  if(slot)slot.medalEconomy=next;
+  return award;
+}
+async function spendCampaignMedals(id,{store:store2,readStore}={}){
+  if(!Object.hasOwn(CAMPAIGN_COSMETICS,id))return {ok:false,reason:"unknown"};
+  const [cost,tier]=CAMPAIGN_COSMETICS[id], slot=activeCampaignSave(store2);
+  if(!slot)return {ok:false,reason:"unavailable"};
+  const buy=()=>{
+    const persisted=readStore?.();
+    const current=campaignSlotEconomy(slot);
+    const persistedSlot=persisted?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
+    const wallet=readCampaignEconomy(persistedSlot?.medalEconomy??current);
+    const old=store2.campaignRewards;
+    const unlocked=[...new Set([...(old?.unlocked??[]),...(persisted?.campaignRewards?.unlocked??[])])];
+    if(unlocked.includes(id)||readLegacyMedalPurchases(store2).includes(id))return {ok:false,reason:"owned"};
+    if(!campaignTierAllows(wallet,tier))return {ok:false,reason:"tier"};
+    if(wallet.earned-wallet.spent<cost)return {ok:false,reason:"balance"};
+    wallet.spent+=cost;
+    slot.medalEconomy=wallet;
+    store2.campaignRewards={...old,unlocked:[...unlocked,id],
+      shopPurchased:[...new Set([...(old?.shopPurchased??[]),...(persisted?.campaignRewards?.shopPurchased??[]),id])]};
+    if(!save()){
+      slot.medalEconomy=current;
+      store2.campaignRewards=old;
+      return {ok:false,reason:"unavailable"};
+    }
+    return {ok:true};
+  };
+  try {return await (navigator.locks?.request? navigator.locks.request(campaignPointsLock,buy):buy());}
+  catch { return {ok:false,reason:"unavailable"}; }
 }
 
 // src/campaign-chapters.js
@@ -2148,7 +2182,7 @@ var CAMPAIGN_REWARDS = Object.freeze([
     [DOG_CHAPTER, "pack-paws", "Pack Paws", [["notes", 1], ["background", 3], ["hud", 5], ["highway", DOG_TRACK_IDS.length]]]
   ].flatMap(([chapter, id, set2, milestones]) => milestones.map(([role, target, medal]) => piece(id, set2, chapter, role, target, medal)))
 ]);
-var goalIds = /* @__PURE__ */ new Set(["precision", "combo", "holds"]);
+var goalIds = new Set(["precision","combo","holds","clean"]);
 var rewardsById = new Map(CAMPAIGN_REWARDS.map((reward) => [reward.id, reward]));
 var assetRewards = new Map(CAMPAIGN_REWARDS.filter((r) => r.assetId).map((r) => [r.assetId + ":" + r.role, r]));
 var progressiveIds = new Set(CAMPAIGN_REWARDS.map((r) => r.assetId).filter(Boolean));
@@ -2196,10 +2230,30 @@ function updateCampaignRewards(store2, tracks2) {
     ...saves.map((cleared) => chapter === CLASSIC_CHAPTER || starterDone(cleared) ? sequence(ids3, cleared) : 0)
   )]));
   const starterClears = chapterClears2[CLASSIC_CHAPTER];
-  const oldUnlocked = new Set(Array.isArray(before?.unlocked) ? before.unlocked : []);
-  const unlocked = CAMPAIGN_REWARDS.filter((reward) => oldUnlocked.has(reward.id) || (reward.objective === "clears" ? chapterClears2[reward.chapter] : medalCount(medals, reward.chapter)) >= reward.target && (!reward.medal || medalCount(medals, reward.chapter) > 0)).map((reward) => reward.id);
-  const next = { medals, unlocked, starterClears, ...Object.values(chapterClears2).some(Boolean) ? { chapterClears: chapterClears2 } : {} };
-  const changed = JSON.stringify(before) !== JSON.stringify(next);
+  const oldUnlocked=new Set(Array.isArray(before?.unlocked)?before.unlocked:[]);
+  const legacy=store2.campaignCurrencyV2!==true, legacyPurchases=legacy?readLegacyMedalPurchases(store2):[];
+  const unlocks=new Set([...oldUnlocked,...legacyPurchases]);
+  let migrated=false;
+  if(legacy){
+    // Honor the previous automatic unlock rules once; repeatable runs now fund the shop instead.
+    for(const reward of CAMPAIGN_REWARDS)
+      if((reward.objective==="clears"?chapterClears2[reward.chapter]:medalCount(medals,reward.chapter))>=reward.target&&
+        (!reward.medal||medalCount(medals,reward.chapter)>0))unlocks.add(reward.id);
+    const receiver=activeCampaignSave(store2)??slots4[0];
+    const residual=Math.max(0,medals.length-legacyPurchases.reduce((sum,id)=>sum+LEGACY_MEDAL_COST[id],0))*10;
+    if(receiver||!residual){
+      if(receiver&&residual){
+        const row=campaignSlotEconomy(receiver);
+        row.earned=Math.min(10_000_000,row.earned+residual);
+      }
+      store2.campaignCurrencyV2=true;
+      migrated=true;
+    }
+  }
+  const shopPurchased=[...new Set([...(Array.isArray(before?.shopPurchased)?before.shopPurchased:[]),...legacyPurchases])];
+  const unlocked=CAMPAIGN_REWARDS.filter(reward=>unlocks.has(reward.id)).map(reward=>reward.id);
+  const next = { medals, unlocked, starterClears, ...Object.values(chapterClears2).some(Boolean) ? { chapterClears: chapterClears2 } : {}, ...shopPurchased.length?{shopPurchased}:{} };
+  const changed=migrated||JSON.stringify(before)!==JSON.stringify(next);
   if (changed) store2.campaignRewards = next;
   return { changed, unlocked: unlocked.filter((id) => !oldUnlocked.has(id)).map((id) => {
     const r = rewardsById.get(id);
@@ -4736,7 +4790,7 @@ var markedCampaign = (row) => row?.mode === "campaign";
 var hasCampaignScores = (map) => Object.values(map ?? {}).some((rows) => list(rows).some(markedCampaign));
 function hasCampaignProgress(store2) {
   const old = store2.campaignExp58, rewards = store2.campaignRewards;
-  return Boolean(list(store2.cleared).length || list(old?.cleared).length || anyKeys(old?.medals) || list(store2.campaignSaves?.slots).some((slot) => list(slot?.cleared).length || anyKeys(slot?.medals) || anyKeys(slot?.scores) || slot?.lastChapter && slot.lastChapter !== CLASSIC_CHAPTER) || list(rewards?.medals).length || list(rewards?.unlocked).length || rewards?.starterClears || hasCampaignScores(store2.leaderboardExp58) || hasCampaignScores(store2.scores));
+  return Boolean(list(store2.cleared).length || list(old?.cleared).length || anyKeys(old?.medals) || list(store2.campaignSaves?.slots).some((slot) => list(slot?.cleared).length || anyKeys(slot?.medals) || anyKeys(slot?.scores) || slot?.medalEconomy?.earned > 0 || slot?.lastChapter && slot.lastChapter !== CLASSIC_CHAPTER) || list(rewards?.medals).length || list(rewards?.unlocked).length || rewards?.starterClears || hasCampaignScores(store2.leaderboardExp58) || hasCampaignScores(store2.scores));
 }
 function withoutCampaignScores(map) {
   return Object.fromEntries(Object.entries(map ?? {}).flatMap(([key, rows]) => {
@@ -4747,7 +4801,7 @@ function withoutCampaignScores(map) {
 }
 function hardResetCampaign(store2, persist) {
   const previous = store2.campaignSaves ?? { slots: [], activeId: null, nextId: 1 };
-  const slots4 = list(previous.slots).map((slot) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
+  const slots4 = list(previous.slots).map(({medalEconomy,...slot}) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
   const activeId = slots4.some((slot) => slot.id === previous.activeId) ? previous.activeId : null;
   const patch = {
     campaignRewardEpoch: globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36),
@@ -5132,50 +5186,93 @@ function makeReplayHitAudio(ctx2, clock, preset2, recording, gameplaySounds, aud
 }
 
 // src/campaign-medal-dialog.js
-function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, onPurchase, activeChapter: activeChapter2 = () => null }) {
+function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, onPurchase, activeChapter: activeChapter2 = () => null, activeDifficulty = () => "normal" }) {
   const doc = host.ownerDocument, win = doc.defaultView;
   host.removeAttribute("aria-labelledby");
-  host.innerHTML = '<button type="button" class="primary campaign-rewards-trigger" aria-haspopup="dialog" aria-controls="campaignMedalDialog">Medal Rewards <span aria-hidden="true">\u2192</span></button>';
+  host.innerHTML = '<button type="button" class="primary campaign-rewards-trigger" aria-haspopup="dialog" aria-controls="campaignMedalDialog">Medal Shop <span aria-hidden="true">\u2192</span></button>';
   const trigger = host.firstElementChild, dialog = doc.createElement("dialog");
   dialog.id = "campaignMedalDialog";
   dialog.setAttribute("aria-labelledby", "campaignMedalTitle");
   dialog.innerHTML = `
  <header class="campaign-medal-head">
-  <div><h2 id="campaignMedalTitle">Medal Rewards</h2><p>Earn medals from Campaign objectives. Unlock cosmetics through Campaign progress. Some medal rewards can also be unlocked early.</p></div>
-  <button type="button" class="medal-close" aria-label="Close Medal Rewards" autofocus>\xD7</button>
+  <div><h2 id="campaignMedalTitle">Medal Shop</h2><p>Spend points earned in Campaign. Clear higher difficulties to open more skins.</p></div>
+  <button type="button" class="medal-close" aria-label="Close Medal Shop" autofocus>\xD7</button>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
-   <div><small>Earned</small><strong data-medal-earned></strong></div>
-   <div><small>Spent</small><strong data-medal-spent></strong></div>
-   <div><small>Available</small><strong data-medal-balance></strong></div>
+   <div><small>Available points</small><strong data-medal-balance></strong></div>
+   <div><small>Highest clear</small><strong data-medal-tier></strong></div>
+   <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
-  <p class="campaign-medal-scope">Medals count once per track objective across Campaign profiles and difficulties. Purchases stay in this browser.</p>
+  <p class="campaign-medal-scope">Win duels for points. Objectives award one medal and points the first time you achieve them, even on a loss.</p>
+  <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Skins</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
   <section class="campaign-medal-confirm" hidden aria-labelledby="campaignMedalConfirmTitle">
    <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" data-medal-cancel>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
   </section>
   <p class="campaign-medal-status-live" role="status" hidden></p>
-  <div class="campaign-reward-groups" aria-label="Cosmetic rewards"></div>
+  <div class="campaign-reward-groups" id="campaignShopSkins" aria-label="Cosmetic rewards"></div>
+  <section id="campaignShopGear" class="campaign-shop-gear" aria-label="Run Gear" hidden></section>
   <details class="campaign-medal-achievements"><summary>Earned medals</summary><ul aria-label="Earned medals by track"></ul></details>
  </div>`;
   doc.body.append(dialog);
   const find = (selector) => dialog.querySelector(selector);
   const close = find(".medal-close"), list2 = find(".campaign-reward-groups"), confirm = find(".campaign-medal-confirm");
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
-  let pending = null, submitting = false;
+  const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),gear=find("#campaignShopGear");
+  let pending = null, submitting = false, showingGear=false;
+  function showGear(value){
+    if(submitting)return;
+    if(pending)cancelPurchase();
+    showingGear=value;
+    skinsTab.setAttribute("aria-pressed",String(!value));
+    gearTab.setAttribute("aria-pressed",String(value));
+    list2.hidden=value;
+    gear.hidden=!value;
+    message2();
+  }
+  skinsTab.onclick=()=>showGear(false);
+  gearTab.onclick=()=>showGear(true);
   function message2(value = "") {
     status.hidden = !value;
     status.textContent = value;
   }
   function render() {
     const wallet = medalWallet(store2);
-    find("[data-medal-earned]").textContent = wallet.earned;
-    find("[data-medal-spent]").textContent = wallet.readable ? wallet.spent : "\u2014";
-    find("[data-medal-balance]").textContent = wallet.readable ? wallet.balance : "\u2014";
+    find("[data-medal-earned]").textContent=wallet.medals;
+    find("[data-medal-tier]").textContent=wallet.tier?title(wallet.tier):"—";
+    find("[data-medal-balance]").textContent=wallet.readable?wallet.balance.toLocaleString():"—";
+    const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
+    const length=route==="all"?Math.max(4,tracks.filter(track=>track.official).length):route?Number(route)+1:6;
+    const gearIntro=doc.createElement("p");
+    gearIntro.textContent="Choose up to one item in Campaign before you launch. It only applies to that run and is paid for at launch.";
+    const gearCards=doc.createElement("div");gearCards.className="campaign-shop-gear-cards";
+    const descriptions=[
+      ["second-chance","Second Chance","Retake the first lost duel once, including the finale. Timing and scores stay the same."],
+      ["high-stakes","High Stakes","Tougher rivals for this run. Win the finale for the listed payout, or lose your entry cost."]
+    ];
+    for(const [kind,name,description] of descriptions){
+      const quote=campaignEconomyQuote(slot,kind,level,length);
+      const card=doc.createElement("article"), head=doc.createElement("h3"), detail=doc.createElement("p"), price=doc.createElement("strong");
+      card.dataset.perk=kind;
+      card.className="campaign-shop-gear-card";
+      head.textContent=name;detail.textContent=description;
+      price.textContent=quote?quote.cost+" points"+(quote.payout?" · "+quote.payout+" on a finale win":""):"Choose a difficulty";
+      card.append(head,detail,price);gearCards.append(card);
+    }
+    const action=doc.createElement("button");
+    action.type="button";action.className="secondary";action.textContent="Back to run setup";
+    action.onclick=()=>{
+      dialog.close();
+      requestAnimationFrame(()=>{
+        const card=doc.querySelector('#rogueSoloIntermission:not([hidden]) button[data-perk]:not(:disabled)');
+        card?.focus();
+      });
+    };
+    gear.replaceChildren(gearIntro,gearCards,action);
     const achievementList = find(".campaign-medal-achievements ul");
     const groups = /* @__PURE__ */ new Map();
-    const names = { precision: "Precision", combo: "Combo", holds: "Holds" };
-    const achievements = store2.campaignRewards?.medals;
+    const names = { precision: "Precision", combo: "Flow", holds: "Long-note control", clean:"Clean hits" };
+    const achievements=slot?campaignSlotEconomy(slot).goals.map(key=>key.split(":")):[];
     if (Array.isArray(achievements)) for (const item of achievements) {
       if (!Array.isArray(item) || !Object.hasOwn(names, item[1]) || typeof item[0] !== "string" || !item[0]) continue;
       if (!groups.has(item[0])) groups.set(item[0], /* @__PURE__ */ new Set());
@@ -5196,7 +5293,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     }
     const groupsBySet = /* @__PURE__ */ new Map();
     for (const reward of campaignRewardProgress(store2)) {
-      const title2 = reward.set ?? "Medal bonuses";
+      const title2 = reward.set ?? "Singles";
       if (!groupsBySet.has(title2)) groupsBySet.set(title2, []);
       groupsBySet.get(title2).push(reward);
     }
@@ -5204,8 +5301,10 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const firstRender = !list2.childElementCount;
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
-      const kind = doc.createElement("small"), badge = doc.createElement("span"), progress = doc.createElement("progress"), summary = doc.createElement("p"), action = doc.createElement("button");
-      const purchased = wallet.purchased.includes(reward.id), owned = campaignSkinSelectable(store2, reward.assetId ?? reward.id, reward.role), cost = MEDAL_BONUS_COST[reward.id];
+      const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
+      const purchased=wallet.purchased.includes(reward.id), owned=campaignSkinSelectable(store2,reward.assetId??reward.id,reward.role);
+      const [cost,tier]=CAMPAIGN_COSMETICS[reward.id]??[null,null], tierReady=campaignTierAllows(wallet,tier);
+      const requirement=tier?"Finish a run in "+title(tier)+(tier==="expert"?"":" or higher")+" (boss included).":"";
       item.dataset.reward = reward.id;
       item.dataset.unlocked = String(owned);
       preview2.className = "reward-preview";
@@ -5216,39 +5315,37 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       preview2.decoding = "async";
       info.className = "reward-info";
       heading.textContent = reward.name;
-      kind.textContent = reward.kind;
+      kind.textContent=reward.kind+(tier?" · "+title(tier):"");
       badge.className = "reward-state";
-      badge.textContent = purchased ? "Purchased" : owned ? "Earned" : "Locked";
-      progress.max = reward.target;
-      progress.value = Math.min(reward.count, reward.target);
-      progress.setAttribute("aria-label", `${reward.name} automatic unlock progress`);
-      summary.className = "reward-requirement";
-      summary.textContent = owned ? "Equip in Options \u2192 Skins" : reward.objective === "clears" ? `${progress.value} / ${reward.target} tracks cleared in one save${reward.medal && !reward.medalEarned ? " \xB7 earn one Starter medal" : ""}` : `Free unlock: ${progress.value} / ${reward.target} distinct medals in ${reward.scope}`;
-      action.type = "button";
-      action.dataset.medalReward = reward.id;
-      action.disabled = !wallet.readable || wallet.balance < cost || submitting || !win.navigator.locks?.request;
-      action.textContent = wallet.balance < cost ? `Costs ${cost} medals` : `Unlock for ${cost} medals`;
-      action.setAttribute("aria-label", `Unlock ${reward.name} for ${cost} medals`);
+      badge.textContent=purchased?"Purchased":owned?"Owned":tierReady?"Available":"Locked";
+      summary.className="reward-requirement";
+      summary.textContent=owned?"Equip in Options → Skins":tierReady?"Permanent cosmetic unlock.":requirement;
+      action.type="button";
+      action.className="secondary";
+      action.dataset.medalReward=reward.id;
+      action.disabled=!wallet.readable||!tierReady||wallet.balance<cost||submitting;
+      action.textContent=!tierReady?"Locked · "+cost+" points":wallet.balance<cost?"Costs "+cost+" points":"Buy · "+cost+" points";
+      action.setAttribute("aria-label", `Buy ${reward.set?reward.set+" ":""}${reward.name} for ${cost} medal points`);
       action.onclick = () => {
         if (submitting) return;
         pending = reward.id;
         message2();
         confirm.hidden = false;
-        confirm.querySelector("p").textContent = `Spend ${cost} medals to unlock ${reward.name}? Your earned medals remain visible, but these ${cost} medals can\u2019t be spent again.`;
-        buy.textContent = `Spend ${cost} medals`;
+        confirm.querySelector("p").textContent = `Spend ${cost} points to unlock ${reward.set?reward.set+" · ":""}${reward.name}? Your earned medals are not spent.`;
+        buy.textContent = `Spend ${cost} points`;
         buy.disabled = false;
         confirm.scrollIntoView({ block: "nearest" });
         cancel.focus({ preventScroll: true });
       };
-      info.append(heading, kind, ...owned ? [] : [progress], summary, ...owned || !cost ? [] : [action]);
+      info.append(heading, kind, summary, ...owned || !cost ? [] : [action]);
       item.append(preview2, info, badge);
       return item;
     };
-    const setOrder = [...groupsBySet].sort(([a], [b]) => Number(a === "Medal bonuses") - Number(b === "Medal bonuses"));
+    const setOrder = [...groupsBySet].sort(([a], [b]) => Number(a === "Singles") - Number(b === "Singles"));
     list2.replaceChildren(...setOrder.map(([title2, rewards]) => {
       const group = doc.createElement("details"), heading = doc.createElement("summary"), items2 = doc.createElement("ul");
       group.dataset.rewardGroup = title2;
-      group.open = firstRender ? Boolean(rewards[0].set && rewards[0].chapter === activeChapter2()) : previousOpen.has(title2);
+      group.open = firstRender ? Boolean(rewards[0].chapter === activeChapter2()||title2==="Starter Signal") : previousOpen.has(title2);
       heading.textContent = title2 + " \xB7 " + rewards.filter((reward) => reward.unlocked || wallet.purchased.includes(reward.id)).length + " / " + rewards.length;
       items2.className = "campaign-medal-list";
       items2.setAttribute("aria-label", title2);
@@ -5270,7 +5367,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     if (submitting || !pending) return;
     submitting = true;
     buy.disabled = cancel.disabled = true;
-    const id = pending, result = await spendCampaignMedals(id, { readStore });
+    const id = pending, result = await spendCampaignMedals(id, { store:store2, readStore });
     submitting = false;
     buy.disabled = cancel.disabled = false;
     if (result.ok) onPurchase?.();
@@ -5278,19 +5375,21 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     render();
     cancelPurchase();
     message2(result.ok ? "Cosmetic unlocked. Equip it in Options \u2192 Skins." : {
-      owned: "This cosmetic is already unlocked. No medals were spent.",
-      balance: "Not enough medals are available. No medals were spent.",
-      unavailable: "The medal wallet could not be saved in this browser. No medals were spent."
+      owned: "This cosmetic is already unlocked. No points were spent.",
+      balance: "Not enough points are available. No points were spent.",
+      tier:"Finish the required Campaign difficulty before buying. No points were spent.",
+      unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
   };
   trigger.onclick = () => {
     message2();
     list2.replaceChildren();
+    showGear(false);
     render();
     if (!dialog.open) dialog.showModal();
     content.scrollTop = 0;
     close.focus({ preventScroll: true });
-    if (!win.navigator.locks?.request || !medalWallet(store2).readable) message2("Medal purchases are unavailable in this browser. You can still unlock rewards by playing Campaign.");
+    if (!medalWallet(store2).readable) message2("Choose a Campaign profile to earn and spend medal points.");
   };
   close.onclick = () => dialog.close();
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
@@ -25053,7 +25152,7 @@ var MAX_SCORES = 10;
 var ID = /^[a-z0-9][a-z0-9_-]{0,95}$/u;
 var SLOT = /^campaign-[1-9][0-9]{0,15}$/u;
 var MAP = /^([a-z0-9][a-z0-9_-]{0,95})\/(easy|normal|hard|expert)$/u;
-var GOAL = /^(precision|combo|holds)$/u;
+var GOAL = /^(precision|combo|holds|clean)$/u;
 var DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
 var SCORE_NUMBERS = { score: [0, 1e9, true], accuracy: [0, 100, false], maxCombo: [0, 1e7, true], meanOffset: [-1e5, 1e5, false], total: [0, 1e7, true], completedHolds: [0, 1e7, true] };
 var JUDGES2 = ["Marvelous", "Perfect", "Great", "Good", "Bad", "Miss"];
@@ -25095,20 +25194,21 @@ function parseScore(score) {
   return clean4;
 }
 function parseProfile(profile) {
-  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion)) throw invalid("profile");
+  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike", "medalEconomy"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion)) throw invalid("profile");
   return {
     id: profile.id,
     nickname: profile.nickname,
     createdAt: profile.createdAt ?? null,
     cleared: values(profile.cleared, MAX_STAGES, (x) => matches(ID, x), "cleared stage").sort(),
-    medals: maps(profile.medals, (goals2) => values(goals2, 3, (x) => matches(GOAL, x), "medal").sort(), "medals"),
+    medals: maps(profile.medals, (goals2) => values(goals2, 4, (x) => matches(GOAL, x), "medal").sort(), "medals"),
     scores: maps(profile.scores, (scores) => {
       if (!Array.isArray(scores) || scores.length > MAX_SCORES) throw invalid("ranked scores");
       return scores.map(parseScore);
     }, "scores"),
     ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {},
     ...profile.companion ? { companion: stageDogChoice(profile.companion) } : {},
-    ...Object.hasOwn(profile,"roguelike") ? {roguelike:readRogueProgress(profile.roguelike,{strict:true})} : {}
+    ...Object.hasOwn(profile,"roguelike") ? {roguelike:readRogueProgress(profile.roguelike,{strict:true})} : {},
+    ...Object.hasOwn(profile,"medalEconomy") ? {medalEconomy:readCampaignEconomy(profile.medalEconomy,{strict:true})} : {}
   };
 }
 function distinctLedger(raw) {
@@ -25121,7 +25221,7 @@ function distinctLedger(raw) {
 }
 var validMedal = (item) => Array.isArray(item) && item.length === 3 && matches(ID, item[0]) && matches(GOAL, item[1]) && matches(ID, item[2]);
 function parseRewards(raw) {
-  if (!keys2(raw, ["medals", "unlocked"]) || !Array.isArray(raw.medals) || raw.medals.length > MAX_STAGES * 3 || !raw.medals.every(validMedal)) throw invalid("reward ledger");
+  if (!keys2(raw, ["medals", "unlocked"]) || !Array.isArray(raw.medals) || raw.medals.length > MAX_STAGES * 4 || !raw.medals.every(validMedal)) throw invalid("reward ledger");
   return { medals: distinctLedger(raw.medals), unlocked: values(raw.unlocked, 64, (x) => matches(ID, x), "reward ID") };
 }
 function fromStoredRewards(raw) {
@@ -25144,12 +25244,13 @@ function fromStoredProfile(slot) {
     scores,
     ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {},
     ...validCampaignCompanionChoice(slot.companion) ? { companion: stageDogChoice(slot.companion) } : {},
-    ...slot.roguelike ? {roguelike:readRogueProgress(slot.roguelike)} : {}
+    ...slot.roguelike ? {roguelike:readRogueProgress(slot.roguelike)} : {},
+    ...slot.medalEconomy ? {medalEconomy:readCampaignEconomy(slot.medalEconomy)} : {}
   });
 }
 function validate(raw) {
   if (!record(raw) || raw.format !== CAMPAIGN_BACKUP_FORMAT) throw Error("Choose a WuffBeat campaign backup JSON file. No changes were made.");
-  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3) throw Error("This campaign backup version is not supported. No changes were made.");
+  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4) throw Error("This campaign backup version is not supported. No changes were made.");
   if (!keys2(raw, ["format", "version", "exportedAt", "profiles", "rewards"]) || !textDate(raw.exportedAt) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_CAMPAIGN_SAVES) throw invalid("backup structure");
   const profiles = raw.profiles.map(parseProfile);
   if (unique(profiles.map((profile) => profile.id)).length !== profiles.length) throw invalid("duplicate profile ID");
@@ -25178,7 +25279,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
+    version: store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -27463,23 +27564,13 @@ function recordSeason(id, diff2, result) {
 }
 function readSavedCampaignState() {
   const persisted = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-  return { campaignRewards: persisted?.campaignRewards, campaignRewardEpoch: persisted?.campaignRewardEpoch };
+  return { campaignRewards: persisted?.campaignRewards, campaignRewardEpoch: persisted?.campaignRewardEpoch,campaignSaves:persisted?.campaignSaves };
 }
 
 // src/campaign.js
 var campaignUnlocked = (track, completed) => (track.requires || []).every((id) => completed.includes(id));
-function campaignGoals(chart) {
-  const holds = chart.notes.filter((n) => n.end > n.t).length;
-  return [
-    { id: "precision", title: "Precision", detail: "Finish at 95% accuracy", target: 95 },
-    { id: "combo", title: "Flow", detail: "Combo 70% of the chart", target: Math.max(1, Math.ceil(chart.notes.length * 0.7)) },
-    ...holds ? [{ id: "holds", title: "Long-note control", detail: "Complete 90% of holds", target: Math.ceil(holds * 0.9) }] : []
-  ];
-}
-function earnedCampaignGoals(chart, result) {
-  const values2 = { precision: result.accuracy, combo: result.maxCombo, holds: result.completedHolds };
-  return campaignGoals(chart).filter((goal) => values2[goal.id] >= goal.target).map((goal) => goal.id);
-}
+function campaignGoals(chart) {return campaignObjectiveGoals(chart);}
+function earnedCampaignGoals(chart,result) {return earnedCampaignObjectives(chart,result);}
 function commitCampaignRun(progress, id, difficulty, chart, result, { teamCleared=false }={}) {
   const key = id + "/" + difficulty, prior = new Set(progress.medals[key] || []);
   const earned = earnedCampaignGoals(chart, result);
@@ -33025,7 +33116,7 @@ function normalizeReplayCompanion(value) {
   return { id: stageDogId(value.id), ...(["off", "still", "animated"].includes(value.motion) ? { motion: value.motion } : {}), point: normalizeStageDogPosition(value.point?.x === .62 && value.point?.y === .5 ? { x: .62, y: 1 } : value.point), size: normalizeStageDogSize(value.size, 80), hp: value.hp === true };
 }
 function stageDogForGame(g) {
-  const choice = g?.dogPlacement?.stageDog ?? g?.hudPreviewDogs?.stageDog ?? g?.replayDogLook?.id ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
+  const choice = g?.dogPlacement?.stageDog ?? g?.hudPreviewDogs?.stageDog ?? g?.replayDogLook?.id ?? g?.group?.practiceDog ?? g?.randomStageDog ?? campaignDogId(campaignSaveForGame(g));
   if (choice === "random" && !g?.replay && !g?.dogPlacement && g?.initialStageDog) return g.stageDogSprite?.dataset.dog || g.initialStageDog;
   return stageDogId(choice);
 }
@@ -34644,7 +34735,7 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div id="rogueSoloRewardMount"></div>';
 $("rogueCampaignRecords").before(blindSetup);
 const campaignRivalMount=document.createElement("div");
 campaignRivalMount.id="campaignBlindRivalMount";campaignRivalMount.hidden=true;
@@ -34655,22 +34746,30 @@ const soloCampaignCompanions=mountCampaignCompanions($("campaignBlindCompanions"
 });
 const campaignDifficultyHome=document.createComment("Song difficulty position");
 const campaignRivalHome=document.createComment("Song rival preview position");
+const soloRewardsHome=document.createComment("Song rewards position");
 $("difficulties").before(campaignDifficultyHome);
 $("campaignRivalPreview").before(campaignRivalHome);
+$("campaignRewards").before(soloRewardsHome);
 let blindCampaignLaunching=false;
+let soloUpfrontChoice="none",soloUpfrontScope="";
 function renderBlindCampaignSetup(open){
-  const host=$("difficulties"), rival=$("campaignRivalPreview");
+  const host=$("difficulties"), rival=$("campaignRivalPreview"), rewards=$("campaignRewards");
   blindSetup.hidden=!open;campaignRivalMount.hidden=!open;
   if(!open){
     if(host.parentNode===$("campaignBlindDifficultyMount"))campaignDifficultyHome.after(host);
     if(rival.parentNode===$("campaignBlindRivalMount"))campaignRivalHome.after(rival);
+    if(rewards.parentNode===$("rogueSoloRewardMount"))soloRewardsHome.after(rewards);
     return;
   }
   if(host.parentNode!==$("campaignBlindDifficultyMount"))$("campaignBlindDifficultyMount").append(host);
   if(rival.parentNode!==$("campaignBlindRivalMount"))$("campaignBlindRivalMount").append(rival);
-  const slot=activeCampaignSave(store), songs=rogueChapterTracks(activeChapter,slot,diff);
+  if(rewards.parentNode!==$("rogueSoloRewardMount"))$("rogueSoloRewardMount").append(rewards);
+  rewards.hidden=false;
+  const slot=activeCampaignSave(store);
   const course=proceduralCampaignCourses().find(row=>row.id===activeChapter);
+  const run=ensureSoloCheckpoint(slot,activeChapter,diff,course), songs=rogueChapterTracks(activeChapter,slot,diff);
   const index=roguePrefix(slot,activeChapter,diff), done=songs.length>0&&index===songs.length;
+  const lost=run?.expedition?.lost===true;
   const length=routeLength(activeChapter), total=length==="all"?(course?.tracks.length??0):Number(length)+1;
   const locked=Boolean(!course||!slot||busy||rogueLoading||blindCampaignLaunching);
   const focus=host.contains(document.activeElement)?document.activeElement.dataset.diff:null;
@@ -34689,29 +34788,101 @@ function renderBlindCampaignSetup(open){
     return button;
   }));
   if(focus)host.querySelector('[data-diff="'+focus+'"]')?.focus({preventScroll:true});
-  const dogs=done?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
+  const waiting=paintSoloIntermission({slot,run,chapter:activeChapter,level:diff,index,done,lost,locked,total});
+  const dogs=done||lost||waiting?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
   renderCampaignRivalPreview(rival,dogs,songs[index]?.id===BOSS_TRACK?bossChallenge(diff).difficulty:diff);
   rival.hidden=false;
   if(!dogs.length)$("campaignRivalPreviewTitle").textContent="Rival display";
   const action=$("campaignBlindStart");
-  action.disabled=locked;
-  action.textContent=blindCampaignLaunching||rogueLoading?"Preparing…":done?"Start a new run":
+  action.disabled=locked||waiting;
+  const revenge=$("campaignBlindRevenge");revenge.hidden=!done;revenge.disabled=locked;
+  action.textContent=blindCampaignLaunching||rogueLoading?"Preparing…":done?"New route":lost?"Start a new run":
     songs[index]?.id===BOSS_TRACK?"Play Boss Finale":songs.length?"Play Track "+(index+1):"Start run";
-  set("campaignBlindStatus",!course?"Loading Campaign…":done?"Run complete. Your record is saved.":
-    songs.length?(songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
+  set("campaignBlindStatus",!course?"Loading Campaign…":done?"Run complete. Choose New route for a fresh draw, or Revenge to face the same rivals.":lost?"Run lost. Your earned medals are kept.":
+    songs.length?(waiting?"Checkpoint saved. Make your next choices before playing.":songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
     (total-1)+" tracks + Boss Finale. Songs are revealed as you play.");
 }
-async function launchBlindCampaign(){
+function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,total}){
+  const panel=$("rogueSoloIntermission"), cards=$("rogueSoloChoices");
+  const checkpoint=run?.expedition?.stages.find(stage=>stage.index===index);
+  const gate=checkpoint&&!checkpoint.perk?(checkpoint.rivals.length&&!checkpoint.rival?"rival":"perk"):null;
+  const setup=!run||done||lost;
+  const scope=slot?.id+"/"+chapter+"/"+level;
+  if(scope!==soloUpfrontScope){soloUpfrontChoice="none";soloUpfrontScope=scope;}
+  panel.hidden=!slot||!setup&&!gate;
+  cards.replaceChildren();
+  if(panel.hidden)return false;
+  const choice=(name,detail,{dog,perk,selected=false,disabled=false,onClick}={})=>{
+    const button=document.createElement("button"),label=document.createElement("strong"),sub=document.createElement("small");
+    button.type="button";button.className="secondary rogue-choice-card";button.disabled=locked||disabled;
+    if(perk)button.dataset.perk=perk;
+    if(setup)button.setAttribute("aria-pressed",String(selected));
+    if(dog){
+      const art=document.createElement("span");art.className="campaign-dog-art";
+      art.dataset.companionArt=dog;art.setAttribute("aria-hidden","true");button.append(art);
+    }
+    label.textContent=name;sub.textContent=detail;
+    button.append(label,sub);button.onclick=onClick;cards.append(button);
+  };
+  if(setup){
+    set("rogueSoloChoiceTitle","Run loadout");
+    set("rogueSoloChoiceCopy","One optional upgrade for the whole run. Your chart, timing and score never change.");
+    for(const [kind,name,description] of [
+      ["none","Standard","No cost. A defeat ends the run."],
+      ["second-chance","Second Chance","Retry one lost duel during this run."],
+      ["high-stakes","High Stakes","Tougher rivals from halfway. Earn a bonus if you beat the boss."]
+    ]){
+      const quote=typeof campaignEconomyQuote==="function"?campaignEconomyQuote(slot,kind,level,total):null;
+      const available=kind==="none"||quote?.allowed;
+      if(soloUpfrontChoice===kind&&!available)soloUpfrontChoice="none";
+      const cost=quote?.cost?(" "+quote.cost+" points."+(quote.payout?" Boss payout: "+quote.payout+" points.":"")):"";
+      choice(name,description+cost+(!available?" Not enough medal points.":""),{
+        perk:kind,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
+          soloUpfrontChoice=kind;
+          for(const row of cards.children)row.setAttribute("aria-pressed",String(row===event.currentTarget));
+        }
+      });
+    }
+    return false;
+  }
+  const focusNext=()=>{
+    renderMenu();
+    if(!$("rogueSoloIntermission").hidden)$("rogueSoloChoiceTitle").focus({preventScroll:true});
+    else $("campaignBlindStart").focus({preventScroll:true});
+  };
+  if(gate==="rival"){
+    set("rogueSoloChoiceTitle","Choose the next rival");
+    set("rogueSoloChoiceCopy","Pick a pattern to play against. The song stays a surprise.");
+    for(const offer of checkpoint.rivals)choice(rivalTitle(offer.dog),offer.pattern,{dog:offer.dog,onClick:()=>{
+      if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,"rival",offer.id))focusNext();
+    }});
+  }else{
+    set("rogueSoloChoiceTitle",run.tracks[index]===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track");
+    set("rogueSoloChoiceCopy","Lasts one duel. Risk cards give a bigger reward if you win.");
+    for(const id of checkpoint.perks){
+      const perk=roguePerk(id);
+      if(perk)choice(perk.label,perk.description,{perk:id,onClick:()=>{
+        if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,"perk",id))focusNext();
+      }});
+    }
+  }
+  return true;
+}
+async function launchBlindCampaign(revenge=false){
   if(!blindCampaignRoute()||game||busy||rogueLoading||blindCampaignLaunching)return;
   const slot=activeCampaignSave(store), chapter=activeChapter, level=diff;
   if(!slot)return;
-  let songs=rogueChapterTracks(chapter,slot,level);
+  let songs=rogueChapterTracks(chapter,slot,level), run=rogueBucket(slot,chapter,level).run;
   let index=roguePrefix(slot,chapter,level);
-  if(!songs.length||index>=songs.length){
-    if(!newProceduralCampaign(slot,chapter,level,songs.map(t=>t.id)))return;
+  if(!songs.length||index>=songs.length||run?.expedition?.lost){
+    if(revenge&&(!run||index!==songs.length))return;
+    if(!newProceduralCampaign(slot,chapter,level,songs.map(t=>t.id),soloUpfrontChoice,revenge))return;
+    soloUpfrontChoice="none";
     songs=rogueChapterTracks(chapter,slot,level);index=roguePrefix(slot,chapter,level);
+    run=rogueBucket(slot,chapter,level).run;
   }
-  if(!songs[index])return;
+  const intermission=run?.expedition?.stages.find(stage=>stage.index===index);
+  if(!songs[index]||intermission&&!intermission.perk)return;
   blindCampaignLaunching=true;
   renderBlindCampaignSetup(true);
   try{await startRogueTrack(songs[index],level);}
@@ -34721,6 +34892,7 @@ async function launchBlindCampaign(){
   }
 }
 $("campaignBlindStart").onclick=()=>void launchBlindCampaign();
+$("campaignBlindRevenge").onclick=()=>void launchBlindCampaign(true);
 function renderCampaignChapters() {
   if(!routePicker.isConnected)blindSetup.before(routePicker);
   const slot=activeCampaignSave(store), options=tab==="campaign"&&!campaignClassic&&slot?proceduralCampaignCourses():[];
@@ -34872,8 +35044,8 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
-    import("../beta/group/match/practice-bot.mjs?v=861"),
-    import("../beta/group/match/group-match.mjs?v=879"),
+    import("../beta/group/match/practice-bot.mjs?v=892"),
+    import("../beta/group/match/group-match.mjs?v=892"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -34949,14 +35121,66 @@ function proceduralCampaignCourses(){
 function campaignRouteSeed(){
   return "run-"+Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(36)).join("-");
 }
-function newProceduralCampaign(slot,chapter,level,previous=[]){
+function newProceduralCampaign(slot,chapter,level,previous=[],modifier="none",revenge=false){
   const course=proceduralCampaignCourses().find(c=>c.id===chapter);
   if(!slot||!course)return false;
-  const seed=campaignRouteSeed(),order=selectCampaignRoute({...course,length:routeLength(chapter),difficulty:level,seed,previous});
-  if(!order.length)return false;
+  const seed=campaignRouteSeed();
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),previousBucket=progress.buckets[key]??emptyRogueBucket();
-  slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:{...previousBucket,seed,run:createRogueRun(seed,order)}}};
+  const order=revenge?previousBucket.run?.tracks??[]:selectCampaignRoute({...course,length:routeLength(chapter),difficulty:level,seed,previous});
+  if(!order.length)return false;
+  const baseRun=createRogueRun(seed,order), opener=rogueLineup(order.slice(0,-1),roguePlayerDog(slot,chapter),STAGE_DOGS.map(([id])=>id),chapter,seed)[0];
+  const before=slot.roguelike,run=revenge?createSoloRevenge(seed,previousBucket.run,rogueLineupFor(slot,chapter,level),modifier):
+    baseRun?{...baseRun,expedition:{...newSoloExpedition(modifier),...(opener?.length?{opener}:{})}}:null;
+  if(!run)return false;
+  slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:{...previousBucket,seed,run}}};
+  if(modifier!=="none"){
+    const purchase=typeof campaignEconomyBuy==="function"?campaignEconomyBuy(slot,seed,modifier,level,order.length):null;
+    if(!purchase?.ok){slot.roguelike=before;toast("Could not buy this loadout. Check your medal balance.");return false;}
+  }
   if(!save())toast("Browser storage unavailable. This change lasts for this session.");
+  return true;
+}
+function createSoloCheckpoint(run,slot,chapter,level,course){
+  if(!run||!course||run.wins.length>=run.tracks.length)return run;
+  const expedition=run.expedition??newSoloExpedition(),index=run.wins.length;
+  if(expedition.lost)return run;
+  if(!index||expedition.stages.some(stage=>stage.index===index))return run.expedition?run:{...run,expedition};
+  const boss=run.tracks[index]===BOSS_TRACK;
+  const rivals=expedition.lineup?[]:rivalOffers({seed:run.id,index,order:run.tracks,pool:course.tracks,trackInfo:course.trackInfo,difficulty:level,
+    dogs:STAGE_DOGS.map(([id])=>id),avoidDogs:[roguePlayerDog(slot,chapter)]});
+  const perks=perkOffers({seed:run.id,index,boss}).map(row=>row.id);
+  return {...run,expedition:{...expedition,stages:[...expedition.stages,{index,rivals,rival:null,perks,perk:null}]}};
+}
+function ensureSoloCheckpoint(slot,chapter,level,course){
+  if(!slot||!course)return null;
+  const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key];
+  if(!bucket?.run||!bucket.run.tracks.every(id=>course.tracks.includes(id)))return null;
+  const run=createSoloCheckpoint(bucket.run,slot,chapter,level,course);
+  if(run!==bucket.run){
+    slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run}}};
+    save();
+  }
+  return run;
+}
+function chooseSoloCheckpoint(slot,chapter,level,runId,index,type,id){
+  if(game||busy||!blindCampaignRoute()||chapter!==activeChapter||level!==diff||activeCampaignSave(store)!==slot)return false;
+  const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key],run=bucket?.run;
+  if(!run||run.id!==runId||run.wins.length!==index||!run.expedition||run.expedition.lost)return false;
+  const stage=run.expedition.stages.find(row=>row.index===index);
+  if(!stage)return false;
+  let next, order=run.tracks;
+  if(type==="rival"&&!stage.rival){
+    const offer=stage.rivals.find(row=>row.id===id);
+    if(!offer)return false;
+    order=applyRivalOffer(run.tracks,index,offer);
+    if(!order)return false;
+    next={...stage,rival:id};
+  }else if(type==="perk"&&(!stage.rivals.length||stage.rival)&&!stage.perk&&stage.perks.includes(id)){
+    next={...stage,perk:id};
+  }else return false;
+  const expedition={...run.expedition,stages:run.expedition.stages.map(row=>row.index===index?next:row)};
+  slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{...run,tracks:order,expedition}}}};
+  if(!save())toast("Browser storage unavailable. This choice lasts for this session.");
   return true;
 }
 function rogueChapterTracks(chapter=activeChapter,slot=activeCampaignSave(store),level=diff){
@@ -35014,8 +35238,17 @@ function roguePlayerDog(slot,chapter){
 }
 function rogueLineupFor(slot,chapter,level=diff){
   const songs=rogueChapterTracks(chapter,slot,level);
-  const lineup=rogueLineup(songs.filter(t=>t.id!==BOSS_TRACK).map(t=>t.id),roguePlayerDog(slot,chapter),STAGE_DOGS.map(row=>row[0]),chapter,rogueBucket(slot,chapter,level).seed);
-  return songs.map((t,i)=>t.id===BOSS_TRACK?[BOSS_RIVAL]:lineup[i]);
+  const bucket=rogueBucket(slot,chapter,level);
+  const lineup=rogueLineup(songs.filter(t=>t.id!==BOSS_TRACK).map(t=>t.id),roguePlayerDog(slot,chapter),STAGE_DOGS.map(row=>row[0]),chapter,bucket.seed);
+  return songs.map((t,i)=>{
+    if(t.id===BOSS_TRACK)return [BOSS_RIVAL];
+    const expedition=bucket.run?.expedition;
+    if(expedition?.lineup?.[i])return expedition.lineup[i];
+    if(i===0&&expedition?.opener?.length)return expedition.opener;
+    const decision=bucket.run?.expedition?.stages.find(stage=>stage.index===i);
+    const dog=decision?.rivals.find(offer=>offer.id===decision.rival)?.dog;
+    return dog?[dog]:lineup[i];
+  });
 }
 function setRogueDifficulty(level){
   const slot=activeCampaignSave(store);
@@ -35031,12 +35264,13 @@ function renderRogueRecords(){
   const chapter=activeChapter,bucket=rogueBucket(slot,chapter,diff), ids=rogueChapterTracks(chapter).map(t=>t.id);
   const n=roguePrefix(slot,chapter,diff), complete=n===ids.length&&n>0;
   set("rogueRecordSummary",title(diff)+" · "+(bucket.records.length?("Best full run: "+rogueRank(bucket.records[0].score)+" · "+bucket.records[0].score.toLocaleString()):"No full run yet"));
-  set("rogueRunStatus",n+" / "+ids.length+" won · "+(bucket.run?.attempts??0)+" attempts");
+  set("rogueRunStatus",n+" / "+ids.length+" won · "+(bucket.run?.attempts??0)+" attempts"+(bucket.run?.expedition?.lost?" · Run ended":""));
   const list=$("rogueRunScores");
   list.replaceChildren(...bucket.records.map(r=>{
     const row=document.createElement("li"),rank=document.createElement("strong"),detail=document.createElement("small");
     rank.textContent=rogueRank(r.score)+" · "+r.score.toLocaleString();
-    detail.textContent=r.stages+" songs · "+r.attempts+" attempts · "+r.accuracy.toFixed(2)+"% avg. accuracy";
+    detail.textContent=r.stages+" songs · "+r.attempts+" attempts · "+r.accuracy.toFixed(2)+"% avg. accuracy"+
+      (typeof r.assisted==="boolean"?(r.assisted?" · With aid":" · Unassisted"):"")+(r.modifier==="high-stakes"?" · High Stakes":"");
     row.append(rank,detail);return row;
   }));
   list.hidden=!bucket.records.length;
@@ -35067,14 +35301,17 @@ async function startRogueTrack(track,level){
   const chart=track?.charts?.[chartLevel], songs=rogueChapterTracks(chapter,slot,level), ids=songs.map(t=>t.id);
   const index=ids.indexOf(track?.id), prefix=roguePrefix(slot,chapter,level);
   if(!chart?.notes?.length||index<0||index>prefix||!rogueAccess(slot,chapter))return;
+  const isExpedition=Boolean(routeLength(chapter)), current=rogueBucket(slot,chapter,level).run;
+  const checkpoint=current?.expedition?.stages.find(stage=>stage.index===index);
+  if(isExpedition&&(index!==prefix||!current?.expedition||current.expedition.lost||checkpoint&&!checkpoint.perk))return;
   roguePendingChapter=null;
   rogueLoading=true;
   let board,bot,legacy,results;
   try{[board,bot,legacy,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=859"),
-    import("../beta/group/match/practice-bot.mjs?v=861"),
+    import("../beta/group/match/practice-bot.mjs?v=892"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=879"),
+    import("../beta/group/match/group-match.mjs?v=892"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35090,13 +35327,17 @@ async function startRogueTrack(track,level){
   const roster=[{seat:0,id:"campaign-player",name:playerName(slot.nickname),difficulty:chartLevel},...dogs.map((dogId,i)=>({
     seat:i+1,id:"campaign-"+dogId,name:rivalTitle(dogId)+" (Bot)",difficulty:chartLevel,bot:true,dogId,strength:chartLevel
   }))];
-  const attempt=crypto.getRandomValues(new Uint32Array(1))[0]+1;
+  const attempt=isExpedition?Math.floor(rogueRandom(run.id+":"+index+":"+run.attempts)()*4294967296)+1:
+    crypto.getRandomValues(new Uint32Array(1))[0]+1;
   const allyRows=challenge?STAGE_DOGS.filter(([id])=>id!==roguePlayerDog(slot,chapter)).map(([dogId,name],i)=>({seat:32+i,dogId,name,ally:true,bot:true,difficulty:chartLevel})):[];
+  const risk=run?.expedition?.modifier==="high-stakes"&&index>=Math.ceil((ids.length-1)/2) ? .82 : 1;
+  const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
   const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:bot.createPracticeBotRun(chart,
-    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1},
+    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
-  const arena={profileId:slot.id,level,chapter,index,rematch,run,expectedRun:bucket.run?.id??null,relaunch:()=>{exitGame();void startRogueTrack(track,level);}};
+  const arena={profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
+    expectedRun:bucket.run?.id??null,relaunch:()=>{if(isExpedition&&!game?.ended)return;exitGame();void startRogueTrack(track,level);}};
   const showRivalTracks=campaignRivalTracks;
   const packetCache=new Map(),finishes=new Map(), round={seat:0,roster,mode:"ffa",showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdownStep:countdownStep(chart.bpm)};
   const group={...round,rivals:arena,roguelike:true,practice:true,practiceDog:roguePlayerDog(slot,chapter),bossChallenge:challenge,botRuns,latest:()=>packetCache,progress:()=>{},
@@ -35109,6 +35350,20 @@ async function startRogueTrack(track,level){
       return result;
     }};
   closeModal();
+  if(isExpedition&&!challenge){
+    rogueLoading=true;
+    try {
+      const {playCampaignDuelComic}=await import("./campaign-duel-comic.mjs?v=892");
+      if(game||busy||tab!=="campaign"||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level)return;
+      const own=roguePlayerDog(slot,chapter);
+      if(await playCampaignDuelComic({
+        companion:{id:own,name:rivalTitle(own)},rivals:dogs.map(id=>({id,name:rivalTitle(id)})),
+        stageIndex:index,stageCount:songs.length-1,runId:run.id
+      })==="aborted")return;
+    }catch(error){console.warn("Rival encounter unavailable:",error);}
+    finally{rogueLoading=false;}
+    if(game||busy||tab!=="campaign"||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level)return;
+  }
   if(challenge){
     rogueLoading=true;
     songPreview.release();
@@ -35124,7 +35379,7 @@ async function startRogueTrack(track,level){
   if(!game?.group)bossHud?.destroy();
 }
 function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,allies=[]){
-  const slot=activeCampaignSave(store),{level,chapter,index,rematch,run,expectedRun}=arena;
+  const slot=activeCampaignSave(store),{level,chapter,index,rematch,run,expectedRun,isExpedition,perk}=arena;
   if(!g||!slot||arena.profileId!==slot.id)return;
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key]??emptyRogueBucket();
   const botScores=roster.slice(1).map(row=>bots.get(row.seat)?.score),stats=g.group.campaignResult;
@@ -35138,10 +35393,23 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const delta=stillCurrent&&!rematch?rogueResult(bucket,run,g.track.id,g.chart,level,stats,botScores,verdict):null;
   const won=Boolean(delta?.won??(stillCurrent&&rematch&&(verdict??botScores.every(n=>Number.isFinite(n)&&result.score>n))));
   const prior=new Set(slot.medals[g.track.id+"/"+level]??[]);
-  const earned=delta?.earned??(stillCurrent&&rematch?rogueGoals(level,g.chart).filter(goal=>({precision:stats.accuracy,combo:stats.maxCombo,holds:stats.completedHolds})[goal.id]>=goal.target).map(x=>x.id):[]);
+  const earned=delta?.earned??(stillCurrent&&rematch?earnedCampaignGoals(g.chart,stats):[]);
   const newMedals=earned.filter(medal=>!prior.has(medal));
   if(newMedals.length)slot.medals[g.track.id+"/"+level]=[...prior,...newMedals];
+  let lost=false,retrySaved=false,award=null;
+  if(delta&&isExpedition){
+    const expedition=settleSoloExpedition(delta.bucket.run.expedition,won);
+    delta.bucket.run={...delta.bucket.run,expedition};
+    lost=expedition.lost;retrySaved=!won&&!lost;
+    if(won&&!delta.done)delta.bucket.run=createSoloCheckpoint(delta.bucket.run,slot,chapter,level,
+      proceduralCampaignCourses().find(course=>course.id===chapter));
+  }
   if(delta)slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:delta.bucket}};
+  if(delta&&isExpedition&&typeof campaignEconomyAward==="function"){
+    const margin=(allies.length?ownTeamScore:stats.score)-Math.max(...botScores);
+    award=campaignEconomyAward(slot,{runId:run.id,stageIndex:index,trackId:g.track.id,level,length:run.tracks.length,won,boss:g.track.id===BOSS_TRACK,
+      fullRun:delta.done,ended:lost,earned,perk:won?roguePerkReward(perk,{accuracy:stats.accuracy,maxCombo:stats.maxCombo,notes:g.chart.notes.length,margin}):0});
+  }
   if(won&&!slot.cleared.includes(g.track.id))slot.cleared.push(g.track.id);
   const rewards=updateCampaignRewards(store,tracks).unlocked;
   const rows=roster.map(row=>({...row,result:row.bot?bots.get(row.seat):result,name:row.bot?participantLabel(row):row.name,state:row.bot&&!bots.has(row.seat)?"unfinished":"finished"}));
@@ -35159,17 +35427,32 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   if(won)recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
-  const copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam. Try again.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
+  let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
     !stillCurrent?"Campaign selection changed; no new run progress was saved.":won?(delta?.done?"Campaign run completed.":"You beat "+(botScores.length===2?"both Stage Dogs.":"the Stage Dog.")):"Beat "+(botScores.length===2?"both Stage Dogs":"the Stage Dog")+" to advance. A tie does not clear a stage.";
+  if(lost)copy+=" Run ended. You keep the medals you earned.";
+  else if(retrySaved)copy+=" Second Chance used. You can retry this duel once.";
+  const retry=!isExpedition||retrySaved;
+  const backLabel=isExpedition&&next?"Save and quit":"Back to Campaign";
+  const completeExpedition=isExpedition&&delta?.done;
+  const nextRoute=(revenge)=>{
+    leavePlaySession();
+    if(revenge)void launchBlindCampaign(true);
+    else $("campaignBlindStart")?.focus({preventScroll:true});
+  };
   modalOpen('<section class="rivals-results"><span class="eyebrow">CAMPAIGN · '+title(level).toUpperCase()+'</span><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2>'+resultTrackMarkup+
    '<p id="rogueOutcome"></p><p id="rogueEarned"></p><p id="rogueFinal"></p>'+
    resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>')+
-   '<div class="modal-actions">'+(next?'<button id="rivalsNext" class="primary" type="button">Next track</button>':'')+
-   '<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button><button id="rivalsReturn" class="secondary" type="button">Back to Campaign</button></div></section>',
-   {...next&&{rivalsNext:()=>{exitGame();void startRogueTrack(next,level);}},rivalsRetry:arena.relaunch,rivalsReturn:()=>leavePlaySession()});
+   '<div class="modal-actions">'+(next?'<button id="rivalsNext" class="primary" type="button">'+(isExpedition?"Next choices":"Next track")+'</button>':'')+
+   (retry?'<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button>':'')+
+   (completeExpedition?'<button id="rivalsNewRoute" class="primary" type="button">New route</button>'+
+   '<button id="rivalsRevenge" class="secondary" type="button">Revenge</button>':'')+
+   '<button id="rivalsReturn" class="'+(!next&&!retry&&!completeExpedition?"primary":"secondary")+'" type="button">'+backLabel+'</button></div></section>',
+   {...next&&{rivalsNext:()=>{exitGame();if(!isExpedition)void startRogueTrack(next,level);else $("rogueSoloChoiceTitle").focus();}},
+    ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:()=>leavePlaySession()});
   showResultTrack(g,true);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
-  set("rogueEarned",[...rogueGoals(level,g.chart).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
+  set("rogueEarned",[...rogueGoals(level,g.chart).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
+    ...(award?.points>0?[award.points+" medal points"]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
   const end=delta?.completion;
   set("rogueFinal",end?(rogueRank(end.score)+" · "+end.score.toLocaleString()+" average score across "+end.stages+" tracks · "+end.attempts+" attempts"):"");
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
@@ -35178,6 +35461,20 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     appendRoundPlayer($("rivalsResults"),row,0,g.track,fmtScore,dog,motion,!won&&row.seat===0);
   }
   mountResultLab($("resultLab"),details.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
+}
+function abandonSoloExpedition(g){
+  const slot=activeCampaignSave(store),arena=g?.group?.rivals;
+  if(game!==g||!arena?.isExpedition||g.ended||slot?.id!==arena.profileId)return;
+  const progress=rogueRunState(slot),key=rogueKey(arena.chapter,arena.level),bucket=progress.buckets[key],run=bucket?.run;
+  if(run?.id===arena.run.id&&run.expedition&&!run.expedition.lost){
+    slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{
+      ...run,attempts:Math.min(1e6,run.attempts+1),expedition:{...run.expedition,lost:true}
+    }}}};
+    campaignEconomyAward(slot,{runId:run.id,stageIndex:arena.index,trackId:g.track.id,level:arena.level,length:run.tracks.length,
+      won:false,boss:g.track.id===BOSS_TRACK,fullRun:false,ended:true,earned:[],perk:0});
+    if(!save())toast("Browser storage unavailable. This change lasts for this session.");
+  }
+  exitGame();
 }
 
 function chooseCampaignChapter(chapter) {
@@ -35516,7 +35813,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=880", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=892", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36052,7 +36349,7 @@ function renderLabButtons(official2) {
   $("generateCurrent").hidden = tab !== "free" || !official2;
   $("generateCurrent").disabled = busy;
 }
-var campaignMedalDialog = mountCampaignMedalDialog($("campaignRewards"), { store, readStore: readSavedCampaignState, trackTitle: (id) => tracks.find((track) => track.id === id)?.title, activeChapter: () => activeChapter });
+var campaignMedalDialog = mountCampaignMedalDialog($("campaignRewards"), { store, readStore: readSavedCampaignState, trackTitle: (id) => tracks.find((track) => track.id === id)?.title, activeChapter: () => activeChapter,activeDifficulty:()=>diff });
 const campaignRivalTrackKey="wuffbeat.campaign.showRivalTracks";
 const campaignRivalTrackInputs=[$("campaignRivalPreviewTrack"),$("coopCourseTrack")];
 let campaignRivalTracks=true;
@@ -36094,17 +36391,16 @@ function renderCampaignGoals(track, chart) {
   rewards.hidden = panel2.hidden = tab !== "campaign";
   rivalPreview.hidden = true;
   if (panel2.hidden) return;
-  const prior = campaignProgress().medals[track.id + "/" + diff] || [];
+  const prior=campaignSlotEconomy(activeCampaignSave(store)).goals;
   const list2 = $("campaignGoalList");
   list2.replaceChildren();
   for (const goal of campaignClassic?campaignGoals(chart):rogueGoals(diff,chart)) {
     const item = document.createElement("li");
-    const earned = prior.includes(goal.id);
+    const earned=prior.includes(track.id+":"+goal.id);
     item.dataset.earned = String(earned);
     item.innerHTML = '<span class="campaign-medal-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1 6H9z"/><circle cx="12" cy="15" r="6"/><path class="campaign-medal-check" d="m9.5 15 1.6 1.8 3.4-3.5"/></svg></span><span class="campaign-medal-copy"><b></b><small></small></span><span class="campaign-medal-status"></span>';
     item.querySelector("b").textContent = goal.title;
-    item.querySelector("small").textContent = campaignClassic?goal.detail:
-      goal.id==="precision"?"Finish with "+goal.target+"% accuracy":goal.id==="combo"?"Reach a "+goal.target+" note combo":"Complete "+goal.target+" holds";
+    item.querySelector("small").textContent=goal.detail;
 
     item.querySelector(".campaign-medal-status").textContent = earned ? "Earned" : "To earn";
     list2.append(item);
@@ -38226,6 +38522,14 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
 function leavePlaySession() {
   const g = game, restore2 = g?.studioReturn, online = g?.online;
   if(g?.group?.rivals){
+    if(g.group.rivals.isExpedition&&!g.ended){
+      modalOpen('<h2>Abandon this run?</h2><p>The run ends here. You keep medal points already earned, but won’t receive the finale bonus.</p>'+
+        '<div class="modal-actions"><button type="button" class="primary" id="keepSoloExpedition">Keep playing</button>'+
+        '<button type="button" class="secondary" id="endSoloExpedition">Abandon run</button></div>',
+        {keepSoloExpedition:resume,endSoloExpedition:()=>abandonSoloExpedition(g)});
+      $("keepSoloExpedition").focus();
+      return;
+    }
     exitGame();
     if(g.group.roguelike){selected=roguePreferred(activeCampaignSave(store));renderMenu();}
     else void openRivalsCampaign();
@@ -39275,7 +39579,7 @@ function mountMovablePauseMenu(dialog) {
 function showOnlineGameMenu(g) {
   if (game !== g || !g.online && !g.group || !g.started || g.ended) return;
   g.liveMenuOpen = true;
-  const companion = campaignSaveForGame(g);
+  const companion = g.group?.wireSeat!=null?null:campaignSaveForGame(g);
   modalOpen(`${pauseMenuHeader("MULTIPLAYER", "Match menu")}<p>The match keeps playing while this menu is open.</p><p id="pauseSkinNotice" role="status" hidden></p><div class="modal-actions"><button type="button" class="primary" id="backToOnlineMatch">Back to match <span aria-hidden="true">\u2192</span></button><button type="button" class="secondary" id="onlineMenuOptions">Settings</button>${g.group ? '<button type="button" class="secondary" id="quitGroupTest">Leave room</button>' : ""}${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}</div>`, { backToOnlineMatch: () => closeOnlineGameMenu(g), onlineMenuOptions: () => openSettings(), ...g.group ? {quitGroupTest:g.group.leave} : {}, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.liveSkinNotice) {
     const notice = $("pauseSkinNotice");
@@ -39293,7 +39597,8 @@ function pauseDifficultySlots(g) {
   return DIFF.filter(level => g.track.charts[level]?.notes?.length);
 }
 function showPauseMenu(g) {
-  const companion = campaignSaveForGame(g), levels = pauseDifficultySlots(g);
+  const companion = g.group?.wireSeat!=null?null:campaignSaveForGame(g), levels = pauseDifficultySlots(g);
+  const expedition=g.group?.rivals?.isExpedition===true;
   const difficultyControl = levels.length > 1 ? `<div class="pause-difficulty">
     <label for="pauseDifficulty">Difficulty</label>
     <select id="pauseDifficulty" data-native-select aria-describedby="pauseDifficultyHint"></select>
@@ -39301,7 +39606,7 @@ function showPauseMenu(g) {
   </div>` : "";
   modalOpen(`${pauseMenuHeader(g.replay ? "REPLAY PAUSED" : "SESSION PAUSED", "Take a moment.")}
   <p>${g.replay ? "Replay resumes after a three-count countdown." : "The song and chart stay frozen until the countdown ends. Hold any active long-note keys to get ready."}</p>
-  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p>${difficultyControl}<div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button><button class="secondary" id="quit">${g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), retry: () => restart($("pauseDifficulty")?.value), quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
+  ${g.videoNotice ? '<p id="pauseVideoNotice" role="status"></p>' : ""}<p id="pauseSkinNotice" role="status" hidden></p>${difficultyControl}<div class="modal-actions"><button class="primary" id="resume">RESUME <span>\u2192</span></button><button class="secondary" id="pauseOptions">Settings</button>${companion ? '<button type="button" class="secondary" id="pauseCampaignCompanion">Change companion</button>' : ""}${expedition?"":`<button class="secondary" id="retry">${g.replay ? "Restart Replay" : "Restart Track"}</button>`}<button class="secondary" id="quit">${expedition?"Abandon run":g.studioReturn ? "Back to Studio" : "Exit to menu"}</button></div>`, { resume, pauseOptions: () => openPauseSettings(g), ...expedition?{}:{retry:()=>restart($("pauseDifficulty")?.value)}, quit: leavePlaySession, ...companion ? { pauseCampaignCompanion: () => openCampaignCompanion(companion) } : {} });
   if (g.videoNotice) set("pauseVideoNotice", g.videoNotice);
   $("pauseSkinNotice").hidden = !g.liveSkinNotice;
   set("pauseSkinNotice", g.liveSkinNotice ?? "");
@@ -39906,13 +40211,14 @@ function finish() {
     const availableBefore = new Set(stages.filter((track) => campaignUnlocked(track, g.campaignSave.cleared)).map((track) => track.id));
     const chapters = publishedChapters(tracks);
     const lockedChapters = chapters.filter((chapter) => !chapterUnlocked(chapter.id, chapters, g.campaignSave.cleared));
+    const economy=campaignEconomyAward(g.campaignSave,{trackId:g.track.id,level:g.diff,earned:earnedCampaignGoals(g.chart,r)});
     const outcome = commitCampaignRun(g.campaignSave, g.track.id, g.diff, g.chart, r);
     const rewards = updateCampaignRewards(store, tracks).unlocked;
     save();
     const newChapters = lockedChapters.filter((chapter) => chapterUnlocked(chapter.id, chapters, g.campaignSave.cleared));
     const routes = stages.filter((track) => !availableBefore.has(track.id) && campaignUnlocked(track, g.campaignSave.cleared));
     const labels3 = campaignGoals(g.chart).filter((goal) => outcome.newMedals.includes(goal.id)).map((g2) => g2.title);
-    campaignMessage = [newChapters.length ? `New campaigns unlocked: ${newChapters.map((chapter) => chapter.title).join(", ")}` : "", routes.length ? `New stages unlocked: ${routes.length}` : "", labels3.length ? `New medals: ${labels3.join(", ")}` : "", rewards.length ? `Skin rewards unlocked: ${rewards.map((reward) => reward.name).join(", ")}. Equip them in Options \u2192 Skins.` : ""].filter(Boolean).join(" \xB7 ");
+    campaignMessage = [newChapters.length ? `New campaigns unlocked: ${newChapters.map((chapter) => chapter.title).join(", ")}` : "", routes.length ? `New stages unlocked: ${routes.length}` : "", economy.points ? "+"+economy.points+" medal points" : "", labels3.length ? `New medals: ${labels3.join(", ")}` : "", rewards.length ? `Skin rewards unlocked: ${rewards.map((reward) => reward.name).join(", ")}. Equip them in Options \u2192 Skins.` : ""].filter(Boolean).join(" \xB7 ");
   }
   const nextCampaign = campaignResultNext(g,cleared);
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
@@ -41195,10 +41501,10 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=887");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=892");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=892");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const lobbyFingerprints=new WeakMap();
@@ -41520,23 +41826,25 @@ async function mountFourPlayerBeta() {
       completed.add(collection);localStorage.setItem(coopRecordKey(slot),JSON.stringify({...data,[level]:[...completed]}));return true;
     } catch {return false;}
   }
-  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier){
-    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1},
+  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake}={}){
+    const pressure=rogueRivalPressure(perk)*(stake==="high-stakes"?.82:1);
+    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1},
       {JudgeEngine,snapshot:opponentSnapshot,maxActionsPerTick:512,scoring:{modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
   }
-  function coopRivalScores(trackId,difficulty,dogs,attempt,modifier){
+  function coopRivalScores(trackId,difficulty,dogs,attempt,modifier,augment){
     const chart=groupTrack(trackId)?.charts?.[difficulty];
     if(!chart)return [];
     return dogs.map(id=>{
-      const run=coopBotRun(chart,difficulty,id,trackId,attempt,modifier);
+      const run=coopBotRun(chart,difficulty,id,trackId,attempt,modifier,augment);
       const end=chart.duration+1;
       for(let t=0;t<end;t+=4)run.advance(t);
       run.advance(end);run.advance(end);
       return {id,...run.finish(),finished:true};
     });
   }
+  const coopProfile=id=>campaignSlots().slots.find(p=>p.id===id);
   const profileSnapshot=id=>{
-    const slot=campaignSlots().slots.find(p=>p.id===id);
+    const slot=coopProfile(id);
     if(!slot)return null;
     const available=tracks.filter(t=>t.official&&canPickRoomTrack(t)&&campaignPartyAccess(t,slot));
         const records=coopRecords(slot), coopCleared=new Set(Object.values(records).flatMap(rows=>Array.isArray(rows)?rows:[]));
@@ -41545,7 +41853,7 @@ async function mountFourPlayerBeta() {
       const ids=c.tracks.map(t=>t.id), bucket=progress.buckets[rogueKey(c.id,l)];
       return rogueActiveIndex(bucket,ids)===ids.length||bucket?.records.some(r=>r.stages===ids.length);
     });
-    return {id:slot.id,name:playerName(slot.nickname),dogId:stageDogId(campaignDogId(slot)),
+    return {id:slot.id,createdAt:slot.createdAt,name:playerName(slot.nickname),dogId:stageDogId(campaignDogId(slot)),
       stages:available.map(t=>t.id),collections:chapters.filter(c=>coopCleared.has(c.id)||soloComplete(c)).map(c=>"collection:"+c.id)};
   };
   mountGroupBeta({
@@ -41556,7 +41864,9 @@ async function mountFourPlayerBeta() {
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",
-    campaignCatalog,rivalScores:coopRivalScores,
+    campaignCatalog,rivalScores:coopRivalScores,coopStrategic:true,
+    coopLoadoutQuote:(id,kind,level,length)=>campaignEconomyQuote(coopProfile(id),kind,level,length),
+    coopLoadoutBuy:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length),
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
     chooseProfile:(onPicked,groupValid,roomNickname)=>openRoomCampaignProfile({groupValid,roomNickname,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
@@ -41670,7 +41980,7 @@ async function mountFourPlayerBeta() {
       for(const bot of [...rivalRows,...allyRows]){
         const chart=track.charts[bot.difficulty];
         if(!chart?.notes?.length)throw Error("A chart for one of the Campaign rivals is unavailable.");
-        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier)});
+        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier,bot.seat<32?rivalStage:undefined)});
       }
       const coopHud=rivalRows.length?mountCoopRivalHud([...rivalRows,...allyRows],!rivalLanes,networkRound.roster.map(row=>row.seat)):null;
       const drawRound=rivalLanes?{...round,allowFive:true,roster:[...round.roster,...rivalRows]}:round;
@@ -41678,8 +41988,7 @@ async function mountFourPlayerBeta() {
         if(rivalLanes&&seat<32&&packet.stage)game?.group?.board?.update(seat,packet.stage);
         coopHud?.update(seat,packet);
       }:callbacks.botProgress;
-      const practiceDog=!round.spectating&&round.rivalRound?profileSnapshot(callbacks.campaignProfile?.id)?.dogId:
-        !round.spectating&&practice?local.look?.dogId:null;
+      const practiceDog=round.spectating?null:local.dogId??(round.rivalRound?profileSnapshot(callbacks.campaignProfile?.id)?.dogId:local.look?.dogId??null);
       if(tab!=="multiplayer")tabTo("multiplayer");
       await start({track,difficulty,group:{...callbacks,...round,wireSeat:networkRound.seat,practice,practiceDog,botRuns,botProgress,bossChallenge:rivalStage?{modifier:local.modifier??defaultRivalModifier}:null,
         botFinish:round.rivalRound?null:callbacks.botFinish,wireToPlace,
@@ -41737,28 +42046,44 @@ async function mountFourPlayerBeta() {
         if(!g.group.practice)void saveGroupRoundReplay(g,saved.run.id,g.group.replayCapture.snapshot());
         onlineGrades=null;
       }
-      let progressSaved=false;
-      if(passed&&!g.group.progressSaved){
-        const record=g.group.campaignResult, slot=campaignSaveForGame(g);
-        if(slot&&record&&(teamCampaign||campaignPartyAccess(g.track,slot))){
-          if(teamCampaign?.done)completeCoopCollection(slot,teamCampaign.collection,g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff);
-          commitCampaignRun(slot,g.track.id,g.diff,g.chart,record,{teamCleared:true});
-          recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
-          updateCampaignRewards(store,tracks);
-          progressSaved=save();
-          g.group.progressSaved=true;
+      let progressSaved=false, medalAward=null;
+      const strategic=teamCampaign?.strategic===true;
+      const record=g.group.campaignResult, slot=campaignSaveForGame(g);
+      if(slot&&mine&&strategic&&!g.group.medalAwarded){
+        const fullRun=Boolean(teamCampaign.fullRunSeats?.includes(seat)), boss=g.track.id===BOSS_TRACK;
+        const seatLevel=g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff;
+        const level=boss&&fullRun?teamCampaign.careerLevels?.[seat]??seatLevel:seatLevel;
+        const won=passed&&mine.state==="finished";
+        medalAward=campaignEconomyAward(slot,{runId:teamCampaign.runId,stageIndex:teamCampaign.index,trackId:g.track.id,
+          level,won,boss,fullRun:boss&&fullRun,ended:teamCampaign.failed===true,length:teamCampaign.length,
+          earned:earnedCampaignObjectives(g.chart,record??mine.result),
+          perk:won?roguePerkReward(teamCampaign.perk,{accuracy:mine.result.accuracy,maxCombo:mine.result.maxCombo,
+            notes:g.chart.notes.length,margin:team.score-team.target}):0});
+        g.group.medalAwarded=true;
+        progressSaved=save();
+      }
+      if(passed&&!g.group.progressSaved&&slot&&record&&(teamCampaign||campaignPartyAccess(g.track,slot))){
+        if(teamCampaign?.done&&(!strategic||teamCampaign.fullRunSeats?.includes(seat))){
+          const level=teamCampaign.careerLevels?.[seat]??g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff;
+          completeCoopCollection(slot,teamCampaign.collection,level);
         }
+        commitCampaignRun(slot,g.track.id,g.diff,g.chart,record,{teamCleared:true});
+        recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
+        updateCampaignRewards(store,tracks);
+        progressSaved=save();
+        g.group.progressSaved=true;
       }
       const retry=isCoop&&!passed&&!g.group.spectating&&!teamCampaign;
       const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
       const modeLabel=isCoop?"CAMPAIGN CO-OP":g.group.practice?"FREE-FOR-ALL · BOT PRACTICE":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!teamCampaign&&!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
-      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?teamCampaign?.done?"Collection complete":"Stage cleared":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
+      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?teamCampaign?.done?(strategic?"Campaign complete":"Collection complete"):"Stage cleared":strategic&&teamCampaign.failed?"Run lost":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
         ${isCoop?`<div class="group-team-stats" aria-label="Team results">
           <div><small>Your team</small><strong>${team.complete?number.format(team.score):"—"}</strong></div>
           ${teamCampaign?'<div><small>Rival team</small><strong>'+(teamCampaign.complete?number.format(teamCampaign.target):"—")+'</strong></div>':""}
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
-        </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
+        </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:strategic?(teamCampaign.retried?"Second Chance used. Back in the lobby, you can retry this duel once.":teamCampaign.interrupted?"The lineup changed mid-duel. Your last checkpoint is safe.":"The rivals won this run. You keep the medal points you have earned."):teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
+        ${medalAward?.points>0?'<p class="campaign-run-hint">+'+number.format(medalAward.points)+' medal points · ' +number.format(medalAward.balance)+' available</p>':""}
         `:""}
         ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}
         <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>

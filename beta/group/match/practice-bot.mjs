@@ -22,8 +22,9 @@ function randomStream(seed) {
   };
 }
 
-export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed } = {}) {
+export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed, pressure = 1 } = {}) {
   const profile = Object.hasOwn(LEVELS, difficulty) ? LEVELS[difficulty] : difficulty==="casual" ? LEVELS.easy : LEVELS.normal;
+  const pressureFactor=Number.isFinite(pressure)?Math.max(.7,Math.min(1.3,pressure)):1;
   const random = randomStream(seed), specialty=DOG_SPECIALTY[dogId], patterns=specialty?classifyPracticePatterns(notes,bpm):null;
   const vary = Number.isSafeInteger(attemptSeed) ? randomStream(attemptSeed) : null;
   const factor = Number.isFinite(windowScale) ? Math.min(1, Math.max(0, windowScale)) : 1;
@@ -37,8 +38,8 @@ export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, win
     const row = lanes[lane].sort((a, b) => a.t - b.t);
     const sampleNote = note => {
       const favorite=Boolean(patterns?.get(note)?.has(specialty));
-      const skip = random() < profile.miss*(favorite ? .42 : 1);
-      const offset = (random() + random() - 1) * profile.jitter * factor * (favorite ? .67 : 1);
+      const skip = random() < profile.miss*pressureFactor*(favorite ? .42 : 1);
+      const offset = (random() + random() - 1) * profile.jitter * factor * pressureFactor * (favorite ? .67 : 1);
       const releaseRoll=random();
       return {skip,offset,releaseRoll,favorite};
     };
@@ -151,7 +152,7 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
   if (Number.isSafeInteger(bot.attempt)) {
     let references = rivalReferences.get(chart);
     if (!references) rivalReferences.set(chart, references = new Map());
-    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, scoring]);
+    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, bot.pressure, scoring]);
     const entry = references.get(key);
     const variant = previewRivalVariant(chart,bot,bot.attempt,JudgeEngine,scoring,entry?.judge===JudgeEngine ? entry.baseline : null);
     if (references.size >= 4 && !references.has(key)) references.delete(references.keys().next().value);

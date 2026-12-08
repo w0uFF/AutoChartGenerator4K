@@ -1,6 +1,6 @@
 const asset = new URL("../assets/cinematics/purrgath-intro.mp4",import.meta.url);
 const poster = new URL("../assets/side-stage/purrgath-871.webp",import.meta.url);
-const style = new URL("../assets/boss-cinematic-872.css",import.meta.url);
+const style = new URL("../assets/boss-cinematic-872.css?v=892",import.meta.url);
 
 const el=(tag,cls,text)=>{
   const item=document.createElement(tag);
@@ -15,8 +15,33 @@ function loadStyle(){
   }
 }
 export function createBossCinematic({seat,onAction,onCancel}){
-  let dialog,video,body,action,state,currentId,phase,spare;
+  let dialog,video,body,action,state,currentId,phase,spare,skipMeter,holdStart=0,holdFrame=0;
+  function releaseHold(){
+    if(holdFrame)cancelAnimationFrame(holdFrame);
+    holdFrame=0;holdStart=0;
+    if(skipMeter)skipMeter.value=0;
+  }
+  function skipKey(event){
+    if(event.code!=="Space"||phase!=="intro"||!state?.required.includes(seat))return;
+    if(event.type==="keydown"&&event.target===spare)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(event.type==="keyup"){releaseHold();return;}
+    if(event.repeat||holdFrame||action?.disabled)return;
+    holdStart=performance.now();
+    const tick=stamp=>{
+      const progress=Math.min(1,(stamp-holdStart)/850);
+      skipMeter.value=progress;
+      if(progress>=1){releaseHold();onAction("skip");}
+      else holdFrame=requestAnimationFrame(tick);
+    };
+    holdFrame=requestAnimationFrame(tick);
+  }
   function close(){
+    releaseHold();
+    skipMeter=null;
+    window.removeEventListener("keydown",skipKey,true);
+    window.removeEventListener("keyup",skipKey,true);
+    window.removeEventListener("blur",releaseHold);
     if(video){video.pause();video.removeAttribute("src");video.load();video=null;}
     dialog?.close();dialog?.remove();dialog=null;currentId=null;phase=null;
   }
@@ -33,9 +58,13 @@ export function createBossCinematic({seat,onAction,onCancel}){
       dialog.dataset.bossCinematic="";
       document.body.append(dialog);
       dialog.showModal();
+      window.addEventListener("keydown",skipKey,true);
+      window.addEventListener("keyup",skipKey,true);
+      window.addEventListener("blur",releaseHold);
     }
     const participant=state.required.includes(seat);
     if(phase!==state.phase){
+      releaseHold();skipMeter=null;
       phase=state.phase;
       if(video){video.pause();video.removeAttribute("src");video.load();video=null;}
       dialog.replaceChildren();
@@ -58,7 +87,11 @@ export function createBossCinematic({seat,onAction,onCancel}){
         action=el("button","boss-cinematic-secondary",state.required.length===1?"Skip intro":"Vote to skip");
         action.type="button";action.hidden=!participant;
         action.addEventListener("click",()=>onAction("skip"));
-        const strip=el("div","boss-cinematic-controls");strip.append(body,spare,action);if(onCancel)strip.append(cancel());dialog.append(video,strip);
+        const strip=el("div","boss-cinematic-controls"), hold=el("span","boss-cinematic-hold");
+        hold.hidden=!participant;
+        skipMeter=el("progress");skipMeter.max=1;skipMeter.value=0;skipMeter.setAttribute("aria-label","Hold Space to skip");
+        hold.append(el("small",null,"Hold Space to skip"),skipMeter);
+        strip.append(body,spare,hold,action);if(onCancel)strip.append(cancel());dialog.append(video,strip);
         video.addEventListener("error",()=>{
           if(body)body.textContent=participant?"Cinematic unavailable. Vote to continue.":"Cinematic unavailable.";
           spare.hidden=true;

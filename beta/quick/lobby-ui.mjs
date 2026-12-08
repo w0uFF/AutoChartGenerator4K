@@ -1,13 +1,16 @@
+import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=892";
+import {roguePerk} from "../../runtime/rogue-intermission.mjs?v=892";
+import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=892";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
-import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=872";
-import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs";
+import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=892";
+import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
 import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=850";
 import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room-places.mjs?v=839";
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=879";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=892";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -652,24 +655,205 @@ export function mountGroupBeta(bridge){
   }
   ffa.onclick=()=>coordinator?.changeMode("ffa");
   coop.onclick=()=>coordinator?.changeMode("coop");
+  const volatileProfileKeys=new Map();
+  function coopProfileKey(profile){
+    if(!profile?.id)return null;
+    const saved=localCoopProfileKey(profile,roomTabStorage);
+    if(saved)return saved;
+    if(!volatileProfileKeys.has(profile.id))volatileProfileKeys.set(profile.id,crypto.randomUUID());
+    return volatileProfileKeys.get(profile.id);
+  }
+  let dogRequest=0,pendingProfile=null,dogConflict=null,roomDog=null,noticedFfaDog=null,requestedFfaDog=null;
+  const roomDogPicker=document.createElement("section");
+  roomDogPicker.className="rogue-intermission";
+  roomDogPicker.hidden=true;
+  profileButton.after(roomDogPicker);
+  function acceptRoomProfile(request,status){
+    if(pendingProfile?.request!==request)return;
+    const {profile,dogId}=pendingProfile;
+    pendingProfile=null;
+    if(status==="accepted"){
+      selectedProfile=profile;roomDog=dogId;dogConflict=null;
+    }else if(status==="dog-taken")dogConflict={profile,dogId};
+    else emit("Your Campaign profile could not be selected. Try again when the room is ready.");
+    paint();
+    if(status==="dog-taken")roomDogPicker.querySelector("button")?.focus({preventScroll:true});
+  }
+  function submitRoomProfile(profile,dogId){
+    const request=++dogRequest;
+    pendingProfile={request,profile,dogId};
+    if(!coordinator?.setCampaignAccess(lastView.campaign?profile.collections??[]:profile.stages,dogId,coopProfileKey(profile),request)&&pendingProfile?.request===request)
+      acceptRoomProfile(request,"unavailable");
+    paint();
+  }
+  function paintRoomDogPicker(view,watching){
+    roomDogPicker.hidden=view.mode!=="coop"||view.phase!=="lobby"||Boolean(watching)||!dogConflict;
+    if(roomDogPicker.hidden){roomDogPicker.replaceChildren();return;}
+    const used=new Set(view.members.filter(row=>row.seat!==seat&&row.connected&&!row.bot).map(row=>row.dogId));
+    used.add(dogConflict.dogId);
+    const available=(bridge.dogRoster??[]).filter(dog=>!used.has(dog.id));
+    const key=JSON.stringify([dogConflict.dogId,dogConflict.profile.id,available.map(dog=>dog.id),Boolean(pendingProfile)]);
+    if(roomDogPicker.dataset.key===key&&roomDogPicker.childElementCount)return;
+    roomDogPicker.dataset.key=key;
+    const title=document.createElement("strong"), copy=document.createElement("p"), list=document.createElement("div");
+    title.textContent=(bridge.dogRoster?.find(dog=>dog.id===dogConflict.dogId)?.name??"That dog")+" is already taken";
+    copy.textContent="Pick another dog for this room. Your saved Campaign profile stays unchanged.";
+    list.className="rogue-choice-list";
+    for(const dog of available){
+      const button=document.createElement("button"), art=document.createElement("span"), label=document.createElement("strong");
+      button.type="button";button.className="rogue-choice-card";button.disabled=Boolean(pendingProfile);
+      art.className="campaign-dog-art";art.dataset.companionArt=dog.id;art.setAttribute("aria-hidden","true");
+      label.textContent=dog.name;button.append(art,label);list.append(button);
+      button.onclick=()=>submitRoomProfile(dogConflict.profile,dog.id);
+    }
+    const cancel=document.createElement("button");
+    cancel.type="button";cancel.className="secondary";cancel.textContent="Cancel";cancel.disabled=Boolean(pendingProfile);
+    cancel.onclick=()=>{dogConflict=null;paint();profileButton.focus({preventScroll:true});};
+    roomDogPicker.replaceChildren(title,copy,list,cancel);
+  }
   const pickProfile=()=>bridge.chooseProfile?.(profile=>{
     if(lastView?.mode!=="coop"||lastView?.phase!=="lobby")return;
-    selectedProfile=profile;
-    coordinator?.setCampaignAccess(lastView.campaign?profile.collections??[]:profile.stages,profile.dogId);
-    paint();
+    dogConflict=null;
+    submitRoomProfile(profile,selectedProfile?.id===profile.id&&roomDog?roomDog:profile.dogId);
   },()=>lastView?.mode==="coop"&&lastView.phase==="lobby",lastView?.members.find(row=>row.seat===seat)?.name);
   profileButton.onclick=pickProfile;
   const coopControls=el("coopCourseControls"), coopCollection=el("coopCourseCollection"),
     coopStart=el("coopCourseStart"), coopPreview=el("coopCoursePreview");
   const lobbyMedia=document.createElement("div");
   lobbyMedia.className="coop-lobby-media";
+  const checkpointPanel=document.createElement("section"), choicePanel=document.createElement("section"), chatPanel=document.createElement("div");
+  checkpointPanel.className=choicePanel.className="rogue-intermission";
+  checkpointPanel.hidden=choicePanel.hidden=true;
+  const coopChat=mountCoopRoomChat(chatPanel,{send:(to,packet)=>transport?.send(to,packet)});
+  el("groupCampaignHelp")?.before(checkpointPanel,choicePanel,chatPanel);
+  const loadoutWrap=document.createElement("section"), loadoutTitle=document.createElement("h3"), loadoutCards=document.createElement("div"), loadoutCopy=document.createElement("p");
+  loadoutTitle.id="coopRunLoadoutTitle";loadoutTitle.textContent="Run loadout";
+  loadoutCards.className="rogue-choice-list";loadoutCards.setAttribute("role","group");loadoutCards.setAttribute("aria-labelledby",loadoutTitle.id);
+  loadoutWrap.className="rogue-intermission";loadoutWrap.append(loadoutTitle,loadoutCards,loadoutCopy);loadoutWrap.hidden=true;
+  coopCollection?.parentElement?.before(loadoutWrap);
+  const loadoutName=kind=>kind==="none"?"No modifier":kind==="second-chance"?"Second Chance":"High Stakes";
+  let pickedLoadout="none", loadoutSignature="";
+  function paintCoopLoadout(view,allowed){
+    const c=view.campaign, active=(view.members??[]).filter(row=>isPlayerPlace(row.place)&&row.connected).sort((a,b)=>a.place-b.place);
+    const founders=c?.founderKeys&&c.founderKeys.every(key=>active.some(row=>row.coopProfile===key))?active.filter(row=>c.founderKeys.includes(row.coopProfile)):active.slice(0,2);
+    const isFounder=founders.some(row=>row.seat===seat);
+    loadoutWrap.hidden=!c?.strategic||!allowed||seat!==0||!isFounder||!selectedProfile||!bridge.coopLoadoutQuote;
+    if(loadoutWrap.hidden)return;
+    const chosen=selectedDifficulty||"normal";
+    const length=c.collections.find(row=>row.id===coopCollection.value)?.length??4;
+    const cards=["none","second-chance","high-stakes"].map(kind=>({kind,quote:bridge.coopLoadoutQuote(selectedProfile.id,kind,chosen,length)}));
+    if(pickedLoadout!=="none"&&!cards.find(row=>row.kind===pickedLoadout)?.quote?.allowed)pickedLoadout="none";
+    const signature=JSON.stringify([cards,pickedLoadout]);
+    if(signature===loadoutSignature)return;
+    loadoutSignature=signature;
+    const focus=loadoutCards.contains(document.activeElement)?document.activeElement?.dataset.perk:null;
+    loadoutCards.replaceChildren(...cards.map(({kind,quote})=>{
+      const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small");
+      button.type="button";button.className="secondary rogue-choice-card";button.dataset.perk=kind;
+      button.setAttribute("aria-pressed",String(pickedLoadout===kind));button.disabled=kind!=="none"&&!quote?.allowed;
+      name.textContent=loadoutName(kind);
+      copy.textContent=kind==="none"?"Standard run.":kind==="second-chance"?
+        (quote?"From "+quote.cost+" points · Retake one lost duel for the whole team.":"Retake one lost duel.") :
+        (quote?"From "+quote.cost+" points · Stronger rivals; a bigger payout if you beat the boss.":"Stronger rivals; bigger payout.");
+      button.append(name,copy);
+      button.onclick=()=>{pickedLoadout=kind;paintCoopLoadout(view,allowed);};
+      return button;
+    }));
+    if(focus)loadoutCards.querySelector('[data-perk="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+    loadoutCopy.textContent="Optional. Choose a loadout before choosing the length. The exact cost and payout depend on the run.";
+  }
+  function paintCoopDecisions(view,controls){
+    const c=view.campaign, decision=c?.decision, own=view.members.find(row=>row.seat===seat);
+    const candidates=c?.resumable??[], myKey=own?.coopProfile;
+    const keys=new Set(view.members.filter(row=>row.connected&&isPlayerPlace(row.place)).map(row=>row.coopProfile));
+    const waiting=!c?.collection&&myKey?listCoopCheckpoints(myKey,roomTabStorage).find(row=>row.founders.some(founder=>!keys.has(founder.key))):null;
+    const checkpointSignature=JSON.stringify([candidates,waiting?.id,controls,myKey]);
+    if(checkpointPanel.dataset.key!==checkpointSignature){
+      checkpointPanel.dataset.key=checkpointSignature;
+      checkpointPanel.replaceChildren();
+      for(const row of candidates){
+        const name=row.founders.filter(founder=>founder.key!==myKey).map(founder=>founder.name).join(" & ");
+        const heading=document.createElement("strong"), copy=document.createElement("small"), action=document.createElement("button"), card=document.createElement("div");
+        card.className="rogue-choice-card";heading.textContent="Resume with "+name;
+        copy.textContent=row.index===row.length-1?"Next: Boss Finale":"Next: Track "+(row.index+1)+"/"+(row.length-1)+" · Boss Finale follows";
+        action.type="button";action.className="primary";action.textContent="Resume run";action.disabled=!controls;
+        action.onclick=()=>{if(!coordinator?.resumeCoop(row.id))emit("The run can’t be resumed right now. Check that both players are in the room.");};
+        card.append(heading,copy,action);checkpointPanel.append(card);
+      }
+      if(waiting&&!candidates.length){
+        const name=waiting.founders.find(founder=>founder.key!==myKey)?.name??"your teammate";
+        const text=document.createElement("p");text.textContent="Waiting for "+name+" to resume your saved run. You can play another run without replacing it.";
+        checkpointPanel.append(text);
+      }
+    }
+    checkpointPanel.hidden=!c?.strategic||Boolean(c.collection)||!checkpointPanel.childElementCount;
+    const canVote=view.phase==="lobby"&&Boolean(myKey)&&!c?.teamChanged&&isPlayerPlace(own?.place)&&view.members
+      .filter(row=>row.connected&&isPlayerPlace(row.place)).every(row=>row.coopProfile);
+    const choiceSignature=JSON.stringify([decision,canVote]);
+    if(choicePanel.dataset.key!==choiceSignature){
+      choicePanel.dataset.key=choiceSignature;
+      const focus=choicePanel.contains(document.activeElement)?document.activeElement?.dataset.option:null;
+      choicePanel.replaceChildren();
+      if(decision){
+        const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
+        heading.textContent=decision.kind==="rival"?"Choose the next rival":"Choose a one-track perk";
+        desc.textContent=canVote?"One vote each. The host breaks a tie.":"Waiting for the players to confirm their Campaign profiles.";
+        cards.className="rogue-choice-list";
+        for(const row of decision.options){
+          const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small"), count=document.createElement("small");
+          button.className="secondary rogue-choice-card";button.type="button";button.dataset.option=row.id;button.disabled=!canVote;
+          const votes=decision.votes.filter(vote=>vote.id===row.id);
+          button.setAttribute("aria-pressed",String(votes.some(vote=>vote.seat===seat)));
+          count.textContent=votes.length===1?"1 vote":votes.length+" votes";
+          if(decision.kind==="rival"){
+            const portrait=document.createElement("span");portrait.dataset.companionArt=row.dog;portrait.className="campaign-dog-art";
+            portrait.setAttribute("aria-hidden","true");button.append(portrait);
+            name.textContent=bridge.dogRoster.find(dog=>dog.id===row.dog)?.name??row.dog;copy.textContent=row.pattern;
+          }else{
+            const perk=roguePerk(row.id);if(!perk)continue;
+            button.dataset.perk=perk.id;name.textContent=perk.label;copy.textContent=perk.description;
+          }
+          button.append(name,copy,count);cards.append(button);
+          button.onclick=()=>{if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");};
+        }
+        choicePanel.append(heading,desc,cards);
+        if(focus)cards.querySelector('[data-option="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+      }
+    }
+    choicePanel.hidden=!decision;
+  }
+
   const lobbyCast=document.createElement("section"), lobbyRight=document.createElement("div");
   lobbyCast.className="campaign-companion-stage";
   lobbyRight.className="coop-lobby-right";
   const lobbyCompanions=bridge.campaignCompanions?.(lobbyCast,()=>({...lobbyAudio?.visualState(),track:companionMusicTrack}));
   const restoreProfile=document.createComment("Campaign profile panel");
   profilePanel.before(restoreProfile);
-  let bossCinematic=null;
+  let bossCinematic=null, duelComic=null;
+  function paintCampaignIntro(gate){
+    if(gate)lobbyAudio?.stop();
+    if(gate?.mode!=="comic"){
+      duelComic?.controller.abort();duelComic=null;
+      bossCinematic?.update(gate);
+      return;
+    }
+    bossCinematic?.update(null);
+    if(duelComic?.id===gate.id)return;
+    duelComic?.controller.abort();
+    const scene={id:gate.id,controller:new AbortController()};
+    duelComic=scene;
+    const required=gate.required?.includes(seat);
+    const companions=(gate.cast?.players??[]).map(row=>({id:row.id,
+      name:bridge.dogRoster?.find(dog=>dog.id===row.id)?.name??"Stage Dog",player:row.name}));
+    const rivals=gate.cast?.rivals??[];
+    void import("../../runtime/campaign-duel-comic.mjs?v=892").then(({playCampaignDuelComic})=>
+      playCampaignDuelComic({companions,rivals,stageIndex:gate.cast?.stageIndex,stageCount:gate.cast?.stageCount,
+        runId:gate.cast?.runId,signal:scene.controller.signal})).catch(()=>"finished").then(result=>{
+      if(duelComic===scene&&required&&result!=="aborted"){
+        coordinator?.setBossIntroAction(result==="skipped"?"skip":"ended");
+      }
+    });
+  }
   function paintCampaignLayout(active){
     if(active&&!lobbyMedia.isConnected&&audioPanel&&coopPreview){
       audioPanel.before(lobbyMedia);
@@ -686,31 +870,44 @@ export function mountGroupBeta(bridge){
   }
   function paintRivalCourse(view, controls){
     const c=view.campaign, active=view.phase==="lobby", ready=c.stage&&!c.teamChanged&&view.members.some(row=>row.ready);
+    paintCoopDecisions(view,controls);
     stagePicker.parentElement.hidden=true;
     coopControls.hidden=!controls;
     const available=view.members.filter(row=>row.connected&&isPlayerPlace(row.place));
     const listsReady=available.length>0&&available.every(row=>Array.isArray(row.unlockedStages));
-    const key=JSON.stringify(c.collections);
+    const routeReady=!c.strategic||available.length>=2&&available.every(row=>row.coopProfile);
+    const key=JSON.stringify([c.collections,routeReady]);
     if(coopCollection.dataset.options!==key){
       coopCollection.dataset.options=key;
       const lengths=document.createElement("optgroup"), collections=document.createElement("optgroup");
       lengths.label="Procedural runs";collections.label="Collections";
       for(const row of c.collections){
         const option=new Option(row.title+(row.locked?" (Locked)":""),row.id);
-        option.disabled=row.locked;(row.id.startsWith("route-")?lengths:collections).append(option);
+        option.disabled=row.locked||row.procedural&&!routeReady;(row.id.startsWith("route-")?lengths:collections).append(option);
       }
       const placeholder=new Option("Choose a campaign run","");placeholder.disabled=true;
       coopCollection.replaceChildren(placeholder,...[lengths,collections].filter(g=>g.childElementCount));
     }
     const canPick=active&&controls&&listsReady&&!ready;
+    paintCoopLoadout(view,canPick&&routeReady);
     if(document.activeElement!==coopCollection||!coopCollection.value)coopCollection.value=c.collection??"";
     coopCollection.disabled=!canPick;
     const install=async collection=>{
       if(!collection||!canPick)return;
       const session=epoch;
-      if(c.stage&&!await askRoomDecision({heading:"Replace the current run?",subject:"Your team’s current run",body:"This replaces the current room run. Completed collections stay unlocked.",button:"Replace run"})){
+      const kind=collection.startsWith("route-")&&!loadoutWrap.hidden?pickedLoadout:"none";
+      const keys=available.slice().sort((a,b)=>a.place-b.place).slice(0,2).map(row=>row.coopProfile);
+      const resumable=c.resumable?.some(row=>row.founders.every(founder=>keys.includes(founder.key)));
+      const inProgress=c.runStatus==="active"&&!c.teamChanged||Boolean(c.stage)&&!c.runStatus||!c.collection&&resumable;
+      const quote=kind!=="none"?bridge.coopLoadoutQuote?.(selectedProfile.id,kind,selectedDifficulty||"normal",c.collections.find(row=>row.id===collection)?.length):null;
+      if(inProgress||quote){
+        const heading=inProgress?"Replace the current run?":"Start with "+loadoutName(kind)+"?";
+        const body=(inProgress?"This replaces your saved run for this duo. Completed runs and rewards stay saved.":"You’re starting a new Campaign run.")+
+          (quote?" "+loadoutName(kind)+" costs "+quote.cost+" of your medal points."+(kind==="high-stakes"?" Beat the boss to receive "+quote.payout+" points.":""):"");
+        if(!await askRoomDecision({heading,body,button:inProgress?"Replace run":"Start run"})){
         coopCollection.value=lastView?.campaign?.collection??"";
         return;
+        }
       }
       const latest=lastView;
       if(session!==epoch||latest?.mode!=="coop"||latest.phase!=="lobby"||
@@ -719,15 +916,15 @@ export function mountGroupBeta(bridge){
         coopCollection.value=latest?.campaign?.collection??"";
         return;
       }
-      if(!coordinator?.setCampaignCourse(collection,selectedDifficulty||"normal")){
+      if(!coordinator?.setCampaignCourse(collection,selectedDifficulty||"normal",kind)){
         coopCollection.value=c.collection??"";
         emit("The campaign could not be selected. Check the profiles and try again.");
       }
     };
     coopCollection.onchange=()=>void install(coopCollection.value);
     coopStart.hidden=!c.collection;
-    coopStart.disabled=!canPick;
-    coopStart.textContent=c.teamChanged?"Reset for this team":c.stage?"Reset current run":"Set up a new run";
+    coopStart.disabled=!canPick||(c.collection?.startsWith("route-")&&!routeReady);
+    coopStart.textContent=c.teamChanged&&!c.runId?"Reset for this team":c.stage||c.runStatus==="active"?"Reset current run":"Set up a new run";
     coopStart.className="secondary";
     coopStart.onclick=()=>void install(c.collection);
     coopPreview.hidden=!c.stage;
@@ -751,8 +948,10 @@ export function mountGroupBeta(bridge){
         row.append(art,text);return row;
       }));
     }
-    el("groupCampaignHelp").textContent=c.teamChanged?"The team changed. Restart the run with this lineup.":c.stage?"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
-      "Run complete. Choose your next campaign.":!listsReady?"Every player chooses a Campaign profile first.":controls?"Choose a run to get started.":"Waiting for the host to choose a campaign run.";
+    el("groupCampaignHelp").textContent=c.teamChanged?c.runId?"Waiting for both original players to resume this run.":"The team changed. Restart the run with this lineup.":
+      c.decision?"Vote on the next duel before readying up.":c.runStatus==="failed"?"Run lost. Choose a new run when you’re ready.":c.stage?"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
+      "Run complete. Choose your next campaign.":!listsReady?"Every player chooses a Campaign profile first.":
+      !routeReady?"Procedural runs need two players with Campaign profiles.":controls?"Choose a run to get started.":"Waiting for the host to choose a campaign run.";
   }
   stagePicker.onchange=()=>{
     if(stagePicker.value&&!coordinator?.editQueue("add",stagePicker.value))emit("Choose a stage unlocked by everyone.");
@@ -770,19 +969,29 @@ export function mountGroupBeta(bridge){
     profilePanel.hidden=!isCoop;
     el("groupPlaylistPicker").hidden=isCoop;
     if(shownMode!==view.mode){
-      shownMode=view.mode;
-      selectedProfile=null;
+      shownMode=view.mode;pickedLoadout="none";loadoutSignature="";
+      selectedProfile=null;roomDog=null;dogConflict=null;pendingProfile=null;
       if(isCoop&&!watching)queueMicrotask(()=>{if(lastView?.mode==="coop"&&!selectedProfile)pickProfile();});
       else bridge.closeProfile?.();
     }
     if(coopControls)coopControls.hidden=true;
+    if(!isCoop){checkpointPanel.hidden=choicePanel.hidden=loadoutWrap.hidden=true;}
+    const local=view.members.find(row=>row.seat===seat&&!row.bot);
+    if(isCoop||!local?.ready)noticedFfaDog=null;
+    else if(local.dogId&&noticedFfaDog!==local.dogId){
+      noticedFfaDog=local.dogId;
+      const defaultDog=requestedFfaDog;
+      if(defaultDog&&local.dogId!==defaultDog)emit("Your usual dog is taken. Playing as "+(bridge.dogRoster?.find(dog=>dog.id===local.dogId)?.name??local.dogId)+" in this room.");
+    }
+    coopChat.update(view,seat);
+    paintRoomDogPicker(view,watching);
     if(coopPreview)coopPreview.hidden=true;
     if(!isCoop)return;
     if(view.campaign&&coopControls){
       profileButton.hidden=Boolean(watching);
       profileButton.disabled=!activeRoom||Boolean(watching);
       profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
-      el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
+      el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to ready up.";
       paintRivalCourse(view,canControlLobby);return;
     }
     const available=view.members.filter(p=>p.connected&&isPlayerPlace(p.place));
@@ -799,7 +1008,7 @@ export function mountGroupBeta(bridge){
     profileButton.hidden=Boolean(watching);
     profileButton.disabled=!activeRoom||Boolean(watching);
     profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
-    el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name:"Choose a Campaign profile to ready up.";
+    el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to ready up.";
     el("groupCampaignHelp").textContent=view.teamScoring!==true?"Ask the room creator to refresh for the new team scoring.":!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile. Make sure everyone has refreshed.":
       !stages.length?"No stages are unlocked by everyone. Try an earlier profile.":view.track&&!stages.some(t=>t.id===view.track)?"That stage is locked for someone. A host or co-host can choose another stage.":
       canControlLobby?"Only stages unlocked by everyone are listed. Clear with 75% team accuracy.":"The host or a co-host chooses a shared stage. Clear with 75% team accuracy.";
@@ -1451,9 +1660,13 @@ export function mountGroupBeta(bridge){
         for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
           bossCinematic=createBossCinematic({seat,onAction:action=>coordinator?.setBossIntroAction(action)});
-          coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
-            onState:paint,onError:emit,
-            onBossIntro(gate){if(gate)lobbyAudio?.stop();bossCinematic?.update(gate);},
+          coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
+            strategicCoop:bridge.coopStrategic===true,
+            readCheckpoint:keys=>readCoopCheckpoint(keys,roomTabStorage),
+            saveCheckpoint:(snapshot,ownKey)=>saveCoopCheckpoint(snapshot,ownKey,roomTabStorage),
+            chargeLoadout:(runId,kind,level,length)=>selectedProfile&&bridge.coopLoadoutBuy?.(selectedProfile.id,runId,kind,level,length),send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
+            onState:paint,onError:emit,onCampaignAccess:acceptRoomProfile,
+            onBossIntro:paintCampaignIntro,
             onDeparture(player,reason){
               if(player.seat===0&&reason==="left")hostLeft=true;
               const notice=player.name+(reason==="left"?" left the room.":" lost their connection.");
@@ -1501,7 +1714,7 @@ export function mountGroupBeta(bridge){
                     const latest=bridge.profileSnapshot?.(selectedProfile.id);
                     if(latest&&(lastView.campaign?latest.collections?.join()!==selectedProfile.collections?.join():latest.stages.join()!==selectedProfile.stages.join())){
                       selectedProfile=latest;
-                      coordinator?.setCampaignAccess(lastView.campaign?latest.collections??[]:latest.stages,latest.dogId);
+                      coordinator?.setCampaignAccess(lastView.campaign?latest.collections??[]:latest.stages,roomDog??latest.dogId,coopProfileKey(latest));
                     }
                   }
                   paint();
@@ -1540,7 +1753,7 @@ export function mountGroupBeta(bridge){
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
       onData(remote,data){
-        if(token!==epoch)return;
+        if(token!==epoch||coopChat.receive(remote,data))return;
         if(data.op==="coop-music-choice"||data.op==="coop-music-library"){
           coopMusic.receive(remote,data);
           if(lastView?.mode==="coop")paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
@@ -1577,12 +1790,13 @@ export function mountGroupBeta(bridge){
     const old=transport;
     transport=null;
     resultsNext?.close();resultsNext=null;startedTrack=null;
+    duelComic?.controller.abort();duelComic=null;
     bossCinematic?.close();bossCinematic=null;
     coordinator?.close();coordinator=null;
-    clearCoopMusic();lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
+    coopChat.reset();pickedLoadout="none";loadoutSignature="";clearCoopMusic();lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
-    localPick="";localRevision=null;rosterPaint="";openPlayer=null;closeBotPicker();shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
+    localPick="";localRevision=null;rosterPaint="";openPlayer=null;closeBotPicker();shownMode=null;selectedProfile=null;roomDog=null;dogConflict=null;pendingProfile=null;requestedFfaDog=null;noticedFfaDog=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;
     bridge.abort();room.hidden=true;form.hidden=true;panel.hidden=true;
     paintCreateProgress();
     create.disabled=join.disabled=name.disabled=false;
@@ -1688,7 +1902,9 @@ export function mountGroupBeta(bridge){
     try{
       const preparing=view.campaign?.stage?.rivals?.includes(BOSS_RIVAL)?bossChallenge(selected)?.difficulty??selected:selected;
       await bridge.prepare(resolveTrack(view.track),preparing);
-      if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true,bridge.watchLook?.())){
+      const look=bridge.watchLook?.();
+      if(view.mode!=="coop")requestedFfaDog=look?.dogId;
+      if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true,look)){
         autoStartRevision=null;emit("The room changed. Ready up again.");
       }
     }catch(error){if(token===epoch){autoStartRevision=null;emit(error.message);}}

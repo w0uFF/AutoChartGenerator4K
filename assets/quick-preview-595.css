@@ -13,7 +13,8 @@
 .preview-title > span {position:relative;display:inline-block;}
 .preview-title[data-overflow] {text-align:left;}
 @media (prefers-reduced-motion:no-preference) {
- .preview-title[data-overflow]>span {animation:preview-scroll var(--preview-tempo) 800ms linear infinite;}
+ .preview-title[data-overflow]>span {animation:preview-scroll var(--preview-tempo) 800ms linear infinite;animation-play-state:paused;}
+ .banner-preview-transport[data-state="playing"] .preview-title[data-overflow]>span {animation-play-state:running;}
  .preview-title[data-overflow]>span::after {position:absolute;inset-inline-start:calc(100% + 28px);content:attr(data-repeat);}
  @keyframes preview-scroll {
   0%,8%{transform:translateX(0)}

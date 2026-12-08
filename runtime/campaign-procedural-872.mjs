@@ -1,3 +1,4 @@
+import {classifyPracticePatterns} from "../beta/group/match/practice-patterns.mjs?v=850";
 export const BOSS_TRACK = "cat-boss-finale";
 export const CAMPAIGN_LENGTHS = Object.freeze(["3", "5", "7", "all"]);
 export const routeLength = id => CAMPAIGN_LENGTHS.find(length => id === "route-" + length) ?? null;
@@ -13,7 +14,11 @@ export function describeCampaignChart(chart) {
     peak=Math.max(peak,(right-left+1)/4);
     if(note.end>note.t)sustained++;
   }
-  return {density:chart.notes.length/chart.duration,peak,bpm:chart.bpm??120,holdsOutOf:sustained/chart.notes.length};
+  const patterns=Object.create(null);
+  for(const tags of classifyPracticePatterns(chart.notes,chart.bpm).values())
+    for(const tag of tags)patterns[tag]=(patterns[tag]??0)+1;
+  for(const tag of Object.keys(patterns))patterns[tag]/=chart.notes.length;
+  return {density:chart.notes.length/chart.duration,peak,bpm:chart.bpm??120,holdsOutOf:sustained/chart.notes.length,...(Object.keys(patterns).length?{patterns}:{})};
 }
 
 function seededRandom(seed) {
