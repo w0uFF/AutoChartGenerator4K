@@ -74,13 +74,11 @@ function room(stores, initial=[0,1], chargeLoadout=quote){
     const gate=states[0].bossIntro;
     assert.ok(gate);
     assert.equal(starts.length,before);
-    for(const {seat} of active)assert.ok(clients.get(seat).setBossIntroAction(seat===0?"skip":"ended"));
+    for(const {seat} of active)assert.ok(clients.get(seat).setBossIntroAction("ended"));
     advance(125);
-    if(gate.mode==="boss"){
-      assert.equal(states[0].bossIntro.phase,"ready");
-      for(const {seat} of active)assert.ok(clients.get(seat).setBossIntroAction("ready"));
-      advance(125);
-    }
+    assert.equal(states[0].bossIntro.phase,"ready");
+    for(const {seat} of active)assert.ok(clients.get(seat).setBossIntroAction("ready"));
+    advance(125);
     afterGate?.(gate);
     advance(6250);
     for(const {seat} of active)assert.ok(clients.get(seat).reportResult({score,accuracy:96,maxCombo:95}));
@@ -181,7 +179,7 @@ test("a paid second chance is shared once, then a loss closes the run for both c
 });
 
 
-test("ordinary comic times out once; the remaining client is not trapped",()=>{
+test("ordinary intro watchdog goes to ready without starting a round",()=>{
   const r=room([memory(),memory()]);
   assert.ok(r.control.setCampaignCourse("route-3","normal"));
   r.advance(125);
@@ -189,16 +187,47 @@ test("ordinary comic times out once; the remaining client is not trapped",()=>{
   r.advance(125);
   assert.ok(r.control.startRound());
   r.advance(125);
-  const scene=r.states[0].bossIntro;
-  assert.equal(scene.mode,"comic");
-  assert.equal(scene.cast.stageCount,3);
+  assert.equal(r.states[0].bossIntro.mode,"comic");
+  assert.equal(r.states[0].bossIntro.cast.stageCount,3);
   assert.ok(r.control.setBossIntroAction("skip"));
-  r.advance(10_000);
+  r.advance(24_000);
+  assert.equal(r.states[0].bossIntro.phase,"intro");
+  r.advance(2_000);
+  assert.equal(r.states[0].bossIntro.phase,"ready");
   assert.equal(r.starts.length,0);
-  r.advance(3_000);
-  assert.equal(r.starts.length,2);
-  assert.equal(r.states[0].bossIntro,null);
   assert.equal(r.control.setBossIntroAction("ended"),false);
+  r.close();
+});
+
+for (const size of [2,3,4]) test(`a ${size}-player intro requires a strict majority to skip, then all players to ready`,()=>{
+  const r=room(Array.from({length:size},memory),Array.from({length:size},(_,i)=>i));
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));
+  r.advance(125);
+  const clients=[...r.clients.values()];
+  clients.forEach((c,i)=>assert.ok(c.setReady(levels[i],true)));
+  r.advance(125);
+  assert.ok(r.control.startRound());
+  r.advance(125);
+  const threshold=Math.floor(size/2)+1;
+  assert.equal(r.states[0].bossIntro.skipNeeded,threshold);
+  assert.deepEqual(r.states[0].bossIntro.cast.players.map(x=>x.name),names.slice(0,size));
+  assert.deepEqual(r.states[0].bossIntro.cast.players.map(x=>x.difficulty),levels.slice(0,size));
+  assert.equal(r.control.setBossIntroAction("ready"),false);
+  for(const c of clients.slice(0,threshold-1))assert.ok(c.setBossIntroAction("skip"));
+  assert.ok(r.control.setBossIntroAction("skip"));
+  r.advance(125);
+  assert.equal(r.states[0].bossIntro.phase,"intro");
+  assert.equal(r.states[0].bossIntro.skipped.length,threshold-1);
+  assert.ok(clients[threshold-1].setBossIntroAction("skip"));
+  r.advance(125);
+  assert.equal(r.states[0].bossIntro.phase,"ready");
+  clients.slice(0,-1).forEach(c=>assert.ok(c.setBossIntroAction("ready")));
+  r.advance(4200);
+  assert.equal(r.starts.length,0);
+  assert.equal(r.states[0].bossIntro.ready.length,size-1);
+  assert.ok(clients.at(-1).setBossIntroAction("ready"));
+  r.advance(4200);
+  assert.equal(r.starts.length,size);
   r.close();
 });
 

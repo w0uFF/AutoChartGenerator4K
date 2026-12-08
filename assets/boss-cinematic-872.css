@@ -1,40 +1,19 @@
 .boss-cinematic-872 {
-  width: min(94vw, 960px);
-  max-width: none;
-  padding: 0;
-  overflow: hidden;
-  color: #f6f1e7;
-  background: #101413;
-  border: 1px solid #485953;
-  border-radius: 20px;
-  max-height: 92dvh;
-  box-shadow: 0 24px 96px #000b;
-  font: inherit;
+  position:fixed;inset:0;width:100vw;height:100%;height:100dvh;
+  box-sizing:border-box;max-width:none;max-height:none;margin:0;padding:0;
+  overflow:hidden;color:#f6f1e7;background:#000;border:0;border-radius:0;font:inherit;
 }
-.boss-cinematic-872::backdrop {background: rgb(5 8 7 / .94);}
-.boss-cinematic-video {display:block;width:100%;aspect-ratio:16/9;object-fit:contain;max-height:76dvh;background:#000;}
-.boss-cinematic-controls {display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 20px;}
-.boss-cinematic-status {color:#b4c8bd;font-size:.87rem;font-variant-numeric:tabular-nums;margin:0;}
-.boss-cinematic-controls .boss-cinematic-status {margin-inline-end:auto;}
-.boss-cinematic-872 button {min-height:44px;padding:.62rem 1rem;border-radius:100px;border:1px solid #61776d;font:inherit;font-weight:650;cursor:pointer;}
+.boss-cinematic-872::backdrop {background:#000;}
+.boss-cinematic-video {display:block;width:100%;height:100%;object-fit:contain;background:#000;}
+.boss-cinematic-controls {
+  position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+  gap:clamp(7px,1.4vw,16px);padding:16px clamp(12px,4vw,52px) max(16px,env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,#060a09e8);min-height:70px;
+}
+.boss-cinematic-status {margin:0 auto 0 0;color:#d9e3dd;font-size:.87rem;font-variant-numeric:tabular-nums;}
+.boss-cinematic-872 button {min-height:44px;padding:.62rem 1rem;border-radius:100px;border:1px solid #61776d;font:inherit;font-weight:650;cursor:pointer;background:#26352f;color:#f6f1e7;}
 .boss-cinematic-872 button:focus-visible {outline:2px solid #f1ddb2;outline-offset:3px;}
 .boss-cinematic-872 button:disabled {opacity:.55;cursor:default;}
-.boss-cinematic-secondary {background:#26352f;color:#f6f1e7;}
-.boss-cinematic-primary {background:#aad6c0;color:#14251e;}
-.boss-cinematic-ready {display:grid;grid-template-columns:minmax(0, .8fr) minmax(0, 1fr);align-items:center;gap:clamp(16px,5vw,72px);padding:clamp(20px,5vw,56px);}
-.boss-cinematic-portrait {width:100%;max-height:44vh;object-fit:contain;}
-.boss-cinematic-brief p {line-height:1.55;}
-.boss-cinematic-brief h2 {margin:.3rem 0 .7rem;font-size:clamp(1.7rem,5vw,3rem);line-height:1;}
-.boss-cinematic-brief .boss-cinematic-primary {margin-top:12px;min-width:9rem;}
-.boss-cinematic-label {color:#c9bd9b;font-size:.81rem;letter-spacing:.17em;font-weight:700;margin:0;}
-@media (max-width:620px){
-  .boss-cinematic-872 {overflow:auto;}
-  .boss-cinematic-ready {grid-template-columns:1fr;}
-  .boss-cinematic-portrait {max-height:18dvh;}
-  .boss-cinematic-controls {gap:8px;padding:8px 12px;}
-}
-.boss-cinematic-commands {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
-
 .boss-cinematic-hold:not([hidden]) {display:grid;gap:.18rem;min-width:6rem;text-align:center;color:#eed8be;}
 .boss-cinematic-hold progress {width:100%;height:.3rem;accent-color:#e5ad78;}
 @media (pointer:coarse) {.boss-cinematic-hold {display:none!important;}}

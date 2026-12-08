@@ -1,5 +1,5 @@
-export const DUEL_COMIC_MS = 5600;
-export const DUEL_COMIC_REPLY_MS = 2200;
+export const DUEL_COMIC_MS = 6500;
+export const DUEL_COMIC_REPLY_MS = 3000;
 export const DUEL_COMIC_HOLD_MS = 850;
 
 const DOG_IDS = new Set(["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"]);
@@ -71,37 +71,45 @@ function element(tag, className, value) {
   return item;
 }
 
-function portrait(row, isSpeaker) {
-  const frame = element("div", "duel-comic-character");
-  if (isSpeaker) frame.dataset.speaker = "";
-  const art = element("span", "duel-comic-portrait");
-  art.setAttribute("aria-hidden", "true");
+const asset = path => new URL("../assets/" + path, import.meta.url).href;
+const idlePath = id => id === "husky" ? "gamine/idle.webp?v=1" : `idle/${id}.webp?v=4`;
+const dogSprite = id => id ? asset("side-stage/" + idlePath(id)) : "";
+const matchupArt = id => asset(`campaign-matchup/${id}.webp`);
+const STANCE_FACES_LEFT = new Set(["beauceron","beagle","staffie"]);
+const STANCE_SINGLE_ROW = new Set(["aussie","husky","swiss","corgi"]);
+
+function actorSprite(row, side, index, speaker, teamSize) {
+  const sprite = element("div", "duel-actor");
+  const image = element("span", "duel-actor-art");
+  const shadow = element("span", "duel-actor-shadow");
+  const gesture = element("span","duel-actor-gesture");
+  sprite.dataset.side = side;
+  sprite.dataset.speaker = String(index === speaker);
+  sprite.dataset.packSize = teamSize;
+  sprite.style.setProperty("--actor-lane", (index + .5) / teamSize);
+  sprite.style.setProperty("--actor-order", index);
+  sprite.style.setProperty("--actor-scale", teamSize > 2 ? .73 : teamSize === 2 ? .88 : 1);
   if (row.id) {
-    const path = row.id === "husky" ? "gamine/idle.webp?v=1" : `idle/${row.id}.webp?v=4`;
-    art.style.backgroundImage = `url(${new URL(`../assets/side-stage/${path}`, import.meta.url).href})`;
-  } else art.classList.add("duel-comic-silhouette");
-  const name = element("strong", "duel-comic-name", row.name);
-  frame.append(art, name);
-  if (row.player) frame.append(element("small", "duel-comic-player", row.player));
-  return frame;
+    image.style.backgroundImage = `url("${dogSprite(row.id)}")`;
+    if (index === speaker) {
+      gesture.style.backgroundImage = `url("${asset(`side-stage/stance/${row.id}.webp?v=1`)}")`;
+      gesture.style.setProperty("--gesture-rows", STANCE_SINGLE_ROW.has(row.id) ? 1 : 3);
+      gesture.style.setProperty("--gesture-direction", (side === "rival") === STANCE_FACES_LEFT.has(row.id) ? 1 : -1);
+      sprite.dataset.gesture = "";
+    }
+  } else image.classList.add("duel-actor-unknown");
+  sprite.append(shadow,image,gesture);
+  return sprite;
 }
 
-function panel({cast:actors, speaker, quote, kind}) {
-  const frame = element("article", "duel-comic-panel");
-  frame.dataset.side = kind;
-  frame.setAttribute("aria-label", kind === "companion" ? "Your pack" : "Rival pack");
-  const bubble = element("blockquote", "duel-comic-bubble");
-  const who = actors[speaker];
-  bubble.style.setProperty("--duel-speaker", `${(speaker + .5) / actors.length * 100}%`);
-  bubble.append(element("cite", "duel-comic-speaker", who.name), element("p", null, quote));
-  const pack = element("div", "duel-comic-pack");
-  pack.style.setProperty("--duel-cast", actors.length);
-  for (const [index, actor] of actors.entries()) pack.append(portrait(actor, index === speaker));
-  frame.append(bubble, pack);
-  return frame;
+function dialogue(frame) {
+  const line = element("div", "duel-scene-line");
+  line.dataset.side = frame.kind;
+  line.append(element("p","duel-scene-speaker",frame.cast[frame.speaker].name),
+    element("p","duel-scene-quote",frame.quote));
+  return line;
 }
 
-// Eat the release and OS repeats even when the skip resolves directly into gameplay.
 function shieldSpaceRelease() {
   const detach = () => {
     clearTimeout(timeout);
@@ -124,53 +132,68 @@ function shieldSpaceRelease() {
   window.addEventListener("keyup", up, true);
 }
 
+function showModal(dialog) {
+  document.body.append(dialog);
+  try { dialog.showModal(); return true; }
+  catch { dialog.remove(); return false; }
+}
+
 export function playCampaignDuelComic(options = {}) {
   return new Promise(resolve => {
     if (options.signal?.aborted) { resolve("aborted"); return; }
     const script = duelComicScript(options);
     if (!script.length || typeof document === "undefined") { resolve("finished"); return; }
 
-    const dialog = element("dialog", "duel-comic");
+    const dialog = element("dialog", "campaign-theater duel-scene");
     dialog.setAttribute("aria-label", "Rival encounter");
-    const heading = element("header", "duel-comic-header");
-    const index = Number.isSafeInteger(options.stageIndex) && options.stageIndex >= 0 ? options.stageIndex + 1 : 1;
-    heading.append(element("span", "duel-comic-eyebrow", "CAMPAIGN · DUEL " + index), element("h2", null, script[1].cast.length > 1 ? "Face the rival pack" : "Face your rival"));
-    const panels = element("div", "duel-comic-panels");
-    const frames = script.map(panel);
-    frames[1].dataset.unrevealed = "";
-    frames[1].setAttribute("aria-hidden", "true");
-    panels.append(...frames);
-    const footer = element("footer", "duel-comic-footer");
-    const skip = element("button", "duel-comic-skip");
+    dialog.dataset.shot = "establish";
+    if (script[0].cast.length + script[1].cast.length > 2) dialog.dataset.ensemble = "";
+    dialog.style.setProperty("--duel-scene-image", `url("${asset("campaign-matchup/arena.webp")}")`);
+    const camera = element("div","duel-scene-camera");
+    camera.setAttribute("aria-hidden", "true");
+    camera.append(element("div","duel-scene-atmosphere"));
+    for (const team of script)
+      for (const [index, actor] of team.cast.entries())
+        camera.append(actorSprite(actor, team.kind, index, team.speaker, team.cast.length));
+    const kicker = element("p", "duel-scene-kicker", `CAMPAIGN / DUEL ${Math.max(0,Number(options.stageIndex) || 0) + 1}`);
+    const captions = element("div","duel-scene-captions");
+    captions.setAttribute("role","status");
+    const footer = element("div","duel-scene-controls");
+    const skip = element("button", "duel-scene-skip");
     skip.type = "button";
+    skip.hidden = Boolean(options.spectator);
     skip.setAttribute("aria-keyshortcuts", "Space");
-    skip.setAttribute("aria-label", "Hold Space or press Enter to skip this scene");
-    const key = element("kbd", "duel-comic-key", "Space");
-    key.setAttribute("aria-hidden", "true");
-    const label = element("span", "duel-comic-skip-label", "Hold to skip");
-    const progress = element("span", "duel-comic-progress");
-    progress.setAttribute("aria-hidden", "true");
-    progress.append(element("i"));
-    skip.append(key, label, progress);
-    footer.append(skip);
-    dialog.append(heading, panels, footer);
+    skip.setAttribute("aria-label", options.voteToSkip ? "Hold Space or press Enter to vote to skip" : "Hold Space or press Enter to skip");
+    const key = element("kbd", "duel-scene-key", "Space");
+    key.setAttribute("aria-hidden","true");
+    const label = element("span", "duel-scene-skip-label", options.voteToSkip ? "Hold to vote skip" : "Hold to skip");
+    const progress = element("i", "duel-scene-progress");
+    progress.setAttribute("aria-hidden","true");
+    const waiting = element("span","duel-scene-votes");
+    waiting.setAttribute("role","status");
+    const votes = element("span","duel-scene-votes");
+    votes.setAttribute("role","status");
+    skip.append(key,label,progress);
+    footer.append(waiting,votes,skip);
+    dialog.append(camera,kicker,captions,footer);
 
     const opened = now();
     const started = (typeof options.startedAt === "number" && Number.isFinite(options.startedAt)) ? Math.min(opened, options.startedAt) : opened;
-    let raf, replyTimer, endTimer, holding = null, since = 0, done = false;
+    const timers = [];
+    let raf, holding = null, since = 0, done = false, voted = false, unsubscribe;
     const setProgress = value => skip.style.setProperty("--duel-skip-progress", value);
     const finish = outcome => {
       if (done) return;
       done = true;
       if (holding === "space") shieldSpaceRelease();
       cancelAnimationFrame(raf);
-      clearTimeout(replyTimer);
-      clearTimeout(endTimer);
+      timers.forEach(clearTimeout);
       window.removeEventListener("keydown", beginKey, true);
       window.removeEventListener("keyup", endKey, true);
       window.removeEventListener("blur", abortHold);
       document.removeEventListener("visibilitychange", abortHold);
       options.signal?.removeEventListener("abort", abort);
+      if (typeof unsubscribe === "function") unsubscribe();
       if (dialog.open) dialog.close();
       dialog.remove();
       if (outcome === "skipped") {
@@ -178,15 +201,27 @@ export function playCampaignDuelComic(options = {}) {
       } else resolve(outcome);
     };
     const abort = () => finish("aborted");
+    function requestSkip() {
+      if (done || voted || options.spectator) return;
+      if (!options.voteToSkip) { finish("skipped"); return; }
+      voted = true;
+      if (holding === "space") shieldSpaceRelease();
+      holding = null;
+      label.textContent = "Vote sent";
+      key.hidden = true;
+      skip.setAttribute("aria-disabled","true");
+      setProgress(1);
+      options.onSkip?.();
+    }
     function tick(timestamp) {
       if (!holding || done) return;
       const fill = Math.min(1, Math.max(0, (timestamp - since) / DUEL_COMIC_HOLD_MS));
       setProgress(fill);
-      if (fill >= 1) finish("skipped");
+      if (fill >= 1) requestSkip();
       else raf = requestAnimationFrame(tick);
     }
     function startHold(source) {
-      if (holding || done) return;
+      if (holding || done || voted || options.spectator) return;
       holding = source;
       since = now();
       setProgress(0);
@@ -197,7 +232,7 @@ export function playCampaignDuelComic(options = {}) {
       holding = null;
       cancelAnimationFrame(raf);
       delete skip.dataset.holding;
-      setProgress(0);
+      if (!voted) setProgress(0);
     }
     function beginKey(event) {
       if (!space(event)) return;
@@ -211,10 +246,6 @@ export function playCampaignDuelComic(options = {}) {
       event.stopImmediatePropagation();
       if (holding === "space") abortHold();
     }
-    function revealReply() {
-      delete frames[1].dataset.unrevealed;
-      frames[1].removeAttribute("aria-hidden");
-    }
 
     skip.addEventListener("pointerdown", event => {
       if (event.button !== 0 || !event.isPrimary) return;
@@ -225,23 +256,172 @@ export function playCampaignDuelComic(options = {}) {
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) skip.addEventListener(type, event => {
       if (holding === event.pointerId) abortHold();
     });
-    // Keyboard Enter and AT click need an activation that doesn't require holding.
-    skip.addEventListener("click", event => { if (event.detail === 0) finish("skipped"); });
+    skip.addEventListener("click", event => { if (event.detail === 0) requestSkip(); });
     skip.addEventListener("contextmenu", event => event.preventDefault());
     dialog.addEventListener("cancel", event => event.preventDefault());
     dialog.addEventListener("close", abort);
-    document.body.append(dialog);
-    try { dialog.showModal(); }
-    catch { finish("finished"); return; }
-    skip.focus({preventScroll:true});
+    if (!showModal(dialog)) { finish("finished"); return; }
+    if (!skip.hidden) skip.focus({preventScroll:true});
     options.signal?.addEventListener("abort", abort, {once:true});
     window.addEventListener("keydown", beginKey, true);
     window.addEventListener("keyup", endKey, true);
     window.addEventListener("blur", abortHold);
     document.addEventListener("visibilitychange", abortHold);
+    unsubscribe = options.skipStatus?.subscribe?.(({votes:count, required} = {}) => {
+      const have = Math.max(0, Number(count) || 0);
+      const need = Math.max(0, Number(required) || 0);
+      votes.textContent = have > 0 && need ? `${have}/${need} skip votes` : "";
+    });
     const elapsed = now() - started;
-    if (elapsed < DUEL_COMIC_REPLY_MS) replyTimer = setTimeout(revealReply, DUEL_COMIC_REPLY_MS - elapsed);
-    else revealReply();
-    endTimer = setTimeout(() => finish("finished"), Math.max(0, DUEL_COMIC_MS - elapsed));
+    const schedule = (at, action) => {
+      if (elapsed >= at) action(); else timers.push(setTimeout(action, at - elapsed));
+    };
+    const shot = (index) => {
+      dialog.dataset.shot = script[index].kind;
+      captions.replaceChildren(dialogue(script[index]));
+    };
+    schedule(470,()=>shot(0));
+    schedule(DUEL_COMIC_REPLY_MS,()=>shot(1));
+    if (options.voteToSkip && typeof options.onEnded === "function") {
+      schedule(DUEL_COMIC_MS,()=>{
+        dialog.dataset.shot = "establish";
+        captions.replaceChildren();
+        waiting.textContent = "Waiting for the pack…";
+        options.onEnded();
+      });
+    } else {
+      schedule(DUEL_COMIC_MS - 400,()=>{dialog.dataset.shot = "fade"; captions.replaceChildren();});
+      schedule(DUEL_COMIC_MS,()=>finish("finished"));
+    }
   });
+}
+
+function mediaURL(input) {
+  if (typeof input !== "string" || !input || input.length > 4096) return "";
+  try {
+    const url = new URL(input, document.baseURI);
+    return url.origin === location.origin && ["http:","https:","blob:"].includes(url.protocol) ? url.href : "";
+  } catch { return ""; }
+}
+
+function teamLabel(title, rows) {
+  const group = element("div","duel-matchup-team");
+  group.append(element("b",null,title));
+  const names = element("p",null,rows.map(row=>row.name).join(" · "));
+  group.append(names);
+  return group;
+}
+
+function keyCanReady(event) {
+  if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+      /^(?:Escape|Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|ContextMenu|Dead|Unidentified|F[0-9]+)$/.test(event.key))
+    return false;
+  return typeof event.key === "string" && Boolean(event.key);
+}
+
+export function showCampaignMatchup(options = {}) {
+  const noop = () => {};
+  if (options.signal?.aborted || typeof document === "undefined") return {close:noop,updateWaiting:noop};
+  const team = cast(options.companions,options.companion,"Companion");
+  const rivals = cast(options.rivals,options.rival,"Rival");
+  const dialog = element("dialog","campaign-theater duel-matchup");
+  dialog.setAttribute("aria-label", "Next track");
+  if (options.boss) dialog.dataset.boss = "";
+  const hero = element("img","duel-matchup-art");
+  hero.alt = "";
+  const primary = options.boss ? "boss" : cast(undefined,options.companion,"Companion")[0]?.id || team[0]?.id;
+  if (primary) {
+    hero.src = matchupArt(primary);
+    hero.addEventListener("error",()=>{hero.hidden = true;},{once:true});
+  } else hero.hidden = true;
+  const panel = element("div","duel-matchup-panel");
+  const eyebrow = element("p","duel-matchup-eyebrow",options.boss ? "CAMPAIGN / WORLD BOSS" : "CAMPAIGN / NEXT TRACK");
+  const track = element("div","duel-matchup-track");
+  const cover = mediaURL(options.cover);
+  if (cover) {
+    const sleeve = element("img","duel-matchup-cover");
+    sleeve.alt = "";
+    sleeve.src = cover;
+    sleeve.addEventListener("error",()=>sleeve.remove(),{once:true});
+    track.append(sleeve);
+  }
+  const metadata = element("div","duel-matchup-meta");
+  metadata.append(element("h2",null,tidy(options.title,150) || "Next track"));
+  if (options.subtitle) metadata.append(element("p",null,tidy(options.subtitle,100)));
+  if (options.difficulty) metadata.append(element("span","duel-matchup-difficulty",tidy(options.difficulty,48)));
+  track.append(metadata);
+  const matchup = element("div","duel-matchup-teams");
+  if (team.length) matchup.append(teamLabel("Your pack",team));
+  if (rivals.length) matchup.append(teamLabel(options.boss ? "World boss" : "Rival pack",rivals));
+  const action = element("div","duel-matchup-action");
+  const ready = element("button","duel-matchup-ready","Press any key to continue");
+  ready.type = "button";
+  ready.hidden = Boolean(options.spectator);
+  if (!options.spectator) {
+    ready.textContent = "";
+    ready.append(element("span",null,"Press any key to continue"),element("span",null,"Tap when ready"));
+  }
+  const status = element("p","duel-matchup-status");
+  status.setAttribute("role","status");
+  action.append(ready,status);
+  panel.append(eyebrow,track,matchup,action);
+  if (options.onCancel && !options.spectator) {
+    const back = element("button","duel-matchup-back","×");
+    back.type = "button";
+    back.draggable = false;
+    back.setAttribute("aria-label","Back to campaign");
+    back.addEventListener("click",()=>options.onCancel?.());
+    dialog.append(back);
+  }
+  dialog.append(hero,panel);
+
+  let active = true;
+  let confirmed = false;
+  let waiting = [];
+  const render = () => {
+    status.textContent = (confirmed || options.spectator) ?
+      (waiting.length ? `Waiting for ${waiting.join(", ")}` : options.spectator && !confirmed ? "Waiting for players" : "Starting…") : "";
+    status.hidden = !status.textContent;
+  };
+  const updateWaiting = names => {
+    waiting = Array.isArray(names) ? names.map(name=>tidy(typeof name === "object" ? name?.name : name,32)).filter(Boolean).slice(0,4) : [];
+    if (active) render();
+  };
+  const confirm = () => {
+    if (!active || confirmed || options.spectator) return;
+    confirmed = true;
+    ready.hidden = true;
+    render();
+    options.onReady?.();
+  };
+  const keydown = event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat && !options.spectator) options.onCancel?.();
+      return;
+    }
+    if (!keyCanReady(event) || options.spectator) return;
+    if ((event.key === "Enter" || space(event)) && event.target instanceof Element && event.target.closest(".duel-matchup-back")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    confirm();
+  };
+  function close() {
+    if (!active) return;
+    active = false;
+    window.removeEventListener("keydown",keydown,true);
+    options.signal?.removeEventListener("abort",close);
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  }
+  ready.addEventListener("click",confirm);
+  dialog.addEventListener("cancel",event=>event.preventDefault());
+  dialog.addEventListener("close",close);
+  if (!showModal(dialog)) { close(); return {close,updateWaiting}; }
+  if (!options.spectator) ready.focus({preventScroll:true});
+  window.addEventListener("keydown",keydown,true);
+  options.signal?.addEventListener("abort",close,{once:true});
+  render();
+  return {close,updateWaiting};
 }

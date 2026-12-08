@@ -1,6 +1,5 @@
 const asset = new URL("../assets/cinematics/purrgath-intro.mp4",import.meta.url);
-const poster = new URL("../assets/side-stage/purrgath-871.webp",import.meta.url);
-const style = new URL("../assets/boss-cinematic-872.css?v=892",import.meta.url);
+const style = new URL("../assets/boss-cinematic-872.css?v=895",import.meta.url);
 
 const el=(tag,cls,text)=>{
   const item=document.createElement(tag);
@@ -47,7 +46,7 @@ export function createBossCinematic({seat,onAction,onCancel}){
   }
   function update(snapshot){
     state=snapshot;
-    if(!state){close();return;}
+    if(state?.phase!=="intro"){close();return;}
     if(!dialog||currentId!==state.id){
       close();
       loadStyle();
@@ -81,7 +80,8 @@ export function createBossCinematic({seat,onAction,onCancel}){
         },{once:true});
         spare=el("button","boss-cinematic-secondary","Play cinematic");
         spare.type="button";spare.hidden=true;
-        const play=()=>video?.play().then(()=>{spare.hidden=true;},()=>{spare.hidden=false;});
+        const player=video, playButton=spare;
+        const play=()=>player.play().then(()=>{if(video===player)playButton.hidden=true;},()=>{if(video===player)playButton.hidden=false;});
         spare.addEventListener("click",play);
         body=el("p","boss-cinematic-status");body.setAttribute("aria-live","polite");
         action=el("button","boss-cinematic-secondary",state.required.length===1?"Skip intro":"Vote to skip");
@@ -93,48 +93,26 @@ export function createBossCinematic({seat,onAction,onCancel}){
         hold.append(el("small",null,"Hold Space to skip"),skipMeter);
         strip.append(body,spare,hold,action);if(onCancel)strip.append(cancel());dialog.append(video,strip);
         video.addEventListener("error",()=>{
-          if(body)body.textContent=participant?"Cinematic unavailable. Vote to continue.":"Cinematic unavailable.";
+          if(video!==player)return;
+          if(body)body.textContent="Cinematic unavailable. Waiting for the pack…";
           spare.hidden=true;
+          if(participant)onAction("ended");
         });
         void play();
         action.focus({preventScroll:true});
-      }else{
-        const card=el("div","boss-cinematic-ready");
-        const art=el("img","boss-cinematic-portrait");art.src=poster;art.alt="";
-        const content=el("div","boss-cinematic-brief");
-        const label=el("p","boss-cinematic-label","BOSS FINALE");
-        const title=el("h2",null,"Take back the beat");
-        const instructions=el("p",null,"Purrgath’s ship pulls in kibble with every beat. Play his song better than he does to shut off the beam and save Earth’s kibble.");
-        body=el("p","boss-cinematic-status");body.setAttribute("aria-live","polite");
-        action=el("button","boss-cinematic-primary","Ready");
-        action.type="button";action.hidden=!participant;
-        action.addEventListener("click",()=>onAction("ready"));
-        const commands=el("div","boss-cinematic-commands");commands.append(action);
-        if(onCancel)commands.append(cancel());
-        content.append(label,title,instructions,body,commands);card.append(art,content);dialog.append(card);
-        action.focus({preventScroll:true});
       }
     }
-    if(phase==="intro"){
-      action.disabled=state.skipped.includes(seat);
-      if(!video.error&&!video.ended)body.textContent=!participant?"Spectating":state.required.length>1?`${state.skipped.length}/${state.required.length} voted to skip`:"";
-    }else{
-      action.disabled=state.ready.includes(seat);
-      if(action.disabled)action.textContent="Ready ✓";
-      body.textContent=state.ready.length===state.required.length?"Starting…":`${state.ready.length}/${state.required.length} ready`;
-    }
+    action.disabled=state.skipped.includes(seat)||video.ended;
+    if(!video.error&&!video.ended)body.textContent=!participant?"Spectating":state.required.length>1?`${state.skipped.length}/${state.skipNeeded??state.required.length} votes to skip`:"";
   }
   return {update,close};
 }
 
 export function playSoloBossCinematic(){
   return new Promise(resolve=>{
-    let state={id:1,phase:"intro",required:[0],skipped:[],watched:[],ready:[]};
     const cine=createBossCinematic({seat:0,onCancel(){cine.close();resolve(false);},onAction(action){
-      if(state.phase==="intro"&&(action==="ended"||action==="skip")){
-        state={...state,phase:"ready"};cine.update(state);
-      }else if(state.phase==="ready"&&action==="ready"){cine.close();resolve(true);}
+      if(action==="ended"||action==="skip"){cine.close();resolve(true);}
     }});
-    cine.update(state);
+    cine.update({id:1,phase:"intro",required:[0],skipped:[],watched:[],ready:[]});
   });
 }

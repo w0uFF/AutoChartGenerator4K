@@ -2,7 +2,7 @@ import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckp
 import {roguePerk} from "../../runtime/rogue-intermission.mjs?v=892";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=892";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
-import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=892";
+import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
 import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=850";
@@ -10,7 +10,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=892";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=895";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -829,29 +829,61 @@ export function mountGroupBeta(bridge){
   const lobbyCompanions=bridge.campaignCompanions?.(lobbyCast,()=>({...lobbyAudio?.visualState(),track:companionMusicTrack}));
   const restoreProfile=document.createComment("Campaign profile panel");
   profilePanel.before(restoreProfile);
-  let bossCinematic=null, duelComic=null;
-  function paintCampaignIntro(gate){
-    if(gate)lobbyAudio?.stop();
-    if(gate?.mode!=="comic"){
-      duelComic?.controller.abort();duelComic=null;
-      bossCinematic?.update(gate);
+  let bossCinematic=null, campaignIntro=null;
+  function clearCampaignIntro(){
+    campaignIntro?.controller.abort();
+    campaignIntro?.matchup?.close();
+    campaignIntro=null;
+    bossCinematic?.update(null);
+  }
+  function paintCampaignIntro(gate,view){
+    if(!gate){clearCampaignIntro();return;}
+    lobbyAudio?.stop();
+    const key=`${gate.id}:${gate.phase}`;
+    const waiting=()=> (gate.cast?.players??[]).filter(row=>!gate.ready.includes(row.seat)&&row.seat!==seat).map(row=>row.name);
+    if(campaignIntro?.key===key){
+      campaignIntro.gate=gate;
+      campaignIntro.matchup?.updateWaiting(waiting());
+      for(const listener of campaignIntro.voteListeners)listener({votes:gate.skipped.length,required:gate.skipNeeded});
+      if(gate.phase==="intro"&&gate.mode==="boss")bossCinematic?.update(gate);
       return;
     }
-    bossCinematic?.update(null);
-    if(duelComic?.id===gate.id)return;
-    duelComic?.controller.abort();
-    const scene={id:gate.id,controller:new AbortController()};
-    duelComic=scene;
-    const required=gate.required?.includes(seat);
+    clearCampaignIntro();
+    const scene={key,gate,controller:new AbortController(),voteListeners:new Set(),matchup:null};
+    campaignIntro=scene;
+    if(gate.phase==="intro"&&gate.mode==="boss"){bossCinematic?.update(gate);return;}
+    const required=gate.required.includes(seat), boss=gate.mode==="boss";
+    const own=gate.cast?.players?.find(row=>row.seat===seat);
     const companions=(gate.cast?.players??[]).map(row=>({id:row.id,
       name:bridge.dogRoster?.find(dog=>dog.id===row.id)?.name??"Stage Dog",player:row.name}));
+    const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
-    void import("../../runtime/campaign-duel-comic.mjs?v=892").then(({playCampaignDuelComic})=>
-      playCampaignDuelComic({companions,rivals,stageIndex:gate.cast?.stageIndex,stageCount:gate.cast?.stageCount,
-        runId:gate.cast?.runId,signal:scene.controller.signal})).catch(()=>"finished").then(result=>{
-      if(duelComic===scene&&required&&result!=="aborted"){
-        coordinator?.setBossIntroAction(result==="skipped"?"skip":"ended");
+    const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
+    void import("../../runtime/campaign-duel-comic.mjs?v=895").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+      if(campaignIntro!==scene)return;
+      const signal=scene.controller.signal;
+      if(gate.phase==="intro"){
+        let ended=false;
+        const finish=()=>{if(!ended){ended=true;send("ended");}};
+        return playCampaignDuelComic({companions,rivals,stageIndex:gate.cast?.stageIndex,stageCount:gate.cast?.stageCount,
+          runId:gate.cast?.runId,signal,spectator:!required,voteToSkip:true,onSkip:()=>send("skip"),onEnded:finish,
+          skipStatus:{subscribe(listener){
+            scene.voteListeners.add(listener);
+            listener({votes:scene.gate.skipped.length,required:scene.gate.skipNeeded});
+            return ()=>scene.voteListeners.delete(listener);
+          }}
+        }).then(result=>{if(result!=="aborted")finish();});
       }
+      const track=resolveTrack(view?.track), cover=track?artwork(track).querySelector("img:not([hidden])")?.getAttribute("src"):null;
+      scene.matchup=showCampaignMatchup({title:track?.title??"Campaign track",cover,
+        subtitle:boss?"Take back the beat. Play together to shut down Purrgath’s kibble beam.":undefined,
+        difficulty:own?.difficulty,companion,companions,rivals,boss,signal,spectator:!required,onReady:()=>send("ready")});
+      scene.matchup.updateWaiting((scene.gate.cast?.players??[]).filter(row=>!scene.gate.ready.includes(row.seat)&&row.seat!==seat).map(row=>row.name));
+    }).catch(error=>{
+      if(campaignIntro!==scene)return;
+      if(gate.phase==="intro")send("ended");
+      else emit("The pre-match screen could not load. Rejoin the room and try again.");
+      console.warn("Campaign pre-match:",error);
     });
   }
   function paintCampaignLayout(active){
@@ -1666,7 +1698,7 @@ export function mountGroupBeta(bridge){
             saveCheckpoint:(snapshot,ownKey)=>saveCoopCheckpoint(snapshot,ownKey,roomTabStorage),
             chargeLoadout:(runId,kind,level,length)=>selectedProfile&&bridge.coopLoadoutBuy?.(selectedProfile.id,runId,kind,level,length),send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
             onState:paint,onError:emit,onCampaignAccess:acceptRoomProfile,
-            onBossIntro:paintCampaignIntro,
+            onBossIntro:gate=>paintCampaignIntro(gate,coordinator?.getState()),
             onDeparture(player,reason){
               if(player.seat===0&&reason==="left")hostLeft=true;
               const notice=player.name+(reason==="left"?" left the room.":" lost their connection.");
@@ -1675,6 +1707,7 @@ export function mountGroupBeta(bridge){
             onKick:remote=>transport?.remove(remote),
             onRemoved:()=>void disconnect("The host removed you from the room."),
             async onStart(round){
+              clearCampaignIntro();
               resultsNext?.close();resultsNext=null;startedTrack=round.track;
               latestProgress.clear();latestResults=null;
               syncDogsToggle();
@@ -1790,7 +1823,7 @@ export function mountGroupBeta(bridge){
     const old=transport;
     transport=null;
     resultsNext?.close();resultsNext=null;startedTrack=null;
-    duelComic?.controller.abort();duelComic=null;
+    clearCampaignIntro();
     bossCinematic?.close();bossCinematic=null;
     coordinator?.close();coordinator=null;
     coopChat.reset();pickedLoadout="none";loadoutSignature="";clearCoopMusic();lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();

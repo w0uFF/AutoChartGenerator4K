@@ -775,13 +775,13 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const boss=newCampaign()&&currentStage()?.rivals.includes(BOSS_RIVAL);
     if(boss||checkpoint){
       const mode=boss?"boss":"comic";
-      const cast=mode==="comic"?{
-        players:playing.map(p=>({seat:p.seat,id:p.dogId??"beauceron",name:p.name})),
-        rivals:currentStage().rivals.map(id=>({id,name:dogs.find(d=>d.id===id)?.name??id})),
-        stageIndex:checkpoint.index,stageCount:checkpoint.order.length-1,runId:checkpoint.id
-      }:null;
+      const cast={
+        players:playing.map(p=>({seat:p.seat,id:p.dogId??"beauceron",name:p.name,difficulty:campaignChart(players.get(p.seat)?.difficulty,currentStage()).difficulty})),
+        rivals:currentStage().rivals.map(id=>({id,name:dogs.find(d=>d.id===id)?.name??(id===BOSS_RIVAL?"Purrgath":id)})),
+        stageIndex:checkpoint?.index??campaignRun.index,stageCount:checkpoint?checkpoint.order.length-1:undefined,runId:checkpoint?.id
+      };
       intro={id,mode,cast,phase:"intro",playing,skipped:new Set(),watched:new Set(),ready:new Set()};
-      if(mode==="comic")intro.timer=timers.setTimeout(()=>finishComic(id),12_000);
+      intro.timer=timers.setTimeout(()=>finishIntro(id),boss?100_000:25_000);
       publish();
       return true;
     }
@@ -790,19 +790,16 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   function introView(){
     if(!intro)return pending?.introState??null;
     const {id,mode,cast,phase,playing,skipped,watched,ready}=intro;
-    return {id,mode,...(cast&&{cast}),phase,required:playing.map(p=>p.seat),skipped:[...skipped],watched:[...watched],ready:[...ready]};
+    return {id,mode,cast,phase,required:playing.map(p=>p.seat),skipNeeded:Math.floor(playing.length/2)+1,skipped:[...skipped],watched:[...watched],ready:[...ready]};
   }
   function introAction(from,id,action){
     if(!intro||intro.id!==id||!intro.playing.some(p=>p.seat===from)||from!==0&&!channels.has(from))return false;
-    const {playing,mode,phase,skipped,watched,ready}=intro;
+    const {playing,phase,skipped,watched,ready}=intro;
     if(phase==="intro"){
       if(action==="skip")skipped.add(from);
       else if(action==="ended")watched.add(from);
       else return false;
-      if(playing.every(p=>skipped.has(p.seat)||watched.has(p.seat))){
-        if(mode==="comic")return finishComic(id);
-        intro.phase="ready";
-      }
+      if(skipped.size>=Math.floor(playing.length/2)+1||playing.every(p=>watched.has(p.seat)))return finishIntro(id);
     }else{
       if(action!=="ready")return false;
       ready.add(from);
@@ -821,13 +818,13 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const state=view?.bossIntro;
     return state?.required.includes(seat)&&wire(0,"boss-intro-action",{id:state.id,action});
   }
-  function finishComic(id){
-    if(intro?.id!==id||intro.mode!=="comic")return false;
+  function finishIntro(id){
+    if(intro?.id!==id||intro.phase!=="intro")return false;
     if(!introLineupUnchanged()){cancelBossIntro("The team changed. Ready up again.");return false;}
-    const {playing,timer}=intro;
-    timers.clearTimeout(timer);
-    intro=null;
-    return syncStart(playing,id);
+    timers.clearTimeout(intro.timer);
+    intro.phase="ready";
+    publish();
+    return true;
   }
   function introLineupUnchanged(){
     const playing=activeConnected();
