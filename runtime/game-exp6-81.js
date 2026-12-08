@@ -8,7 +8,7 @@ import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./m
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=933";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=948";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
@@ -5394,8 +5394,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
  </header>
  <header class="campaign-medal-head">
   <button type="button" class="medal-close medal-shop-back" aria-label="Back" autofocus><span aria-hidden="true">←</span><span>Back</span></button>
-  <div class="medal-shop-heading"><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><div data-medal-filter-host hidden></div><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
-  <aside class="medal-shop-point-policy" aria-label="How purchases work"><strong>No real money. No microtransactions.</strong><span>Earn Medal Points by playing. Some rewards are free.</span></aside>
+  <div class="medal-shop-heading"><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><div data-medal-filter-host hidden></div><div class="medal-shop-meta"><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div></div>
+  <aside class="medal-shop-point-policy" aria-label="How purchases work"><strong>No real money. No microtransactions.</strong><span>Medal Points are earned by playing, never sold.</span></aside>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">

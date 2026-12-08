@@ -57,7 +57,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
     render(true);
   });
   searchLabel.append(node("span", "", "Search cosmetics"), search);
-  filter.append(modeChoice.group, searchLabel, roleChoice.group);
+  filter.append(modeChoice.group, roleChoice.group, searchLabel);
   const count = node("p", "medal-catalog-result-count");
   count.setAttribute("role", "status");
   const results = node("div", "medal-catalog-results");

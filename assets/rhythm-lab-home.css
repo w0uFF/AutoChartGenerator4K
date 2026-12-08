@@ -11,12 +11,12 @@
  --tile-fade:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%,transparent);
  --tile-filter:saturate(.32) brightness(.82) contrast(.93);
 }
-:root #landingView #landingCalibration { --menu-art:url(arcade/utility-943/timing.webp); }
-:root #landingView #landingOptions { --menu-art:url(arcade/utility-943/options.webp); }
-:root #landingView #landingHistory { --menu-art:url(arcade/utility-943/history.webp); }
+:root #landingView #landingCalibration { --menu-art:url(arcade/utility-950/calibration.webp); }
+:root #landingView #landingOptions { --menu-art:url(arcade/utility-950/options.webp); }
+:root #landingView #landingHistory { --menu-art:url(arcade/utility-950/history.webp); }
 :root #landingView #landingMedalShop { --menu-art:url(arcade/medal-shop-938.webp);--tile-accent:#e9bb80; }
-:root #landingView #landingGuide { --menu-art:url(arcade/utility-943/guide.webp); }
-:root #landingView #patchNotesLink {--menu-art:url(arcade/utility-930/patch-notes-938.webp);text-decoration:none;}
+:root #landingView #landingGuide { --menu-art:url(arcade/utility-950/guide.webp); }
+:root #landingView #patchNotesLink {--menu-art:url(arcade/utility-950/patch-ink.webp);text-decoration:none;}
 :root #landingView #patchNotesLink:focus-visible {outline:2px solid var(--chrome-primary,#ffc990);outline-offset:2px;}
 
 :root #landingView .pf-destination:is(:hover,:focus-visible):not(:disabled) {
@@ -43,8 +43,6 @@
 
 :root #landingView .pf-utility-grid .pf-destination {
  --utility-art-width:39%;
- --utility-art-edge:-40px;
- --utility-art-height:100%;
  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
  min-height:64px;padding:10px 14px;padding-inline-end:var(--utility-art-width);
  text-align:start;
@@ -56,38 +54,37 @@
 :root #landingView .pf-utility-grid #patchNotesLink::after {
  content:"";position:absolute;inset:1px 5px 1px auto;inline-size:var(--utility-art-width);z-index:-1;
  pointer-events:none;opacity:1;
- background:var(--menu-art) right var(--utility-art-edge) center/auto var(--utility-art-height) no-repeat;
+ background:var(--menu-art) center / contain no-repeat,
+   radial-gradient(ellipse at 50% 75%,#c4864c29,transparent 70%) center / 100% 100% no-repeat;
  filter:var(--tile-filter);
- mask-image:linear-gradient(90deg,transparent 0%,transparent 6%,#0007 32%,#000 65%);
- scale:1;transform-origin:75% center;
+ mask-image:none;
+ scale:1;transform-origin:center;
  transition:scale 180ms ease-out;
 }
 :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory) {
- padding-inline:var(--utility-art-width) 14px;
+ padding-inline:var(--utility-art-width) 14px;text-align:end;
 }
 :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory)::before,
 :root #landingView .pf-utility-grid #patchNotesLink::after {
- inset:1px auto 1px 5px;transform:scaleX(-1);transform-origin:center;
+ inset:1px auto 1px 5px;
 }
 :root #landingView .pf-utility-grid #patchNotesLink {
  --utility-art-width:27%;
- --utility-art-edge:0px;
- --utility-art-height:88%;
  padding-inline:var(--utility-art-width);
  text-align:center;
 }
+:root #landingView .pf-utility-grid #patchNotesLink::after {
+ --menu-art:url(arcade/utility-950/patch-seal.webp);
+}
 #landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
 @media (max-width:760px) {
- :root #landingView .pf-utility-grid .pf-destination {--utility-art-width:31%;--utility-art-edge:-67px;--utility-art-height:77%;min-height:54px;padding-block:8px;}
- :root #landingView .pf-utility-grid :is(button,a).pf-destination:not(#patchNotesLink)::before {background-position:78% center;}
- :root #landingView .pf-utility-grid #patchNotesLink {--utility-art-width:24%;--utility-art-edge:-24px;--utility-art-height:79%;}
+ :root #landingView .pf-utility-grid .pf-destination {--utility-art-width:32%;min-height:54px;padding-block:8px;}
+ :root #landingView .pf-utility-grid #patchNotesLink {--utility-art-width:24%;}
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
  :root #landingView :is(button,a).pf-destination:hover:not(:disabled)::before {transform:scale(1.055);}
  :root #landingView .pf-utility-grid :is(button,a).pf-destination:hover:not(:disabled)::before,
  :root #landingView .pf-utility-grid #patchNotesLink:hover::after {scale:1.07;transform:none;}
- :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory):hover::before,
- :root #landingView .pf-utility-grid #patchNotesLink:hover::after {transform:scaleX(-1);}
 }
 @media (prefers-reduced-motion:reduce) {
  :root #landingView :is(button,a).pf-destination::before,
