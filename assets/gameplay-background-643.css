@@ -17,3 +17,10 @@
  display:block;
 }
 #game.replay-capture-mirror[data-hide-uploaded-gameplay-background]::before{display:none}
+
+#game[data-mobile-render][data-collection-playfield]:not([data-replay]):not([data-mobile-lite]):not([data-hallway=off])::before{display:block}
+.gameplay-background-panel .collection-playfield-preview{margin:0;min-width:0}
+.collection-playfield-preview img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#171617;border:1px solid #aa826158;border-radius:8px}
+.collection-playfield-preview figcaption{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;text-align:center;gap:.45rem;margin-top:.32rem;color:#f0d9c2;font-size:.8rem}
+.collection-playfield-preview button.secondary{width:100%;min-height:32px;padding:0;line-height:1;font-size:1.24rem}
+.collection-playfield-preview [data-collection-name]{overflow-wrap:normal}

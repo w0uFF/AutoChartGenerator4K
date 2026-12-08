@@ -1,3 +1,4 @@
+import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
 import {CINEMATIC_LANGUAGES,normalizeCinematicLanguage,resolveCinematicLanguage} from "./cinematic-language.mjs?v=916";
@@ -361,7 +362,7 @@ function initialSkinSettings(saved, existing = false) {
     skinId: saved?.skinId ?? base2.notes,
     hudId: saved?.hudId ?? saved?.skinId ?? base2.hud,
     highwaySkin: saved?.highwaySkin ?? base2.highway,
-    gameplayBackgroundSkin: saved?.gameplayBackgroundSkin ?? base2.background
+    gameplayBackgroundSkin: saved?.gameplayBackgroundSkin ?? "default"
   };
 }
 const STARTER_SIGNAL_3D_NOTES = "starter-signal";
@@ -3278,18 +3279,19 @@ async function saveGameplayBackground(blob) {
 async function readGameplayBackground(id) {
   return validBackgroundId(id) ? await query("readonly", (images) => images.get(id)) ?? null : null;
 }
-async function resolveGameplayBackground(appearance, loadSkin2) {
+async function resolveGameplayBackground(appearance, loadSkin2, collection = null) {
   const stock = { url: null, revoke() {
   } };
   if (!appearance || appearance.hallway === "off") return stock;
   let blob = await readGameplayBackground(appearance.backgroundId).catch(() => null);
+  const isDefault = normalizeBackgroundSkin(appearance.backgroundSkin) === DEFAULT_BACKGROUND;
   let url2 = null;
-  if (!blob && normalizeBackgroundSkin(appearance.backgroundSkin) !== DEFAULT_BACKGROUND) {
+  if (!blob && !isDefault) {
     const skin = await loadSkin2(appearance.backgroundSkin).catch(() => null);
     blob = skin?.gameplayBackground ?? null;
     url2 = skin?.background ?? null;
   }
-  if (!blob) return url2 ? { ...stock, url: url2 } : stock;
+  if (!blob) return isDefault && collection ? { ...stock, url: collection.url, collection: collection.chapter } : url2 ? { ...stock, url: url2 } : stock;
   url2 = URL.createObjectURL(blob);
   return { url: url2, uploaded: true, revoke() {
     URL.revokeObjectURL(url2);
@@ -3942,7 +3944,8 @@ function loadSkin(id) {
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
     const atlasUrl=new URL(m.atlas,url2);
-    if(medalShopCollection(id))atlasUrl.searchParams.set("hud","935");
+    if(id==="signal-pack"||id==="vinyl-gold")atlasUrl.searchParams.set("hud","937");
+    else if(medalShopCollection(id))atlasUrl.searchParams.set("hud","935");
     const atlas = await image(atlasUrl);
     validateManifest(m, atlas.width, atlas.height);
     const background = new URL(m.background, url2).href;
@@ -5396,7 +5399,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   <aside class="campaign-medal-scope" aria-labelledby="medalShopTips">
    <strong id="medalShopTips">Tip · Medal Points &amp; shop tiers</strong>
    <p><b>Campaign:</b> Win rival duels, beat the boss, and clear the run. Bonus objectives can pay even in defeat. Win with a qualifying perk or finish a High Stakes run for extra points.</p>
-   <p><b>Free Play:</b> Reach a new A, S, SS or SSS milestone on an official track with HP on.</p>
+   <p><b>Free Play:</b> Earn Medal Points when a new best score takes you to a higher grade on an official track (HP on).</p>
    <p><b>Shop tiers:</b> Finish different tracks in any mode. Harder difficulties count toward easier tiers too.</p>
   </aside>
   <button type="button" class="secondary" data-shop-create-profile hidden>Create profile to buy</button>
@@ -5592,9 +5595,9 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const pieceImage=reward=>{
       const id=reward.assetId??reward.id;
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
-      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":reward.role==="hud"&&medalShopCollection(id)?"?v=935":"");
+      return "assets/skins/"+id+"/"+asset+(id==="vinyl-gold"||id==="signal-pack"&&reward.role==="hud"?"?v=937":id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":reward.role==="hud"&&medalShopCollection(id)?"?v=935":"");
     };
-    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="signal-pack"?"937":id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
@@ -31413,6 +31416,7 @@ var gameplayBackgroundMarkup = `
   <p>Choose the art behind the lanes. Menu artwork stays unchanged.</p>
   <label for="gameplayBackgroundSkin">Background skin</label>
   <select id="gameplayBackgroundSkin"><option value="default">Default playfield</option></select>
+  ${collectionPlayfieldMarkup}
   <img id="gameplayBackgroundPreview" class="gameplay-background-preview" alt="Selected gameplay background" hidden>
   <details class="custom-background-image">
    <summary>Use your own image</summary>
@@ -31426,6 +31430,7 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
 } }) {
   const select = el("gameplayBackgroundSkin"), preview2 = el("gameplayBackgroundPreview"), file = el("gameplayBackgroundFile"), restore2 = el("gameplayBackgroundRestore"), status = el("gameplayBackgroundStatus"), dialog = select.closest("dialog");
   let skin = normalizeBackgroundSkin(initial?.skin), overrides = normalizeBackgroundOverrides(initial?.overrides), request3 = 0, art = null;
+  const examples=mountCollectionPlayfieldPreview(select.closest(".gameplay-background-panel").querySelector(".collection-playfield-preview"));
   let busy2 = false;
   function setBusy(value) {
     busy2 = value;
@@ -31442,7 +31447,7 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
   }
   function refreshStatus(error2 = "") {
     restore2.hidden = !Object.hasOwn(overrides, skin);
-    status.textContent = error2 || (overrides[skin] ? "Custom image ready. Save settings to use it." : "Original art is selected. Hallway Off and Mobile Lite may hide it.");
+    status.textContent = error2 || (overrides[skin] ? "Custom image ready. Save settings to use it." : skin === DEFAULT_BACKGROUND ? "Default art follows the song’s collection. Hallway Off and Mobile Lite may hide it." : "Original art is selected. Hallway Off and Mobile Lite may hide it.");
   }
   async function paint() {
     dispose();
@@ -31450,6 +31455,9 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
     preview2.hidden = true;
     preview2.removeAttribute("src");
     refreshStatus();
+    const showExamples=skin === DEFAULT_BACKGROUND && !overrides[skin];
+    examples.set(showExamples);
+    if(showExamples)return;
     const next = await resolveGameplayBackground({ backgroundSkin: skin, backgroundId: overrides[skin] }, loadSkin2);
     if (token !== request3 || !select.isConnected || !dialog?.open) {
       next.revoke();
@@ -31496,7 +31504,7 @@ function mountGameplayBackgroundPanel({ el, initial, loadSkin: loadSkin2, onBusy
       void paint();
     }
   };
-  dialog?.addEventListener("close", dispose, { once: true });
+  dialog?.addEventListener("close",()=>{dispose();examples.destroy();},{once:true});
   return {
     populate(items2) {
       select.replaceChildren(
@@ -31882,7 +31890,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       deckPerspective = isPerspective();
       highway.value = deckPerspective ? previous3DHighway : previousFlatHighway;
       updateHighway();
-    }, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_APPEARANCE_PRESET.background), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
+    }, back: manager.back, draftNotes: () => selectors.notes.value, selected: () => choices, gameplayBackground: background.read, resetBackground: () => background.reset(DEFAULT_BACKGROUND), highwaySkin: () => allowedHighway(highway.value), resetHighway() {
     highway.value = DEFAULT_APPEARANCE_PRESET.highway;
     updateHighway();
     refreshSelectMenus(el("skinSelect").closest("dialog"));
@@ -33606,13 +33614,14 @@ function showSettingsModal(html, handlers) {
   optionsWindow.refresh();
   enhanceSelectMenus(settingsModal);
 }
-function liveBackgroundKey(appearance) {
-  return appearance.hallway === "off" ? "off" : JSON.stringify([appearance.backgroundSkin ?? DEFAULT_BACKGROUND,appearance.backgroundId ?? null]);
+function liveBackgroundKey(appearance, collection) {
+  return appearance.hallway === "off" ? "off" : JSON.stringify([appearance.backgroundSkin ?? DEFAULT_BACKGROUND,appearance.backgroundId ?? null,collection?.chapter??null]);
 }
 function refreshLiveGameplayBackground(g) {
   if (game !== g || g.replay || g.videoFormat || g.ended) return;
   const appearance = g.appearance;
-  const key = liveBackgroundKey(appearance);
+  const collection=collectionPlayfield(g.track,tracks);
+  const key = liveBackgroundKey(appearance,collection);
   if (g.backgroundRequest?.key === key) return;
   const request = g.backgroundRequest = {key};
   function apply(art) {
@@ -33623,8 +33632,8 @@ function refreshLiveGameplayBackground(g) {
     if (g.recordingShell && !g.recordingLook?.art) setGameplayBackground(art,g.recordingShell);
     previous?.revoke();
   }
-  if (appearance.hallway === "off" || !appearance.backgroundId && !appearance.backgroundSkin) apply(null);
-  else void resolveGameplayBackground(appearance,loadSkin).then(apply,() => apply(null));
+  if (appearance.hallway === "off" || !appearance.backgroundId && !appearance.backgroundSkin && !collection) apply(null);
+  else void resolveGameplayBackground(appearance,loadSkin,collection).then(apply,() => apply(null));
 }
 function paintPausedAppearance(g) {
   if (!g.replay) {
@@ -37341,13 +37350,15 @@ async function startStoredReplay(run, videoFormat, prepared) {
     if (!videoFormat?.offline) await audioContext();
     const entry = prepared?.entry ?? (sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id));
     if (!entry || chartFingerprint(entry.chart) !== run.fingerprint) throw Error("This replay is no longer available on this device.");
+    const song=prepared?.song ?? tracks.find(item=>item.official&&item.id===run.trackId);
+    const source=collectionPlayfield(song,tracks)?{official:true,chapter:song.chapter}:{};
     if (run.roomMode) {
       const { createGroupReplayPlayer } = await import("../beta/group/integration/group-replay.mjs?v=856");
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty, {allowMissingPeers:!videoFormat});
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
       const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=865");
-      const track = { id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
+      const track = { ...source, id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
         for (const peer of entry.group.roster) for (const frame of peer.frames ?? []) {
@@ -37356,7 +37367,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       }
       return start({track, difficulty:run.difficulty, replay:{...run, events:entry.events}, videoFormat, groupPlayback:{...playback, watchReplay:!videoFormat, mountGroupBoard, dogIds:[...dogIds]}});
     }
-    const track = { id: run.trackId, title: run.title, charts: { [run.difficulty]: entry.chart }, chartNames: { [run.difficulty]: run.difficultyLabel }, duelAudio: entry.audio, duelOpponentChart: entry.opponent?.chart };
+    const track = { ...source, id: run.trackId, title: run.title, charts: { [run.difficulty]: entry.chart }, chartNames: { [run.difficulty]: run.difficultyLabel }, duelAudio: entry.audio, duelOpponentChart: entry.opponent?.chart };
     return start({ track, difficulty: run.difficulty, replay: { ...run, events: entry.events, opponent: entry.opponent }, videoFormat });
   } catch (error2) {
     if(rendererToken)throw error2;
@@ -37651,12 +37662,14 @@ async function prepareExportReplay(run) {
   if(run.mode==="multiplayer"){
     const entry=sessionDuel?.id===run.id?sessionDuel.entry:await readDuelReplay(run.id);
     if(!entry)throw Error("This replay is no longer available on this device.");
-    return {entry};
+    const official=tracks.find(item=>item.official&&item.id===run.trackId);
+    const song=official?{id:official.id,official:true,chapter:official.chapter}:null;
+    return {entry,song};
   }
   const track=replayTrack(run);
   if(!track)throw Error("The original song or chart is not available on this device.");
-  const {id,title,charts,chartNames,duelAudio,persisted,audio,sourceFile,buffer}=track;
-  const portable={id,title,charts,chartNames,persisted,audio,duelAudio,sourceFile};
+  const {id,title,charts,chartNames,duelAudio,persisted,audio,sourceFile,buffer,chapter,official}=track;
+  const portable={id,title,charts,chartNames,persisted,audio,duelAudio,sourceFile,chapter,official};
   if(buffer && !sourceFile && !duelAudio && !persisted && !audio){
     if(buffer.duration>BACKGROUND_EXPORT_LIMIT)throw Error("Background export supports tracks up to 10 minutes.");
     portable.pcm={rate:buffer.sampleRate,channels:Array.from({length:buffer.numberOfChannels},(_,c)=>buffer.getChannelData(c).slice())};
@@ -39473,6 +39486,8 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
 function setGameplayBackground(art, root = $("game")) {
   root.toggleAttribute("data-gameplay-background", Boolean(art?.url));
   root.toggleAttribute("data-uploaded-gameplay-background", Boolean(art?.uploaded));
+  if(art?.collection)root.dataset.collectionPlayfield=art.collection;
+  else root.removeAttribute("data-collection-playfield");
   if (art?.url) root.style.setProperty("--gameplay-background", `url(${JSON.stringify(art.url)})`);
   else root.style.removeProperty("--gameplay-background");
 }
@@ -39636,8 +39651,9 @@ async function start(options2 = {}) {
     if (group && !replay && !group.spectating) Object.assign(appearance,{groupHighwayZoom:store.settings.multiplayerHighwayZoom,highwayReadAhead:true});
     if (online) appearance.highwayZoom = normalizeHighwayZoom(store.settings.multiplayerHighwayZoom, true);
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
-    if (appearance.backgroundId || appearance.backgroundSkin) {
-      backgroundArt = await resolveGameplayBackground(appearance, loadSkin);
+    const collection=collectionPlayfield(t,tracks);
+    if (appearance.backgroundId || appearance.backgroundSkin || collection) {
+      backgroundArt = await resolveGameplayBackground(appearance, loadSkin, collection);
       if (token !== loadToken) {
         backgroundArt.revoke();
         return;
@@ -39870,7 +39886,7 @@ async function start(options2 = {}) {
         if (autoVideo) {
           const captureNotes = recordingSkinPreset && appearance.direction !== "perspective" ? await fallback(recordingSkinPreset.notes) : skin;
           const captureHud2 = recordingSkinPreset ? recordingSkinPreset.hud === recordingSkinPreset.notes ? captureNotes : await fallback(recordingSkinPreset.hud) : hudSkin;
-          const art = recordingSkinPreset ? await resolveGameplayBackground({ backgroundSkin: recordingSkinPreset.background }, loadSkin) : null;
+          const art = recordingSkinPreset ? await resolveGameplayBackground({ backgroundSkin: recordingSkinPreset.background, hallway:appearance.hallway }, loadSkin, collection) : null;
           if (game !== current || !current.recordingShell || current.videoNotice) {
             art?.revoke();
             return;
