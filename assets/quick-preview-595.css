@@ -97,3 +97,18 @@ html:has(body>header:not([hidden])) {scroll-padding-block-start:var(--quick-head
  body>header #nav .quick-nav-row:last-child {display:contents;}
  body>header #nav .nav-tile img {height:clamp(10px,2.7vw,15px);}
 }
+.banner-preview-keys {
+  display:block;
+  color:var(--chrome-muted,#dbc7b4);
+  font-size:.62rem;line-height:1.2;white-space:nowrap;
+}
+#quickPreviewHost .banner-preview-keys,
+#campaignMedalDialog .medal-shop-music .banner-preview-keys {
+  margin:.04rem 0 .11rem;
+  font-size:.62rem;line-height:1.2;
+}
+[data-menu-music-room] > .banner-preview-keys {grid-column:1/-1;}
+@media (pointer:coarse) {
+  #quickPreviewHost .banner-preview-keys,
+  #campaignMedalDialog .medal-shop-music .banner-preview-keys {font-size:.59rem;}
+}

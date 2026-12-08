@@ -5727,7 +5727,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   close.onclick = () => dialog.close();
   dialog.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if(event.key!=="Escape")return;
+    if(event.key!=="Escape"){handleMenuMusicKey(event);return;}
     event.preventDefault();
     if(!event.repeat&&!submitting)dialog.close();
   });
@@ -5825,8 +5825,15 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
    </div>
   </div>
  </div>`;
+  const keysHint=document.createElement("small");
+  keysHint.className="banner-preview-keys";
+  keysHint.textContent="Space Play/Pause · ←/→ Track";
+  root.append(keysHint);
   const label2 = root.querySelector("strong"), previous = root.querySelector("[data-preview-previous]");
   const toggle = root.querySelector("[data-preview-toggle]"), next = root.querySelector("[data-preview-next]");
+  previous.setAttribute("aria-keyshortcuts","ArrowLeft");
+  toggle.setAttribute("aria-keyshortcuts","Space");
+  next.setAttribute("aria-keyshortcuts","ArrowRight");
   previous.onclick = onPrevious;
   toggle.onclick = onToggle;
   next.onclick = onNext;
@@ -33327,7 +33334,7 @@ function dockMedalShopRoomMusic(slot){
   const track=document.createElement("span"), controls=document.createElement("div"),
     button=document.createElement("button"), slider=document.createElement("input");
   track.className="medal-shop-current-track";
-  button.type="button";button.className="secondary";
+  button.type="button";button.className="secondary";button.setAttribute("aria-keyshortcuts","Space");
   slider.type="range";slider.min=volume.min;slider.max=volume.max;slider.step=volume.step;
   slider.setAttribute("aria-label","Lobby music volume");
   const sync=()=>{
@@ -33345,7 +33352,8 @@ function dockMedalShopRoomMusic(slot){
   watch.observe(title,{childList:true,subtree:true,characterData:true});
   watch.observe(toggle,{attributes:true,attributeFilter:["aria-label","data-lobby-sound"]});
   watch.observe(volume,{attributes:true,attributeFilter:["aria-valuetext"]});
-  controls.append(button,slider);local.append(track,controls);slot.append(local);sync();
+  const hint=document.createElement("small");hint.className="banner-preview-keys";hint.textContent="Space Play/Pause";
+  controls.append(button,slider);local.append(track,controls,hint);slot.append(local);sync();
   return ()=>{watch.disconnect();local.remove();};
 }
 function mountBannerPreview() {
@@ -37085,7 +37093,7 @@ function renderSelection() {
   renderPersonalBest(t, diff);
   $("play").disabled = busy || !isUnlocked(t) || !c.notes.length;
   $("play").innerHTML = !isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
-  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "SPACE to start \xB7 ESC for settings");
+  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "Play Track to start \xB7 ESC for settings");
   syncMobilePlayDock();
 }
 function replayTrack(run) {
@@ -41526,6 +41534,32 @@ gameTimeline.addEventListener("keydown", (event) => {
     pauseFromTimeline();
   }
 });
+function handleMenuMusicKey(event){
+  if(game||busy||event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
+    !["Space","ArrowLeft","ArrowRight"].includes(event.code)||
+    document.querySelector("dialog[open]:not(#campaignMedalDialog)"))return false;
+  const target=event.target;
+  if(target?.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=combobox],[role=listbox],[role=menu],[role=tablist]"))return false;
+  if(event.code==="Space"&&document.documentElement.dataset.wbInput!=="pointer"&&
+    target?.closest?.("button,a[href],summary,[role=button],[role=tab],[role=option]"))return false;
+  const room=$("multiplayerView");
+  const lobbyPlayer=tab==="multiplayer"&&room?.hasAttribute("data-group-room-active")&&!$("groupBetaRoom")?.hidden;
+  if(lobbyPlayer){
+    if(event.code!=="Space")return false;
+    const toggle=$("groupLobbyAudioMute");
+    if(!toggle||$("groupLobbyAudio")?.hidden)return false;
+    event.preventDefault();
+    if(!event.repeat)toggle.click();
+    return true;
+  }
+  if(tab==="multiplayer"||!previewTrackForBanner())return false;
+  event.preventDefault();
+  if(!event.repeat){
+    if(event.code==="Space")toggleBannerPreview();
+    else jumpBannerPreview(event.code==="ArrowLeft"?-1:1);
+  }
+  return true;
+}
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing) return;
   if (e.code === "Escape") {
@@ -41568,6 +41602,7 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (!game&&handleMenuMusicKey(e))return;
   if (e.repeat || settingsModal.open) return;
   if (!game && activeController && isBindableKey(e.code) && !e.target.closest?.("input,textarea,[contenteditable]")) setActiveController(null);
   if (game) {
@@ -41599,9 +41634,6 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
       hit(lane, e.code);
     }
-  } else if (e.code === "Space" && !modal.open && (tab === "free" || tab === "campaign") && !["BUTTON", "INPUT", "SELECT"].includes(document.activeElement?.tagName)) {
-    e.preventDefault();
-    void startSelectedTrack();
   }
 });
 window.addEventListener("keyup", (e) => {
