@@ -5351,9 +5351,14 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
    <p><b>Shop tiers:</b> Finish different tracks in any mode. Harder difficulties count toward easier tiers too.</p>
   </aside>
   <button type="button" class="secondary" data-shop-create-profile hidden>Create profile to buy</button>
-  <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Collections</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
+  <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">All</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
   <dialog class="campaign-medal-confirm" aria-labelledby="campaignMedalConfirmTitle">
-   <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" class="secondary" data-medal-cancel autofocus>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
+   <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p class="medal-purchase-name"></p>
+   <dl class="medal-purchase-totals" aria-label="Medal Points">
+    <div><dt>Your balance</dt><dd data-purchase-before></dd></div>
+    <div><dt>Price</dt><dd data-purchase-cost></dd></div>
+    <div><dt>After purchase</dt><dd data-purchase-after></dd></div>
+   </dl><div><button type="button" class="secondary" data-medal-cancel autofocus>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
   </dialog>
   <p class="campaign-medal-status-live" role="status" hidden></p>
   <div data-medal-mastery-host hidden></div>
@@ -5514,7 +5519,10 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       const reward=quote.pieces[0].reward;
       const label=collectionName?collectionName+" · "+pending.ids.length+(pending.ids.length===1?" remaining piece":" remaining pieces"):
         (reward.set?reward.set+" · ":"")+reward.name;
-      confirm.querySelector("p").textContent=`${label} costs ${quote.price} Medal Points. You’ll have ${(wallet.balance-quote.price).toLocaleString()} left.`;
+      confirm.querySelector(".medal-purchase-name").textContent=label;
+      confirm.querySelector("[data-purchase-before]").textContent=wallet.balance.toLocaleString();
+      confirm.querySelector("[data-purchase-cost]").textContent=quote.price.toLocaleString();
+      confirm.querySelector("[data-purchase-after]").textContent=(wallet.balance-quote.price).toLocaleString();
       buy.textContent="Spend "+quote.price+" points";
       buy.disabled=false;
       confirm.showModal();
@@ -5525,7 +5533,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
       return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":"");
     };
-    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="mastery-husky"?"gamine-2":"900");
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
@@ -5589,7 +5597,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
           bundle:quotePieces(rewards),allRewards:rewards,
           pieces:Object.fromEntries(products.map(r=>{
             const info=rewardDetails(r);
-            return [r.role,{name:single?r.name:name+" · "+r.name,artUrl:pieceImage(r),price:info.price,
+            return [r.role,{name:single?r.name:undefined,artUrl:pieceImage(r),price:info.price,
               owned:info.owned,eligible:info.eligible,affordable:info.affordable,
               status:info.owned?"Owned":!wallet.readable?"Choose a profile":info.ready?(info.affordable?"Available":"Not enough points"):info.requirement||"Locked"}];
           }))
