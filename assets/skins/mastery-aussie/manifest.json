@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "id": "mastery-aussie",
+  "name": "Siouda • Waveside Synth",
+  "atlas": "atlas.png",
+  "background": "playfield.webp",
+  "colors": [
+    "#ffcb8b",
+    "#75e4d7",
+    "#bcafff",
+    "#ffa1b8"
+  ],
+  "sprites": {
+    "tap-0": [
+      0,
+      0,
+      112,
+      112
+    ],
+    "tap-1": [
+      120,
+      0,
+      112,
+      112
+    ],
+    "tap-2": [
+      240,
+      0,
+      112,
+      112
+    ],
+    "tap-3": [
+      360,
+      0,
+      112,
+      112
+    ],
+    "idle-0": [
+      0,
+      116,
+      112,
+      112
+    ],
+    "idle-1": [
+      120,
+      116,
+      112,
+      112
+    ],
+    "idle-2": [
+      240,
+      116,
+      112,
+      112
+    ],
+    "idle-3": [
+      360,
+      116,
+      112,
+      112
+    ],
+    "pressed-0": [
+      0,
+      232,
+      112,
+      112
+    ],
+    "pressed-1": [
+      120,
+      232,
+      112,
+      112
+    ],
+    "pressed-2": [
+      240,
+      232,
+      112,
+      112
+    ],
+    "pressed-3": [
+      360,
+      232,
+      112,
+      112
+    ],
+    "splash-0": [
+      0,
+      348,
+      112,
+      112
+    ],
+    "splash-1": [
+      120,
+      348,
+      112,
+      112
+    ],
+    "splash-2": [
+      240,
+      348,
+      112,
+      112
+    ],
+    "splash-3": [
+      360,
+      348,
+      112,
+      112
+    ],
+    "Marvelous": [
+      0,
+      464,
+      234,
+      53
+    ],
+    "Perfect": [
+      240,
+      464,
+      234,
+      53
+    ],
+    "Great": [
+      0,
+      521,
+      234,
+      53
+    ],
+    "Good": [
+      240,
+      521,
+      234,
+      53
+    ],
+    "Bad": [
+      0,
+      578,
+      234,
+      53
+    ],
+    "Miss": [
+      240,
+      578,
+      234,
+      53
+    ],
+    "combo-label": [
+      0,
+      642,
+      150,
+      42
+    ],
+    "score-label": [
+      160,
+      642,
+      150,
+      42
+    ]
+  },
+  "noteAspect": 0.98,
+  "noteScale": 0.95,
+  "holdAtlas": "hold-atlas.png",
+  "holdSprites": {
+    "hold-head-0": [
+      0,
+      0,
+      112,
+      72
+    ],
+    "hold-head-1": [
+      120,
+      0,
+      112,
+      72
+    ],
+    "hold-head-2": [
+      240,
+      0,
+      112,
+      72
+    ],
+    "hold-head-3": [
+      360,
+      0,
+      112,
+      72
+    ],
+    "hold-body-0": [
+      0,
+      80,
+      112,
+      62
+    ],
+    "hold-body-1": [
+      120,
+      80,
+      112,
+      62
+    ],
+    "hold-body-2": [
+      240,
+      80,
+      112,
+      62
+    ],
+    "hold-body-3": [
+      360,
+      80,
+      112,
+      62
+    ],
+    "hold-tail-0": [
+      0,
+      160,
+      112,
+      72
+    ],
+    "hold-tail-1": [
+      120,
+      160,
+      112,
+      72
+    ],
+    "hold-tail-2": [
+      240,
+      160,
+      112,
+      72
+    ],
+    "hold-tail-3": [
+      360,
+      160,
+      112,
+      72
+    ]
+  },
+  "hold": {
+    "head": [
+      "hold-head-0",
+      "hold-head-1",
+      "hold-head-2",
+      "hold-head-3"
+    ],
+    "body": [
+      "hold-body-0",
+      "hold-body-1",
+      "hold-body-2",
+      "hold-body-3"
+    ],
+    "tail": [
+      "hold-tail-0",
+      "hold-tail-1",
+      "hold-tail-2",
+      "hold-tail-3"
+    ]
+  },
+  "judgments": {
+    "Marvelous": "Marvelous",
+    "Perfect": "Perfect",
+    "Great": "Great",
+    "Good": "Good",
+    "Bad": "Bad",
+    "Miss": "Miss"
+  },
+  "hud": {
+    "combo": "combo-label",
+    "score": "score-label"
+  },
+  "tap": [
+    "tap-0",
+    "tap-1",
+    "tap-2",
+    "tap-3"
+  ],
+  "idle": [
+    "idle-0",
+    "idle-1",
+    "idle-2",
+    "idle-3"
+  ],
+  "pressed": [
+    "pressed-0",
+    "pressed-1",
+    "pressed-2",
+    "pressed-3"
+  ],
+  "splash": [
+    "splash-0",
+    "splash-1",
+    "splash-2",
+    "splash-3"
+  ]
+}

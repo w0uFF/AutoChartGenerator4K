@@ -266,3 +266,24 @@ test("FFA automatically assigns a distinct room dog when two defaults match",()=
   assert.deepEqual(r.starts[0]?.roster.map(row=>row.look?.dogId),[dogs[0].id,dogs[1].id]);
   r.close();
 });
+
+test("Co-op remembers a no-Neutral draft across a host swap and guarantees the next Neutral",()=>{
+  const stores=[memory(),memory()];
+  let r=room(stores);
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));
+  r.advance(125);
+  assert.ok(r.stage().won);
+  r.resolve();
+  const saved=readCoopCheckpoint(ids.slice(0,2),stores[0]);
+  assert.equal(saved.lastDraftHadNeutral,false);
+  r.close();
+  r=room(stores,[1,0]);
+  assert.ok(r.control.resumeCoop(saved.id));
+  r.advance(250);
+  assert.ok(r.stage().won);
+  r.resolve();
+  const next=readCoopCheckpoint(ids.slice(0,2),stores[1]);
+  assert.equal(next.index,2);
+  assert.equal(next.lastDraftHadNeutral,true);
+  r.close();
+});

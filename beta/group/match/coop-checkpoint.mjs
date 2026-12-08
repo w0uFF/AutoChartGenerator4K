@@ -61,6 +61,7 @@ export function cleanCoopCheckpoint(raw) {
     order:[...raw.order],index:raw.index,attempts:raw.attempts,lastRound:raw.lastRound,
     wins:raw.wins.map(row=>({track:row.track,score:row.score,accuracy:row.accuracy})),
     eligible:[...raw.eligible],minLevels,teamChanged:raw.teamChanged,lead,perk,
+    ...(typeof raw.lastDraftHadNeutral==="boolean"?{lastDraftHadNeutral:raw.lastDraftHadNeutral}:{}),
     loadout:{kind:raw.loadout.kind,owner:raw.loadout.owner,stake:raw.loadout.stake,used:raw.loadout.used},
     choice:choice?{index:choice.index,kind:choice.kind,options:choice.options.map(row=>choice.kind==="rival"?
       {id:row.id,track:row.track,dog:row.dog,pattern:row.pattern}:{id:row.id})}:null};

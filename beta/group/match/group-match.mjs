@@ -1,5 +1,5 @@
-import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=892";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk} from "../../../runtime/rogue-intermission.mjs?v=898";
+import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=900";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,roguePerk} from "../../../runtime/rogue-intermission.mjs?v=900";
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
@@ -333,11 +333,20 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!saved)return false;
     checkpoint=structuredClone(saved);votes.clear();voteKey="";lineupKey="";
     roundSerial=Math.max(roundSerial,checkpoint.lastRound);
+    if(checkpoint.choice?.kind==="perk"&&!validPerkDraft(checkpoint.choice.options)){
+      checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
+    }
     revision++;unreadyCampaignPlayers();storeCheckpoint(false);showStrategicTrack();return true;
   }
   function resumeCoop(id){
     if(host)return installCoopResume(seat,id);
     return view?.phase==="lobby"&&clientControlsLobby()&&wire(0,"coop-resume",{id});
+  }
+  function buildCoopPerkDraft(boss){
+    const index=checkpoint.index;
+    const options=perkOffers({seed:checkpoint.seed,index,boss,previousHadNeutral:checkpoint.lastDraftHadNeutral});
+    checkpoint.lastDraftHadNeutral=options.some(card=>card.kind==="neutral");
+    return {kind:"perk",index,options};
   }
   function openStrategicChoice(){
     const c=campaignCatalog().find(row=>row.id===checkpoint?.collection);
@@ -349,7 +358,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       pool:c.procedural?c.tracks:[checkpoint.order[checkpoint.index]],trackInfo:c.trackInfo,difficulty:checkpoint.difficulty,
       dogs:dogs.map(row=>row.id),avoidDogs});
     checkpoint.choice=options.length?{kind:"rival",index:checkpoint.index,options}:
-      {kind:"perk",index:checkpoint.index,options:perkOffers({seed:checkpoint.seed,index:checkpoint.index,boss})};
+      buildCoopPerkDraft(boss);
   }
   function installCoopVote(from,index,kind,id){
     if(!strategic()||!canAct(from)||!foundersPresent()||checkpoint?.status!=="active"||checkpoint.choice?.index!==index||
@@ -375,7 +384,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(kind==="rival"){
       checkpoint.order=applyRivalOffer(checkpoint.order,index,winner)??checkpoint.order;
       checkpoint.lead=winner.dog;
-      checkpoint.choice={kind:"perk",index,options:perkOffers({seed:checkpoint.seed,index,boss:false})};
+      checkpoint.choice=buildCoopPerkDraft(false);
     }else{
       checkpoint.perk=winner.id;checkpoint.choice=null;
     }

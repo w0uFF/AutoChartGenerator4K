@@ -1,0 +1,62 @@
+.rogue-choice-tile:has(> .gear-availability) {position:relative}
+.rogue-choice-tile > .gear-availability {position:absolute;inset-block-start:.34rem;inset-inline-end:.34rem;z-index:1}
+.gear-availability {
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+  min-inline-size:1.75rem;min-block-size:1.3rem;padding:.13rem .38rem;
+  border:1px solid #b98f6c6e;border-radius:.42rem;background:#30231d;color:#ffe4ce;
+  font-size:.72rem;font-weight:750;font-variant-numeric:tabular-nums;line-height:1;
+}
+.gear-availability-free {background:#302d22;color:#e5cc98}
+.gear-availability-count {color:#ffd4aa}
+.rogue-choice-tile > .gear-availability-buy,
+#campaignMedalDialog .rogue-choice-tile > .gear-availability-buy {
+  inline-size:2rem;block-size:2rem;min-height:0;
+  padding:0;background:#39261d;color:#ffddbe;
+}
+.gear-availability-buy:not(:disabled) {cursor:pointer}
+.gear-availability-buy:not(:disabled):hover {border-color:#e6b280;background:#523723}
+.gear-availability-buy svg {inline-size:1.15rem;block-size:1.15rem}
+.gear-availability-buy:focus-visible {outline:2px solid #ffd9ae;outline-offset:2px}
+.gear-ui-sr-only {
+  position:absolute;inline-size:1px;block-size:1px;padding:0;
+  margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+.gear-quick-buy {
+  box-sizing:border-box;inline-size:min(28rem,calc(100% - 1.3rem));max-inline-size:none;max-block-size:calc(100dvh - 1.3rem);
+  margin:auto;padding:clamp(.65rem,3vw,1.15rem);overflow:auto;
+  border:1px solid var(--chrome-line-strong,#a57652);border-radius:.9rem;
+  background:var(--chrome-panel,#2f2521);color:var(--chrome-text,#fff1de);
+  box-shadow:0 .9rem 2.8rem #110a08aa;
+}
+.gear-quick-buy::backdrop {background:#150e0bab}
+.gear-quick-buy-head {display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.gear-quick-buy-title {margin:0;color:inherit;font-size:clamp(1.05rem,3.8vw,1.32rem);line-height:1.2}
+.gear-quick-buy-details,.gear-quick-buy-status {margin:.3rem 0 .58rem;color:var(--chrome-muted,#dbc7b4);font-size:.86rem;line-height:1.35}
+.gear-quick-buy-status {margin:.5rem 0 0}
+.gear-quick-buy-status:empty {display:none}
+.gear-quick-buy-dismiss,.gear-quick-buy-option {
+  box-sizing:border-box;min-block-size:44px;
+  padding:.45rem .55rem;
+  border:1px solid var(--chrome-line,#695141);border-radius:.5rem;
+  background:var(--chrome-well,#251c17);color:inherit;
+  font:inherit;letter-spacing:normal;text-transform:none;
+}
+.gear-quick-buy-dismiss {flex:none;min-inline-size:44px;font-size:1.2rem;padding:.15rem}
+.gear-quick-buy-option {display:grid;justify-items:start;gap:.18rem;text-align:start;white-space:normal}
+.gear-quick-buy-option:not(:disabled) {border-color:#c1916e;background:#493225}
+.gear-quick-buy :is(button):not([aria-disabled="true"]):not(:disabled):hover {cursor:pointer;border-color:#ffd4aa;background:#583e2c}
+.gear-quick-buy :is(button):focus-visible {outline:2px solid #ffd9ae;outline-offset:2px}
+.gear-quick-buy-option:disabled,.gear-quick-buy :is(button)[aria-disabled="true"] {opacity:.68}
+.gear-quick-buy-price {color:#ffe0ba;font-size:.81rem;font-variant-numeric:tabular-nums}
+.gear-quick-buy-quantity {font-size:.93rem;font-weight:720}
+.gear-quick-buy-unavailable {color:#e1c4ad;font-size:.73rem}
+.gear-quick-buy-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.34rem}
+@media (max-width:355px) {
+  .gear-quick-buy-price {font-size:.74rem}
+  .gear-quick-buy-option {padding-inline:.4rem}
+}
+/* Keep the basket visually small without shrinking its pointer target. */
+.rogue-choice-tile > .gear-availability-buy::after {
+  content:"";position:absolute;inset:auto;inset-block-start:50%;inset-inline-start:50%;
+  inline-size:44px;block-size:44px;transform:translate(-50%,-50%);
+}

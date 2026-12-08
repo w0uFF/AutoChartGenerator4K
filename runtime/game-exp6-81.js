@@ -1,11 +1,18 @@
-import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=892";
+import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./medal-shop-collections.mjs?v=900";
+import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=900";
+import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
+import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
+import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=900";
+import {awardCompanionMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=900";
+import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=900";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=895";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=898";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRandom} from "./rogue-intermission.mjs?v=898";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRandom} from "./rogue-intermission.mjs?v=900";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -333,7 +340,8 @@ var APPEARANCE_PRESETS = Object.freeze([
   preset("ethereal-prism", "Ethereal Prism", "graphite-foundry"),
   preset("starter-signal", "Starter Signal", "starter-signal"),
   preset("arcade-keycaps", "Arcade Keycaps", "arcade-keycaps"),
-  preset("pack-paws", "Pack Paws", "pack-paws")
+  preset("pack-paws", "Pack Paws", "pack-paws"),
+  ...SHOP_SET_CATALOG.map(set=>preset(set.id,set.name,set.id))
 ]);
 var appearanceRoles = ["notes", "hud", "highway", "background"];
 var appearancePresetSelectable = (set2, allowed) => Boolean(set2) && appearanceRoles.every((role) => allowed(set2[role], role));
@@ -352,7 +360,10 @@ function initialSkinSettings(saved, existing = false) {
 }
 const STARTER_SIGNAL_3D_NOTES = "starter-signal";
 const DEFAULT_3D_NOTES = "stadium-frets-3d";
-const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D"});
+const registeredShopPerspective = SHOP_PERSPECTIVE_NOTES.filter(row=>medalShopCollection(row.flatId));
+const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D",
+  ...Object.fromEntries(registeredShopPerspective.map(row=>[row.id,row.name]))});
+const currentShopPerspectiveNote = id => Object.hasOwn(EXTRA_3D_NOTES,id) ? shopPerspectiveNote(id) : null;
 var notesRequirePerspective = (id) => id === STARTER_SIGNAL_3D_NOTES || Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
 const is3DNotesExtra = (id) => Object.hasOwn(EXTRA_3D_NOTES, id) || Boolean(studioNote(id));
 const uses3DNotes = (id, direction) => (direction === "perspective") === notesRequirePerspective(id);
@@ -424,6 +435,11 @@ var classicNative = palette(["#101724", "#151d2b", "#303b59"], "#344052", "#3440
 var classicSkin = palette(["#0b1020", "#101427", "#242039"], null, null, "#afb9d0", { opacity: [0.66, 0.6, 0.77], railAlpha: 0.5, edgeAlpha: 0, hitAlpha: 0.5 });
 var classicProjection = palette(["#101724", "#151d2b", "#303b59"], null, "#344052", "#cbd7f3", { opacity: [0.69, 0.69, 0.86], railAlpha: 0.53, edgeAlpha: 0.78, hitAlpha: 0.63, bridge: classicBase, beam: classicBeam, accent: "#74cdc5" });
 var HIGHWAY_SKINS = Object.freeze({
+  ...Object.fromEntries(SHOP_SET_CATALOG.map(set=>[set.id,Object.freeze({
+    label:set.name,hint:set.description,
+    palette:palette(set.palette.surface,set.palette.rail,set.palette.edge,set.palette.hit,{opacity:[.88,.88,.25]}),
+    art:Object.freeze({flat:"assets/skins/"+set.id+"/highway.webp",perspective:"assets/skins/"+set.id+"/highway-perspective.webp"})
+  })])),
   [DEFAULT_HIGHWAY]: Object.freeze({ label: "Arrow Neon \xB7 Copper", hint: "Matte lanes and warm copper edges.", palette: graphite }),
   [FOUNDRY_HIGHWAY]: Object.freeze({ label: "Ethereal Prism \xB7 Foundry", hint: "Inlaid copper rails, brushed graphite channels and a recessed hit deck.", palette: foundry }),
   [CLASSIC_HIGHWAY]: Object.freeze({ label: "Classic Copper", hint: "The original WuffBeat lane surface.", palette: classicNative }),
@@ -1977,9 +1993,40 @@ function medalWallet(store2) {
 function campaignEconomyQuote(slot,kind,level,length){
   return quoteCampaignLoadout(campaignSlotEconomy(slot),kind,level,length);
 }
+const campaignGearNames=Object.freeze({"none":"Standard","second-chance":"Second Chance","high-stakes":"High Stakes"});
+function campaignGearQuote(slot,kind,level){
+  return quoteCampaignGear(campaignSlotEconomy(slot),kind,level);
+}
+async function purchaseCampaignGear(slot,kind,level,quantity){
+  if(!slot||!(store.campaignSaves?.slots??[]).includes(slot))return {ok:false,reason:"unavailable"};
+  const buy=()=>{
+    const persisted=readSavedCampaignState();
+    const savedSlot=persisted?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
+    const previous=campaignSlotEconomy(slot);
+    const next=readCampaignEconomy(savedSlot?.medalEconomy??previous);
+    const bought=buyCampaignGear(next,kind,level,quantity);
+    if(!bought.ok)return bought;
+    slot.medalEconomy=next;
+    const old=store.campaignRewards;
+    if(persisted?.campaignRewards&&old)store.campaignRewards={...old,
+      unlocked:[...new Set([...(old.unlocked??[]),...(persisted.campaignRewards.unlocked??[])])],
+      shopPurchased:[...new Set([...(old.shopPurchased??[]),...(persisted.campaignRewards.shopPurchased??[])])]};
+    if(!save()){slot.medalEconomy=previous;store.campaignRewards=old;return {ok:false,reason:"unavailable"};}
+    return bought;
+  };
+  try{return await (navigator.locks?.request?navigator.locks.request(campaignPointsLock,buy):buy());}
+  catch{return {ok:false,reason:"unavailable"};}
+}
+function chooseCampaignGearQuick(slot,kind,level,refresh,onEscape){
+  if(!slot||!campaignGearNames[kind]||kind==="none")return;
+  return openGearQuickBuy(document,{name:campaignGearNames[kind],level,quote:campaignGearQuote(slot,kind,level),
+    onBuy:quantity=>purchaseCampaignGear(slot,kind,level,quantity),onClose:refresh,onEscape});
+}
 function campaignEconomyBuy(slot,runId,kind,level,length){
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot))return {ok:false,reason:"unavailable"};
-  const before=campaignSlotEconomy(slot), next=readCampaignEconomy(before);
+  const before=campaignSlotEconomy(slot);
+  const persisted=readSavedCampaignState()?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
+  const next=readCampaignEconomy(persisted?.medalEconomy??before);
   const purchase=buyCampaignLoadout(next,runId,kind,level,length);
   if(!purchase.ok||purchase.unchanged)return purchase;
   slot.medalEconomy=next;
@@ -1991,6 +2038,20 @@ function campaignEconomyAward(slot,outcome){
   const award=awardCampaignEconomy(next,outcome);
   if(slot)slot.medalEconomy=next;
   return award;
+}
+function shopRewardReady(reward,wallet,slot,tier){
+  return reward?.masteryDog?companionMasteryAllows(slot?.companionMastery,reward.masteryDog,reward.role):campaignTierAllows(wallet,tier);
+}
+function creditCompanionMastery(slot,g,stats,mode="campaign"){
+  if(!slot||!(store.campaignSaves?.slots??[]).includes(slot)||!g?.track?.official||!stats||
+      g.replay||g.editorPreview||g.studioReturn||g.group?.spectating)return null;
+  const dog=g.runStageCompanion?.id;
+  const progress=awardCompanionMastery(slot.companionMastery,{companionId:dog,
+    trackId:g.track.id,goals:earnedCampaignObjectives(g.chart,stats),mode,human:true});
+  if(!progress.earned)return null;
+  slot.companionMastery=progress.state;
+  const name=STAGE_DOGS.find(([id])=>id===dog)?.[1]??"Companion";
+  return name+": +"+progress.earned+" mastery"+(progress.opened.length?" · New cosmetic available to buy":"");
 }
 async function spendCampaignMedals(id,{store:store2,readStore}={}){
   if(!Object.hasOwn(CAMPAIGN_COSMETICS,id))return {ok:false,reason:"unknown"};
@@ -2004,7 +2065,8 @@ async function spendCampaignMedals(id,{store:store2,readStore}={}){
     const old=store2.campaignRewards;
     const unlocked=[...new Set([...(old?.unlocked??[]),...(persisted?.campaignRewards?.unlocked??[])])];
     if(unlocked.includes(id)||readLegacyMedalPurchases(store2).includes(id))return {ok:false,reason:"owned"};
-    if(!campaignTierAllows(wallet,tier))return {ok:false,reason:"tier"};
+    const reward=rewardsById.get(id);
+    if(!shopRewardReady(reward,wallet,persistedSlot??slot,tier))return {ok:false,reason:reward?.masteryDog?"mastery":"tier"};
     if(wallet.earned-wallet.spent<cost)return {ok:false,reason:"balance"};
     wallet.spent+=cost;
     slot.medalEconomy=wallet;
@@ -2181,7 +2243,10 @@ var CAMPAIGN_REWARDS = Object.freeze([
     [CLASSIC_CHAPTER, "starter-signal", "Starter Signal", [["highway", 1], ["notes", 2], ["background", 3], ["hud", 3, true]]],
     [EMPIRE_CHAPTER, "arcade-keycaps", "Arcade Keycaps", [["hud", 1], ["highway", 4], ["notes", 8], ["background", EMPIRE_TRACK_IDS.length]]],
     [DOG_CHAPTER, "pack-paws", "Pack Paws", [["notes", 1], ["background", 3], ["hud", 5], ["highway", DOG_TRACK_IDS.length]]]
-  ].flatMap(([chapter, id, set2, milestones]) => milestones.map(([role, target, medal]) => piece(id, set2, chapter, role, target, medal)))
+  ].flatMap(([chapter, id, set2, milestones]) => milestones.map(([role, target, medal]) => piece(id, set2, chapter, role, target, medal))),
+  ...SHOP_SET_CATALOG.flatMap(set=>Object.keys(set.costs).map(role=>Object.freeze({
+    id:set.id+"-"+role,assetId:set.id,set:set.name,name:labels[role],role,kind:labels[role],shopOnly:true,scope:set.name,masteryDog:set.dogId??null
+  })))
 ]);
 var goalIds = new Set(["precision","combo","holds","clean"]);
 var rewardsById = new Map(CAMPAIGN_REWARDS.map((reward) => [reward.id, reward]));
@@ -2238,7 +2303,7 @@ function updateCampaignRewards(store2, tracks2) {
   if(legacy){
     // Honor the previous automatic unlock rules once; repeatable runs now fund the shop instead.
     for(const reward of CAMPAIGN_REWARDS)
-      if((reward.objective==="clears"?chapterClears2[reward.chapter]:medalCount(medals,reward.chapter))>=reward.target&&
+      if(!reward.shopOnly&&(reward.objective==="clears"?chapterClears2[reward.chapter]:medalCount(medals,reward.chapter))>=reward.target&&
         (!reward.medal||medalCount(medals,reward.chapter)>0))unlocks.add(reward.id);
     const receiver=activeCampaignSave(store2)??slots4[0];
     const residual=Math.max(0,medals.length-legacyPurchases.reduce((sum,id)=>sum+LEGACY_MEDAL_COST[id],0))*10;
@@ -2262,6 +2327,8 @@ function updateCampaignRewards(store2, tracks2) {
   }) };
 }
 function campaignSkinSelectable(store2, id, role) {
+  const paired=currentShopPerspectiveNote(id);
+  if(paired)return role==="notes"&&campaignSkinSelectable(store2,paired.flatId,"notes");
   if (is3DNotesExtra(id)) return role === "notes";
   if (id === STARTER_SIGNAL_3D_NOTES && role === "notes" && store2.settings?.direction === "perspective") return true;
   const unlocked = Array.isArray(store2.campaignRewards?.unlocked) ? store2.campaignRewards.unlocked : [];
@@ -3742,7 +3809,7 @@ var image = (url2) => new Promise((resolve, reject) => {
 var registryPromise;
 var cache2 = /* @__PURE__ */ new Map([["original", Promise.resolve(ORIGINAL)]]);
 function listSkins() {
-  return (registryPromise ??= json(new URL("registry.json?v=673", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
+  return (registryPromise ??= json(new URL("registry.json?v=900", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
     registryPromise = null;
     throw e;
   })).then(items => [...items,...studioSkinEntries()]);
@@ -3753,6 +3820,8 @@ function loadSkin(id) {
   if (id?.startsWith("osu-") || id?.startsWith("wb-")) return loadManiaSkin(id);
   if (cache2.has(id)) return cache2.get(id);
   const p = (async () => {
+    const themed=currentShopPerspectiveNote(id);
+    if(themed)return {...await loadSkin(STARTER_SIGNAL_3D_NOTES),id,name:themed.name,colors:themed.colors,extruded:themed.model};
     if (is3DNotesExtra(id)) return { ...await loadSkin(STARTER_SIGNAL_3D_NOTES), id, name: EXTRA_3D_NOTES[id] };
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
@@ -4802,7 +4871,7 @@ function withoutCampaignScores(map) {
 }
 function hardResetCampaign(store2, persist) {
   const previous = store2.campaignSaves ?? { slots: [], activeId: null, nextId: 1 };
-  const slots4 = list(previous.slots).map(({medalEconomy,...slot}) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
+  const slots4 = list(previous.slots).map(({medalEconomy,companionMastery,...slot}) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
   const activeId = slots4.some((slot) => slot.id === previous.activeId) ? previous.activeId : null;
   const patch = {
     campaignRewardEpoch: globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36),
@@ -5193,24 +5262,27 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   host.innerHTML = '<button type="button" class="primary campaign-rewards-trigger" aria-haspopup="dialog" aria-controls="campaignMedalDialog">Medal Shop <span aria-hidden="true">\u2192</span></button>';
   const trigger = host.firstElementChild, dialog = doc.createElement("dialog");
   dialog.id = "campaignMedalDialog";
+  dialog.setAttribute("data-storefront","");
   dialog.setAttribute("aria-labelledby", "campaignMedalTitle");
   dialog.innerHTML = `
  <header class="campaign-medal-head">
-  <div><h2 id="campaignMedalTitle">Medal Shop</h2><p>Spend points earned in Campaign. Clear higher difficulties to open more skins.</p></div>
-  <button type="button" class="medal-close" aria-label="Close Medal Shop" autofocus>\xD7</button>
+  <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" autofocus><span aria-hidden="true">←</span> Back</button>
+  <div><h2 id="campaignMedalTitle">Medal Shop</h2><p>Skins and gear earned by playing Campaign. No real-money purchases.</p></div>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
-   <div><small>Available points</small><strong data-medal-balance></strong></div>
+   <div><small>Medal Points</small><strong data-medal-balance></strong></div>
    <div><small>Highest clear</small><strong data-medal-tier></strong></div>
    <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
   <p class="campaign-medal-scope">Win duels for points. Objectives award one medal and points the first time you achieve them, even on a loss.</p>
-  <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Skins</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
+  <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Collections</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
   <section class="campaign-medal-confirm" hidden aria-labelledby="campaignMedalConfirmTitle">
    <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" data-medal-cancel>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
   </section>
   <p class="campaign-medal-status-live" role="status" hidden></p>
+  <div data-medal-mastery-host hidden></div>
+  <div data-medal-set-preview hidden></div>
   <div class="campaign-reward-groups" id="campaignShopSkins" aria-label="Cosmetic rewards"></div>
   <section id="campaignShopGear" class="campaign-shop-gear" aria-label="Run Gear" hidden></section>
   <details class="campaign-medal-achievements"><summary>Earned medals</summary><ul aria-label="Earned medals by track"></ul></details>
@@ -5219,20 +5291,43 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const find = (selector) => dialog.querySelector(selector);
   const close = find(".medal-close"), list2 = find(".campaign-reward-groups"), confirm = find(".campaign-medal-confirm");
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
-  const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),gear=find("#campaignShopGear");
-  let pending = null, submitting = false, showingGear=false;
-  function showGear(value){
+  const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),masteryTab=find("[data-shop-mastery]"),gear=find("#campaignShopGear");
+  const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
+  let pending=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
+  let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
+  const browseState={skins:{},mastery:{}};
+  const syncSections=()=>{
+    list2.hidden=shopMode==="gear"||Boolean(detail);
+    masteryHost.hidden=shopMode!=="mastery"||Boolean(detail);
+    gear.hidden=shopMode!=="gear";
+    previewHost.hidden=!detail;
+    skinsTab.setAttribute("aria-pressed",String(shopMode==="skins"));
+    masteryTab.setAttribute("aria-pressed",String(shopMode==="mastery"));
+    gearTab.setAttribute("aria-pressed",String(shopMode==="gear"));
+  };
+  function closeDetails(focus=false){
+    const id=detail?.id;
+    detail=null;
+    setPreview?.destroy();setPreview=null;
+    previewHost.replaceChildren();
+    syncSections();
+    if(focus){
+      content.scrollTop=previousListScroll;
+      catalog?.focus(id);
+    }
+  }
+  function showSection(value){
     if(submitting)return;
     if(pending)cancelPurchase();
-    showingGear=value;
-    skinsTab.setAttribute("aria-pressed",String(!value));
-    gearTab.setAttribute("aria-pressed",String(value));
-    list2.hidden=value;
-    gear.hidden=!value;
+    closeDetails();
+    shopMode=value;
+    syncSections();
     message2();
+    render();
   }
-  skinsTab.onclick=()=>showGear(false);
-  gearTab.onclick=()=>showGear(true);
+  skinsTab.onclick=()=>showSection("skins");
+  masteryTab.onclick=()=>showSection("mastery");
+  gearTab.onclick=()=>showSection("gear");
   function message2(value = "") {
     status.hidden = !value;
     status.textContent = value;
@@ -5245,20 +5340,29 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
     const length=route==="all"?Math.max(4,tracks.filter(track=>track.official).length):route?Number(route)+1:6;
     const gearIntro=doc.createElement("p");
-    gearIntro.textContent="Choose up to one item in Campaign before you launch. It only applies to that run and is paid for at launch.";
+    gearIntro.textContent="Gear is optional. Buy it with earned Medal Points, then equip up to one item before a run.";
+    const gearLevel=doc.createElement("small");gearLevel.className="medal-store-gear-level";gearLevel.textContent=title(level)+" gear · usable at this difficulty or below.";
     const gearCards=doc.createElement("div");gearCards.className="campaign-shop-gear-cards";
     const descriptions=[
+      ["none","Standard","A defeat ends the run."],
       ["second-chance","Second Chance","Retake the first lost duel once, including the finale. Timing and scores stay the same."],
       ["high-stakes","High Stakes","Tougher rivals for this run. Win the finale for the listed payout, or lose your entry cost."]
     ];
     for(const [kind,name,description] of descriptions){
-      const quote=campaignEconomyQuote(slot,kind,level,length);
+      const quote=campaignEconomyQuote(slot,kind,level,length), stock=campaignGearQuote(slot,kind,level);
       const card=doc.createElement("article"), head=doc.createElement("h3"), detail=doc.createElement("p"), price=doc.createElement("strong");
       card.dataset.perk=kind;
-      card.className="campaign-shop-gear-card";
+      card.className="campaign-shop-gear-card rogue-choice-tile";
       head.textContent=name;detail.textContent=description;
-      price.textContent=quote?quote.cost+" points"+(quote.payout?" · "+quote.payout+" on a finale win":""):"Choose a difficulty";
-      card.append(head,detail,price);gearCards.append(card);
+      price.textContent=kind==="none"?"":quote?quote.cost+" points each"+(quote.payout?" · "+quote.payout+" on a finale win":""):"Choose a difficulty";
+      const open=()=>chooseCampaignGearQuick(slot,kind,level,()=>{if(dialog.open)render();},()=>dialog.close());
+      const tag=gearAvailability(doc,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name,owned:stock?.owned??0,onBuy:slot?open:null});
+      card.append(head,detail,price,...tag?[tag]:[]);
+      if(kind!=="none"&&stock?.owned>0){
+        const more=doc.createElement("button");more.type="button";more.className="secondary";more.textContent="Buy more";
+        more.onclick=open;card.append(more);
+      }
+      gearCards.append(card);
     }
     const action=doc.createElement("button");
     action.type="button";action.className="secondary";action.textContent="Back to run setup";
@@ -5269,7 +5373,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
         card?.focus();
       });
     };
-    gear.replaceChildren(gearIntro,gearCards,action);
+    gear.replaceChildren(gearIntro,gearLevel,gearCards,action);
     const achievementList = find(".campaign-medal-achievements ul");
     const groups = /* @__PURE__ */ new Map();
     const names = { precision: "Precision", combo: "Flow", holds: "Long-note control", clean:"Clean hits" };
@@ -5298,15 +5402,16 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       if (!groupsBySet.has(title2)) groupsBySet.set(title2, []);
       groupsBySet.get(title2).push(reward);
     }
-    const previousOpen = new Set([...list2.querySelectorAll("details[open]")].map((x) => x.dataset.rewardGroup));
-    const firstRender = !list2.childElementCount;
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
       const purchased=wallet.purchased.includes(reward.id), owned=campaignSkinSelectable(store2,reward.assetId??reward.id,reward.role);
-      const [cost,tier]=CAMPAIGN_COSMETICS[reward.id]??[null,null], tierReady=campaignTierAllows(wallet,tier);
-      const requirement=tier?"Finish a run in "+title(tier)+(tier==="expert"?"":" or higher")+" (boss included).":"";
+      const [cost,tier]=CAMPAIGN_COSMETICS[reward.id]??[null,null], tierReady=shopRewardReady(reward,wallet,slot,tier);
+      const mastery=reward.masteryDog?companionMasteryStatus(slot?.companionMastery,reward.masteryDog):null;
+      const goal=mastery?.tiers.find(t=>t.role===reward.role);
+      const requirement=goal?"Mastery "+mastery.points+" / "+goal.points+" · Complete objectives with "+(STAGE_DOGS.find(([id])=>id===reward.masteryDog)?.[1]??"this companion")+".":tier?"Finish a run in "+title(tier)+(tier==="expert"?"":" or higher")+" (boss included).":"";
       item.dataset.reward = reward.id;
+      item.dataset.rewardRole=reward.role;
       item.dataset.unlocked = String(owned);
       preview2.className = "reward-preview";
       preview2.src = `assets/skins/${reward.assetId ?? reward.id}/${reward.set ? "reward-" + reward.role + ".webp" : "reward-preview.webp"}`;
@@ -5314,9 +5419,11 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       preview2.width = 288;
       preview2.height = 140;
       preview2.decoding = "async";
+      preview2.loading = "lazy";
       info.className = "reward-info";
       heading.textContent = reward.name;
-      kind.textContent=reward.kind+(tier?" · "+title(tier):"");
+      const compat=reward.assetId&&medalShopCollection(reward.assetId)&&["notes","highway"].includes(reward.role)?" · 2D and Perspective":"";
+      kind.textContent=reward.kind+(tier?" · "+title(tier):"")+compat;
       badge.className = "reward-state";
       badge.textContent=purchased?"Purchased":owned?"Owned":tierReady?"Available":"Locked";
       summary.className="reward-requirement";
@@ -5342,24 +5449,103 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       item.append(preview2, info, badge);
       return item;
     };
-    const setOrder = [...groupsBySet].sort(([a], [b]) => Number(a === "Singles") - Number(b === "Singles"));
-    list2.replaceChildren(...setOrder.map(([title2, rewards]) => {
-      const group = doc.createElement("details"), heading = doc.createElement("summary"), items2 = doc.createElement("ul");
-      group.dataset.rewardGroup = title2;
-      group.open = firstRender ? Boolean(rewards[0].chapter === activeChapter2()||title2==="Starter Signal") : previousOpen.has(title2);
-      heading.textContent = title2 + " \xB7 " + rewards.filter((reward) => reward.unlocked || wallet.purchased.includes(reward.id)).length + " / " + rewards.length;
-      items2.className = "campaign-medal-list";
-      items2.setAttribute("aria-label", title2);
-      items2.append(...rewards.map(renderReward));
-      group.append(heading, items2);
-      return group;
-    }));
+    const groupsForShop=[...groupsBySet].flatMap(([name,rewards])=>{
+      if(name==="Singles")return rewards.map(reward=>({name:reward.name,rewards:[reward],single:true}));
+      return [{name,rewards,single:false}];
+    }).sort((a,b)=>Number(Boolean(medalShopCollection(b.rewards[0].assetId)))-
+      Number(Boolean(medalShopCollection(a.rewards[0].assetId))));
+    const pieceImage=reward=>"assets/skins/"+(reward.assetId??reward.id)+"/"+(reward.set?"reward-"+reward.role+".webp":"reward-preview.webp");
+    const roleSupports=(reward,mode)=>reward.role!=="notes"||
+      Boolean(reward.assetId&&medalShopCollection(reward.assetId))||
+      (reward.assetId==="starter-signal"?mode==="perspective":mode==="flat");
+    const collectionRows=[];
+    const selected=selectedMastery??stageDogId(campaignDogId(slot));
+    for (const {name,rewards,single} of groupsForShop){
+      const id=rewards[0].assetId??rewards[0].id, set=medalShopCollection(id);
+      if(shopMode==="mastery"?set?.dogId!==selected:Boolean(set?.dogId))continue;
+      for(const mode of ["flat","perspective"]){
+        const products=rewards.filter(reward=>roleSupports(reward,mode));
+        if(!products.length)continue;
+        const owned=products.filter(r=>campaignSkinSelectable(store2,r.assetId??r.id,r.role)).length;
+        const ready=products.some(reward=>shopRewardReady(reward,wallet,slot,CAMPAIGN_COSMETICS[reward.id]?.[1]));
+        const rowId=id+"-"+mode;
+        const status=owned===products.length?"Owned":ready?"Ready to unlock":set?.dogId?"Companion mastery":"Campaign unlock required";
+        const baseArt=set?"assets/skins/"+set.id+"/showroom-"+mode+".webp?v=900":pieceImage(products.find(r=>r.role==="highway")??products[0]);
+        collectionRows.push({id:rowId,name,set,products,owned,mode,single,
+          kind:single?"single":"collection",genre:set?.genre,tier:set?.tier?title(set.tier):undefined,status,
+          total:products.length,artUrl:baseArt,description:set?.description,
+          modes:[mode],roles:[...new Set(products.map(r=>r.role))],
+          pieceArt:Object.fromEntries(products.map(r=>[r.role,pieceImage(r)]))
+        });
+      }
+    }
+    const renderDetails=(row,view,{focus=false,preserveScroll=false}={})=>{
+      const currentScroll=content.scrollTop;
+      setPreview?.destroy();setPreview=null;
+      detail={id:row.id,view};
+      previewHost.replaceChildren();
+      syncSections();
+      const parts=doc.createElement("section"), items=doc.createElement("ul"), heading=doc.createElement("h3");
+      parts.className="medal-store-parts";items.className="campaign-medal-list";
+      heading.textContent=row.single?"Cosmetic":"Pieces in this collection";
+      parts.append(heading,items);
+      items.append(...row.products.map(renderReward));
+      if(row.set){
+        const set=row.set;
+        const art="assets/skins/"+set.id+"/showroom-";
+        setPreview=mountMedalShopPreview(previewHost,{name:set.name,flatUrl:art+"flat.webp?v=900",
+          perspectiveUrl:art+"perspective.webp?v=900",
+          description:set.description,tier:set.tier,owned:row.owned,total:row.total,initialMode:view.mode,
+          onBack:()=>closeDetails(true)});
+      }else{
+        const header=doc.createElement("div"),title2=doc.createElement("h2"),back=doc.createElement("button");
+        header.className="medal-store-detail-top";back.type="button";back.className="secondary medal-shop-back";
+        back.textContent="← Collections";back.onclick=()=>closeDetails(true);
+        title2.textContent=row.name;header.append(back,title2);previewHost.append(header);
+        if(focus)back.focus({preventScroll:true});
+      }
+      previewHost.append(parts);
+      if(preserveScroll)content.scrollTop=currentScroll;
+      else if(view.role){
+        const target=parts.querySelector('[data-reward-role="'+view.role+'"]');
+        target?.scrollIntoView?.({block:"nearest"});
+        target?.setAttribute("tabindex","-1");target?.focus({preventScroll:true});
+      }else{
+        content.scrollTop=0;
+        if(focus)setPreview?.focus();
+      }
+    };
+    if(shopMode==="mastery"){
+      if(!masteryPicker)masteryPicker=mountMedalShopMastery(masteryHost,{
+        dogs:STAGE_DOGS.map(([id,name])=>({id,name})),selected,status:companionMasteryStatus(slot?.companionMastery,selected),
+        onSelect:id=>{selectedMastery=id;closeDetails();render();}
+      });
+      else masteryPicker.update({selected,status:companionMasteryStatus(slot?.companionMastery,selected)});
+    }
+    catalog?.destroy();
+    const search=browseState[shopMode]??{};
+    catalog=mountMedalShopCatalog(list2,{products:collectionRows,initialMode:search.mode,initialRole:search.role,initialQuery:search.query,
+      onChange:view=>{browseState[shopMode]=view;},
+      onOpen:(id,_opener,view)=>{
+        if(submitting)return;
+        if(pending)cancelPurchase();
+        const row=collectionRows.find(x=>x.id===id);
+        if(!row)return;
+        previousListScroll=content.scrollTop;
+        renderDetails(row,view,{focus:true});
+      }});
+    if(detail){
+      const row=collectionRows.find(x=>x.id===detail.id);
+      if(row)renderDetails(row,detail.view,{preserveScroll:true});
+      else closeDetails();
+    }
+    syncSections();
   }
   function cancelPurchase() {
     const id = pending;
     pending = null;
     confirm.hidden = true;
-    (list2.querySelector(`[data-medal-reward="${id}"]:not(:disabled)`) ?? close).focus({ preventScroll: true });
+    (dialog.querySelector(`[data-medal-reward="${id}"]:not(:disabled)`) ?? close).focus({ preventScroll: true });
   }
   cancel.onclick = () => {
     if (!submitting) cancelPurchase();
@@ -5379,31 +5565,32 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       owned: "This cosmetic is already unlocked. No points were spent.",
       balance: "Not enough points are available. No points were spent.",
       tier:"Finish the required Campaign difficulty before buying. No points were spent.",
+      mastery:"Reach the required companion mastery first. No points were spent.",
       unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
   };
   trigger.onclick = () => {
     message2();
-    list2.replaceChildren();
-    showGear(false);
-    render();
+    selectedMastery=null;
+    showSection("skins");
     if (!dialog.open) dialog.showModal();
     content.scrollTop = 0;
     close.focus({ preventScroll: true });
     if (!medalWallet(store2).readable) message2("Choose a Campaign profile to earn and spend medal points.");
   };
   close.onclick = () => dialog.close();
-  dialog.addEventListener("keydown", (event) => event.stopPropagation());
-  dialog.addEventListener("cancel", (event) => {
-    if (pending && !submitting) {
-      event.preventDefault();
-      cancelPurchase();
-    }
+  dialog.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if(event.key!=="Escape")return;
+    event.preventDefault();
+    if(!event.repeat&&!submitting)dialog.close();
   });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if(!submitting)dialog.close();
   });
   dialog.addEventListener("close", () => {
+    closeDetails();
     pending = null;
     confirm.hidden = true;
     if (!host.hidden) trigger.focus({ preventScroll: true });
@@ -25195,7 +25382,7 @@ function parseScore(score) {
   return clean4;
 }
 function parseProfile(profile) {
-  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike", "medalEconomy"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion)) throw invalid("profile");
+  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike", "medalEconomy", "companionMastery"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion)) throw invalid("profile");
   return {
     id: profile.id,
     nickname: profile.nickname,
@@ -25209,7 +25396,8 @@ function parseProfile(profile) {
     ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {},
     ...profile.companion ? { companion: stageDogChoice(profile.companion) } : {},
     ...Object.hasOwn(profile,"roguelike") ? {roguelike:readRogueProgress(profile.roguelike,{strict:true})} : {},
-    ...Object.hasOwn(profile,"medalEconomy") ? {medalEconomy:readCampaignEconomy(profile.medalEconomy,{strict:true})} : {}
+    ...Object.hasOwn(profile,"medalEconomy") ? {medalEconomy:readCampaignEconomy(profile.medalEconomy,{strict:true})} : {},
+    ...Object.hasOwn(profile,"companionMastery") ? {companionMastery:readCompanionMastery(profile.companionMastery,{strict:true})} : {}
   };
 }
 function distinctLedger(raw) {
@@ -25223,7 +25411,7 @@ function distinctLedger(raw) {
 var validMedal = (item) => Array.isArray(item) && item.length === 3 && matches(ID, item[0]) && matches(GOAL, item[1]) && matches(ID, item[2]);
 function parseRewards(raw) {
   if (!keys2(raw, ["medals", "unlocked"]) || !Array.isArray(raw.medals) || raw.medals.length > MAX_STAGES * 4 || !raw.medals.every(validMedal)) throw invalid("reward ledger");
-  return { medals: distinctLedger(raw.medals), unlocked: values(raw.unlocked, 64, (x) => matches(ID, x), "reward ID") };
+  return { medals: distinctLedger(raw.medals), unlocked: values(raw.unlocked, 128, (x) => matches(ID, x), "reward ID") };
 }
 function fromStoredRewards(raw) {
   const medals = Array.isArray(raw?.medals) ? raw.medals.filter(validMedal) : [];
@@ -25246,12 +25434,13 @@ function fromStoredProfile(slot) {
     ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {},
     ...validCampaignCompanionChoice(slot.companion) ? { companion: stageDogChoice(slot.companion) } : {},
     ...slot.roguelike ? {roguelike:readRogueProgress(slot.roguelike)} : {},
-    ...slot.medalEconomy ? {medalEconomy:readCampaignEconomy(slot.medalEconomy)} : {}
+    ...slot.medalEconomy ? {medalEconomy:readCampaignEconomy(slot.medalEconomy)} : {},
+    ...slot.companionMastery ? {companionMastery:readCompanionMastery(slot.companionMastery)} : {}
   });
 }
 function validate(raw) {
   if (!record(raw) || raw.format !== CAMPAIGN_BACKUP_FORMAT) throw Error("Choose a WuffBeat campaign backup JSON file. No changes were made.");
-  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4) throw Error("This campaign backup version is not supported. No changes were made.");
+  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5) throw Error("This campaign backup version is not supported. No changes were made.");
   if (!keys2(raw, ["format", "version", "exportedAt", "profiles", "rewards"]) || !textDate(raw.exportedAt) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_CAMPAIGN_SAVES) throw invalid("backup structure");
   const profiles = raw.profiles.map(parseProfile);
   if (unique(profiles.map((profile) => profile.id)).length !== profiles.length) throw invalid("duplicate profile ID");
@@ -25280,7 +25469,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
+    version: store2.campaignSaves?.slots?.some(slot=>slot.companionMastery)||rewards.unlocked.length>64 ? 5 : store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -25784,7 +25973,7 @@ function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style
   }
 }
 function drawExtrudedNote(painter,f,u,p,lane,role,alpha,pressed,model) {
-  const [shell,flank,satin,light,ink] = finishes[lane];
+  const [shell,flank,satin,light,ink] = model.finishes?.[lane]??finishes[lane];
   const receptor=role==="receptor", halo=role==="splash", dark=receptor&&!pressed;
   const scale=(role==="tail"?.55:halo?1.12:1), width=.22*model.width/100*scale*(f.noteWidthScale ?? 1);
   const depth=.065*model.depth/100*scale/Math.sqrt(f.depthScale(p));
@@ -25805,6 +25994,11 @@ function drawExtrudedNote(painter,f,u,p,lane,role,alpha,pressed,model) {
   for(const tri of model.triangles) {
     const [a,b,c]=tri.map(i=>top[i]);
     painter.poly([a,b,c,c],dark?"#242a3a":satin,alpha);
+  }
+  if(model.inlays){
+    const pigment={shell,flank,satin,light,ink};
+    for(const {color,points} of model.inlays) painter.poly(points.map(([x,y])=>project(x,y,z+.0015)),dark?flank:pigment[color],alpha);
+    return;
   }
   const pos=(x,y)=>model.triangles.some(t=>{
     const [a,b,c]=t.map(i=>model.outline[i]), pt=[x/.89,y/.89];
@@ -27477,7 +27671,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, startupMusic: false, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -27504,6 +27698,7 @@ s.stageDogPosition = normalizeStageDogPosition(s.stageDogPosition);
 s.stageDogSize = normalizeStageDogSize(s.stageDogSize);
 s.soloHealthEnabled = s.soloHealthEnabled !== false;
 if (typeof s.previewAutoplay !== "boolean") s.previewAutoplay = DEFAULT_SETTINGS.previewAutoplay;
+s.startupMusic=s.startupMusic===true;
 s.autoRecordRuns = s.autoRecordRuns === true;
 s.autoRecordSkin = s.autoRecordSkin === "default" ? "default" : "player";
 s.showFPS = s.showFPS === true;
@@ -31287,7 +31482,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     if (!connected()) return;
     manager.populate(local);
     for (const role of ["notes", "hud"]) {
-      const items2 = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)].filter((item) => role === "notes" && notesRequirePerspective(item.id) || !item.procedural && skinAllowed(item.id, role));
+      const items2 = [...base2, ...local.filter((item) => role === "notes" || item.hasHud)].filter((item) => role === "notes" && notesRequirePerspective(item.id) && skinAllowed(item.id,role) || !item.procedural && skinAllowed(item.id, role));
       const select = selectors[role];
       select.replaceChildren(...items2.map((item) => new Option(item.native ? "Minimal (legacy)" : item.name + (role === "notes" && notesRequirePerspective(item.id) ? " (Highway Perspective Only)" : "") + (item.local ? " \xB7 local" : ""), item.id)));
       select.value = items2.some((item) => item.id === next[role]) ? next[role] : "arrow-neon";
@@ -31343,7 +31538,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
       return;
     }
     syncPreset();
-    const desiredNotes = isPerspective() && !notesRequirePerspective(set2.notes) ? previous3D : set2.notes;
+    const desiredNotes = isPerspective() && !notesRequirePerspective(set2.notes) ? shopPerspectiveNoteForFlat(set2.notes)?.id??previous3D : set2.notes;
     applyNoteChoice(desiredNotes, () => {
       selectors.notes.value = desiredNotes;
       selectors.hud.value = set2.hud;
@@ -31474,6 +31669,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <div class="settings-group">
        <label class="settingrow"><span class="settings-label">Game volume<small>Music during a run.</small></span><span class="volume-control"><input id="optVolume" type="range" min="0" max="1" step=".01"><output for="optVolume"></output></span></label>
        <label class="settingrow"><span class="settings-label">Preview volume<small>Music in the song browser.</small></span><span class="volume-control"><input id="optPreviewVolume" type="range" min="0" max="1" step=".01"><output for="optPreviewVolume"></output></span></label>
+       <label class="settingrow"><span class="settings-label">Play menu music at startup<small>Dog Force is selected when WuffBeat opens. Keep this off to start music yourself.</small></span><input id="optStartupMusic" type="checkbox" class="settings-switch"></label>
       </div>
       ${soundMixSettingsMarkup}
      `)}
@@ -31643,6 +31839,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     };
     const setAudio = (p) => {
       setFields(p, ["optVolume", "optPreviewVolume"]);
+      el("optStartupMusic").checked=p.startupMusic===true;
       const d = normalizeSoundFx(p.soundFx);
       soundOptions.set({ ...soundOptions.read(), uiVolume: d.uiVolume, gameVolume: d.gameVolume });
       for (const id of ["optVolume", "optPreviewVolume"]) el(id).nextElementSibling.value = Math.round(Number(el(id).value) * 100) + "%";
@@ -31770,6 +31967,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           beatGuides: el("optBeatGuides").checked,
           ...dogStudio.read(),
           previewAutoplay: el("optAutoplay").checked,
+          startupMusic: el("optStartupMusic").checked,
           countdown: countdownLength(Number(el("optCountdown").value)),
           countdownVoice: countdownVoice(el("optCountdownVoice").value),
           hallway: el("optHallway").value,
@@ -31871,7 +32069,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       perspectiveDeck.value = highway;
       const id = skin?.id ?? el("skinSelect").value;
-      const available=[{id:STARTER_SIGNAL_3D_NOTES,name:"Starter Signal"},...Object.entries(EXTRA_3D_NOTES).map(([id,name])=>({id,name})),...studioSkinEntries()];
+      const available=[{id:STARTER_SIGNAL_3D_NOTES,name:"Starter Signal"},...Object.entries(EXTRA_3D_NOTES).map(([id,name])=>({id,name})),...studioSkinEntries()].filter(row=>skinAllowed(row.id,"notes"));
       const stamp=JSON.stringify(available);
       if (perspectiveNotes.dataset.entries!==stamp) {
         perspectiveNotes.replaceChildren(...available.map(o=>new Option(o.name,o.id)));
@@ -32738,7 +32936,7 @@ function perspectiveHighway(store2, wanted = store2.settings.perspectiveHighwayS
   return typeof wanted === "string" && Object.hasOwn(HIGHWAY_SKINS, wanted) && campaignSkinSelectable(store2, wanted, "highway") ? wanted : DEFAULT_PERSPECTIVE_HIGHWAY;
 }
 function compatibleNotes(id, direction) {
-  if (direction === "perspective") return notesRequirePerspective(id) ? id : DEFAULT_3D_NOTES;
+  if (direction === "perspective") return notesRequirePerspective(id) && campaignSkinSelectable(store,id,"notes") ? id : DEFAULT_3D_NOTES;
   if (!notesRequirePerspective(id) && campaignSkinSelectable(store, id, "notes")) return id;
   return !notesRequirePerspective(store.settings.flatNoteSkin) && campaignSkinSelectable(store, store.settings.flatNoteSkin, "notes") ? store.settings.flatNoteSkin ?? "arrow-neon" : "arrow-neon";
 }
@@ -32890,7 +33088,7 @@ function adjacentPreview(track, direction, repeatSingle = false, commit = false)
 }
 function maybeStartOpeningTrack(){
   if(startupPreviewHandled||!initialBannerTrack||game||busy||tab==="multiplayer"||
-      !musicMonitorSettings().previewAutoplay||musicMonitorSettings().previewMuted||musicMonitorSettings().previewVolume<=0)return;
+      !store.settings.startupMusic||musicMonitorSettings().previewMuted||musicMonitorSettings().previewVolume<=0)return;
   if(songPreview.state().track){startupPreviewHandled=true;return;}
   if(ctx?.state!=="running"&&!navigator.userActivation?.hasBeenActive&&navigator.getAutoplayPolicy?.("audiocontext")!=="allowed")return;
   startupPreviewHandled=true;
@@ -32898,6 +33096,7 @@ function maybeStartOpeningTrack(){
 }
 function seedBannerPreview() {
   initialBannerTrack=openingTrack(tracks);
+  startupPreviewHandled=store.settings.startupMusic!==true;
   maybeStartOpeningTrack();
 }
 function armOpeningTrack(event){
@@ -34098,7 +34297,7 @@ function swapLiveNotes(g, skin) {
   return true;
 }
 function applyLiveSkinChoices(g, { notes, hud }) {
-  const before = { notes: g.skin.id, hud: g.hudSkin.id, noteShape:g.skin.extruded ?? null }, failed = [];
+  const before = { notes: g.skin.id, hud: g.hudSkin.id, noteShape:studioNote(g.skin.id)??null }, failed = [];
   const oldDirection = g.appearance.direction;
   if (notes) g.appearance = { ...g.appearance, direction: notesRequirePerspective(notes.id) ? "perspective" :
     normalizeScrollDirection(store.settings.direction === "perspective" ? "down" : store.settings.direction) };
@@ -34118,13 +34317,13 @@ function applyLiveSkinChoices(g, { notes, hud }) {
   if (g.skin.id !== before.notes || g.hudSkin.id !== before.hud) {
     g.replaySkinIds ??= before;
     if (g.paused && !g.online || g.group && !g.replay) paintPausedAppearance(g);
-    else g.appearance = { ...g.appearance, notes: g.skin.id, hud: g.hudSkin.id, noteShape:g.skin.extruded };
+    else g.appearance = { ...g.appearance, notes: g.skin.id, hud: g.hudSkin.id, noteShape:studioNote(g.skin.id) };
   }
   return failed;
 }
 var updateLiveSkins = createLiveSkinUpdater({
   load: loadSkin,
-  allowed: (id, role) => role === "notes" && notesRequirePerspective(id) || campaignSkinSelectable(store, id, role),
+  allowed: (id, role) => campaignSkinSelectable(store, id, role),
   current: (g) => game === g && !g.ended && !g.editorPreview,
   apply: applyLiveSkinChoices,
   onStatus: setLiveSkinStatus
@@ -34813,7 +35012,7 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
   panel.hidden=!slot||!setup&&!gate;
   cards.replaceChildren();
   if(panel.hidden)return false;
-  const choice=(name,detail,{dog,perk,kind,selected=false,disabled=false,onClick}={})=>{
+  const choice=(name,detail,{dog,perk,kind,stock,selected=false,disabled=false,onClick}={})=>{
     const button=document.createElement("button"),label=document.createElement("strong"),sub=document.createElement("small");
     button.type="button";button.className="secondary rogue-choice-card";button.disabled=locked||disabled;
     if(perk)button.dataset.perk=perk;
@@ -34827,24 +35026,30 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
       art.dataset.companionArt=dog;art.setAttribute("aria-hidden","true");button.append(art);
     }
     label.textContent=name;sub.textContent=detail;
-    button.append(label,sub);button.onclick=onClick;cards.append(button);
+    button.append(label,sub);button.onclick=onClick;
+    if(setup){
+      const wrapper=document.createElement("div");wrapper.className="rogue-choice-tile";
+      const tag=gearAvailability(document,{kind:perk==="none"?"standard":perk==="high-stakes"?"risk":"bonus",name,
+        owned:stock?.owned??0,onBuy:slot&&perk!=="none"?()=>chooseCampaignGearQuick(slot,perk,level,()=>renderMenu()):null});
+      wrapper.append(button,...tag?[tag]:[]);cards.append(wrapper);
+    }else cards.append(button);
   };
   if(setup){
     set("rogueSoloChoiceTitle","Run loadout");
     set("rogueSoloChoiceCopy","Pick a whole-run upgrade or risk, or start with no modifier. Your chart, timing and score never change.");
     for(const [kind,name,description] of [
-      ["none","Standard","No cost. A defeat ends the run."],
+      ["none","Standard","A defeat ends the run."],
       ["second-chance","Second Chance","Retry one lost duel during this run."],
       ["high-stakes","High Stakes","Tougher rivals from halfway. Earn a bonus if you beat the boss."]
     ]){
       const quote=typeof campaignEconomyQuote==="function"?campaignEconomyQuote(slot,kind,level,total):null;
       const available=kind==="none"||quote?.allowed;
       if(soloUpfrontChoice===kind&&!available)soloUpfrontChoice="none";
-      const cost=quote?.cost?(" "+quote.cost+" points."+(quote.payout?" Boss payout: "+quote.payout+" points.":"")):"";
+      const cost=kind==="none"?"":quote?((quote.owned>0?" Uses one owned.":" "+quote.chargeOnLaunch+" points at launch.")+(quote.payout?" Boss payout: "+quote.payout+" points.":"")):"";
       choice(name,description+cost+(!available?" Not enough medal points.":""),{
-        perk:kind,kind:kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
+        perk:kind,kind:kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null,stock:quote,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
           soloUpfrontChoice=kind;
-          for(const row of cards.children)row.setAttribute("aria-pressed",String(row===event.currentTarget));
+          for(const row of cards.querySelectorAll("button.rogue-choice-card"))row.setAttribute("aria-pressed",String(row===event.currentTarget));
         }
       });
     }
@@ -35050,7 +35255,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=898"),
-    import("../beta/group/match/group-match.mjs?v=898"),
+    import("../beta/group/match/group-match.mjs?v=900"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35149,11 +35354,15 @@ function createSoloCheckpoint(run,slot,chapter,level,course){
   if(!run||!course||run.wins.length>=run.tracks.length)return run;
   const expedition=run.expedition??newSoloExpedition(),index=run.wins.length;
   if(expedition.lost)return run;
-  if(!index||expedition.stages.some(stage=>stage.index===index))return run.expedition?run:{...run,expedition};
+  if(!index)return run.expedition?run:{...run,expedition};
+  const current=expedition.stages.find(stage=>stage.index===index);
+  if(current&&(current.perk||validPerkDraft(current.perks)))return run;
+  const previous=expedition.stages.find(stage=>stage.index===index-1);
   const boss=run.tracks[index]===BOSS_TRACK;
+  const perks=perkOffers({seed:run.id,index,boss,previousHadNeutral:previous?.perks.some(id=>roguePerk(id)?.kind==="neutral")}).map(row=>row.id);
+  if(current)return {...run,expedition:{...expedition,stages:expedition.stages.map(stage=>stage===current?{...stage,perks}:stage)}};
   const rivals=expedition.lineup?[]:rivalOffers({seed:run.id,index,order:run.tracks,pool:course.tracks,trackInfo:course.trackInfo,difficulty:level,
     dogs:STAGE_DOGS.map(([id])=>id),avoidDogs:[roguePlayerDog(slot,chapter)]});
-  const perks=perkOffers({seed:run.id,index,boss}).map(row=>row.id);
   return {...run,expedition:{...expedition,stages:[...expedition.stages,{index,rivals,rival:null,perks,perk:null}]}};
 }
 function ensureSoloCheckpoint(slot,chapter,level,course){
@@ -35316,7 +35525,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=898"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=898"),
+    import("../beta/group/match/group-match.mjs?v=900"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35433,6 +35642,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     mode:"campaign",rivals:true,roguelike:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
   if(won)recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
+  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
   let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
@@ -35460,7 +35670,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   showResultTrack(g,true);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
   set("rogueEarned",[...rogueGoals(level,g.chart).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
-    ...(award?.points>0?[award.points+" medal points"]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
+    ...(award?.points>0?[award.points+" medal points"]:[]),...(mastery?[mastery]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
   const end=delta?.completion;
   set("rogueFinal",end?(rogueRank(end.score)+" · "+end.score.toLocaleString()+" average score across "+end.stages+" tracks · "+end.attempts+" attempts"):"");
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
@@ -35654,7 +35864,7 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
     return [...builtIn, ...imported];
   },
   compatibleSkins(catalog, direction) {
-    return catalog.filter((item) => direction === "perspective" ? notesRequirePerspective(item.id) : !notesRequirePerspective(item.id) && !item.procedural && campaignSkinSelectable(store, item.id, "notes"));
+    return catalog.filter((item) => direction === "perspective" ? notesRequirePerspective(item.id) && campaignSkinSelectable(store,item.id,"notes") : !notesRequirePerspective(item.id) && !item.procedural && campaignSkinSelectable(store, item.id, "notes"));
   },
   save(patch) {
     if (game || busy) return false;
@@ -35677,7 +35887,7 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
           perspectiveHighwaySkin: settings.highwaySkin, highwaySkin: normalizeHighwaySkin(settings.flatHighwaySkin ?? DEFAULT_APPEARANCE_PRESET.highway) };
       }
     } else if (patch.skinId) {
-      if (perspective ? !notesRequirePerspective(patch.skinId) : notesRequirePerspective(patch.skinId) || !campaignSkinSelectable(store, patch.skinId, "notes")) return false;
+      if ((perspective ? !notesRequirePerspective(patch.skinId) : notesRequirePerspective(patch.skinId)) || !campaignSkinSelectable(store, patch.skinId, "notes")) return false;
       patch = perspective ? { ...patch, trackOptions3DNoteSkin: patch.skinId } : { ...patch, flatNoteSkin: patch.skinId };
     }
     Object.assign(settings, patch);
@@ -40217,7 +40427,9 @@ function finish() {
     else recordSeason(g.track.id, g.diff, score);
   }
   let campaignMessage = "";
-  if (g.campaignSave) {
+  if (g.campaignSave&&!g.replay) {
+    const mastery=creditCompanionMastery(g.campaignSave,g,r);
+    if(mastery)toast(mastery);
     const stages = chapterTracks(tracks, g.track.chapter ?? CLASSIC_CHAPTER);
     const availableBefore = new Set(stages.filter((track) => campaignUnlocked(track, g.campaignSave.cleared)).map((track) => track.id));
     const chapters = publishedChapters(tracks);
@@ -41512,7 +41724,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=899");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=900");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");
@@ -41878,6 +42090,7 @@ async function mountFourPlayerBeta() {
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",
     campaignCatalog,rivalScores:coopRivalScores,coopStrategic:true,
     coopLoadoutQuote:(id,kind,level,length)=>campaignEconomyQuote(coopProfile(id),kind,level,length),
+    coopGearQuick:(id,kind,level,refresh)=>chooseCampaignGearQuick(coopProfile(id),kind,level,refresh),
     coopLoadoutBuy:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length),
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
@@ -42058,9 +42271,13 @@ async function mountFourPlayerBeta() {
         if(!g.group.practice)void saveGroupRoundReplay(g,saved.run.id,g.group.replayCapture.snapshot());
         onlineGrades=null;
       }
-      let progressSaved=false, medalAward=null;
+      let progressSaved=false, medalAward=null, mastery=null;
       const strategic=teamCampaign?.strategic===true;
       const record=g.group.campaignResult, slot=campaignSaveForGame(g);
+      if(slot&&mine?.state==="finished"&&!g.group.masteryAwarded&&g.group.mode==="coop"){
+        g.group.masteryAwarded=true;mastery=creditCompanionMastery(slot,g,record??mine.result,"coop");
+        if(mastery)progressSaved=save();
+      }
       if(slot&&mine&&strategic&&!g.group.medalAwarded){
         const fullRun=Boolean(teamCampaign.fullRunSeats?.includes(seat)), boss=g.track.id===BOSS_TRACK;
         const seatLevel=g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff;
@@ -42095,6 +42312,7 @@ async function mountFourPlayerBeta() {
           ${teamCampaign?'<div><small>Rival team</small><strong>'+(teamCampaign.complete?number.format(teamCampaign.target):"—")+'</strong></div>':""}
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
         </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:strategic?(teamCampaign.retried?"Second Chance used. Back in the lobby, you can retry this duel once.":teamCampaign.interrupted?"The lineup changed mid-duel. Your last checkpoint is safe.":"The rivals won this run. You keep the medal points you have earned."):teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
+        ${mastery?'<p class="campaign-run-hint">'+mastery+'</p>':""}
         ${medalAward?.points>0?'<p class="campaign-run-hint">+'+number.format(medalAward.points)+' medal points · ' +number.format(medalAward.balance)+' available</p>':""}
         `:""}
         ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}

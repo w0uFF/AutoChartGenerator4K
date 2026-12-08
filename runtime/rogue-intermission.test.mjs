@@ -96,3 +96,20 @@ test("difficulty scales displayed and paid rewards without inverting the risk la
   assert.equal(roguePerkDescription("closer","expert"),"Win by at least 30,000 score for 6 extra medal points.");
   assert.equal(roguePerkDescription("missing","expert"),"");
 });
+
+test("Neutral is random until a missed draft makes it mandatory, including for the finale",()=>{
+  for(let turn=0;turn<500;turn++){
+    let previousHadNeutral;
+    for(let index=1;index<=7;index++){
+      const options={seed:"streak-"+turn,index,boss:index===7,previousHadNeutral};
+      const draft=perkOffers(options);
+      assert.deepEqual(perkOffers(structuredClone(options)),draft);
+      assert.equal(draft.filter(card=>card.kind==="neutral").length,
+        Number(previousHadNeutral===false||perkOffers({...options,previousHadNeutral:undefined}).some(card=>card.kind==="neutral")));
+      assert.equal(new Set(draft.map(card=>card.id)).size,3);
+      assert.ok(draft.some(card=>card.kind==="upgrade")&&draft.some(card=>card.kind==="risk"));
+      if(index===7)assert.ok(draft.every(card=>card.id!=="closer"));
+      previousHadNeutral=draft.some(card=>card.kind==="neutral");
+    }
+  }
+});

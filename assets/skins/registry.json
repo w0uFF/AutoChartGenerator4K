@@ -58,5 +58,70 @@
     "id": "starter-signal",
     "name": "Starter Signal",
     "manifest": "starter-signal/manifest.json"
+  },
+  {
+    "id": "leash-line",
+    "name": "Leash Line Garage",
+    "manifest": "leash-line/manifest.json"
+  },
+  {
+    "id": "midnight-purr",
+    "name": "Midnight Purr Jazz",
+    "manifest": "midnight-purr/manifest.json"
+  },
+  {
+    "id": "alley-beats",
+    "name": "Alley Beats Rooftop",
+    "manifest": "alley-beats/manifest.json"
+  },
+  {
+    "id": "signal-pack",
+    "name": "Signal Pack Electro",
+    "manifest": "signal-pack/manifest.json"
+  },
+  {
+    "id": "mastery-beauceron",
+    "name": "Brahtan · Brass Buckle",
+    "manifest": "mastery-beauceron/manifest.json"
+  },
+  {
+    "id": "mastery-staffie",
+    "name": "Billie · Brass & Soul",
+    "manifest": "mastery-staffie/manifest.json"
+  },
+  {
+    "id": "mastery-corgi",
+    "name": "Torro · Folkwood",
+    "manifest": "mastery-corgi/manifest.json"
+  },
+  {
+    "id": "mastery-collie",
+    "name": "Bloom · Alpine Bell",
+    "manifest": "mastery-collie/manifest.json"
+  },
+  {
+    "id": "mastery-husky",
+    "name": "Gamine · Indie Kite",
+    "manifest": "mastery-husky/manifest.json"
+  },
+  {
+    "id": "mastery-beagle",
+    "name": "Biscuit · Snack-Bar Special",
+    "manifest": "mastery-beagle/manifest.json"
+  },
+  {
+    "id": "mastery-swiss",
+    "name": "Bleiz · Glacier Orchestra",
+    "manifest": "mastery-swiss/manifest.json"
+  },
+  {
+    "id": "mastery-aussie",
+    "name": "Siouda · Waveside Synth",
+    "manifest": "mastery-aussie/manifest.json"
+  },
+  {
+    "id": "mastery-malinois",
+    "name": "Spike · Industrial Pulse",
+    "manifest": "mastery-malinois/manifest.json"
   }
 ]

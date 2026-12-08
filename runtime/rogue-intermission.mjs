@@ -47,12 +47,20 @@ export function roguePerkDescription(id,level) {
   return points?perk.description.replace(/\d+(?= extra medal points\.$)/,String(points)):perk.description;
 }
 
-export function perkOffers({seed,index,boss=false}) {
+export function validPerkDraft(cards) {
+  const ids = cards?.map(card => typeof card === "string" ? card : card.id) ?? [];
+  const kinds = ids.map(id => roguePerk(id)?.kind);
+  return ids.length === 3 && new Set(ids).size === 3 && kinds.every(Boolean) &&
+    kinds.includes("risk") && kinds.includes("upgrade");
+}
+
+export function perkOffers({seed,index,boss=false,previousHadNeutral}) {
   const random=rogueRandom(seed+":perks:"+index);
   const eligible=PERKS.filter(card=>!boss||!card.regularOnly);
   const fromKind=kind=>eligible.filter(card=>card.kind===kind);
   const upgrade=pick(fromKind("upgrade"),random),risk=pick(fromKind("risk"),random);
-  const thirdKind=pick(["upgrade","risk","neutral"],random);
+  const drawnKind=pick(["upgrade","risk","neutral"],random);
+  const thirdKind=previousHadNeutral===false?"neutral":drawnKind;
   const third=pick(fromKind(thirdKind).filter(card=>card!==upgrade&&card!==risk),random);
   return [upgrade,risk,third].map(perk=>({perk,slot:random()}))
     .sort((a,b)=>a.slot-b.slot).map(row=>row.perk);

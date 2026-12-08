@@ -1,3 +1,4 @@
+import {COLLECTION_SHOP_PRICES} from "./medal-shop-collections.mjs?v=900";
 const LEVELS = ["easy", "normal", "hard", "expert"];
 const GOALS = new Set(["precision", "combo", "holds", "clean"]);
 const KEY = /^[a-z0-9][a-z0-9_-]{0,95}$/u;
@@ -11,6 +12,11 @@ const RISK_COST = [18, 20, 23, 26];
 const SECOND_CHANCE_COST = [20, 22, 24, 27];
 const levelIndex = level => LEVELS.indexOf(level);
 const kinds = ["none", "second-chance", "high-stakes"];
+const paidKinds = kinds.slice(1);
+const MAX_GEAR_PER_TIER = 9999;
+export const CAMPAIGN_GEAR_QUANTITIES = Object.freeze([1,5,10]);
+const gearCost = (kind,index) => kind === "second-chance" ? SECOND_CHANCE_COST[index] : kind === "high-stakes" ? RISK_COST[index] : 0;
+const gearQuantity = (wallet,kind,level) => wallet?.gear?.[kind]?.[level] ?? 0;
 const validLength = length => integer(length, 256) && length>=4;
 const normalizedLength = length => validLength(length) ? length : 6;
 const stakeFactor = length => length>=9 ? 3 : length>=8 ? 2.35 : length>=6 ? 2 : 1.25;
@@ -24,6 +30,7 @@ function makeRunRoom(wallet) {
 }
 
 export const CAMPAIGN_COSMETICS = Object.freeze({
+  ...COLLECTION_SHOP_PRICES,
   "classic-bars": [20, "easy"], "copper-signal": [20, "normal"], "vinyl-gold": [50, "expert"],
   "starter-signal-highway": [20, "easy"], "starter-signal-notes": [25, "easy"],
   "starter-signal-background": [30, "normal"], "starter-signal-hud": [35, "hard"],
@@ -46,17 +53,30 @@ export function readCampaignEconomy(raw, { strict = false } = {}) {
       (tier !== null && levelIndex(tier) < 0) || !Array.isArray(goals) ||
       goals.length > MAX_GOALS || !goals.every(key => typeof key === "string" && goalKey.test(key)) ||
       !runs || typeof runs !== "object" || Array.isArray(runs) || Object.keys(runs).length > MAX_RUNS) return fail();
+  const gear = {};
+  if (Object.hasOwn(raw,"gear")) {
+    if (!raw.gear || typeof raw.gear !== "object" || Array.isArray(raw.gear)) return fail();
+    for (const [kind, stock] of Object.entries(raw.gear)) {
+      if (!paidKinds.includes(kind) || !stock || typeof stock !== "object" || Array.isArray(stock)) return fail();
+      for (const [level, count] of Object.entries(stock)) {
+        if (levelIndex(level) < 0 || !integer(count, MAX_GEAR_PER_TIER)) return fail();
+        if (count) (gear[kind] ??= {})[level] = count;
+      }
+    }
+  }
   const safeRuns = {};
   for (const [id, row] of Object.entries(runs)) {
     if (!KEY.test(id) || !row || !integer(row.claimed, 256) || typeof row.ended !== "boolean") return fail();
     const loadout = row.loadout;
     if (loadout && (!kinds.includes(loadout.kind) || levelIndex(loadout.level) < 0 || (loadout.length!=null&&!validLength(loadout.length)))) return fail();
+    const inventoryTier = loadout?.inventoryTier;
+    if (inventoryTier !== undefined && (!paidKinds.includes(loadout.kind) || levelIndex(inventoryTier) < levelIndex(loadout.level))) return fail();
     Object.defineProperty(safeRuns, id, {value:{
       claimed:row.claimed, ended:row.ended,
-      ...(loadout && {loadout:{kind:loadout.kind,level:loadout.level,length:normalizedLength(loadout.length)}})
+      ...(loadout && {loadout:{kind:loadout.kind,level:loadout.level,length:normalizedLength(loadout.length),...(inventoryTier!==undefined&&{inventoryTier})}})
     }, enumerable:true, configurable:true, writable:true});
   }
-  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns};
+  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns, ...(Object.keys(gear).length&&{gear})};
 }
 
 export function migrateCampaignEconomy(medals = {}, legacyBalance = 0) {
@@ -96,28 +116,63 @@ export function campaignTierAllows(wallet, level) {
   const target = levelIndex(level);
   return target >= 0 && tier >= target;
 }
-export function quoteCampaignLoadout(wallet, kind, level, length) {
+export function quoteCampaignGear(wallet, kind, level) {
   const index = levelIndex(level);
   if (index < 0 || !kinds.includes(kind)) return null;
-  const cost = kind === "second-chance" ? SECOND_CHANCE_COST[index] : kind === "high-stakes" ? RISK_COST[index] : 0;
-  length=normalizedLength(length);
-  const payout = kind === "high-stakes" ? Math.round(cost*stakeFactor(length)) : 0;
+  const cost = gearCost(kind,index);
   const balance = Math.max(0, Number(wallet?.earned ?? 0) - Number(wallet?.spent ?? 0));
-  return {kind, level, length, cost, payout, balance, allowed:balance >= cost};
+  const usableTiers=LEVELS.slice(index);
+  const count=tier=>gearQuantity(wallet,kind,tier);
+  const owned=usableTiers.reduce((sum,tier)=>sum+count(tier),0);
+  const exactOwned=count(level);
+  const inventoryTier=usableTiers.find(tier=>count(tier)>0)??null;
+  const maxPurchasable=cost>0?Math.min(Math.floor(balance/cost),MAX_GEAR_PER_TIER-exactOwned):0;
+  const allowedQuantities=CAMPAIGN_GEAR_QUANTITIES.filter(quantity=>quantity<=maxPurchasable);
+  return {kind,level,cost,balance,allowed:allowedQuantities.length>0,owned,exactOwned,inventoryTier,maxPurchasable,allowedQuantities,
+    chargeOnLaunch:inventoryTier?0:cost};
 }
+
+export function buyCampaignGear(wallet, kind, level, quantity=1) {
+  const quote=quoteCampaignGear(wallet,kind,level);
+  if (!quote || !quote.cost || !CAMPAIGN_GEAR_QUANTITIES.includes(quantity)) return {ok:false,reason:"invalid"};
+  const totalCost=quote.cost*quantity;
+  if (!quote.allowedQuantities.includes(quantity))
+    return {...quote,quantity,totalCost,ok:false,reason:quote.balance<totalCost?"balance":"limit"};
+  const stock=((wallet.gear ??= {})[kind] ??= {});
+  stock[level]=quote.exactOwned+quantity;
+  wallet.spent+=totalCost;
+  return {...quoteCampaignGear(wallet,kind,level),quantity,totalCost,ok:true};
+}
+
+export function quoteCampaignLoadout(wallet, kind, level, length) {
+  const quote=quoteCampaignGear(wallet,kind,level);
+  if (!quote) return null;
+  length=normalizedLength(length);
+  const payout=kind==="high-stakes"?Math.round(quote.cost*stakeFactor(length)):0;
+  return {...quote,length,payout,allowed:quote.balance>=quote.chargeOnLaunch};
+}
+
 export function buyCampaignLoadout(wallet, runId, kind, level, length) {
   const quote = quoteCampaignLoadout(wallet, kind, level, length);
   if (!quote || typeof runId !== "string" || !KEY.test(runId)) return {ok:false, reason:"invalid"};
   const previous = Object.hasOwn(wallet.runs, runId) ? wallet.runs[runId] : null;
+  const priorGear = previous?.loadout?.inventoryTier ?? null;
   if (previous?.loadout?.kind === kind && previous.loadout.level === level && previous.loadout.length === quote.length && !previous.ended)
-    return {...quote, ok:true, allowed:true, unchanged:true};
+    return {...quote,inventoryTier:priorGear,chargeOnLaunch:0,ok:true,allowed:true,unchanged:true};
   if (previous?.ended || previous?.claimed || previous?.loadout) return {...quote, ok:false, reason:"started"};
   if (!quote.allowed) return {...quote, ok:false, reason:"balance"};
   if(kind==="none")return {...quote,ok:true,unchanged:true};
   if (!previous && !makeRunRoom(wallet)) return {...quote, ok:false, reason:"limit"};
-  wallet.spent += quote.cost;
-  wallet.runs[runId] = {claimed:0, ended:false, loadout:{kind,level,length:quote.length}};
-  return {...quote, balance:quote.balance-quote.cost, ok:true};
+  if (quote.inventoryTier) {
+    const stock=wallet.gear[kind];
+    if (--stock[quote.inventoryTier]===0) delete stock[quote.inventoryTier];
+    if (!Object.keys(stock).length) delete wallet.gear[kind];
+    if (!Object.keys(wallet.gear).length) delete wallet.gear;
+  }
+  wallet.spent += quote.chargeOnLaunch;
+  wallet.runs[runId] = {claimed:0, ended:false, loadout:{kind,level,length:quote.length,...(quote.inventoryTier&&{inventoryTier:quote.inventoryTier})}};
+  const remaining=quoteCampaignGear(wallet,kind,level);
+  return {...quote,owned:remaining.owned,exactOwned:remaining.exactOwned,balance:remaining.balance,ok:true};
 }
 
 export function awardCampaignEconomy(wallet, {runId,stageIndex,trackId,level,won,boss,fullRun,earned,perk,ended,length} = {}) {

@@ -1,5 +1,6 @@
-import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=892";
-import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=898";
+import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
+import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=900";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=900";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=892";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
@@ -10,7 +11,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=898";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=900";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -760,12 +761,15 @@ export function mountGroupBeta(bridge){
       button.setAttribute("aria-pressed",String(pickedLoadout===kind));button.disabled=kind!=="none"&&!quote?.allowed;
       labelPerk(button,kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null);
       name.textContent=loadoutName(kind);
-      copy.textContent=kind==="none"?"Standard run.":kind==="second-chance"?
-        (quote?"From "+quote.cost+" points · Retake one lost duel for the whole team.":"Retake one lost duel.") :
-        (quote?"From "+quote.cost+" points · Stronger rivals; a bigger payout if you beat the boss.":"Stronger rivals; bigger payout.");
+      const price=quote?(quote.owned>0?"Uses one owned · ":quote.chargeOnLaunch+" points at launch · "):"";
+      copy.textContent=kind==="none"?"A defeat ends the run.":kind==="second-chance"?
+        price+"Retake one lost duel for the whole team.":price+"Stronger rivals; a bigger payout if you beat the boss.";
       button.append(name,copy);
       button.onclick=()=>{pickedLoadout=kind;paintCoopLoadout(view,allowed);};
-      return button;
+      const wrapper=document.createElement("div");wrapper.className="rogue-choice-tile";
+      const tag=gearAvailability(document,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name:loadoutName(kind),
+        owned:quote?.owned??0,onBuy:kind!=="none"?()=>bridge.coopGearQuick?.(selectedProfile.id,kind,chosen,()=>paintCoopLoadout(lastView??view,allowed)):null});
+      wrapper.append(button,...tag?[tag]:[]);return wrapper;
     }));
     if(focus)loadoutCards.querySelector('[data-perk="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
     loadoutCopy.textContent="Optional. Choose a loadout before choosing the length. The exact cost and payout depend on the run.";

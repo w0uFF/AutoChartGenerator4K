@@ -1,0 +1,150 @@
+.medal-shop-preview {
+  --medal-ink: var(--chrome-well,#251c17);
+  --medal-paper: var(--chrome-text,#fff1de);
+  --medal-muted: var(--chrome-muted,#dbc7b4);
+  --medal-copper: var(--chrome-primary,#deaf88);
+  --medal-line: var(--chrome-line,#695141);
+  display:grid;
+  min-inline-size:0;
+  gap:clamp(.65rem,2.1vw,1.05rem);
+  color:var(--medal-paper);
+}
+.medal-shop-preview-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.65rem 1.1rem;
+}
+.medal-shop-preview-summary {flex:1 1 11rem;min-inline-size:0;}
+.medal-shop-preview-kicker {
+  display:block;
+  color:var(--medal-copper);
+  font-size:.72rem;
+  font-weight:750;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.medal-shop-preview h3.medal-shop-preview-title {
+  margin:.28rem 0 0;
+  font-size:clamp(1.3rem,4.35vw,1.96rem);
+  line-height:1.15;
+  overflow-wrap:anywhere;
+}
+.medal-shop-preview-description {margin:.38rem 0 0 !important;overflow-wrap:anywhere;}
+.medal-shop-preview-status {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.34rem;
+}
+.medal-shop-preview-status span {
+  padding:.23rem .55rem;
+  font-size:.75rem;
+  line-height:1.35;
+  border:1px solid var(--medal-line);
+  border-radius:999px;
+}
+.medal-shop-preview-tier {
+  color:var(--medal-copper);
+  background:color-mix(in srgb,var(--medal-ink) 88%,var(--medal-copper));
+}
+.medal-shop-preview-owned {color:var(--medal-muted);}
+.medal-shop-preview-display {
+  padding:clamp(.46rem,1.65vw,.78rem);
+  border:1px solid var(--medal-line);
+  border-radius:.84rem;
+  background:linear-gradient(145deg,#3b2b21,var(--medal-ink) 63%);
+  min-inline-size:0;
+}
+.medal-shop-preview-views {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.37rem;
+  max-inline-size:22rem;
+  margin-block-end:.63rem;
+}
+.medal-shop-preview button:is(.medal-shop-preview-back,.medal-shop-preview-tab) {
+  min-block-size:44px;
+  min-inline-size:0;
+  border:1px solid var(--medal-line);
+  border-radius:.5rem;
+  background:var(--medal-ink);
+  color:var(--medal-paper);
+  font-size:.85rem;
+  line-height:1.25;
+  white-space:normal;
+}
+.medal-shop-preview button.medal-shop-preview-back {
+  display:inline-flex;
+  align-items:center;
+  gap:.54rem;
+  padding:.36rem .7rem;
+  justify-self:start;
+}
+.medal-shop-preview-back span:first-child {color:var(--medal-copper);font-size:1.12em;}
+.medal-shop-preview button.medal-shop-preview-tab {
+  inline-size:100%;
+  padding:.38rem .45rem;
+}
+.medal-shop-preview button.medal-shop-preview-tab[aria-selected="true"] {
+  border-color:var(--medal-copper);
+  box-shadow:inset 0 -2px var(--medal-copper);
+  background:color-mix(in srgb,var(--medal-ink) 77%,var(--medal-copper));
+  font-weight:750;
+}
+.medal-shop-preview button:is(.medal-shop-preview-back,.medal-shop-preview-tab):hover {border-color:var(--medal-copper);}
+.medal-shop-preview :is(button,h3):focus-visible {
+  outline:2px solid var(--medal-copper);
+  outline-offset:2px;
+}
+.medal-shop-preview-frame {
+  position:relative;
+  display:grid;
+  place-items:center;
+  aspect-ratio:16/9;
+  inline-size:100%;
+  min-block-size:7rem;
+  max-block-size:60vh;
+  overflow:hidden;
+  border:1px solid var(--medal-line);
+  border-radius:.55rem;
+  background:#151210;
+}
+.medal-shop-preview-image {
+  position:absolute;
+  inset:0;
+  display:block;
+  inline-size:100%;
+  block-size:100%;
+  object-fit:contain;
+}
+.medal-shop-preview-unavailable {padding:1rem;text-align:center;}
+.medal-shop-preview-caption {
+  margin:.48rem .2rem .12rem !important;
+  color:var(--medal-muted);
+  font-size:.76rem !important;
+}
+.medal-shop-preview-pieces h4 {
+  margin:0 0 .45rem;
+  font-size:.82rem;
+}
+.medal-shop-preview-pieces-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
+  list-style:none;
+  padding:0;
+  margin:0;
+  gap:.36rem;
+}
+.medal-shop-preview-piece {
+  padding:.47rem .56rem;
+  border:1px solid var(--medal-line);
+  border-radius:.5rem;
+  background:var(--medal-ink);
+  min-inline-size:0;
+  overflow-wrap:anywhere;
+  font-size:.82rem;
+}
+.medal-shop-preview-piece p {margin:.24rem 0 0 !important;font-size:.76rem !important;}
+#campaignMedalDialog .medal-shop-preview button:is(.medal-shop-preview-back,.medal-shop-preview-tab) {min-height:44px;}

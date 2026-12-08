@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {
   CAMPAIGN_COSMETICS,emptyCampaignEconomy,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,
-  earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy
+  earnedCampaignObjectives,campaignTierAllows,quoteCampaignGear,buyCampaignGear,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy
 } from "./campaign-economy.mjs";
 
 const play = (wallet, extra={}) => awardCampaignEconomy(wallet, {
@@ -75,4 +75,98 @@ test("an invited late finisher earns their boss points, not a full-run tier", ()
 test("cosmetics have separate explicit tiers and prices", () => {
   assert.deepEqual(CAMPAIGN_COSMETICS["starter-signal-highway"],[20,"easy"]);
   assert.deepEqual(CAMPAIGN_COSMETICS["pack-paws-highway"],[50,"expert"]);
+});
+
+test("Run Gear prepays a real tiered stash, while Standard is always free",()=>{
+  const wallet=emptyCampaignEconomy();
+  assert.equal(quoteCampaignLoadout(wallet,"none","expert",9).allowed,true);
+  assert.equal(quoteCampaignGear(wallet,"none","expert").cost,0);
+  assert.equal(quoteCampaignGear(wallet,"none","expert").owned,0);
+  assert.equal(buyCampaignGear(wallet,"none","expert").ok,false);
+  assert.equal(buyCampaignGear(wallet,"second-chance","expert").reason,"balance");
+  assert.equal(wallet.gear,undefined);
+  wallet.earned=60;
+  assert.equal(buyCampaignGear(wallet,"second-chance","expert").exactOwned,1);
+  assert.equal(wallet.spent,27);
+  assert.equal(buyCampaignGear(wallet,"second-chance","easy").owned,2);
+  assert.equal(wallet.spent,47);
+  const resumed=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+  assert.deepEqual(resumed,wallet);
+  assert.equal(quoteCampaignGear(resumed,"second-chance","normal").owned,1);
+  assert.equal(quoteCampaignGear(resumed,"second-chance","easy").inventoryTier,"easy");
+  assert.equal(quoteCampaignLoadout(resumed,"second-chance","hard",4).chargeOnLaunch,0);
+  assert.equal(quoteCampaignGear(resumed,"high-stakes","easy").owned,0);
+});
+
+test("launch consumes exact then next eligible tier, never charges twice, never consumes a lower tier",()=>{
+  const wallet=emptyCampaignEconomy();wallet.earned=71;
+  for(const level of ["easy","hard","expert"])assert.ok(buyCampaignGear(wallet,"second-chance",level).ok);
+  const spent=wallet.spent;
+  assert.equal(buyCampaignLoadout(wallet,"route-a","second-chance","hard",4).inventoryTier,"hard");
+  const resumed=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+  const retry=buyCampaignLoadout(resumed,"route-a","second-chance","hard",4);
+  assert.equal(retry.unchanged,true);
+  assert.equal(retry.chargeOnLaunch,0);
+  assert.equal(retry.inventoryTier,"hard");
+  assert.equal(quoteCampaignLoadout(resumed,"second-chance","hard",4).owned,1);
+  assert.equal(buyCampaignLoadout(resumed,"route-b","second-chance","hard",4).inventoryTier,"expert");
+  assert.equal(buyCampaignLoadout(resumed,"route-c","second-chance","expert",4).reason,"balance");
+  assert.equal(resumed.spent,spent);
+  assert.equal(quoteCampaignLoadout(resumed,"second-chance","easy",4).owned,1);
+});
+
+test("higher tier High Stakes token pays at run level, and direct launch still charges run-level cost",()=>{
+  const wallet=emptyCampaignEconomy();wallet.earned=80;
+  assert.ok(buyCampaignGear(wallet,"high-stakes","expert").ok);
+  const launch=buyCampaignLoadout(wallet,"route-a","high-stakes","normal",9);
+  assert.equal(launch.inventoryTier,"expert");
+  assert.equal(launch.payout,60);
+  assert.equal(wallet.spent,26);
+  assert.equal(wallet.gear,undefined);
+  assert.equal(play(wallet,{stageIndex:8,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:9,level:"hard"}).stakePayout,60);
+  const fallback=buyCampaignLoadout(wallet,"route-b","high-stakes","hard",4);
+  assert.equal(fallback.inventoryTier,null);
+  assert.equal(fallback.chargeOnLaunch,23);
+  assert.equal(wallet.spent,49);
+  assert.equal(buyCampaignLoadout(wallet,"route-b","high-stakes","hard",4).chargeOnLaunch,0);
+  assert.equal(wallet.spent,49);
+});
+
+test("legacy wallets remain byte-shape compatible and malformed gear cannot import",()=>{
+  const legacy=emptyCampaignEconomy();
+  assert.deepEqual(readCampaignEconomy(legacy,{strict:true}),legacy);
+  for(const gear of [null,[],{none:{easy:1}},{'second-chance':{master:1}},{'high-stakes':{easy:1.5}},{'high-stakes':{easy:10000}}])
+    assert.throws(()=>readCampaignEconomy({...legacy,gear},{strict:true}),TypeError);
+  const runs={"route-a":{claimed:0,ended:false,loadout:{kind:"high-stakes",level:"expert",length:4,inventoryTier:"easy"}}};
+  assert.throws(()=>readCampaignEconomy({...legacy,runs},{strict:true}),TypeError);
+});
+
+test("quick-buy exposes only affordable bundle sizes and commits an entire bundle at once",()=>{
+  const wallet=emptyCampaignEconomy();wallet.earned=110;
+  const quote=quoteCampaignGear(wallet,"second-chance","normal");
+  assert.deepEqual(quote.allowedQuantities,[1,5]);
+  assert.equal(quote.maxPurchasable,5);
+  const original=structuredClone(wallet);
+  assert.equal(buyCampaignGear(wallet,"second-chance","normal",10).reason,"balance");
+  for(const qty of [0,-5,1.5,2,"5",null])assert.equal(buyCampaignGear(wallet,"second-chance","normal",qty).reason,"invalid");
+  assert.deepEqual(wallet,original);
+  const purchase=buyCampaignGear(wallet,"second-chance","normal",5);
+  assert.equal(purchase.ok,true);
+  assert.equal(purchase.totalCost,110);
+  assert.equal(purchase.exactOwned,5);
+  assert.equal(purchase.balance,0);
+  assert.deepEqual(purchase.allowedQuantities,[]);
+  assert.equal(buyCampaignLoadout(wallet,"route-a","second-chance","normal",4).exactOwned,4);
+  assert.equal(wallet.spent,110);
+});
+
+test("bundle purchases never partially exceed available stock capacity",()=>{
+  const wallet=emptyCampaignEconomy();wallet.earned=10000;
+  wallet.gear={"high-stakes":{hard:9995}};
+  assert.deepEqual(quoteCampaignGear(wallet,"high-stakes","hard").allowedQuantities,[1]);
+  const original=structuredClone(wallet);
+  assert.equal(buyCampaignGear(wallet,"high-stakes","hard",5).reason,"limit");
+  assert.deepEqual(wallet,original);
+  assert.equal(buyCampaignGear(wallet,"high-stakes","hard").exactOwned,9996);
+  assert.equal(wallet.spent,23);
 });
