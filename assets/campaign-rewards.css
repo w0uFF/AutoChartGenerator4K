@@ -298,3 +298,13 @@
   margin:0;color:#ffe4ae;font-size:1.02rem;font-variant-numeric:tabular-nums;font-weight:800;
   overflow-wrap:anywhere;
 }
+#campaignMedalDialog .medal-shop-no-money {
+  display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.6rem;row-gap:.1rem;
+  color:#ffe6bb;
+}
+#campaignMedalDialog .medal-shop-no-money strong {
+  color:#ffdc91;font-weight:850;
+}
+#campaignMedalDialog .medal-shop-no-money span {
+  color:var(--chrome-muted,#dbc7b4);
+}

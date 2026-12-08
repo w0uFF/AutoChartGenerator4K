@@ -5335,7 +5335,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   dialog.innerHTML = `
  <header class="campaign-medal-head">
   <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">←</span><span>Back</span><kbd aria-hidden="true">Esc</kbd></button>
-  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p>Skins and gear unlocked with Medal Points. No real-money purchases.</p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p></div>
+  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Everything here is unlocked with Medal Points earned by playing. You can’t buy Medal Points.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p></div>
   <div class="medal-shop-music" data-shop-music></div>
  </header>
  <div class="campaign-medal-content">
