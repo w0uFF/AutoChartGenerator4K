@@ -47,6 +47,7 @@ body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
 
 body[data-background-dog-ready]:has(#game[hidden]):has(#landingView:not([hidden]))::before {
  background-position:center,var(--home-scene-x,50%) var(--home-scene-y,0px);
+ background-size:auto,var(--home-scene-size,cover);
 }
 body:has(#landingView:not([hidden])) #menu button.menu-dog--background {
  position:fixed;inset:auto;left:var(--home-dog-x,0px);top:var(--home-dog-y,0px);
