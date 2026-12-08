@@ -30,7 +30,7 @@
  transition:transform 180ms ease-out;
 }
 #landingView .pf-utility-grid {
- display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
+ display:grid;grid-template-columns:minmax(0,1fr);row-gap:0;
 }
 :root #landingView .pf-utility-grid .pf-destination {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
