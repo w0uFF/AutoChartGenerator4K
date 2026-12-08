@@ -34,3 +34,14 @@ button.campaign-dog-chip[hidden]{display:none!important}
 #modal button.campaign-dog-card[aria-pressed="true"] {border-color:#f6bf80;background:linear-gradient(145deg,#5b391f,#32211b);box-shadow:inset 0 0 0 1px #e4a97088;}
 #modal button.campaign-dog-card[aria-pressed="true"]::after {content:"✓";position:absolute;inset-block-start:.4rem;inset-inline-end:.48rem;color:#ffd9a8;font-size:.81rem;line-height:1;}
 #modal button.campaign-dog-card:focus-visible {outline:2px solid #ffd7a8;outline-offset:3px;}
+#roomCampaignProfilePicker .campaign-dog-card[data-room-taken] {
+  cursor:not-allowed; border-color:#63534b; background:#28221f; color:#c8b7aa;
+}
+#roomCampaignProfilePicker .campaign-dog-card[data-room-taken] .campaign-dog-art {
+  filter:grayscale(.85); opacity:.52;
+}
+#roomCampaignProfilePicker .room-dog-availability:not([hidden]) {
+  display:block; min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; color:#d5c1b2;
+  font-size:.65rem; font-weight:650; line-height:1.24;
+}
+#roomCampaignProfilePicker .campaign-profile-name-controls[hidden] {display:none!important;}

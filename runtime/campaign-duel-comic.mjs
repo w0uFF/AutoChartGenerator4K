@@ -438,7 +438,7 @@ function keyCanReady(event) {
 
 export function showCampaignMatchup(options = {}) {
   const noop = () => {};
-  if (options.signal?.aborted || typeof document === "undefined") return {close:noop,updateWaiting:noop};
+  if (options.signal?.aborted || typeof document === "undefined") return {close:noop,updateWaiting:noop,updateReturnVote:noop};
   const team = cast(options.companions,options.companion,"Companion");
   const rivals = cast(options.rivals,options.rival,"Rival");
   const dialog = element("dialog","campaign-theater duel-matchup");
@@ -471,6 +471,7 @@ export function showCampaignMatchup(options = {}) {
   metadata.append(element("h2",null,tidy(options.title,150) || "Next track"));
   if (options.subtitle) metadata.append(element("p",null,tidy(options.subtitle,100)));
   if (options.difficulty) metadata.append(element("span","duel-matchup-difficulty",tidy(options.difficulty,48)));
+  if (options.loadout) metadata.append(element("span","duel-matchup-loadout","Voted loadout · "+tidy(options.loadout,40)));
   track.append(metadata);
   const matchup = element("div","duel-matchup-teams");
   if (team.length) matchup.append(teamLabel("Your pack",team));
@@ -486,13 +487,25 @@ export function showCampaignMatchup(options = {}) {
   }
   const status = element("p","duel-matchup-status");
   status.setAttribute("role","status");
-  action.append(ready,status);
+  const returnPrompt=element("section","duel-matchup-return");
+  returnPrompt.hidden=true;
+  const returnTitle=element("strong",null,"Return to the lobby?");
+  const returnStatus=element("p",null);
+  returnStatus.setAttribute("role","status");
+  const decisions=element("div","duel-matchup-return-actions");
+  const yes=element("button","primary","Agree"), no=element("button","secondary","Stay");
+  yes.type=no.type="button";
+  yes.addEventListener("click",()=>options.onReturnVote?.(true));
+  no.addEventListener("click",()=>options.onReturnVote?.(false));
+  decisions.append(yes,no);returnPrompt.append(returnTitle,returnStatus,decisions);
+  action.append(ready,status,returnPrompt);
   panel.append(eyebrow,track,matchup,action);
   if (options.onCancel && !options.spectator) {
     const back = element("button","duel-matchup-back","×");
     back.type = "button";
     back.draggable = false;
-    back.setAttribute("aria-label","Back to campaign");
+    back.setAttribute("aria-label",options.onReturnVote?"Propose returning to the lobby":"Back to campaign");
+    back.title=options.onReturnVote?"Vote to return to the lobby (Esc)":"Back to campaign (Esc)";
     back.addEventListener("click",()=>options.onCancel?.());
     dialog.append(back);
   }
@@ -500,8 +513,18 @@ export function showCampaignMatchup(options = {}) {
 
   let active = true;
   let confirmed = false;
-  let waiting = [];
+  let waiting = [], returnVote=null;
   const render = () => {
+    ready.hidden=Boolean(confirmed||options.spectator||returnVote);
+    returnPrompt.hidden=!returnVote;
+    if(returnVote){
+      const proposer=tidy(returnVote.proposer,32)||"A teammate";
+      returnStatus.textContent=proposer+" proposed returning. "+returnVote.agreed+"/"+returnVote.required+" agreed. Everyone must agree.";
+      decisions.hidden=Boolean(options.spectator||!options.onReturnVote);
+      yes.disabled=Boolean(returnVote.mine);
+      status.hidden=true;
+      return;
+    }
     status.textContent = (confirmed || options.spectator) ?
       (waiting.length ? `Waiting for ${waiting.join(", ")}` : options.spectator && !confirmed ? "Waiting for players" : "Starting…") : "";
     status.hidden = !status.textContent;
@@ -510,8 +533,17 @@ export function showCampaignMatchup(options = {}) {
     waiting = Array.isArray(names) ? names.map(name=>tidy(typeof name === "object" ? name?.name : name,32)).filter(Boolean).slice(0,4) : [];
     if (active) render();
   };
+  const updateReturnVote = value => {
+    const changed=Boolean(value)!==Boolean(returnVote);
+    returnVote=value??null;
+    if(!active)return;
+    render();
+    if(changed&&!options.spectator){
+      (returnVote?(yes.disabled?no:yes):confirmed?panel:ready).focus({preventScroll:true});
+    }
+  };
   const confirm = () => {
-    if (!active || confirmed || options.spectator) return;
+    if (!active || confirmed || options.spectator || returnVote) return;
     confirmed = true;
     ready.hidden = true;
     render();
@@ -521,10 +553,10 @@ export function showCampaignMatchup(options = {}) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat && !options.spectator) options.onCancel?.();
+      if (!event.repeat && !options.spectator && !returnVote) options.onCancel?.();
       return;
     }
-    if (!keyCanReady(event) || options.spectator) return;
+    if (!keyCanReady(event) || options.spectator || returnVote) return;
     if ((event.key === "Enter" || space(event)) && event.target instanceof Element && event.target.closest(".duel-matchup-back")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -555,10 +587,10 @@ export function showCampaignMatchup(options = {}) {
   });
   dialog.addEventListener("cancel",event=>event.preventDefault());
   dialog.addEventListener("close",close);
-  if (!showModal(dialog)) { close(); return {close,updateWaiting}; }
+  if (!showModal(dialog)) { close(); return {close,updateWaiting,updateReturnVote}; }
   panel.focus({preventScroll:true});
   window.addEventListener("keydown",keydown,true);
   options.signal?.addEventListener("abort",close,{once:true});
   render();
-  return {close,updateWaiting};
+  return {close,updateWaiting,updateReturnVote};
 }

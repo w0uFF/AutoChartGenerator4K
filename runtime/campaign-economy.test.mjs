@@ -170,3 +170,17 @@ test("bundle purchases never partially exceed available stock capacity",()=>{
   assert.equal(buyCampaignGear(wallet,"high-stakes","hard").exactOwned,9996);
   assert.equal(wallet.spent,23);
 });
+
+test("Co-op sponsorship can only consume a real stocked token, never Medal Points",()=>{
+  const wallet={...emptyCampaignEconomy(),earned:100};
+  assert.equal(buyCampaignLoadout(wallet,"sponsor-run","second-chance","normal",4,{requireStock:true}).reason,"stock");
+  assert.equal(wallet.spent,0);
+  assert.equal(buyCampaignGear(wallet,"second-chance","hard",1).ok,true);
+  const spendBefore=wallet.spent;
+  const gear=buyCampaignLoadout(wallet,"sponsor-run","second-chance","normal",4,{requireStock:true});
+  assert.equal(gear.ok,true);
+  assert.equal(gear.inventoryTier,"hard");
+  assert.equal(wallet.spent,spendBefore);
+  assert.equal(buyCampaignLoadout(wallet,"sponsor-run","second-chance","normal",4,{requireStock:true}).unchanged,true);
+  assert.equal(wallet.spent,spendBefore);
+});

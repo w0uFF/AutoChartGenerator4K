@@ -152,11 +152,13 @@ export function quoteCampaignLoadout(wallet, kind, level, length) {
   return {...quote,length,payout,allowed:quote.balance>=quote.chargeOnLaunch};
 }
 
-export function buyCampaignLoadout(wallet, runId, kind, level, length) {
+export function buyCampaignLoadout(wallet, runId, kind, level, length, {requireStock=false}={}) {
   const quote = quoteCampaignLoadout(wallet, kind, level, length);
   if (!quote || typeof runId !== "string" || !KEY.test(runId)) return {ok:false, reason:"invalid"};
   const previous = Object.hasOwn(wallet.runs, runId) ? wallet.runs[runId] : null;
   const priorGear = previous?.loadout?.inventoryTier ?? null;
+  if(requireStock&&kind!=="none"&&!priorGear&&!quote.inventoryTier)return {...quote,ok:false,reason:"stock"};
+  if(requireStock&&kind!=="none"&&previous?.loadout&&!priorGear)return {...quote,ok:false,reason:"stock"};
   if (previous?.loadout?.kind === kind && previous.loadout.level === level && previous.loadout.length === quote.length && !previous.ended)
     return {...quote,inventoryTier:priorGear,chargeOnLaunch:0,ok:true,allowed:true,unchanged:true};
   if (previous?.ended || previous?.claimed || previous?.loadout) return {...quote, ok:false, reason:"started"};

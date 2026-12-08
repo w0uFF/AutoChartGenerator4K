@@ -1,0 +1,34 @@
+#multiplayerView .group-live #groupPlaylistPicker > section:has(> #groupSongQueue) {
+  display:flex;
+  flex-direction:column;
+  min-block-size:0;
+}
+#multiplayerView .group-live #groupSongQueue {
+  min-block-size:0;
+  max-height:clamp(17rem,52dvh,26rem);
+  overflow-x:hidden;
+  scrollbar-color:#a47b61 #21191b;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable;
+  scroll-padding-block:.3rem;
+}
+#multiplayerView .group-live #groupSongQueue:empty {
+  flex:none;
+  scrollbar-gutter:auto;
+}
+@media (min-width:981px) {
+  #multiplayerView .group-live #groupTrackField:not([hidden]) + section > #groupSongQueue:not(:empty) {
+    contain:size;
+    flex:1 1 0;
+    max-height:none;
+  }
+}
+@supports not (scrollbar-color:auto) {
+  #multiplayerView .group-live #groupSongQueue::-webkit-scrollbar { width:7px; }
+  #multiplayerView .group-live #groupSongQueue::-webkit-scrollbar-track { background:#21191b; }
+  #multiplayerView .group-live #groupSongQueue::-webkit-scrollbar-thumb {
+    background:#a47b61;
+    border:1px solid #21191b;
+    border-radius:999px;
+  }
+}

@@ -110,7 +110,7 @@ export function createCoopRoomChat({send, onLine=()=>{}, onDelivery=()=>{}, now=
   return {update, post, receive, reset, history:()=>history.map(row=>({...row}))};
 }
 
-export function mountCoopRoomChat(root, {send} = {}) {
+export function mountCoopRoomChat(root, {send, onIncoming} = {}) {
   const d = root.ownerDocument;
   const make = (tag, cls, text) => {
     const node = d.createElement(tag);
@@ -158,6 +158,7 @@ export function mountCoopRoomChat(root, {send} = {}) {
       empty.hidden = true;
       while (list.childElementCount > maxHistory) list.firstElementChild.remove();
       if (follow) list.scrollTop = list.scrollHeight;
+      if (!own) onIncoming?.();
     },
     onDelivery(ok, message) {
       sending = false;

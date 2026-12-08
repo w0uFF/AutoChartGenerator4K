@@ -20,3 +20,6 @@ rustle.mp3 — Audio/cloth2.ogg
 
 License text: https://creativecommons.org/publicdomain/zero/1.0/
 Source file mirror: https://github.com/Mcamento8/open-game-sfx-index
+
+Related use: ../../sfx/room-chat-tap.wav is the same Kenney CC0 wood tap,
+trimmed to 135 ms and softened for incoming Room Chat messages.

@@ -446,3 +446,15 @@ html:has(dialog.campaign-theater[open]),body:has(dialog.campaign-theater[open]) 
 @media (orientation:portrait) and (max-width:380px) {
   .duel-matchup-lineup[data-layout=pack] {height:52dvh}
 }
+.duel-matchup-loadout {
+  display:block; width:max-content; max-width:100%; margin-top:.4rem;
+  padding:.2rem .46rem; border:1px solid #9a6f4a; border-radius:.3rem;
+  background:#3a281e; color:#ffe2c4; font-size:.75rem; font-weight:700; overflow-wrap:anywhere;
+}
+.duel-matchup-return:not([hidden]) {
+  width:min(21rem,100%); box-sizing:border-box; padding:.75rem;
+  border:1px solid #987252; border-radius:.6rem; background:#271d19; color:#ffe9d4; text-align:left;
+}
+.duel-matchup-return p {margin:.3rem 0 .58rem; font-size:.8rem; line-height:1.35; overflow-wrap:anywhere;}
+.duel-matchup-return-actions:not([hidden]) {display:flex; flex-wrap:wrap; gap:.42rem;}
+.duel-matchup-return-actions button {min-height:44px;}

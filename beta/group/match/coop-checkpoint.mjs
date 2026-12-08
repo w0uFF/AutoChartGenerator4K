@@ -39,8 +39,12 @@ export function cleanCoopCheckpoint(raw) {
       typeof raw.teamChanged!=="boolean" ||
       !Array.isArray(raw.eligible) || !number(raw.eligible.length,0,4) || !raw.eligible.every(coopProfileKeyOK) ||
       new Set(raw.eligible).size!==raw.eligible.length ||
-      !raw.loadout || !loadouts.includes(raw.loadout.kind) || !raw.founders.some(row=>row.key===raw.loadout.owner) ||
-      !number(raw.loadout.stake,0,10000) || typeof raw.loadout.used!=="boolean") return null;
+      !raw.loadout || !loadouts.includes(raw.loadout.kind) ||
+      (raw.loadout.personal===true?(!coopProfileKeyOK(raw.loadout.owner)||!coopProfileKeyOK(raw.loadout.offerId)||raw.loadout.kind==="none"):
+        !raw.founders.some(row=>row.key===raw.loadout.owner)) ||
+      !number(raw.loadout.stake,0,10000) || typeof raw.loadout.used!=="boolean" ||
+      (Object.hasOwn(raw.loadout,"funded")&&(raw.loadout.funded!==false||raw.loadout.kind==="none"||
+        raw.loadout.stake!==0||raw.loadout.used||raw.index||raw.lastRound||raw.status!=="active"))) return null;
   const minLevels = {};
   for (const id of raw.eligible) {
     const level = raw.minLevels?.[id];
@@ -62,7 +66,7 @@ export function cleanCoopCheckpoint(raw) {
     wins:raw.wins.map(row=>({track:row.track,score:row.score,accuracy:row.accuracy})),
     eligible:[...raw.eligible],minLevels,teamChanged:raw.teamChanged,lead,perk,
     ...(typeof raw.lastDraftHadNeutral==="boolean"?{lastDraftHadNeutral:raw.lastDraftHadNeutral}:{}),
-    loadout:{kind:raw.loadout.kind,owner:raw.loadout.owner,stake:raw.loadout.stake,used:raw.loadout.used},
+    loadout:{kind:raw.loadout.kind,owner:raw.loadout.owner,stake:raw.loadout.stake,used:raw.loadout.used,...(raw.loadout.funded===false&&{funded:false}),...(raw.loadout.personal===true&&{personal:true,offerId:raw.loadout.offerId})},
     choice:choice?{index:choice.index,kind:choice.kind,options:choice.options.map(row=>choice.kind==="rival"?
       {id:row.id,track:row.track,dog:row.dog,pattern:row.pattern}:{id:row.id})}:null};
 }

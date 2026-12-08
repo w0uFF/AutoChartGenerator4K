@@ -56,3 +56,26 @@
 }
 
 #multiplayerView .group-live .coop-lobby-right {display:grid;gap:.35rem;min-width:0;}
+.coop-loadout-progress:empty,.coop-loadout-voters:empty {display:none;}
+.coop-loadout-voters {color:#ebc190;font-weight:650;overflow-wrap:anywhere;}
+.coop-loadout-offer { display:block; min-height:40px; margin:.42rem auto 0; white-space:normal; }
+.coop-run-loadout .rogue-choice-tile {display:grid;grid-template-rows:minmax(0,1fr) auto;}
+.coop-run-loadout .rogue-choice-list > .rogue-choice-tile > .rogue-choice-card {height:auto;}
+.coop-loadout-actions {display:flex;flex-wrap:wrap;gap:.45rem;}
+.coop-loadout-actions:not(:has(> :not([hidden]))) {display:none;}
+#multiplayerView .group-medal-shop {display:inline-flex;align-items:center;gap:.45rem;min-height:44px;margin-block-start:.45rem;}
+#multiplayerView .group-medal-shop svg {flex:none;color:var(--chrome-accent,#ebc190);}
+#multiplayerView [data-player-ready][data-state="in-shop"] {color:#ffd9ab;border-color:#956d46;background:#38271b;}
+#menu .rogue-choice-tile > .rogue-choice-card:is([data-perk="none"],[data-perk="second-chance"],[data-perk="high-stakes"]) {
+  display:grid; grid-template-columns:2rem minmax(0,1fr) 1.65rem; align-items:center;
+  gap:.17rem .42rem; padding:.46rem .53rem; min-block-size:0; align-content:start;
+}
+#menu .rogue-choice-tile > .rogue-choice-card:is([data-perk="none"],[data-perk="second-chance"],[data-perk="high-stakes"])::before {
+  grid-column:1; grid-row:1/span 2; width:2rem; height:2rem; align-self:center;
+}
+#menu .rogue-choice-tile > .rogue-choice-card:is([data-perk="none"],[data-perk="second-chance"],[data-perk="high-stakes"]) > :is(strong,.rogue-perk-kind) {
+  grid-column:2; overflow-wrap:normal;
+}
+#menu .rogue-choice-tile > .rogue-choice-card:is([data-perk="none"],[data-perk="second-chance"],[data-perk="high-stakes"]) > small {
+  grid-column:1/-1; margin-block-start:.1rem; line-height:1.32;
+}

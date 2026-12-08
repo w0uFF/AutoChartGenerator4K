@@ -6,7 +6,7 @@ import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=901";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
-import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=900";
+import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=902";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=895";
@@ -1991,8 +1991,12 @@ function medalWallet(store2) {
   return {earned:row.earned,spent:row.spent,balance:row.earned-row.spent,tier:row.tier,purchased,
     medals:row.goals.length,readable:Boolean(slot)};
 }
-function campaignEconomyQuote(slot,kind,level,length){
-  return quoteCampaignLoadout(campaignSlotEconomy(slot),kind,level,length);
+function campaignEconomyQuote(slot,kind,level,length,ownedRunId){
+  const wallet=campaignSlotEconomy(slot), quote=quoteCampaignLoadout(wallet,kind,level,length);
+  const prior=ownedRunId&&Object.hasOwn(wallet.runs,ownedRunId)?wallet.runs[ownedRunId]:null;
+  if(quote&&prior&&!prior.ended&&prior.loadout?.inventoryTier&&prior.loadout.kind===kind&&
+      prior.loadout.level===level&&prior.loadout.length===quote.length)return {...quote,allowed:true,fromStock:true,chargeOnLaunch:0};
+  return quote;
 }
 const campaignGearNames=Object.freeze({"none":"Standard","second-chance":"Second Chance","high-stakes":"High Stakes"});
 function campaignGearQuote(slot,kind,level){
@@ -2023,12 +2027,12 @@ function chooseCampaignGearQuick(slot,kind,level,refresh,onEscape){
   return openGearQuickBuy(document,{name:campaignGearNames[kind],level,quote:campaignGearQuote(slot,kind,level),
     onBuy:quantity=>purchaseCampaignGear(slot,kind,level,quantity),onClose:refresh,onEscape});
 }
-function campaignEconomyBuy(slot,runId,kind,level,length){
+function campaignEconomyBuy(slot,runId,kind,level,length,options){
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot))return {ok:false,reason:"unavailable"};
   const before=campaignSlotEconomy(slot);
   const persisted=readSavedCampaignState()?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
   const next=readCampaignEconomy(persisted?.medalEconomy??before);
-  const purchase=buyCampaignLoadout(next,runId,kind,level,length);
+  const purchase=buyCampaignLoadout(next,runId,kind,level,length,options);
   if(!purchase.ok||purchase.unchanged)return purchase;
   slot.medalEconomy=next;
   if(!save()&&kind!=="none"){slot.medalEconomy=before;return {...purchase,ok:false,reason:"unavailable"};}
@@ -5055,16 +5059,18 @@ async function removeCustomCue(event) {
 var clips = Object.freeze({
   hover: "ui-hover.wav",
   generated: "song-generated.wav",
+  chat: "room-chat-tap.wav",
   hit: "note-hit.wav",
   miss: "note-miss-690.wav"
 });
 var HIT_SOUND_VOICES = Object.freeze(["original", "arcade"]);
-var cooldown = { hover: 130, generated: 550, hit: 66, miss: 115 };
-var cueTrim = Object.freeze({ hover: 0.55, generated: 0.88, hit: 0.65, miss: 0.65 });
-var ui = (event) => event === "hover" || event === "generated";
+var cooldown = { hover: 130, generated: 550, chat: 180, hit: 66, miss: 115 };
+var cueTrim = Object.freeze({ hover: 0.55, generated: 0.88, chat: 0.85, hit: 0.65, miss: 0.65 });
+var ui = (event) => event === "hover" || event === "generated" || event === "chat";
 var DEFAULT_SOUND_FX = Object.freeze({
   hover: true,
   generated: true,
+  chat: true,
   hit: true,
   miss: true,
   uiVolume: 0.03,
@@ -5196,7 +5202,8 @@ function createSoundEffects({ getContext, clock = () => performance.now(), read 
       if (!preview2 && clock() - stamp > (event === "generated" ? 700 : 110)) return false;
       if (!preview2 && last2.get(cue) !== stamp) return false;
       const channel = group === "game" ? cue === "hit" ? "game" : cue : event;
-      if (group === "ui") silence(group, event === "hover" ? "generated" : null);
+      if (event === "chat") silence(group,null,"chat");
+      else if (group === "ui") silence(group, event === "hover" ? "generated" : null);
       else silence(group, null, channel);
       const old = active.get(channel);
       if (old) {
@@ -5316,7 +5323,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
   let pending=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
-  let shopReturn=null;
+  let shopReturn=null, shopCloseCallback=null;
   const browseState={skins:{},mastery:{}};
   const syncSections=()=>{
     list2.hidden=shopMode==="gear"||Boolean(detail);
@@ -5591,11 +5598,12 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
   };
-  function openShop({section="skins",companion=null,returnTo=trigger}={}){
+  function openShop({section="skins",companion=null,returnTo=trigger,backLabel,onClose}={}){
     message2();
     selectedMastery=companion;
     shopReturn=returnTo;
-    close.setAttribute("aria-label",returnTo===trigger?"Back to Campaign":"Back to Free Play");
+    shopCloseCallback=onClose??null;
+    close.setAttribute("aria-label",backLabel??(returnTo===trigger?"Back to Campaign":"Back to Free Play"));
     showSection(section);
     if (!dialog.open) dialog.showModal();
     content.scrollTop = 0;
@@ -5620,6 +5628,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     confirm.hidden = true;
     if(shopReturn?.isConnected)shopReturn.focus({preventScroll:true});
     shopReturn=null;
+    const onClose=shopCloseCallback;shopCloseCallback=null;onClose?.();
   });
   win.addEventListener("storage", (event) => {
     if (event.key === MEDAL_WALLET_KEY && dialog.open && !pending) render();
@@ -30246,7 +30255,7 @@ function mountCustomSkinManager({ el, onRemove }) {
 
 // src/sound-settings.js
 var voices = [...HIT_SOUND_VOICES, "custom"];
-var eventLabels = { hover: "Menu hover", generated: "Generation complete", hit: "Note hit", miss: "Note miss" };
+var eventLabels = { hover: "Menu hover", generated: "Generation complete", chat: "Room chat", hit: "Note hit", miss: "Note miss" };
 var options = voices.map((voice) => `<option value="${voice}">${voice[0].toUpperCase() + voice.slice(1)}</option>`).join("");
 var preview = (id) => `<button type="button" class="secondary sound-fx-preview" data-sound-preview="${id}" aria-label="Preview ${eventLabels[id].toLowerCase()} sound"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 3.2a.8.8 0 0 1 1.2-.7l7 4.8a.8.8 0 0 1 0 1.4l-7 4.8a.8.8 0 0 1-1.2-.7Z"/></svg>Preview</button>`;
 var mix = (key, label2) => `<label class="sound-fx-mix"><span>${label2}</span><span class="sound-fx-control"><input type="range" min="0" max="1" step=".01" id="sound-fx-${key}" data-sound-value="${key}"><output for="sound-fx-${key}" data-sound-percent="${key}" aria-hidden="true"></output></span></label>`;
@@ -30276,7 +30285,7 @@ var soundCustomizationMarkup = `<div class="sound-fx sound-fx-customization" dat
  </section>
  <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-interface">
   <h4 id="sound-fx-interface">Interface sounds</h4>
-  ${uiEvent("hover")}${uiEvent("generated")}
+  ${uiEvent("hover")}${uiEvent("generated")}${uiEvent("chat")}
  </section>
 </div>`;
 function mountSoundSettings({ root, onPreview = () => {
@@ -30289,6 +30298,7 @@ function mountSoundSettings({ root, onPreview = () => {
   const read = () => ({
     hover: fields.hover.checked,
     generated: fields.generated.checked,
+    chat: fields.chat.checked,
     hit: fields.hit.checked,
     miss: fields.miss.checked,
     missVoice: fields.missVoice.value === "custom" ? "custom" : "original",
@@ -35288,7 +35298,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=898"),
-    import("../beta/group/match/group-match.mjs?v=900"),
+    import("../beta/group/match/group-match.mjs?v=902"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35558,7 +35568,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=898"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=900"),
+    import("../beta/group/match/group-match.mjs?v=902"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35601,7 +35611,7 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=899");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=902");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
@@ -35990,32 +36000,35 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   select.disabled = waiting;
   refreshSelectMenus(select);
 }
-function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false } = {}) {
+let roomProfileUpdate=null;
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, onDismiss, claim, taken, currentDog, snapshot } = {}) {
   const valid = groupValid ?? (() => false);
   if (!valid() || tab !== (freePlay?"free":"multiplayer") ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
   const { slots, activeId } = campaignSlots();
   const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
+  let pickedProfile=false;
   function useProfile(slot) {
     if (!slot || !valid()) return;
+    pickedProfile=true;
     campaignPageChoice.select(slot.id);
     if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
     closeModal();
     onPicked?.(slot);
-    if(!freePlay)$("groupCampaignChooseProfile")?.focus({preventScroll:true});
+    if(!freePlay&&!profileShop)$("groupCampaignChooseProfile")?.focus({preventScroll:true});
   }
-  modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles">
+  modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles" ${profileShop?"data-room-shop-profile":freePlay?"":"data-room-coop"}>
     <div id="roomProfileChoices">
-      <span class="eyebrow">${freePlay?"FREE PLAY · COMPANION MASTERY":"MULTIPLAYER · CAMPAIGN CO-OP"}</span>
-      <h2 id="roomChooseProfileTitle">${freePlay?"Choose a profile":"Saved profiles"}</h2>
-      <p>${freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
+      <span class="eyebrow">${profileShop?"MULTIPLAYER · MEDAL SHOP":freePlay?"FREE PLAY · COMPANION MASTERY":"MULTIPLAYER · CAMPAIGN CO-OP"}</span>
+      <h2 id="roomChooseProfileTitle">${profileShop||freePlay?"Choose a profile":"Saved profiles"}</h2>
+      <p>${profileShop?"Choose your personal Medal Shop profile. This does not change the room’s profile or companion.":freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
       <ul class="campaign-profile-list" id="roomProfileCards" aria-label="Campaign profiles"></ul>
       <div class="modal-actions"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
       <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
     </div>
     <div id="roomProfileCreate" class="campaign-profile-edit" hidden>
       <h2 id="roomNewProfileTitle">New profile</h2>
-      <p>${freePlay?"Choose your name and a companion to save your mastery.":"Pick a name and a dog to start your campaign."}</p>
+      <p id="roomProfileCreateCopy">${profileShop?"Choose your name and a companion for your profile.":freePlay?"Choose your name and a companion to save your mastery.":"Pick a name and a dog to start your campaign."}</p>
       <form id="roomCreateProfileForm" class="campaign-create-form">
         ${campaignCreateProfileFields({name:"roomNewProfileNickname",submit:"roomCreateProfileSubmit",back:"roomProfileBack"})}
         <p id="roomCreateProfileError" role="status"></p>
@@ -36026,38 +36039,135 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     roomProfileLater: closeModal
   });
   const list=$("roomProfileCards"), form=$("roomCreateProfileForm"), nickname=$("roomNewProfileNickname"), submit=$("roomCreateProfileSubmit");
-  function showCreate(open){
-    if(open&&(!canCreate||!valid()))return;
+  const heading=$("roomNewProfileTitle"), copy=$("roomProfileCreateCopy"), error=$("roomCreateProfileError");
+  if(onDismiss)modal.addEventListener("close",()=>{if(!pickedProfile)onDismiss();},{once:true});
+  const radios=[...form.querySelectorAll('input[name="companion"]')];
+  let existing=null, pending=false, rosterTaken=taken?.()??new Map(), denied=null;
+  const defaultName=normalizeNickname(roomNickname)||store.settings.nickname;
+  const copyNew=copy.textContent;
+  const showError=value=>{error.textContent=value;};
+  for(const radio of radios){
+    const badge=document.createElement("span");
+    badge.className="room-dog-availability";badge.hidden=true;badge.id="room-dog-availability-"+radio.value;
+    radio.closest(".campaign-dog-card").append(badge);
+  }
+  function check(){
+    const selected=radios.find(input=>input.checked&&!input.disabled);
+    submit.disabled=pending||!nickname.value.trim()||!selected;
+    $("roomProfileBack").disabled=pending;
+    nickname.disabled=pending||Boolean(existing);
+  }
+  function paintDogs(next=rosterTaken){
+    rosterTaken=next;
+    let lost=null;
+    for(const radio of radios){
+      const disabled=rosterTaken.has(radio.value)||denied===radio.value;
+      const card=radio.closest(".campaign-dog-card"), badge=card.querySelector(".room-dog-availability");
+      if(disabled&&radio.checked&&!pending){radio.checked=false;lost=radio.value;}
+      radio.disabled=disabled||pending;
+      card.toggleAttribute("data-room-taken",disabled);
+      badge.hidden=!disabled;
+      const owner=rosterTaken.get(radio.value);
+      badge.textContent=disabled?owner?"Taken · "+owner:"Taken":"";
+      badge.title=badge.textContent;
+      if(disabled)radio.setAttribute("aria-describedby",badge.id);
+      else radio.removeAttribute("aria-describedby");
+    }
+    if(lost&&!$("roomProfileCreate").hidden)showError((STAGE_DOGS.find(([id])=>id===lost)?.[1]??"That companion")+" was taken. Choose an available dog.");
+    check();
+  }
+  function showCreate(open,slot=null){
+    if(open&&(!valid()||!slot&&!canCreate))return;
+    if(pending)return;
+    existing=slot;denied=null;
     $("roomProfileChoices").hidden=open;
     $("roomProfileCreate").hidden=!open;
     modal.setAttribute("aria-labelledby",open?"roomNewProfileTitle":"roomChooseProfileTitle");
-    (open?nickname:$("roomNewProfile")).focus({preventScroll:true});
+    heading.textContent=slot?"Choose a room companion":"New profile";
+    copy.textContent=slot?"Pick an available dog for this room. Your saved companion stays the same.":copyNew;
+    nickname.closest(".campaign-profile-name-controls").hidden=Boolean(slot);
+    nickname.value=slot?.nickname??defaultName;
+    submit.textContent=slot?"Lock companion":"Create Profile";
+    const prior=slot&&(currentDog?.(slot)??stageDogId(campaignDogId(slot)));
+    for(const radio of radios)radio.checked=radio.value===prior;
+    showError("");paintDogs(taken?.()??new Map());
+    const focus=open?slot?radios.find(radio=>!radio.disabled)??$("roomProfileBack"):nickname:$("roomNewProfile");
+    focus?.focus({preventScroll:true});
+  }
+  async function lock(slot,dogId,isDraft=false){
+    if(!slot||!valid()||pending)return;
+    if(!claim){useProfile(slot);return;}
+    pending=true;showError("Reserving your companion…");paintDogs();
+    let result;
+    try{result=await claim(snapshot(slot,isDraft),dogId);}
+    catch{result="unavailable";}
+    pending=false;
+    if(result==="accepted"){
+      if(isDraft){
+        const state=campaignSlots();
+        if(state.slots.length>=MAX_CAMPAIGN_SAVES){
+          showError("All profile slots are now in use. Free a slot, then try again.");paintDogs();return;
+        }
+        state.slots.push(slot);
+      }
+      selectCampaignSave(store,slot.id);
+      if(valid()&&form.isConnected)useProfile(slot);
+      else save();
+      return;
+    }
+    if(!form.isConnected||!valid())return;
+    if($("roomProfileCreate").hidden)showCreate(true,slot);
+    if(result==="dog-taken")denied=dogId;
+    paintDogs(taken?.()??new Map());
+    showError(result==="dog-taken"?(STAGE_DOGS.find(([id])=>id===dogId)?.[1]??"That companion")+" was taken. Choose an available dog.":"Couldn’t reserve that companion. Try again.");
+    (radios.find(input=>!input.disabled)??$("roomProfileBack")).focus({preventScroll:true});
   }
   for(const slot of slots){
     const item=document.createElement("li");
     item.className="campaign-profile-tile";
     const total=tracks.filter(track=>track.official).length;
     item.append(campaignProfileCard(slot,slot.cleared.length+" / "+total+" stages cleared",slot.id===activeId,()=>{
-      if(valid())useProfile(selectCampaignSave(store,slot.id));
+      if(!valid())return;
+      if(!claim){useProfile(selectCampaignSave(store,slot.id));return;}
+      const dog=currentDog?.(slot)??stageDogId(campaignDogId(slot));
+      if((taken?.()??new Map()).has(dog))showCreate(true,slot);
+      else void lock(slot,dog);
     }).button);
     list.append(item);
   }
   const add=document.createElement("li");
   add.append(campaignNewProfileCard("roomNewProfile",!canCreate,()=>showCreate(true)));
   list.append(add);
-  nickname.value=normalizeNickname(roomNickname)||store.settings.nickname;
-  const check=()=>{submit.disabled=!nickname.value.trim()||!form.querySelector('input[name="companion"]:checked');};
-  form.addEventListener("input",check);form.addEventListener("change",check);check();
+  nickname.value=defaultName;
+  form.addEventListener("input",check);form.addEventListener("change",()=>{
+    if(!pending)showError("");check();
+  });
   $("roomProfileBack").onclick=()=>showCreate(false);
   form.onsubmit=event=>{
     event.preventDefault();
-    if(!valid())return;
+    if(!valid()||pending)return;
     const name=normalizeNickname(nickname.value), companion=new FormData(form).get("companion");
     if(!name||!validCampaignCompanion(companion))return;
-    const slot=createCampaignSave(store,name,companion);
-    if(slot)useProfile(slot);
-    else set("roomCreateProfileError","All profile slots are in use.");
+    if(!claim){
+      const slot=createCampaignSave(store,name,companion);
+      if(slot)useProfile(slot);
+      else showError("All profile slots are in use.");
+      return;
+    }
+    if(existing){void lock(existing,companion);return;}
+    if(campaignSlots().slots.length>=MAX_CAMPAIGN_SAVES){showError("All profile slots are in use.");return;}
+    const id="campaign-"+(1000000000+crypto.getRandomValues(new Uint32Array(1))[0]);
+    void lock({id,nickname:name,companion,createdAt:new Date().toISOString(),cleared:[],medals:{},scores:{}},companion,true);
   };
+  if(claim){
+    roomProfileUpdate=next=>{
+      if(!modal.open||!form.isConnected)return;
+      if(denied&&rosterTaken.has(denied))denied=null;
+      paintDogs(next);
+    };
+    modal.addEventListener("close",()=>{if(!form.isConnected||!modal.open)roomProfileUpdate=null;},{once:true});
+    paintDogs();
+  }
   (list.querySelector("button:not(:disabled)")??$("roomProfileLater")).focus({preventScroll:true});
   return true;
 }
@@ -41788,7 +41898,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=901");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=902");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");
@@ -42130,8 +42240,7 @@ async function mountFourPlayerBeta() {
     });
   }
   const coopProfile=id=>campaignSlots().slots.find(p=>p.id===id);
-  const profileSnapshot=id=>{
-    const slot=coopProfile(id);
+  const profileSnapshotForSlot=slot=>{
     if(!slot)return null;
     const available=tracks.filter(t=>t.official&&canPickRoomTrack(t)&&campaignPartyAccess(t,slot));
         const records=coopRecords(slot), coopCleared=new Set(Object.values(records).flatMap(rows=>Array.isArray(rows)?rows:[]));
@@ -42143,23 +42252,46 @@ async function mountFourPlayerBeta() {
     return {id:slot.id,createdAt:slot.createdAt,name:playerName(slot.nickname),dogId:stageDogId(campaignDogId(slot)),
       stages:available.map(t=>t.id),collections:chapters.filter(c=>coopCleared.has(c.id)||soloComplete(c)).map(c=>"collection:"+c.id)};
   };
+  const profileSnapshot=id=>profileSnapshotForSlot(coopProfile(id));
   mountGroupBeta({
     createTransport,
     dogRoster:STAGE_DOGS.map(([id,name])=>({id,name})),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
+    incomingRoomChat:()=>{if(tab==="multiplayer"&&!game)void soundFx.play("chat",store.settings.soundFx);},
     campaignDuelFoley,
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",
     campaignCatalog,rivalScores:coopRivalScores,coopStrategic:true,
-    coopLoadoutQuote:(id,kind,level,length)=>campaignEconomyQuote(coopProfile(id),kind,level,length),
+    coopLoadoutQuote:(id,kind,level,length,ownedRunId)=>campaignEconomyQuote(coopProfile(id),kind,level,length,ownedRunId),
     coopGearQuick:(id,kind,level,refresh)=>chooseCampaignGearQuick(coopProfile(id),kind,level,refresh),
     coopLoadoutBuy:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length),
+    coopConsumeOwnedLoadout:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length,{requireStock:true}),
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
-    chooseProfile:(onPicked,groupValid,roomNickname)=>openRoomCampaignProfile({groupValid,roomNickname,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
-    closeProfile(){if(modal.open&&$("roomChooseProfileTitle"))closeModal();},
+    chooseProfile:options=>openRoomCampaignProfile({...options,snapshot:(slot,draft)=>({
+      ...profileSnapshotForSlot(slot),...(draft?{draft:crypto.randomUUID()}:{})
+    })}),
+    updateProfileDogs:next=>roomProfileUpdate?.(next),
+    openRoomShop({profileId,returnTo,valid,onClose,roomNickname}){
+      if(!valid()||tab!=="multiplayer"||game||busy||document.querySelector("dialog[open]"))return false;
+      const slot=(profileId?coopProfile(profileId):null)??activeCampaignSave(store);
+      const open=ownProfile=>{
+        if(!valid()||!ownProfile){onClose();return;}
+        selectCampaignSave(store,ownProfile.id);
+        save();
+        campaignMedalDialog.open({returnTo,backLabel:"Back to room",onClose});
+      };
+      if(slot){open(slot);return true;}
+      return openRoomCampaignProfile({groupValid:valid,roomNickname,profileShop:true,onPicked:open,onDismiss:onClose});
+    },
+    closeRoomShop(){
+      if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-shop-profile"))closeModal();
+      const shop=$("campaignMedalDialog");
+      if(shop?.open&&shop.querySelector('.medal-shop-back')?.getAttribute("aria-label")==="Back to room")campaignMedalDialog.close();
+    },
+    closeProfile(){if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-coop"))closeModal();},
     listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
     songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
     sortSongs(catalog,query,scope,sort){

@@ -17,7 +17,7 @@ function memory(){
   const data=new Map();
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value), entries:()=>[...data]};
 }
-function room(stores, initial=[0,1], chargeLoadout=quote){
+function room(stores, initial=[0,1], chargeLoadout=quote, loadoutOptions={}){
   let now=1000,serial=0;
   let active=[];
   const clocks=new Map(), clients=new Map(), states=[], starts=[], results=[], access=[];
@@ -35,7 +35,7 @@ function room(stores, initial=[0,1], chargeLoadout=quote){
     const seat=active.length?Math.max(...active.map(row=>row.seat))+1:0;
     const person={seat,id:"peer-"+who,name:names[who],who};
     active.push(person);
-    const client=createGroupMatch({seat,strategicCoop:true,dogRoster:dogs,campaignCatalog:catalog,chargeLoadout,clock:()=>now,timers,
+    const client=createGroupMatch({seat,strategicCoop:true,dogRoster:dogs,campaignCatalog:catalog,chargeLoadout,clock:()=>now,timers,...(typeof loadoutOptions==="function"?loadoutOptions(who):loadoutOptions),
       campaignSeed:()=>"roundseed",getTrack:id=>tracks.includes(id)?{id,title:id,charts,duration:90}:null,
       rivalScores:(_id,_level,rivals)=>rivals.map(id=>({id,finished:true,score:840000,accuracy:91,maxCombo:30})),
       send(to,data){timers.setTimeout(()=>clients.get(to)?.receive(seat,structuredClone(data)),12);return true;},
@@ -285,5 +285,300 @@ test("Co-op remembers a no-Neutral draft across a host swap and guarantees the n
   const next=readCoopCheckpoint(ids.slice(0,2),stores[1]);
   assert.equal(next.index,2);
   assert.equal(next.lastDraftHadNeutral,true);
+  r.close();
+});
+
+const fundedQuote = kind=>({allowed:true,fromStock:kind==="second-chance",cost:kind==="second-chance"?0:20,balance:9999});
+function beginReadyGate(r){
+  for(const client of r.clients.values())assert.ok(client.setReady("normal",true));
+  r.advance(125);
+  assert.ok(r.control.startRound());r.advance(125);
+  assert.equal(r.control.requestReturnToLobby(),false);
+  for(const client of r.clients.values())assert.ok(client.setBossIntroAction("ended"));
+  r.advance(125);
+  assert.equal(r.states[0].bossIntro.phase,"ready");
+}
+for(const {kinds,random,expected} of [
+  {kinds:["none","second-chance"],random:.499,expected:"none"},
+  {kinds:["none","second-chance"],random:.5,expected:"second-chance"},
+  {kinds:["none","second-chance","second-chance"],random:0,expected:"second-chance"},
+  {kinds:["none","second-chance","high-stakes","high-stakes"],random:0,expected:"high-stakes"}
+]){
+  test(`Co-op loadout ballot: ${kinds.join("/")} at ${random} → ${expected}`,()=>{
+    const seen=[], rng=[], stores=kinds.map(memory);
+    const r=room(stores,kinds.map((_,i)=>i),(...args)=>{seen.push(args);return quote(...args);},
+      {quoteLoadout:fundedQuote,loadoutRandom:()=>{rng.push(random);return random;}});
+    assert.equal(r.control.setCampaignCourse("route-3","normal","second-chance"),false);
+    assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+    const candidates=r.states[1].campaign.loadoutBallot;
+    assert.deepEqual(candidates.allowed,["none","second-chance","high-stakes"]);
+    assert.deepEqual(candidates.eligible,kinds.map((_,i)=>i));
+    assert.deepEqual(candidates.quotes["second-chance"],{allowed:true,fromStock:true,cost:0});
+    assert.equal(JSON.stringify(candidates).includes("9999"),false);
+    assert.equal(r.control.setCampaignCourse("route-3","normal"),false);
+    for(const [seat,client] of r.clients){
+      assert.ok(client.voteLoadout(kinds[seat]));
+    }
+    r.advance(125);
+    assert.deepEqual(r.states.at(-1).campaign.loadoutBallot.votes,kinds.map((kind,seat)=>({seat,kind})));
+    assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+    assert.equal(seen.length,0);
+    assert.equal(r.states[0].campaign.loadout.kind,expected);
+    assert.equal(r.states[0].campaign.loadoutBallot,null);
+    assert.equal(rng.length,kinds.length===2?1:0);
+    beginReadyGate(r);
+    assert.equal(r.states.at(-1).bossIntro.cast.loadout,expected);
+    for(const client of r.clients.values())assert.ok(client.setBossIntroAction("ready"));
+    r.advance(4200);
+    assert.equal(r.starts.length,kinds.length);
+    assert.equal(seen.length,expected==="none"?0:1);
+    r.close();
+  });
+}
+
+test("unanimous Escape returns to lobby without charging; a no vote leaves readiness and funded gear is never charged twice",()=>{
+  const seen=[], stores=[memory(),memory()];
+  const r=room(stores,[0,1],(...args)=>{seen.push(args);return quote(...args);},{quoteLoadout:fundedQuote});
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("second-chance"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  let snapshot;
+  const firstId=r.states[0].campaign.runId;
+  assert.equal(readCoopCheckpoint(ids.slice(0,2),stores[0]).loadout.funded,false);
+
+  beginReadyGate(r);
+  assert.ok(r.control.setBossIntroAction("ready"));
+  assert.ok(r.clients.get(1).requestReturnToLobby());r.advance(125);
+  assert.deepEqual(r.states[0].bossIntro.returnVote,{proposer:1,yes:[1]});
+  assert.equal(r.control.setBossIntroAction("ready"),false);
+  assert.equal(r.clients.get(1).setBossIntroAction("ready"),false);
+  assert.equal(seen.length,0);
+  assert.ok(r.control.voteReturnToLobby(false));r.advance(125);
+  assert.deepEqual(r.states[0].bossIntro.ready,[0]);
+  assert.equal(r.states[0].bossIntro.returnVote,null);
+  assert.ok(r.control.requestReturnToLobby());r.advance(125);
+  assert.ok(r.clients.get(1).voteReturnToLobby(true));r.advance(125);
+  assert.equal(r.states[0].phase,"lobby");
+  assert.equal(r.states[0].bossIntro,null);
+  assert.equal(r.states[0].campaign.runId,firstId);
+  assert.ok(r.states[0].members.every(row=>!row.ready));
+  assert.equal(seen.length,0);
+  assert.equal(r.starts.length,0);
+  assert.ok(r.stage({score:1000}).retried);
+  assert.equal(seen.length,1);
+  snapshot=readCoopCheckpoint(ids.slice(0,2),stores[1]);
+  assert.equal(snapshot.loadout.funded,undefined);
+  assert.equal(snapshot.loadout.used,true);
+  assert.ok(r.stage({score:1000}).failed);
+  assert.equal(seen.length,1);
+  r.close();
+});
+
+test("stock changes can re-publish eligibility without discarding votes; spectators cannot vote",()=>{
+  let stocked=false;
+  const r=room([memory(),memory(),memory()],[0,1,2],quote,{quoteLoadout:kind=>({allowed:stocked&&kind==="high-stakes",fromStock:stocked,cost:20})});
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.ok(r.control.voteLoadout("none"));
+  assert.ok(r.clients.get(1).voteLoadout("none"));
+  r.advance(125);
+  assert.deepEqual(r.states[1].campaign.loadoutBallot.allowed,["none"]);
+  stocked=true;
+  assert.ok(r.control.refreshLoadoutBallot());r.advance(125);
+  assert.deepEqual(r.states[1].campaign.loadoutBallot.allowed,["none","high-stakes"]);
+  assert.deepEqual(r.states[1].campaign.loadoutBallot.votes,[{seat:0,kind:"none"},{seat:1,kind:"none"}]);
+  assert.ok(r.clients.get(1).voteLoadout("high-stakes"));r.advance(125);
+  assert.ok(r.clients.get(2).choosePlace(4));r.advance(125);
+  assert.equal(r.clients.get(2).voteLoadout("none"),false);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.eligible,[0,1]);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.votes,[{seat:0,kind:"none"},{seat:1,kind:"high-stakes"}]);
+  r.close();
+});
+
+test("a resumed unfunded loadout never charges another host's profile",()=>{
+  const stores=[memory(),memory()], seen=[];
+  const onCharge=(...args)=>{seen.push(args);return quote(...args);};
+  const options={quoteLoadout:fundedQuote};
+  let r=room(stores,[0,1],onCharge,options);
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("high-stakes"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const id=r.states[0].campaign.runId;
+  r.close();
+  r=room(stores,[1,0],onCharge,options);
+  assert.ok(r.control.resumeCoop(id));r.advance(125);
+  assert.equal(r.states[0].campaign.loadoutNeedsOriginalHost,true);
+  for(const client of r.clients.values())assert.ok(client.setReady("normal",true));
+  r.advance(125);
+  assert.equal(r.control.startRound(),false);
+  assert.equal(seen.length,0);
+  assert.equal(readCoopCheckpoint(ids.slice(0,2),stores[1]).loadout.funded,false);
+  r.close();
+});
+
+function personalWallets(stock,events,spent=new Map()){
+  return who=>({
+    quoteLoadout(kind,level,length,runId){
+      const inStock=stock[who]?.[kind]>0||spent.get(who+":"+runId)===kind;
+      return {allowed:inStock,fromStock:inStock,cost:0};
+    },
+    consumeOwnedLoadout(runId,kind,level,length){
+      const key=who+":"+runId;
+      if(spent.get(key)===kind)return {ok:true,cost:kind==="high-stakes"?20:22};
+      if(!stock[who]?.[kind])return {ok:false};
+      stock[who][kind]--;spent.set(key,kind);events.push({who,runId,kind,level,length});
+      return {ok:true,cost:kind==="high-stakes"?20:22};
+    }
+  });
+}
+test("a guest offers paid gear independently from voting; losing offer retained and winner consumed only on validated start",()=>{
+  const stores=[memory(),memory(),memory()], events=[];
+  const stock=[{},{"second-chance":1},{"high-stakes":1}];
+  const r=room(stores,[0,1,2],()=>{assert.fail("legacy host wallet charged");},personalWallets(stock,events));
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.equal(r.control.offerLoadout("second-chance"),false);
+  assert.ok(r.clients.get(1).offerLoadout("second-chance"));
+  assert.ok(r.clients.get(2).offerLoadout("high-stakes"));
+  r.advance(125);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.offers,[{seat:1,kind:"second-chance"},{seat:2,kind:"high-stakes"}]);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.votes,[]);
+  assert.ok(r.control.voteLoadout("high-stakes"));
+  assert.ok(r.clients.get(1).voteLoadout("second-chance"));
+  assert.ok(r.clients.get(2).voteLoadout("high-stakes"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const c=r.states[0].campaign;
+  assert.equal(c.loadout.kind,"high-stakes");
+  assert.equal(c.loadout.owner,ids[2]);  // Third player is not a founder.
+  assert.equal(c.loadout.funded,false);
+  assert.equal(c.loadoutAuthorized,true);
+  beginReadyGate(r);
+  assert.deepEqual(r.states[1].bossIntro.cast.gearSponsor,{seat:2,name:names[2]});
+  assert.equal(events.length,0);
+  assert.ok(r.control.requestReturnToLobby());r.advance(125);
+  assert.ok(r.clients.get(1).voteReturnToLobby(true));
+  assert.ok(r.clients.get(2).voteReturnToLobby(true));
+  r.advance(125);
+  assert.equal(r.states[0].phase,"lobby");
+  assert.equal(events.length,0);
+  assert.equal(stock[2]["high-stakes"],1);
+  beginReadyGate(r);
+  for(const client of r.clients.values())assert.ok(client.setBossIntroAction("ready"));
+  r.advance(4200);
+  assert.equal(r.starts.length,3);
+  assert.deepEqual(events,[{who:2,runId:c.runId,kind:"high-stakes",level:"normal",length:4}]);
+  assert.equal(stock[1]["second-chance"],1);
+  assert.equal(stock[2]["high-stakes"],0);
+  assert.equal(r.states[0].campaign.loadout.funded,undefined);
+  assert.equal(readCoopCheckpoint(ids.slice(0,2),stores[0]).loadout.stake,20);
+  r.close();
+});
+
+test("canceling an offer removes dependent votes and queued votes cannot cross new ballot generations",()=>{
+  const r=room([memory(),memory()], [0,1],quote,personalWallets([{},{"second-chance":1}],[]));
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  const old=r.states[0].campaign.loadoutBallot.id;
+  assert.ok(r.clients.get(1).offerLoadout("second-chance"));r.advance(125);
+  assert.ok(r.control.voteLoadout("second-chance"));
+  assert.ok(r.clients.get(1).offerLoadout(null));r.advance(125);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.allowed,["none"]);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.votes,[]);
+  assert.ok(r.control.setLoadoutBallot("route-3","hard"));r.advance(125);
+  assert.notEqual(r.states[0].campaign.loadoutBallot.id,old);
+  r.control.receive(1,{protocol:"wuffbeat-group-1",op:"coop-loadout-offer",id:old,kind:"second-chance",offerId:ids[1]});
+  r.control.receive(1,{protocol:"wuffbeat-group-1",op:"coop-loadout-vote",id:old,kind:"none"});
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.offers,[]);
+  assert.deepEqual(r.states[0].campaign.loadoutBallot.votes,[]);
+  r.close();
+});
+
+test("unfunded guest sponsor checkpoint requires explicit reauthorization on reload",()=>{
+  const stores=[memory(),memory()], events=[], stock=[{},{"second-chance":1}];
+  const wallets=personalWallets(stock,events);
+  let r=room(stores,[0,1],quote,wallets);
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.ok(r.clients.get(1).offerLoadout("second-chance"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("second-chance"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const id=r.states[0].campaign.runId;
+  r.close();
+  r=room(stores,[1,0],quote,wallets);
+  assert.ok(r.control.resumeCoop(id));r.advance(125);
+  assert.equal(r.states[0].campaign.loadoutAuthorized,false);
+  assert.equal(r.clients.get(1).authorizeLoadout(),false);
+  assert.ok(r.control.authorizeLoadout());r.advance(125);
+  assert.equal(r.states[1].campaign.loadoutAuthorized,true);
+  assert.equal(events.length,0);
+  assert.ok(r.stage({score:1000}).retried);
+  assert.equal(events.length,1);
+  assert.equal(events[0].who,1);
+  assert.ok(r.stage({score:1000}).failed);
+  assert.equal(events.length,1);
+  r.close();
+});
+
+test("opening a new ballot cannot start the previous checkpoint and canceling preserves it",()=>{
+  const r=room([memory(),memory()],[0,1],quote,personalWallets([{},{}],[]));
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("none"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const oldId=r.states[0].campaign.runId;
+  for(const client of r.clients.values())assert.ok(client.setReady("normal",true));
+  r.advance(125);
+  assert.ok(r.control.setLoadoutBallot("route-3","hard"));r.advance(125);
+  assert.ok(r.states[0].members.every(row=>!row.ready));
+  assert.equal(r.control.startRound(),false);
+  for(const client of r.clients.values())assert.equal(client.setReady("normal",true),false);
+  assert.equal(r.clients.get(1).cancelLoadoutBallot(),false);
+  assert.ok(r.control.cancelLoadoutBallot());r.advance(125);
+  assert.equal(r.states[1].campaign.loadoutBallot,null);
+  assert.equal(r.states[0].campaign.runId,oldId);
+  assert.ok(r.stage().won);
+  r.close();
+});
+
+test("a sponsor disconnect before admission is not debited and cannot be silently replaced",()=>{
+  const stores=[memory(),memory(),memory()], events=[];
+  const stock=[{},{"second-chance":1},{"second-chance":1}];
+  const r=room(stores,[0,1,2],quote,personalWallets(stock,events));
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.ok(r.clients.get(1).offerLoadout("second-chance"));
+  assert.ok(r.clients.get(2).offerLoadout("second-chance"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("second-chance"));
+  r.advance(125);assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const id=r.states[0].campaign.runId;
+  beginReadyGate(r);
+  assert.equal(r.states[0].bossIntro.cast.gearSponsor.seat,1);
+  assert.ok(r.control.setBossIntroAction("ready"));
+  r.remove(1);
+  assert.equal(r.states[0].phase,"lobby");
+  assert.equal(r.states[0].campaign.runId,id);
+  assert.equal(r.states[0].campaign.loadoutNeedsSponsor,true);
+  assert.equal(r.states[0].campaign.loadout.owner,ids[1]);
+  assert.equal(r.clients.get(2).authorizeLoadout(),false);
+  assert.equal(events.length,0);
+  assert.equal(r.starts.length,0);
+  assert.deepEqual(stock,[{},{"second-chance":1},{"second-chance":1}]);
+  r.close();
+});
+
+test("human shop browsing clears Ready, blocks launch and resets on seat moves",()=>{
+  const r=room([memory(),memory()],[0,1]);
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.setReady("normal",true));
+  r.advance(125);
+  const guest=r.clients.get(1);
+  assert.ok(guest.setShopOpen(true));r.advance(125);
+  assert.equal(r.states[0].members[0].ready,true);
+  assert.equal(r.states[0].members[1].inShop,true);
+  assert.equal(r.states[0].members[1].ready,false);
+  assert.equal(guest.setReady("normal",true),false);
+  assert.equal(r.control.startRound(),false);
+  assert.ok(guest.setShopOpen(false));r.advance(125);
+  assert.equal(r.states[0].members[1].inShop,false);
+  assert.equal(r.states[0].members[1].ready,false);
+  assert.ok(guest.setShopOpen(true));r.advance(125);
+  assert.ok(guest.choosePlace(4));r.advance(125);
+  assert.equal(r.states[0].members[1].inShop,false);
+  assert.ok(guest.setShopOpen(true));r.advance(125);
+  assert.equal(r.states[0].members[1].inShop,true);
   r.close();
 });
