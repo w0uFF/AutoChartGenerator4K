@@ -1,0 +1,26 @@
+#libraryView .campaign-rival-preview:not([hidden]) {
+  margin: .65rem 0;
+  padding: .6rem .72rem;
+  border: 1px solid var(--chrome-line,#735546);
+  border-radius: .55rem;
+  background: var(--chrome-well,#241b19);
+}
+.campaign-rival-preview > h3 {
+  margin: 0 0 .28rem;
+  color: var(--chrome-muted,#d5bcac);
+  font-size: .73rem;
+  font-weight: 750;
+}
+#campaignRivalPortraits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,7.4rem),1fr));
+  gap: .38rem .62rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#campaignRivalPortraits > li {display:flex;align-items:center;gap:.45rem;min-width:0;}
+#campaignRivalPortraits .campaign-dog-art {--companion-art-width:2.45rem;}
+#campaignRivalPortraits strong,#campaignRivalPortraits small {display:block;overflow-wrap:anywhere;line-height:1.2;}
+#campaignRivalPortraits strong {font-size:.87rem;}
+#campaignRivalPortraits small {margin-top:.14rem;font-size:.73rem;color:var(--chrome-muted,#d5bcac);}

@@ -35760,9 +35760,28 @@ function renderLabButtons(official2) {
   $("generateCurrent").disabled = busy;
 }
 var campaignMedalDialog = mountCampaignMedalDialog($("campaignRewards"), { store, readStore: readSavedCampaignState, trackTitle: (id) => tracks.find((track) => track.id === id)?.title, activeChapter: () => activeChapter });
+function renderCampaignRivalPreview(node, dogs, level) {
+  const titleNode = $("campaignRivalPreviewTitle"), cards = $("campaignRivalPortraits");
+  node.hidden = !dogs.length;
+  cards.replaceChildren(...dogs.map(id => {
+    const card = document.createElement("li"), portrait = document.createElement("span");
+    const name = document.createElement("strong"), copy = document.createElement("span"), difficulty = document.createElement("small");
+    portrait.className = "campaign-dog-art";
+    portrait.dataset.companionArt = id;
+    portrait.setAttribute("aria-hidden", "true");
+    name.textContent = rivalTitle(id);
+    difficulty.textContent = title(level) + " Bot";
+    copy.append(name, difficulty);
+    card.append(portrait, copy);
+    return card;
+  }));
+  titleNode.textContent = dogs.length > 1 ? "Finale Rivals" : "Your Rival";
+}
 function renderCampaignGoals(track, chart) {
   const panel2 = $("campaignGoals"), rewards = $("campaignRewards");
+  const rivalPreview = $("campaignRivalPreview");
   rewards.hidden = panel2.hidden = tab !== "campaign";
+  rivalPreview.hidden = true;
   if (panel2.hidden) return;
   const prior = campaignProgress().medals[track.id + "/" + diff] || [];
   const list2 = $("campaignGoalList");
@@ -35781,7 +35800,8 @@ function renderCampaignGoals(track, chart) {
   }
   if(!campaignClassic){
     const slot=activeCampaignSave(store),stage=rogueTrackStatus(track),dogs=rogueLineupFor(slot,activeChapter)[stage.index]??[];
-    set("campaignRoute",(dogs.length===2?"Finale · ":"Stage duel · ")+dogs.map(rivalTitle).join(" and "));
+    renderCampaignRivalPreview(rivalPreview, dogs, diff);
+    set("campaignRoute","Stage objectives");
     set("campaignUnlock",stage.allowed?"Beat "+(dogs.length===2?"both dogs":"the dog")+" to advance. Medals can be earned even in a defeat.":"Win the previous track on "+title(diff)+" to unlock this one.");
     return;
   }
@@ -35897,6 +35917,7 @@ function renderSelection() {
   if (busy) songPreview.pause();
   songPreview.showTrack(selected);
   if (!selected) {
+    $("campaignRivalPreview").hidden = true;
     syncMobilePlayDock();
     return;
   }
