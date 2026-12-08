@@ -53,3 +53,14 @@ test("the visible reply has real reading time and accessibility can skip first",
   assert.ok(DUEL_COMIC_RETURN_MS-DUEL_COMIC_REPLY_MS>=3000);
   assert.ok(DUEL_COMIC_MS-DUEL_COMIC_RETURN_MS>=500);
 });
+
+test("Rivals cue only known licensed effects and keep the story playable without sound", () => {
+  const effects = new Set();
+  for(let stageIndex=0;stageIndex<7;stageIndex++)for(let seed=0;seed<12;seed++){
+    const frames=duelComicScript({companion:brahtan,rival:siouda,stageIndex,stageCount:7,runId:"foley-"+seed});
+    assert.ok(frames.every(frame=>frame.quote.length>0&&frame.quote.length<=65));
+    for(const frame of frames)effects.add(frame.effect);
+  }
+  for(const name of ["clink","tap","thud","rustle",null])assert.ok(effects.has(name));
+  assert.equal(effects.size,5);
+});

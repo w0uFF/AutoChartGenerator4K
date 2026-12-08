@@ -6,35 +6,35 @@ export const DUEL_COMIC_HOLD_MS = 850;
 
 const DOG_IDS = new Set(["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"]);
 const EXCHANGES = [
-  ["Ready? I’ve got the beat.", "Then try to keep up."],
-  ["I’m finding my groove.", "Good. You’ll need it."],
-  ["No warm-up. Just rhythm.", "Glad we agree."],
-  ["One track. Make it count.", "I plan to."],
-  ["My paws know the way.", "Let’s see if they know the tempo."],
-  ["I’ll meet you on the downbeat.", "Don’t be late."],
-  ["They call this the quiet part.", "Not for long."],
-  ["Let’s see who holds the groove.", "I’m not letting go."]
+  ["I brought a drum.", "That’s your food bowl.", "clink"],
+  ["I polished my lucky paws.", "Then why are they so sticky?", "rustle", "tap"],
+  ["One song. Winner gets a snack.", "Can we call it a tie and eat now?", null, "thud"],
+  ["Found the beat. It was under my ear.", "Look under the other one for the bass.", "tap"],
+  ["My paws are set to turbo.", "Oops. One’s set to tap dance.", null, "tap"],
+  ["That’s my lucky bandana.", "It’s on backwards. Extra luck!", "rustle"],
+  ["They call this the quiet part.", "Not if you drop the snack tin.", null, "clink"],
+  ["I’m never dropping the beat.", "Good. You already dropped your pick.", null, "tap"]
 ];
 const PACK_EXCHANGES = [
-  ["Four paws each. One beat together.", "Then let’s hear it."],
-  ["Pack, count us in.", "We’ll meet you on the beat."],
-  ["Everyone ready? Stay on the beat.", "That’s our cue, too."],
-  ["We’ve got each other’s backs.", "Just don’t miss the downbeat."]
+  ["Four paws each. One beat together.", "Does the tail count? Mine’s ready too.", "tap"],
+  ["Pack, count us in.", "Not on the snack tin again!", "clink"],
+  ["Everyone ready? Stay on the beat.", "Even the dog with two left paws?", null, "tap"],
+  ["We’ve got each other’s backs.", "Good. Someone’s got my bandana.", null, "rustle"]
 ];
 const LEAD_EXCHANGES = [
-  ["Winner leads the band!", "Deal. Loser packs the cables."],
-  ["I call lead guitar!", "You said that about the last sandwich."],
-  ["Winner gets the front mic.", "Great. Mine always smells like dog."]
+  ["Winner leads the band!", "Deal. Loser packs the cables.", "tap", "rustle"],
+  ["I call lead guitar!", "You said that about the last sandwich.", "tap"],
+  ["Winner gets the front mic.", "Great. Mine always smells like dog.", "clink"]
 ];
 const SIGNAL_EXCHANGES = [
-  ["Did the lights just clap back?", "Even the bulbs have rhythm now."],
-  ["Did you hear that rumble?", "Wasn’t my belly this time."],
-  ["Why’s the treat bowl humming?", "Finally. A snack with good timing."]
+  ["Did the lights just clap back?", "Even the bulbs have rhythm now.", "tap"],
+  ["Did you hear that rumble?", "Wasn’t my belly this time.", "thud"],
+  ["Why’s the treat bowl humming?", "Finally. A snack with good timing.", "clink"]
 ];
 const TOGETHER_EXCHANGES = [
-  ["Something’s off. Will you play beside me?", "Any time. Even if I lose."],
-  ["Whatever that sound is, we face it together.", "Same band, remember? Count us in."],
-  ["If the lights go, follow my count.", "I’ve got you. One, two…"]
+  ["Something’s off. Will you play beside me?", "Any time. Even if I lose.", "thud"],
+  ["Whatever that sound is, we face it together.", "Same band, remember? Count us in.", "thud", "tap"],
+  ["If the lights go, follow my count.", "I’ve got you. One, two…", null, "tap"]
 ];
 const now = () => performance.now();
 const space = event => event.code === "Space" || event.key === " " || event.key === "Spacebar";
@@ -61,8 +61,8 @@ export function duelComicScript({companion, rival, companions, rivals, stageInde
     index >= Math.max(1, Math.floor(last * .5)) ? SIGNAL_EXCHANGES : pack ? PACK_EXCHANGES : EXCHANGES;
   const exchange = lines[(hash + index) % lines.length];
   return [
-    {kind:"companion", cast:players, speaker:(hash + index) % players.length, quote:exchange[0]},
-    {kind:"rival", cast:challengers, speaker:(hash + index + 1) % challengers.length, quote:exchange[1]}
+    {kind:"companion", cast:players, speaker:(hash + index) % players.length, quote:exchange[0],effect:exchange[2]??null},
+    {kind:"rival", cast:challengers, speaker:(hash + index + 1) % challengers.length, quote:exchange[1],effect:exchange[3]??null}
   ];
 }
 
@@ -74,6 +74,43 @@ function element(tag, className, value) {
 }
 
 const asset = path => new URL("../assets/" + path, import.meta.url).href;
+const FOLEY_GAINS = Object.freeze({"step-a":.54,"step-b":.53,clink:.75,tap:.70,thud:.43,rustle:.98});
+const FOLEY_INK = Object.freeze({clink:"CLINK!",tap:"TAP!",thud:"THUMP!",rustle:"FWIP!"});
+
+function mountFoley(config, effects) {
+  const sources = new Set(), buffers = new Map(), controller = new AbortController();
+  const volume=Number.isFinite(config?.volume) ? Math.min(1,Math.max(0,config.volume)) : 0;
+  let closed = false, context;
+  if (volume && typeof config?.context === "function") void Promise.resolve().then(()=>config.context()).then(async ac=>{
+    if (closed || ac?.state !== "running") return;
+    context=ac;
+    await Promise.all([...new Set(["step-a","step-b",...effects.filter(Boolean)])].map(async cue=>{
+      if(!Object.hasOwn(FOLEY_GAINS,cue))return;
+      try{
+        const response=await fetch(asset(`cinematics/rival-foley/${cue}.mp3`),{signal:controller.signal});
+        if(!response.ok||closed)return;
+        const buffer=await ac.decodeAudioData(await response.arrayBuffer());
+        if(!closed)buffers.set(cue,buffer);
+      }catch{}
+    }));
+  }).catch(()=>{});
+  return {
+    play(cue) {
+      if(closed||!cue||context?.state!=="running"||document.hidden||!buffers.has(cue))return;
+      const source=context.createBufferSource(), gain=context.createGain();
+      source.buffer=buffers.get(cue);gain.gain.value=volume*FOLEY_GAINS[cue];
+      source.connect(gain);gain.connect(context.destination);
+      sources.add(source);
+      source.onended=()=>{sources.delete(source);source.disconnect();gain.disconnect();};
+      source.start();
+    },
+    close() {
+      closed=true;controller.abort();buffers.clear();
+      for(const source of sources)try{source.stop();}catch{}
+      sources.clear();
+    }
+  };
+}
 const idlePath = id => id === "husky" ? "gamine/idle.webp?v=1" : `idle/${id}.webp?v=4`;
 const dogSprite = id => id ? asset("side-stage/" + idlePath(id)) : "";
 const matchupArt = id => asset(`campaign-matchup/${id}.webp`);
@@ -120,6 +157,11 @@ function dialogue(frame) {
   const tail = element("span","duel-ink-tail");
   tail.setAttribute("aria-hidden","true");
   bubble.append(tail,element("cite","duel-scene-speaker",row.name),element("p","duel-scene-quote",frame.quote));
+  if(FOLEY_INK[frame.effect]){
+    const impact=element("span","duel-ink-impact",FOLEY_INK[frame.effect]);
+    impact.setAttribute("aria-hidden","true");
+    portraitWindow.append(impact);
+  }
   panel.append(portraitWindow,bubble);
   return panel;
 }
@@ -191,6 +233,7 @@ export function playCampaignDuelComic(options = {}) {
     footer.append(waiting,votes,skip);
     dialog.append(camera,kicker,captions,footer);
 
+    const foley=mountFoley(options.audio,script.map(frame=>frame.effect));
     const opened = now();
     const started = (typeof options.startedAt === "number" && Number.isFinite(options.startedAt)) ? Math.min(opened, options.startedAt) : opened;
     const timers = [];
@@ -199,6 +242,7 @@ export function playCampaignDuelComic(options = {}) {
     const finish = outcome => {
       if (done) return;
       done = true;
+      foley.close();
       if (holding === "space") shieldSpaceRelease();
       cancelAnimationFrame(raf);
       timers.forEach(clearTimeout);
@@ -293,7 +337,14 @@ export function playCampaignDuelComic(options = {}) {
     const shot = (index) => {
       dialog.dataset.shot = script[index].kind;
       captions.replaceChildren(dialogue(script[index]));
+      if(script[index].effect&&now()-started < (index===0?DUEL_COMIC_ASK_MS:DUEL_COMIC_REPLY_MS)+400){
+        timers.push(setTimeout(()=>foley.play(script[index].effect),180));
+      }
     };
+    if(elapsed<120){
+      schedule(185,()=>foley.play("step-a"));
+      schedule(410,()=>foley.play("step-b"));
+    }
     schedule(DUEL_COMIC_ASK_MS,()=>shot(0));
     schedule(DUEL_COMIC_REPLY_MS,()=>shot(1));
     schedule(DUEL_COMIC_RETURN_MS,()=>{

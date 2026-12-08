@@ -35354,14 +35354,14 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=896");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=897");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
       const companion={id:own,name:rivalTitle(own)}, rivals=dogs.map(id=>({id,name:rivalTitle(id)}));
       if(challenge){
         if(!await playSoloBossCinematic())return;
-      }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id})==="aborted")return;
+      }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id,audio:campaignDuelFoley()})==="aborted")return;
       if(!stillHere())return;
       const cover=artworkURL(track)||(track.official&&CAMPAIGN_CHAPTERS.find(c=>c.trackCover&&c.id===track.chapter)?.cover)||null;
       if(!await new Promise(resolve=>{
@@ -37509,6 +37509,7 @@ function renderScores() {
   });
   enhanceSelectMenus($("scoreTable"));
 }
+function campaignDuelFoley(){return {context:audioContext,volume:normalizeSoundFx(store.settings.soundFx).gameVolume};}
 async function audioContext() {
   ctx ??= new AudioContext();
   await ctx.resume();
@@ -41504,7 +41505,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=896");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=897");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=892");
@@ -41864,6 +41865,7 @@ async function mountFourPlayerBeta() {
     dogRoster:STAGE_DOGS.map(([id,name])=>({id,name})),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
+    campaignDuelFoley,
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",

@@ -1,0 +1,22 @@
+WuffBeat Rivals cinematic sound effects
+
+All six effects were sourced as existing foley, not generated for WuffBeat.
+The audio files in this folder retain the source CC0 1.0 Public Domain
+Dedication. They were converted to mono MP3 for game playback.
+
+Kenney — Impact Sounds
+https://kenney.nl/assets/impact-sounds
+
+step-a.mp3 — Audio/footstep_concrete_001.ogg
+step-b.mp3 — Audio/footstep_concrete_003.ogg
+clink.mp3 — Audio/impactMetal_light_001.ogg
+tap.mp3 — Audio/impactWood_light_002.ogg
+thud.mp3 — Audio/impactSoft_medium_002.ogg
+
+Kenney — RPG Audio
+https://kenney.nl/assets/rpg-audio
+
+rustle.mp3 — Audio/cloth2.ogg
+
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+Source file mirror: https://github.com/Mcamento8/open-game-sfx-index

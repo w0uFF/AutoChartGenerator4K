@@ -859,14 +859,14 @@ export function mountGroupBeta(bridge){
     const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
     const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
-    void import("../../runtime/campaign-duel-comic.mjs?v=896").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    void import("../../runtime/campaign-duel-comic.mjs?v=897").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){
         let ended=false;
         const finish=()=>{if(!ended){ended=true;send("ended");}};
         return playCampaignDuelComic({companions,rivals,stageIndex:gate.cast?.stageIndex,stageCount:gate.cast?.stageCount,
-          runId:gate.cast?.runId,signal,spectator:!required,voteToSkip:true,onSkip:()=>send("skip"),onEnded:finish,
+          runId:gate.cast?.runId,signal,audio:bridge.campaignDuelFoley?.(),spectator:!required,voteToSkip:true,onSkip:()=>send("skip"),onEnded:finish,
           skipStatus:{subscribe(listener){
             scene.voteListeners.add(listener);
             listener({votes:scene.gate.skipped.length,required:scene.gate.skipNeeded});
