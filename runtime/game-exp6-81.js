@@ -31898,7 +31898,8 @@ var sections = [
   ["Controls", "Assign the four keys you play with.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
   ["Display", "Customize the playfield and visibility.", "M4 5h16v11H4Zm5 15h6m-3-4v4"],
   ["Storage", "Keep control of the library on this device.", "M4 6h16v5H4Zm0 7h16v5H4Zm3-5h1m-1 7h1"],
-  ["Customization", "Make the game look and sound the way you want.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"]
+  ["Customization", "Make the game look and sound the way you want.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"],
+  ["Song", "Generate or import songs for your local Free Play library.", "M10 17V6l10-2v11M10 17c0 3-6 4-6 1s6-4 6-1Zm10-2c0 3-6 4-6 1s6-4 6-1Z"]
 ];
 var glyph = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 var PERSPECTIVE_WARNING = "Starter Signal notes require Perspective highway. Choose a different note skin in Customization to use a flat direction.";
@@ -31906,7 +31907,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
  <div class="settings-pane-heading"><h3>${sections[i][0]}</h3><p>${sections[i][1]}</p></div>
  ${content}
 </section>`;
-function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onOpponentZoomPreview, onAudioMusicPreview = () => {
+function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSongFolder, onSongTools, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onOpponentZoomPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
   return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false } = {}) => {
     const s2 = store2.settings;
@@ -32057,6 +32058,27 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationDogsPane" role="tabpanel" aria-labelledby="customizationDogs" hidden>
        ${stageDogStudioMarkup}
       </section>
+     `)}
+     ${settingsPane(7,`
+      <div class="settings-song-folders">
+       <section class="settings-group settings-song-card">
+        <h4>Generate from an audio folder</h4>
+        <p>Choose a folder of audio files. WuffBeat generates charts one song at a time, including songs in subfolders.</p>
+        <button id="generateFromSongFolder" type="button" class="primary"${fromPause||onlineMatch?" disabled":""}>Choose audio folder</button>
+        <input id="songAudioFolder" type="file" webkitdirectory multiple hidden>
+       </section>
+       <section class="settings-group settings-song-card">
+        <h4>Import a map folder</h4>
+        <p>Import WuffBeat .pfmap files, osu! .osz packs or extracted osu!mania 4K .osu maps with their audio. Existing charts are kept as-is.</p>
+        <button id="importFromSongFolder" type="button" class="primary"${fromPause||onlineMatch?" disabled":""}>Choose map folder</button>
+        <input id="songMapFolder" type="file" webkitdirectory multiple hidden>
+       </section>
+      </div>
+      <p class="settings-note">${fromPause||onlineMatch?"Return to the menu to import songs.":"Everything stays in this browser. You can stop after the current song, and completed imports stay in Free Play."}</p>
+      <div class="settings-song-actions">
+       <button id="settingsOpenGenerate" type="button" class="secondary"${fromPause||onlineMatch?" disabled":""}>Open Generate <span aria-hidden="true">→</span></button>
+       <button id="settingsOpenImport" type="button" class="secondary"${fromPause||onlineMatch?" disabled":""}>Open Import <span aria-hidden="true">→</span></button>
+      </div>
      `)}
     </div>
    </div>
@@ -32298,6 +32320,17 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         }
       }
     });
+    for(const [button,field,kind] of [["generateFromSongFolder","songAudioFolder","audio"],["importFromSongFolder","songMapFolder","maps"]]){
+      const input=el(field);
+      el(button).onclick=()=>input.click();
+      input.onchange=()=>{
+        const files=Array.from(input.files??[]);
+        input.value="";
+        if(files.length)onSongFolder?.(kind,files);
+      };
+    }
+    el("settingsOpenGenerate").onclick=()=>onSongTools?.("generate");
+    el("settingsOpenImport").onclick=()=>onSongTools?.("import");
     const padEditor = mountGamepadSettings(el("gamepadSettings"), { value: returnToHud?.gamepadBindings ?? s2.gamepadBindings, showToast: toast2, onBegin: () => {
       awaiting = null;
       renderKeys();
@@ -32616,10 +32649,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }, { once: true });
     let sectionPath = [directSection ? section : 0];
     let active = 0, activeCustomization = 0;
-    const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization"];
+    const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization","Song"];
     let resetScope = null;
     const resetDialog = el("settingsResetConfirm");
-    const noTabDefaults = () => active === 5 || active === 6 && activeCustomization === 2;
+    const noTabDefaults = () => active === 5 || active === 7 || active === 6 && activeCustomization === 2;
     function askReset(scope2) {
       if (!canRestore() || scope2 === "tab" && noTabDefaults()) return;
       resetScope = scope2;
@@ -33215,6 +33248,8 @@ function compatibleNotes(id, direction) {
 }
 function dismissModal() {
   if (!modal.open) return;
+  if(busy&&$("songFolderScan"))return $("cancelSongFolderScan")?.click();
+  if(busy&&$("batchImportStatus")?.hasAttribute("data-folder-batch"))return $("stopBatchImport")?.click();
   if ($("cancelCampaignCompanion")) return $("cancelCampaignCompanion").click();
   if (busy && $("songWorkProgress")) {
     const cancel = $("songWorkProgress").dataset.cancelOnDismiss === "true";
@@ -34728,6 +34763,12 @@ var settings = makeSettings({
   onCalibrationStart: () => songPreview.pause(),
   onHudEdit: openLiveHudEdit,
   onDogPlacement: openDogPlacement,
+  onSongFolder: startOptionsSongFolder,
+  onSongTools: flow=>{
+    if(game||busy)return;
+    closeSettings();
+    openSongImport(flow);
+  },
   onAudioMusicPreview: previewMusicSettings,
   onGroupZoomPreview: previewGroupHighwayZoom,
   onSoloZoomPreview: previewSoloHighwayZoom,
@@ -38248,14 +38289,14 @@ async function resample(buf) {
   return (await off.startRendering()).getChannelData(0);
 }
 async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuffer = null, progress = () => {
-}, signal) {
+}, signal, quiet = false) {
   signal?.throwIfAborted();
   const engine = chartMode(requestedMode);
   if (!CHART_MODES[engine].holds) guideBuffer = null;
   if (buf.duration > 1800) throw Error("Maximum import length is 30 minutes.");
   if (buf.duration < 2) throw Error("Audio must be at least two seconds long.");
   if (guideBuffer && Math.abs(guideBuffer.duration - buf.duration) > 0.07) throw Error("Stem duration does not match the mix. Use the same audio without trims.");
-  message("Analyzing musical attacks and local tempo\u2026");
+  if (!quiet) message("Analyzing musical attacks and local tempo\u2026");
   progress("prepare");
   const pcm = await resample(buf);
   let guide = null;
@@ -38436,7 +38477,7 @@ async function importWithIntent(file, options2 = {}) {
   await importFile(file, options2);
 }
 async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle, sourceTitle } = {}, batch = null) {
-  if (!file || busy && !batch || game || !selected) return;
+  if (!file || busy && !batch || !batch?.background && (game || !selected)) return;
   engine = chartMode(engine);
   if (!CHART_MODES[engine].holds) stem2 = null;
   if (!batch) {
@@ -38454,6 +38495,10 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     const bytes3 = await file.arrayBuffer();
     const digest2 = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes3));
     const hash = Array.from(digest2, (x) => x.toString(16).padStart(2, "0")).join("");
+    if(batch?.background){
+      const existing = custom.find(song=>song.id==="local-"+CHART_MODES[engine].version+"-"+hash);
+      if(existing?.persisted)return {duplicate:true};
+    }
     const buf = await ac.decodeAudioData(bytes3);
     if (buf.duration < 0.25 || buf.duration > 1800) throw Error("Choose audio between a quarter second and 30 minutes.");
     let guide = null, stemKey = "";
@@ -38463,7 +38508,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
       stemKey = "-guide-" + Array.from(stemDigest, (x) => x.toString(16).padStart(2, "0")).join("");
       guide = await ac.decodeAudioData(stemBytes);
     }
-    const charts = await generateCharts(buf, engine, guide, progress.step);
+    const charts = await generateCharts(buf, engine, guide, progress.step, undefined, batch?.background);
     progress.step("cover");
     const id = "local-" + charts.normal.version + "-" + hash + stemKey;
     const previous = custom.find((song) => song.id === id);
@@ -38765,11 +38810,146 @@ function showOsuFolderMaps(result) {
   }
   sync();
 }
+const songFolderNoticeKey="wuffbeat-bulk-generation-notice:"+location.pathname.replace(/index\.html$/i,"");
+let folderGeneration=null, folderLibraryRefresh=0;
+function refreshFolderLibrary(){
+  if(folderLibraryRefresh)return;
+  folderLibraryRefresh=setTimeout(function refresh(){
+    if(gameplayHasPriority()){folderLibraryRefresh=setTimeout(refresh,750);return;}
+    folderLibraryRefresh=0;
+    if(tab==="free"||tab==="studio")renderAfterMapImport();
+  },300);
+}
+function openFolderGenerationSetup(files){
+  if(folderGeneration){toast("A folder is already generating.");return;}
+  let hideWarning=false;
+  try{hideWarning=localStorage.getItem(songFolderNoticeKey)==="1";}catch{}
+  closeSettings();
+  modalOpen(`<section class="library-modal folder-generation-setup">
+    <span class="eyebrow">FREE PLAY · BULK GENERATION</span><h2>Generate charts from a folder</h2>
+    <p>${files.length} audio ${files.length===1?"file":"files"} ready. Charts are saved to Free Play as they finish.</p>
+    <label>Title prefix <small>Optional</small><input type="text" id="folderSongPrefix" maxlength="40" placeholder="e.g. Road Trip"></label>
+    <label>Chart mode<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
+    <div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      <button id="folderChooseCover" type="button" class="secondary">Choose shared cover</button>
+      <span id="folderCoverName">Optional · same cover for every song</span></div>
+    ${hideWarning?"":'<div class="folder-generation-note"><p><strong>Large folders can take a while.</strong> You can keep playing, but generation may affect performance. Keep this tab open until it finishes.</p><label><input id="folderGenerationUnderstood" type="checkbox"> I understand. Don’t show this again.</label></div>'}
+    <p id="folderSetupError" hidden role="alert"></p>
+    <div class="modal-actions"><button type="button" id="queueFolderGeneration" class="primary">Generate</button><button type="button" id="cancelFolderSetup" class="secondary">Back</button></div>
+  </section>`,{
+    folderChooseCover:()=>$("folderCoverFile").click(),
+    cancelFolderSetup:()=>{closeModal();openSettings({section:7});},
+    queueFolderGeneration:async()=>{
+      if(folderGeneration||game||busy)return;
+      const submit=$("queueFolderGeneration"),error=$("folderSetupError"),image=$("folderCoverFile").files[0];
+      const engine=$("folderChartMode").value,prefix=cleanImportedSongTitle($("folderSongPrefix").value);
+      const remember=$("folderGenerationUnderstood")?.checked;
+      submit.disabled=true;
+      let artworkOverride;
+      try{if(image)artworkOverride=await normalizeTrackArtwork(image);}
+      catch(e){if(error.isConnected){error.hidden=false;error.textContent=e.message;submit.disabled=false;}return;}
+      if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
+      if(remember)try{localStorage.setItem(songFolderNoticeKey,"1");}catch{}
+      closeModal();
+      void generateSongFolder(files,{engine,prefix,artworkOverride});
+    }
+  });
+  const cover=$("folderCoverFile");
+  cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
+}
+async function generateSongFolder(files,{engine,prefix,artworkOverride}){
+  const job=folderGeneration={stop:false};
+  const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose");
+  dock.hidden=false;stop.hidden=false;stop.disabled=false;close.hidden=true;
+  const details=$("folderGenerationIssues");details.hidden=true;details.open=false;
+  const errors=$("folderGenerationErrors");errors.replaceChildren();
+  stop.onclick=()=>{job.stop=true;stop.disabled=true;set("folderGenerationStep","Finishing the current song…");};
+  close.onclick=()=>{dock.hidden=true;};
+  bar.max=files.length;bar.value=0;
+  let added=0,duplicates=0,sessionOnly=0,failed=0,processed=0;
+  try{
+    for(const [index,file] of files.entries()){
+      if(job.stop)break;
+      const title=defaultAudioImportTitle(file,index,true);
+      status.textContent=`${index+1} / ${files.length} · ${title}`;
+      status.title=title;
+      set("folderGenerationStep","Reading audio…");
+      try{
+        const result=await importFile(file,{engine,artworkOverride,songTitle:prefix?prefix+" "+title:undefined},{
+          background:true,
+          step:value=>{if(!job.stop)set("folderGenerationStep",(stepLabel[value]||"Preparing song")+"…");}
+        });
+        if(result?.duplicate)duplicates++;
+        else if(result?.track){added++;sessionOnly+=Number(result.unsaved);refreshFolderLibrary();}
+        else throw Error("No playable chart was found.");
+      }catch(error){
+        failed++;
+        const li=document.createElement("li");
+        li.textContent=`${file.name}: ${error.message||"This file could not be read."}`;
+        errors.append(li);
+      }
+      bar.value=++processed;
+      if(processed<files.length&&!job.stop)await new Promise(resolve=>setTimeout(resolve,gameplayHasPriority()?700:100));
+    }
+  }finally{
+    folderGeneration=null;
+    stop.hidden=true;close.hidden=false;details.hidden=!failed;
+    status.title="";
+    status.textContent=job.stop&&processed<files.length?"Generation stopped":"Generation complete";
+    set("folderGenerationStep",[`${added} added`,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<files.length?`${files.length-processed} not processed`:""].filter(Boolean).join(" · "));
+  }
+}
+async function startOptionsSongFolder(kind,files){
+  if(game||busy||!files.length)return;
+  const audio=kind==="audio";
+  const picked=audio?files.filter(isDroppedAudio):files.filter(file=>/\.(?:pfmap|osz)$/i.test(file.name));
+  const hasExtracted=!audio&&files.some(file=>/\.osu$/i.test(file.name));
+  if(!picked.length&&!hasExtracted){
+    toast(audio?"No supported audio files in that folder.":"No WuffBeat or osu! maps in that folder.");
+    return;
+  }
+  if(audio){openFolderGenerationSetup(picked);return;}
+  closeSettings();
+  if(tab!=="free")tabTo("free");
+  let jobs=picked.map(file=>({file})), warnings=[], skipped=0, notScanned=0;
+  if(hasExtracted){
+    const controller=new AbortController();
+    busy=true;
+    songPreview.release();
+    renderSelection();
+    modalOpen('<section id="songFolderScan" class="library-modal"><span class="eyebrow">FREE PLAY · MAP FOLDER</span><h2>Finding maps in the folder</h2><p id="songFolderScanStatus" role="status">Matching osu!mania 4K charts to their audio…</p><div class="modal-actions"><button type="button" class="secondary" id="cancelSongFolderScan">Cancel</button></div></section>',{
+      cancelSongFolderScan:()=>{controller.abort();closeModal();}
+    });
+    const output=$("songFolderScanStatus");
+    try{
+      const result=await importOsuFolder(files,{signal:controller.signal,onProgress:({phase,scanned,total,found})=>{
+        if(output.isConnected&&phase==="scan")output.textContent=`Checked ${scanned} / ${total} maps · ${found} compatible`;
+      }});
+      jobs.push(...result.songs.map(song=>({pack:{songs:[song],skipped:0},title:song.title,fileName:song.title+".osu"})));
+      skipped=result.skipped.length;notScanned=result.notScanned;
+      warnings=result.skipped.map(row=>({file:row.name,reason:row.reason}));
+      if(result.limitReason)warnings.push({file:"Folder",reason:result.limitReason});
+    }catch(error){
+      if(!controller.signal.aborted)warnings.push({file:"osu!mania folder",reason:error.message||"Could not scan this folder."});
+    }finally{
+      busy=false;renderSelection();
+    }
+    if(controller.signal.aborted)return;
+    if(!jobs.length){
+      modalOpen('<section class="library-modal"><span class="eyebrow">FREE PLAY · MAP FOLDER</span><h2>No playable maps found</h2><p id="songFolderError" role="alert"></p><div class="modal-actions"><button type="button" class="primary" id="backToSongFolders">Back to Song</button></div></section>',{
+        backToSongFolders:()=>{closeModal();openSettings({section:7});}
+      });
+      set("songFolderError",warnings[0]?.reason||"Choose a folder with WuffBeat maps or osu!mania 4K charts and their audio.");
+      return;
+    }
+  }
+  await importBatch(jobs,{folder:true,scanWarnings:warnings,scanSkipped:skipped,scanUnscanned:notScanned});
+}
 var batchLimit = 20;
 var stepLabel = { read: "Reading the map pack", decode: "Decoding audio", prepare: "Preparing audio", generate: "Generating charts", cover: "Preparing the cover", save: "Saving to Free Play" };
 async function importBatch(picked, options2 = {}) {
   if (busy || game || !picked.length) return;
-  if (picked.length > batchLimit) {
+  if (!options2.folder && picked.length > batchLimit) {
     toast(`Select up to ${batchLimit} files at a time.`);
     return;
   }
@@ -38786,18 +38966,21 @@ async function importBatch(picked, options2 = {}) {
   });
   const status = $("batchImportStatus"), detail = $("batchImportDetail"), bar = $("batchImportProgress");
   bar.max = total;
+  if(options2.folder)status.dataset.folderBatch="";
   function step(value) {
     if (detail.isConnected) detail.textContent = (stopped ? "Finishing the current file. " : options2.stem ? "Single-file hold guide ignored for bulk import. " : "") + (stepLabel[value] || "Preparing this file") + "\u2026";
   }
   try {
-    for (const [index, file] of files.entries()) {
+    for (const [index, item] of files.entries()) {
       if (stopped) break;
-      status.textContent = `${index + 1} / ${total} \xB7 ${options2.songTitles?.[index] || options2.sourceTitles?.[index] || defaultAudioImportTitle(file, index, true)}`;
+      const file=options2.folder?item.file:item,pack=options2.folder?item.pack:null;
+      const label=options2.folder&&item.title||options2.songTitles?.[index]||options2.sourceTitles?.[index]||defaultAudioImportTitle(file,index,true);
+      status.textContent = `${index+1} / ${total} · ${label}`;
       step("read");
       try {
-        if (/\.osu$/i.test(file.name)) throw Error("Import a standalone .osu file separately with its audio, or use a complete .osz pack.");
-        const isMap = /\.(osz|pfmap)$/i.test(file.name);
-        const result = isMap ? await importOsu(file, null, { step }) : await importFile(file, { ...options2, songTitle: options2.songTitles?.[index], sourceTitle: options2.sourceTitles?.[index], stem: null }, { step });
+        if(file&&/\.osu$/i.test(file.name))throw Error("Import a standalone .osu file separately with its audio, or use a complete .osz pack.");
+        const isMap=Boolean(pack||file&&/\.(osz|pfmap)$/i.test(file.name));
+        const result=isMap?await importOsu(file,null,{step},pack):await importFile(file,{...options2,songTitle:options2.songTitles?.[index],sourceTitle:options2.sourceTitles?.[index],stem:null},{step});
         if (!result?.track) throw Error("No playable chart was found.");
         if (!isMap) generatedTrack ??= result.track;
         for (const track of result.tracks ?? [result.track]) ready.add(track);
@@ -38806,7 +38989,7 @@ async function importBatch(picked, options2 = {}) {
         skipped += result.skipped;
         sessionOnly += Number(result.unsaved);
       } catch (e) {
-        errors.push({ file: file.name, reason: e.message || "This file could not be read." });
+        errors.push({file:file?.name??item.fileName??label,reason:e.message||"This file could not be read."});
       }
       bar.value = index + 1;
     }
@@ -38819,7 +39002,10 @@ async function importBatch(picked, options2 = {}) {
     renderAfterMapImport();
   }
   const unprocessed = total - successful - errors.length;
-  const summary = [`${successful} of ${total} files accepted`, errors.length ? `${errors.length} failed` : "", skipped ? `${skipped} incompatible maps skipped` : "", sessionOnly ? `${sessionOnly} session only` : "", unprocessed ? `${unprocessed} cancelled` : ""].filter(Boolean).join(" \xB7 ");
+  skipped+=options2.scanSkipped??0;
+  const summary=[`${successful} of ${total} ${options2.folder?"items":"files"} accepted`,errors.length?`${errors.length} failed`:"",
+    skipped?`${skipped} incompatible maps skipped`:"",options2.scanUnscanned?`${options2.scanUnscanned} maps not scanned`:"",
+    sessionOnly?`${sessionOnly} session only`:"",unprocessed?`${unprocessed} cancelled`:""].filter(Boolean).join(" · ");
   message(summary);
   modalOpen(
     `<span class="eyebrow">FREE PLAY \xB7 LOCAL IMPORT</span><h2>Import complete</h2>
@@ -38840,8 +39026,9 @@ async function importBatch(picked, options2 = {}) {
     void soundFx.play("generated", store.settings.soundFx);
   }
   const list2 = $("batchImportErrors");
-  list2.hidden = !errors.length;
-  for (const { file, reason } of errors) {
+  const issues=[...(options2.scanWarnings??[]),...errors];
+  list2.hidden=!issues.length;
+  for (const { file, reason } of issues) {
     const li = document.createElement("li");
     li.textContent = `${file}: ${reason}`;
     list2.append(li);

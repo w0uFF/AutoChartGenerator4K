@@ -253,3 +253,29 @@
  border:1px solid #53667c;border-radius:8px;background:#111b29;color:#e4edf9;font:inherit;
 }
 .settings-header .settings-pause-context{margin:4px 0 0;color:#aabed1;font-size:.73rem;line-height:1.35}
+
+#settingsModal .settings-song-folders {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;}
+#settingsModal .settings-song-card {display:grid;grid-template-rows:auto 1fr auto;justify-items:start;gap:.45rem;padding:1rem;}
+#settingsModal .settings-song-card h4 {margin:0;color:var(--chrome-text,#f4e3d3);}
+#settingsModal .settings-song-card p {margin:0 0 .45rem;}
+#settingsModal .settings-song-card button {min-height:44px;}
+#settingsModal .settings-song-actions {display:flex;flex-wrap:wrap;gap:.55rem;}
+#settingsModal #settingsTab7 .word-copy {font-weight:850;font-style:italic;text-transform:uppercase;letter-spacing:.02em;}
+
+
+.folder-generation-setup{display:grid;gap:.8rem}
+.folder-generation-setup h2,.folder-generation-setup p{margin:0}
+.folder-generation-setup label:not(:has(input[type=checkbox])){display:grid;gap:.25rem}
+.folder-generation-setup small,#folderCoverName{font-size:.77rem;opacity:.8}
+#folderCoverName{overflow-wrap:anywhere;margin-inline-start:.35rem}
+.folder-generation-note{display:grid;gap:.45rem;padding:.7rem .8rem;border:1px solid #b78a5b70;border-radius:.65rem;background:#ab744518}
+#folderSetupError{color:#ffb5a6}
+#folderGenerationDock:not([hidden]){position:fixed;right:max(.65rem,env(safe-area-inset-right));bottom:max(.65rem,env(safe-area-inset-bottom));z-index:1501;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.18rem .55rem;width:min(17rem,calc(100vw - 1.3rem));padding:.52rem .65rem;background:#201a20f5;border:1px solid #806457;border-radius:.7rem;box-shadow:0 6px 24px #0007;color:#f9eee1;font-size:.78rem}
+body:has(#exportJobStatus:not([hidden])) #folderGenerationDock{bottom:max(7rem,calc(env(safe-area-inset-bottom) + 6.4rem))}
+#folderGenerationDock [hidden]{display:none}
+#folderGenerationStatus{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folderGenerationStep,#folderGenerationBar,#folderGenerationIssues{grid-column:1/-1}
+#folderGenerationStep{color:#dfcbba;font-size:.72rem}
+#folderGenerationBar{width:100%;height:.3rem;accent-color:#ffc37e}
+#folderGenerationStop,#folderGenerationClose{grid-column:2;grid-row:1/3;min-height:1.75rem;padding:.15rem .4rem;font-size:.73rem}
+#folderGenerationIssues ul{max-height:24vh;overflow:auto;padding-inline-start:1.15rem;overflow-wrap:anywhere}
