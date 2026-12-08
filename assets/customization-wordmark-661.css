@@ -2,10 +2,6 @@ body [data-wordmark="customization"] {
  --word-image:url("customization-661.svg");
  --word-ratio:8.9231;
 }
-@media (max-width:660px) {
- #settingsModal .settings-tabs {grid-template-columns:repeat(6,minmax(52px,1fr)) minmax(100px,1.65fr)}
- #settingsModal [data-wordmark="customization"] {--word-height:10px;}
-}
 #settingsModal .settings-actions{flex-wrap:wrap}
 #settingsModal .settings-reset-buttons{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 #settingsModal .settings-reset-status{flex:0 0 100%;margin:0;color:#eacfb5;font-size:.81rem}
@@ -14,3 +10,33 @@ body [data-wordmark="customization"] {
 #settingsModal .settings-reset-confirm[hidden],#settingsModal .settings-reset[hidden]{display:none}
 #settingsModal .settings-reset-confirm p{margin:0 0 8px;color:#edded1;font-size:.85rem}
 #settingsModal .settings-reset-confirm button{margin:0 4px 3px 0}
+@media (max-width:660px) {
+ #settingsModal .settings-tabs {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  overflow-x:hidden;
+ }
+ #settingsModal .settings-tab:has([data-wordmark="customization"]) {grid-column:span 2;}
+ #settingsModal .settings-tab [data-wordmark] {--word-height:9px;}
+ #settingsModal .settings-tab [data-wordmark="customization"] {--word-height:10px;}
+}
+@media (max-height:430px) and (max-width:660px) {
+ #settingsModal .settings-tab {min-height:36px;}
+}
+@media (min-width:560px) and (max-width:900px) and (max-height:430px) {
+ #settingsModal .settings-layout {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr);
+ }
+ #settingsModal .settings-tabs {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr)) minmax(92px,1.3fr);
+  gap:3px;padding:5px;border-right:0;border-bottom:1px solid var(--settings-line);
+  overflow-x:hidden;
+ }
+ #settingsModal .settings-tab {
+  flex-direction:column;justify-content:center;gap:2px;min-height:36px;padding:2px 0;
+ }
+ #settingsModal .settings-tab svg {width:13px;height:13px;}
+ #settingsModal .settings-tab:has([data-wordmark="customization"]) {grid-column:auto;}
+ #settingsModal .settings-tab [data-wordmark] {--word-height:9px;}
+}

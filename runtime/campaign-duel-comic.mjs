@@ -1,5 +1,7 @@
-export const DUEL_COMIC_MS = 6500;
-export const DUEL_COMIC_REPLY_MS = 3000;
+export const DUEL_COMIC_MS = 8500;
+export const DUEL_COMIC_ASK_MS = 900;
+export const DUEL_COMIC_REPLY_MS = 4250;
+export const DUEL_COMIC_RETURN_MS = 7650;
 export const DUEL_COMIC_HOLD_MS = 850;
 
 const DOG_IDS = new Set(["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"]);
@@ -103,11 +105,23 @@ function actorSprite(row, side, index, speaker, teamSize) {
 }
 
 function dialogue(frame) {
-  const line = element("div", "duel-scene-line");
-  line.dataset.side = frame.kind;
-  line.append(element("p","duel-scene-speaker",frame.cast[frame.speaker].name),
-    element("p","duel-scene-quote",frame.quote));
-  return line;
+  const row = frame.cast[frame.speaker];
+  const panel = element("div","duel-ink-panel");
+  panel.dataset.side = frame.kind;
+  const portrait = element("span","duel-ink-portrait");
+  portrait.setAttribute("aria-hidden","true");
+  if (row.id) {
+    portrait.style.backgroundImage = `url("${asset(`side-stage/stance/${row.id}.webp?v=1`)}")`;
+    portrait.style.setProperty("--ink-rows", STANCE_SINGLE_ROW.has(row.id) ? 1 : 3);
+  }
+  const portraitWindow = element("span","duel-ink-character");
+  portraitWindow.append(portrait);
+  const bubble = element("blockquote","duel-ink-bubble");
+  const tail = element("span","duel-ink-tail");
+  tail.setAttribute("aria-hidden","true");
+  bubble.append(tail,element("cite","duel-scene-speaker",row.name),element("p","duel-scene-quote",frame.quote));
+  panel.append(portraitWindow,bubble);
+  return panel;
 }
 
 function shieldSpaceRelease() {
@@ -280,17 +294,20 @@ export function playCampaignDuelComic(options = {}) {
       dialog.dataset.shot = script[index].kind;
       captions.replaceChildren(dialogue(script[index]));
     };
-    schedule(470,()=>shot(0));
+    schedule(DUEL_COMIC_ASK_MS,()=>shot(0));
     schedule(DUEL_COMIC_REPLY_MS,()=>shot(1));
+    schedule(DUEL_COMIC_RETURN_MS,()=>{
+      dialog.dataset.shot = "return";
+      captions.replaceChildren();
+    });
     if (options.voteToSkip && typeof options.onEnded === "function") {
       schedule(DUEL_COMIC_MS,()=>{
         dialog.dataset.shot = "establish";
-        captions.replaceChildren();
         waiting.textContent = "Waiting for the pack…";
         options.onEnded();
       });
     } else {
-      schedule(DUEL_COMIC_MS - 400,()=>{dialog.dataset.shot = "fade"; captions.replaceChildren();});
+      schedule(DUEL_COMIC_MS - 300,()=>{dialog.dataset.shot = "fade";});
       schedule(DUEL_COMIC_MS,()=>finish("finished"));
     }
   });
@@ -335,6 +352,7 @@ export function showCampaignMatchup(options = {}) {
     hero.addEventListener("error",()=>{hero.hidden = true;},{once:true});
   } else hero.hidden = true;
   const panel = element("div","duel-matchup-panel");
+  panel.tabIndex = -1;
   const eyebrow = element("p","duel-matchup-eyebrow",options.boss ? "CAMPAIGN / WORLD BOSS" : "CAMPAIGN / NEXT TRACK");
   const track = element("div","duel-matchup-track");
   const cover = mediaURL(options.cover);
@@ -356,6 +374,7 @@ export function showCampaignMatchup(options = {}) {
   const action = element("div","duel-matchup-action");
   const ready = element("button","duel-matchup-ready","Press any key to continue");
   ready.type = "button";
+  ready.setAttribute("aria-label","Press any key to continue");
   ready.hidden = Boolean(options.spectator);
   if (!options.spectator) {
     ready.textContent = "";
@@ -419,7 +438,7 @@ export function showCampaignMatchup(options = {}) {
   dialog.addEventListener("cancel",event=>event.preventDefault());
   dialog.addEventListener("close",close);
   if (!showModal(dialog)) { close(); return {close,updateWaiting}; }
-  if (!options.spectator) ready.focus({preventScroll:true});
+  panel.focus({preventScroll:true});
   window.addEventListener("keydown",keydown,true);
   options.signal?.addEventListener("abort",close,{once:true});
   render();

@@ -1,5 +1,5 @@
 #menu :is(#freeLibraryToolbar,#studioLibraryToolbar):not([hidden]) {
- grid-template-columns:minmax(180px,1fr) max-content max-content;
+ grid-template-columns:minmax(180px,1fr) max-content minmax(0,max-content);
  column-gap:clamp(12px,1.4vw,22px);
  row-gap:10px;
  padding:10px clamp(10px,1.1vw,15px);
@@ -17,7 +17,10 @@
  line-height:1.2;
  white-space:nowrap;
 }
-#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {justify-content:flex-end;grid-column:auto;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters {justify-content:flex-end;grid-column:auto;min-inline-size:0;}
+#menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-filters button {
+ max-inline-size:100%;min-inline-size:0;white-space:normal;overflow-wrap:anywhere;
+}
 #menu :is(#freeLibraryToolbar,#studioLibraryToolbar) .library-search-field {
  grid-template-columns:18px minmax(0,1fr) auto;
  min-height:40px;

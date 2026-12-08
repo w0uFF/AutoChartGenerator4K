@@ -1,17 +1,19 @@
 #multiplayerView .coop-room-chat:not([hidden]) {
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   min-width:0;
+  max-width:100%;
   gap:.45rem;
   padding:.62rem .72rem;
   border:1px solid var(--chrome-line,#735546);
   border-radius:.6rem;
   background:color-mix(in srgb,var(--chrome-well,#231d1b) 85%,transparent);
 }
-#multiplayerView .coop-room-chat header {display:flex;align-items:baseline;gap:.28rem .7rem;flex-wrap:wrap;}
+#multiplayerView .coop-room-chat header {display:flex;align-items:baseline;justify-content:space-between;gap:.28rem .7rem;flex-wrap:wrap;min-width:0;}
 #multiplayerView .coop-room-chat h3 {margin:0;font-size:.88rem;}
 #multiplayerView .coop-chat-caption,
 #multiplayerView .coop-chat-empty,
-#multiplayerView .coop-chat-status {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.76rem;}
+#multiplayerView .coop-chat-status {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.76rem;overflow-wrap:anywhere;}
 #multiplayerView .coop-chat-status:empty,
 #multiplayerView .coop-chat-log:empty {display:none;}
 #multiplayerView .coop-chat-log {
@@ -35,9 +37,10 @@
   overflow-wrap:anywhere;
 }
 #multiplayerView .coop-chat-log li:last-child {border-bottom:0;}
+#multiplayerView .coop-chat-log li > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
 #multiplayerView .coop-chat-log li strong {color:var(--chrome-accent,#ebc190);}
 #multiplayerView .coop-chat-log li[data-self] strong {color:var(--chrome-text,#fff0df);}
-#multiplayerView .coop-chat-compose {display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.36rem;margin:0;}
+#multiplayerView .coop-chat-compose {display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.36rem;margin:0;min-width:0;}
 #multiplayerView .coop-chat-compose input {min-width:0;min-height:44px;width:100%;margin:0;}
 #multiplayerView .coop-chat-compose button {min-height:44px;margin:0;}
 #multiplayerView .coop-room-chat :is(input,button,[role=log]):focus-visible {

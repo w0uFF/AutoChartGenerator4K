@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {duelComicScript, playCampaignDuelComic, DUEL_COMIC_MS, DUEL_COMIC_REPLY_MS, DUEL_COMIC_HOLD_MS} from "./campaign-duel-comic.mjs";
+import {duelComicScript, playCampaignDuelComic, DUEL_COMIC_MS, DUEL_COMIC_ASK_MS, DUEL_COMIC_REPLY_MS, DUEL_COMIC_RETURN_MS, DUEL_COMIC_HOLD_MS} from "./campaign-duel-comic.mjs";
 
 const brahtan = {id:"beauceron",name:"Brahtan",player:"Alex"};
 const bloom = {id:"collie",name:"Bloom",player:"Jo"};
@@ -48,6 +48,8 @@ test("invalid teams and unknown asset ids fail closed",async () => {
 });
 
 test("the visible reply has real reading time and accessibility can skip first", () => {
-  assert.ok(DUEL_COMIC_MS-DUEL_COMIC_REPLY_MS>=3000);
-  assert.ok(DUEL_COMIC_REPLY_MS>DUEL_COMIC_HOLD_MS);
+  assert.ok(DUEL_COMIC_ASK_MS>=700);
+  assert.ok(DUEL_COMIC_REPLY_MS-DUEL_COMIC_ASK_MS>=3000);
+  assert.ok(DUEL_COMIC_RETURN_MS-DUEL_COMIC_REPLY_MS>=3000);
+  assert.ok(DUEL_COMIC_MS-DUEL_COMIC_RETURN_MS>=500);
 });

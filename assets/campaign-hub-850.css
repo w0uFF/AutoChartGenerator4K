@@ -201,3 +201,8 @@
 #roomCampaignProfilePicker .campaign-profile-list {margin-block:1rem;}
 #roomCampaignProfilePicker :is(.campaign-profile-edit,#roomCreateProfileError) p:empty,
 #roomCampaignProfilePicker #roomCreateProfileError:empty {display:none;}
+@media (max-width:390px) {
+ :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form > .campaign-dog-picker {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));
+ }
+}
