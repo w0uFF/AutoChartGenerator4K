@@ -34567,7 +34567,7 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-settings"><div><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div id="campaignBlindRivalMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div></div><div id="campaignBlindRivalMount"></div>';
 $("rogueCampaignRecords").before(blindSetup);
 const campaignDifficultyHome=document.createComment("Song difficulty position");
 const campaignRivalHome=document.createComment("Song rival preview position");
