@@ -19,3 +19,11 @@ test("current and future release cards follow the established summary and full-d
     assert.doesNotMatch(details, /class="patch-(?:tag|changes)/, version);
   }
 });
+
+test("the app and lobby build label matches the newest patch note", () => {
+  const app = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const newest = /class="patch-version">([^<]+)<\//.exec(html)?.[1]?.match(/\d+\.\d+/g)?.at(-1);
+  const footer = /class="[^"]*\bpf-release\b[^"]*">v(\d+\.\d+) Beta<\//.exec(app)?.[1];
+  assert.ok(newest && footer, "Expected a published patch version and app build label");
+  assert.equal(footer, newest);
+});

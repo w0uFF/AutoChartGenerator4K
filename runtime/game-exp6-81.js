@@ -5336,6 +5336,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
  <header class="campaign-medal-head">
   <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">←</span><span>Back</span><kbd aria-hidden="true">Esc</kbd></button>
   <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p>Skins and gear unlocked with Medal Points. No real-money purchases.</p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p></div>
+  <div class="medal-shop-music" data-shop-music></div>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
@@ -5369,7 +5370,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
   let pending=null,purchaseOrigin=null,purchaseRow=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
-  let shopReturn=null, shopCloseCallback=null;
+  let shopReturn=null, shopCloseCallback=null, undockMusic=null;
   const browseState={skins:{},mastery:{}};
   const syncSections=()=>{
     list2.hidden=shopMode==="gear"||Boolean(detail);
@@ -5699,7 +5700,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
   };
-  function openShop({section="skins",companion=null,returnTo=trigger,backLabel,onClose}={}){
+  function openShop({section="skins",companion=null,returnTo=trigger,backLabel,onClose,showMusic=dockMedalShopMusic}={}){
     message2();
     selectedMastery=companion;
     shopReturn=returnTo;
@@ -5707,6 +5708,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     close.setAttribute("aria-label",backLabel??(returnTo===trigger?"Back to Campaign":"Back to Free Play"));
     showSection(section);
     if (!dialog.open) dialog.showModal();
+    undockMusic?.();
+    undockMusic=showMusic(find("[data-shop-music]"));
     content.scrollTop = 0;
     close.focus({ preventScroll: true });
     if (!medalWallet(store2).readable) message2("Choose a profile to earn and spend medal points.");
@@ -5724,6 +5727,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     if(!submitting)dialog.close();
   });
   dialog.addEventListener("close", () => {
+    undockMusic?.();undockMusic=null;
     closeDetails();
     pending=purchaseOrigin=purchaseRow=null;
     if(confirm.open)confirm.close();
@@ -33292,6 +33296,46 @@ libraryDockObserver.observe(quickHeader);
 libraryDockObserver.observe(selectionPanel);
 libraryDockObserver.observe(filterToolbar);
 window.addEventListener("resize", measureLibraryDock);
+function dockMedalShopMusic(slot){
+  const player=$("quickPreviewHost"), marker=document.createComment("Menu player position");
+  if(!player?.parentNode)return;
+  player.before(marker);
+  slot.append(player);
+  return ()=>{
+    if(marker.isConnected)marker.replaceWith(player);
+  };
+}
+function dockMedalShopRoomMusic(slot){
+  const title=$("groupLobbyAudioTitle"),toggle=$("groupLobbyAudioMute"),volume=$("groupLobbyVolume");
+  if(!title||!toggle||!volume)return dockMedalShopMusic(slot);
+  const local=document.createElement("div");
+  local.className="medal-shop-lobby-music";
+  local.setAttribute("role","group");
+  local.setAttribute("aria-label","Lobby music");
+  const track=document.createElement("span"), controls=document.createElement("div"),
+    button=document.createElement("button"), slider=document.createElement("input");
+  track.className="medal-shop-current-track";
+  button.type="button";button.className="secondary";
+  slider.type="range";slider.min=volume.min;slider.max=volume.max;slider.step=volume.step;
+  slider.setAttribute("aria-label","Lobby music volume");
+  const sync=()=>{
+    const label=toggle.getAttribute("aria-label")??"Toggle lobby music";
+    track.textContent=title.textContent||"Lobby music";
+    track.title=track.textContent;
+    button.textContent=toggle.dataset.lobbySound==="playing"?"Ⅱ":"▶";
+    button.setAttribute("aria-label",label);button.title=label;
+    slider.value=volume.value;
+    slider.setAttribute("aria-valuetext",volume.getAttribute("aria-valuetext")??volume.value+"%");
+  };
+  button.onclick=()=>{toggle.click();sync();};
+  slider.oninput=()=>{volume.value=slider.value;volume.dispatchEvent(new Event("input",{bubbles:true}));sync();};
+  const watch=new MutationObserver(sync);
+  watch.observe(title,{childList:true,subtree:true,characterData:true});
+  watch.observe(toggle,{attributes:true,attributeFilter:["aria-label","data-lobby-sound"]});
+  watch.observe(volume,{attributes:true,attributeFilter:["aria-valuetext"]});
+  controls.append(button,slider);local.append(track,controls);slot.append(local);sync();
+  return ()=>{watch.disconnect();local.remove();};
+}
 function mountBannerPreview() {
   const host = document.getElementById("quickPreviewHost");
   bannerPreview.mount(host);
@@ -33299,6 +33343,7 @@ function mountBannerPreview() {
 }
 function revealPreviewTrack() {
   if (busy || game) return;
+  if($("campaignMedalDialog")?.open)campaignMedalDialog.close();
   const track = previewTrackForBanner();
   if (!track) return;
   tabTo("free");
@@ -42400,7 +42445,7 @@ async function mountFourPlayerBeta() {
         if(!valid()||!ownProfile){onClose();return;}
         selectCampaignSave(store,ownProfile.id);
         save();
-        campaignMedalDialog.open({returnTo,backLabel:"Back to room",onClose});
+        campaignMedalDialog.open({returnTo,backLabel:"Back to room",onClose,showMusic:dockMedalShopRoomMusic});
       };
       if(slot){open(slot);return true;}
       return openRoomCampaignProfile({groupValid:valid,roomNickname,profileShop:true,onPicked:open,onDismiss:onClose});

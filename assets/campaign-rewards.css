@@ -234,3 +234,47 @@
   -webkit-user-select:text;
   user-select:text;
 }
+
+#campaignMedalDialog[data-storefront] .campaign-medal-head:has(> .medal-shop-music):has(> .medal-shop-back:first-child) {
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  position:relative;
+  z-index:4;
+}
+#campaignMedalDialog .medal-shop-music {
+  min-inline-size:0;
+  justify-self:end;
+  color:var(--chrome-text,#fff1de);
+}
+#campaignMedalDialog .medal-shop-music #quickPreviewHost .banner-preview-actions button {
+  justify-self:auto;
+}
+#campaignMedalDialog .medal-shop-music #quickPreviewHost button.preview-title {
+  justify-self:stretch;
+  min-block-size:0;
+}
+#campaignMedalDialog .medal-shop-lobby-music {
+  width:clamp(9rem,20vw,13rem);
+  display:grid;
+  min-inline-size:0;
+}
+#campaignMedalDialog .medal-shop-current-track {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:.75rem;font-weight:650;
+}
+#campaignMedalDialog .medal-shop-lobby-music > div {
+  display:flex;align-items:center;gap:.45rem;
+}
+#campaignMedalDialog .medal-shop-lobby-music button {
+  min-inline-size:40px;padding:.2rem .35rem;
+}
+#campaignMedalDialog .medal-shop-lobby-music input {
+  flex:1;min-inline-size:0;accent-color:var(--chrome-primary,#deaf88);padding:0;
+}
+@media (max-width:560px) {
+  #campaignMedalDialog[data-storefront] .campaign-medal-head:has(> .medal-shop-music):has(> .medal-shop-back:first-child) {
+    grid-template-columns:minmax(0,1fr) auto;gap:.4rem;
+  }
+  #campaignMedalDialog .campaign-medal-head > :nth-child(2) {grid-column:1/-1;grid-row:2;}
+  #campaignMedalDialog .medal-shop-music {grid-column:2;grid-row:1;}
+}
