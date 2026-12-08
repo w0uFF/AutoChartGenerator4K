@@ -37224,36 +37224,37 @@ function renderDifficultyRatings() {
     rating.setAttribute("aria-label", estimate ? starFormat.format(estimate.stars) + " estimated stars" : "Star estimate unavailable");
   }
 }
+const compactPlayViewport=matchMedia("(max-width:860px)");
 function syncMobilePlayDock() {
-  const dock = $("mobilePlayDock");
-  const action = $("mobilePlayTrack");
-  const play = $("play");
-  const select = $("mobilePlayDifficulty");
-  const visible4 = (tab==="free"||tab==="campaign"&&!campaignClassic&&!blindCampaignRoute()) && Boolean(selected) && $("menu").hasAttribute("data-mobile-device");
-  dock.hidden = !visible4;
-  if (!visible4) return;
-  const levels3 = DIFF.filter((level) => selected.charts[level]?.notes?.length);
-  action.disabled = play.disabled;
-  textIfChanged(action,busy?"Loading…":tab==="campaign"?"Challenge":"Play Track");
-  textIfChanged($("mobilePlayTitle"), selected.title);
-  const options2 = levels3.map((level) => [level, difficultyName(selected, level)]);
-  if (select.options.length !== options2.length || options2.some(([value, label2], i) => select.options[i].value !== value || select.options[i].text !== label2)) {
-    select.replaceChildren(...options2.map(([value, label2]) => new Option(label2, value)));
+  const dock=$("mobilePlayDock"),action=$("mobilePlayTrack"),play=$("play"),menu=$("menu");
+  const levels=$("mobilePlayDifficulty"),mobile=menu.hasAttribute("data-mobile-device");
+  const visible=Boolean(selected)&&((tab==="free"&&(mobile||compactPlayViewport.matches))||
+    (mobile&&tab==="campaign"&&!campaignClassic&&!blindCampaignRoute()));
+  dock.hidden=!visible;
+  if(!visible)return;
+  action.disabled=play.disabled;
+  textIfChanged(action,busy?"Loading…":tab==="campaign"?(play.disabled?"Locked":"Challenge"):"Play Track");
+  textIfChanged($("mobilePlayTitle"),selected.title);
+  const items=DIFF.filter(level=>selected.charts[level]?.notes?.length).map(level=>[level,difficultyName(selected,level)]);
+  if(levels.children.length!==items.length||items.some(([id,name],i)=>levels.children[i].dataset.diff!==id||levels.children[i].textContent!==name)){
+    const focus=levels.contains(document.activeElement)?document.activeElement.dataset.diff:null;
+    levels.replaceChildren(...items.map(([id,name])=>{
+      const button=document.createElement("button"),label=document.createElement("span");
+      button.type="button";button.className="secondary";button.dataset.diff=id;button.title=name;
+      label.textContent=name;button.append(label);
+      button.addEventListener("click",()=>$("difficulties").querySelector(`button[data-diff="${id}"]`)?.click());
+      return button;
+    }));
+    if(focus)levels.querySelector(`button[data-diff="${focus}"]`)?.focus({preventScroll:true});
   }
-  select.disabled = busy || !levels3.length;
-  select.value = diff;
+  for(const button of levels.children){
+    button.disabled=busy;
+    button.setAttribute("aria-pressed",String(button.dataset.diff===diff));
+  }
 }
-$("mobilePlayTrack").onclick = () => {
-  if (!$("mobilePlayDock").hidden && !$("play").disabled) void startSelectedTrack();
-};
-$("mobilePlayDifficulty").onchange = (event) => {
-  const level = event.target.value;
-  if(!(tab==="free"||tab==="campaign"&&!campaignClassic)||busy||!selected?.charts[level]?.notes?.length)return;
-  if(tab==="campaign"){
-    setRogueDifficulty(level);
-    if(!isUnlocked(selected))selected=roguePreferred(activeCampaignSave(store),activeChapter,level);
-    renderMenu();
-  }else{diff=level;renderDifficulties(selected);renderSelection();}
+compactPlayViewport.addEventListener("change",syncMobilePlayDock);
+$("mobilePlayTrack").onclick=()=>{
+  if(!$("mobilePlayDock").hidden&&!$("play").disabled)void startSelectedTrack();
 };
 function renderPersonalBest(track, difficulty) {
   const rows = tab === "campaign" && track.official ? getCampaignScores(activeCampaignSave(store), track.id, difficulty) : profileFreePlayScores(track.id, difficulty);

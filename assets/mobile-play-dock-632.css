@@ -1,20 +1,32 @@
-#menu .mobile-play-dock[hidden] {display:none;}
-#menu[data-mobile-device]:has(.mobile-play-dock:not([hidden])) {
- padding-block-end:calc(86px + env(safe-area-inset-bottom));
-}
-#menu[data-mobile-device]:has(.mobile-play-dock:not([hidden])) :is(#play,#playHint) {display:none;}
-#menu .mobile-play-dock {
+#menu .mobile-play-dock[hidden]{display:none}
+#menu:has(.mobile-play-dock:not([hidden])){padding-block-end:calc(118px + env(safe-area-inset-bottom))}
+#menu:has(.mobile-play-dock:not([hidden])) :is(#play,#playHint){display:none}
+#menu .mobile-play-dock{
  position:fixed;z-index:18;inset:auto max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
- display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
- inline-size:auto;max-inline-size:530px;margin-inline:auto;padding:7px 8px;
+ display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"song play" "diff diff";align-items:center;gap:6px 9px;
+ inline-size:auto;max-inline-size:540px;margin-inline:auto;padding:7px 8px;
  border:1px solid var(--chrome-line-strong,#765b49);border-radius:11px;
  background:var(--chrome-panel,#251b18);box-shadow:0 6px 21px #0008;
 }
-#menu .mobile-play-selection {min-inline-size:0;display:grid;gap:3px;}
-#menu #mobilePlayTitle {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.81rem;line-height:1.2;}
-#menu #mobilePlayDifficulty {
- width:100%;min-height:33px;padding:3px 6px;border-radius:6px;
- color:var(--chrome-text,#fff1e0);background:var(--chrome-well,#1f1715);
- border:1px solid var(--chrome-line-strong,#765b49);font-size:16px;
+#menu #mobilePlayTitle{grid-area:song;display:block;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.81rem;line-height:1.2}
+#menu #mobilePlayDifficulty{grid-area:diff;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;min-width:0}
+#menu #mobilePlayDifficulty button{
+ display:grid;place-items:center;min-inline-size:0;min-block-size:36px;padding:2px 3px;border-radius:6px;color:var(--chrome-text,#fff1e0);
+ background:var(--chrome-well,#1f1715);border:1px solid var(--chrome-line-strong,#765b49);font-size:.73rem;font-weight:770;
 }
-#menu #mobilePlayTrack {min-height:46px;padding:8px 11px;white-space:nowrap;font-size:.85rem;}
+#menu #mobilePlayDifficulty button span{max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu #mobilePlayDifficulty button[aria-pressed=true]{color:#ffebc8;border-color:#ffc787;background:#75482c;box-shadow:inset 0 0 0 1px #ffc78755}
+#menu #mobilePlayDifficulty button:focus-visible{outline:2px solid #ffc787;outline-offset:1px}
+#menu #mobilePlayTrack{grid-area:play;min-height:40px;padding:6px 13px;white-space:nowrap;font-size:.84rem;font-weight:850}
+body:has(#menu:not([hidden]) .mobile-play-dock:not([hidden])) :is(#exportJobStatus,#folderGenerationDock):not([hidden]){
+ bottom:calc(108px + env(safe-area-inset-bottom));
+}
+body:has(#menu:not([hidden]) .mobile-play-dock:not([hidden])):has(#exportJobStatus:not([hidden])) #folderGenerationDock:not([hidden]){
+ bottom:calc(201px + env(safe-area-inset-bottom));
+}
+@media (pointer:coarse){
+ #menu #mobilePlayDifficulty button,#menu #mobilePlayTrack{min-block-size:44px}
+}
+html:has(#menu:not([hidden]) .mobile-play-dock:not([hidden])){
+ scroll-padding-block-end:calc(118px + env(safe-area-inset-bottom));
+}
