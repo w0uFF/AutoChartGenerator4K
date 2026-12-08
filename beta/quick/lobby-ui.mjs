@@ -177,7 +177,7 @@ export function mountGroupBeta(bridge){
   }
   const roomCodes=new Set();
   let switchingRoom=false;
-  function showInvitation(invite, switchingName=null){
+  function showInvitation(invite){
     if(!invite?.code){
       tellEntry("This invite link is invalid. Ask the host for the full link.");
       return;
@@ -192,12 +192,11 @@ export function mountGroupBeta(bridge){
         if(lastView){panel.hidden=false;room.hidden=false;form.hidden=true;}
         return;
       }
-      const nickname=roster.find(player=>player.seat===seat)?.name??(name.value.trim()||bridge.nickname());
       switchingRoom=true;
       emit("Leaving this room and joining the new one…");
       void disconnect().finally(()=>{
         switchingRoom=false;
-        showInvitation(invite,nickname);
+        showInvitation(invite);
       });
       return;
     }
@@ -212,12 +211,10 @@ export function mountGroupBeta(bridge){
     sharedInviter=inviter;
     if(inviteCaption)inviteCaption.textContent=inviter?"You’ve been invited to join "+inviter+"’s lobby.":"You’ve been invited to a WuffBeat multiplayer room.";
     shared=code;sharedCodes=shared.split(".").join(" / ");
-    name.value=switchingName??bridge.nickname();
-    void connect("join",!switchingName,switchingName);
-    if(!switchingName){
-      name.focus({preventScroll:true});
-      name.select();
-    }
+    name.value=bridge.nickname();
+    void connect("join",true);
+    name.focus({preventScroll:true});
+    name.select();
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", freshCodes=null, renewingInvite=false, opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
   let roomTabStorage,roomTabChannel,releaseRoomTab=null;
@@ -660,7 +657,7 @@ export function mountGroupBeta(bridge){
     selectedProfile=profile;
     coordinator?.setCampaignAccess(lastView.campaign?profile.collections??[]:profile.stages,profile.dogId);
     paint();
-  },()=>lastView?.mode==="coop"&&lastView.phase==="lobby");
+  },()=>lastView?.mode==="coop"&&lastView.phase==="lobby",lastView?.members.find(row=>row.seat===seat)?.name);
   profileButton.onclick=pickProfile;
   const coopControls=el("coopCourseControls"), coopCollection=el("coopCourseCollection"),
     coopStart=el("coopCourseStart"), coopPreview=el("coopCoursePreview");
@@ -1380,7 +1377,7 @@ export function mountGroupBeta(bridge){
     if(kind==="create"){tellEntry("");create.disabled=true;paintCreateProgress("Creating room…");}
     if(kind==="join"){
       panel.hidden=false;room.hidden=true;form.hidden=false;
-      join.textContent="Confirm nickname & join";
+      join.textContent="Join room";
       join.disabled=true;name.disabled=false;
       emit("Checking the game version…");
       multiplayer.setAttribute("data-group-room-active","");
@@ -1403,7 +1400,7 @@ export function mountGroupBeta(bridge){
       if(kind==="join")emit("Loading the latest WuffBeat build. If this screen stays open, refresh to retry this invite.");
       return;
     }
-    const pick=enteredNickname??(name.value.trim()||bridge.nickname());
+    const pick=kind==="create"?bridge.nickname():enteredNickname??(name.value.trim()||bridge.nickname());
     const nicknameGate=backgroundJoin?new Promise(resolve=>{confirmNickname=resolve;}):null;
     nicknameAccepted=!backgroundJoin;
     tellEntry("");

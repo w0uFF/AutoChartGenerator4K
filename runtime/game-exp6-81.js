@@ -35424,7 +35424,7 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   select.disabled = waiting;
   refreshSelectMenus(select);
 }
-function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname } = {}) {
   const valid = groupValid ?? (() => false);
   if (!valid() || tab !== "multiplayer" ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
@@ -35478,7 +35478,7 @@ function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
   const add=document.createElement("li");
   add.append(campaignNewProfileCard("roomNewProfile",!canCreate,()=>showCreate(true)));
   list.append(add);
-  nickname.value=store.settings.nickname;
+  nickname.value=normalizeNickname(roomNickname)||store.settings.nickname;
   const check=()=>{submit.disabled=!nickname.value.trim()||!form.querySelector('input[name="companion"]:checked');};
   form.addEventListener("input",check);form.addEventListener("change",check);check();
   $("roomProfileBack").onclick=()=>showCreate(false);
@@ -41177,7 +41177,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=886");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=887");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
@@ -41541,7 +41541,7 @@ async function mountFourPlayerBeta() {
     campaignCatalog,rivalScores:coopRivalScores,
     listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
-    chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
+    chooseProfile:(onPicked,groupValid,roomNickname)=>openRoomCampaignProfile({groupValid,roomNickname,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
     closeProfile(){if(modal.open&&$("roomChooseProfileTitle"))closeModal();},
     listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
     songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
