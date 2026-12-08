@@ -165,27 +165,27 @@
 #modal:has(.group-generate-dialog) {max-inline-size:min(33rem,calc(100vw - 1.5rem));}
 
 .group-entry-status:not([hidden]) {padding:.6rem .8rem;border:1px solid #6f5446;border-radius:8px;color:#edcfad;background:#251c1b;margin-block:.6rem;}
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) {
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) {
  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0;
 }
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) button[data-diff] {
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) button[data-diff] {
  --level-mark:#90bda3;
  display:grid;place-content:center;justify-items:center;gap:3px;inline-size:100%;min-width:0;min-height:51px;
  padding:9px 3px;border-radius:7px;line-height:1.2;font-size:12px;font-weight:700;text-align:center;
  background:var(--chrome-well,#231d1b);border:1px solid var(--chrome-line,#6a4d3b);
  border-bottom:3px solid color-mix(in srgb,var(--level-mark) 65%,var(--finish-ink,#211b18));color:var(--chrome-text,#fff0db);
 }
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=normal] {--level-mark:#d5a878}
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=hard] {--level-mark:#d39385}
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=expert] {--level-mark:#b6a1d5}
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) button[data-diff]:is([aria-pressed=true],:not(:disabled):hover) {
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=normal] {--level-mark:#d5a878}
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=hard] {--level-mark:#d39385}
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) button[data-diff=expert] {--level-mark:#b6a1d5}
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) button[data-diff]:is([aria-pressed=true],:not(:disabled):hover) {
  border-color:var(--level-mark);background:color-mix(in srgb,var(--level-mark) 21%,var(--finish-ink,#211b18));
 }
-#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) .difficulty-stars {
+#menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) .difficulty-stars {
  font-size:.78rem;line-height:1.2;color:var(--chrome-text,#fff0db);font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 @media (max-width:720px) {
- #menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty).difficulty:not(.map-difficulty-list) {grid-template-columns:repeat(2,minmax(0,1fr));}
+ #menu :is(#libraryView #difficulties,#multiplayerView #groupBetaDifficulty,#multiplayerView #coopCourseDifficulty).difficulty:not(.map-difficulty-list) {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 
 body:has(#multiplayerView[data-group-room-active]:not([hidden])) #quickPreviewHost {display:none!important;}
