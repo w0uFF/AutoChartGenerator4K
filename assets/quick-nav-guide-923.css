@@ -1,5 +1,43 @@
-body>header #nav #navGuide {display:none;}
+/* Keep the approved wide header. Compact widths scale the lettering, not the hit areas. */
 @media (min-width:1400px) {
  body>header:not([hidden]):has(#navGuide:not([hidden])) {padding-inline:max(10px,calc((100vw - 1404px)/2));}
- body>header #nav #navGuide:not([hidden]) {display:grid;}
+}
+@media (1081px <= width < 1400px) {
+ body>header:not([hidden]):has(#navGuide:not([hidden])) {
+  padding-inline:clamp(10px,1.3vw,20px);column-gap:clamp(8px,1.3vw,20px);justify-content:center;
+ }
+ body>header #nav:has(#navGuide:not([hidden])) {column-gap:clamp(4px,.75vw,10px);}
+ body>header #nav:has(#navGuide:not([hidden])) :is(.nav-tile,#settings.nav-tile) {
+  flex:0 0 auto;padding-inline:clamp(3px,.4vw,6px);min-width:44px;
+ }
+ body>header #nav:has(#navGuide:not([hidden])) .nav-tile img {
+  height:clamp(11px,calc(11.25px + (100vw - 1081px)*.015),16px);
+ }
+}
+@media (max-width:1080px) {
+ body>header:not([hidden]):has(#navGuide:not([hidden])) {
+  flex-wrap:wrap;height:auto;justify-content:center;padding:4px 8px;gap:2px 10px;
+ }
+ body>header #quickPreviewHost {order:1;}
+ body>header #nav:has(#navGuide:not([hidden])) {
+  display:flex;order:2;flex:0 0 100%;width:100%;height:auto;justify-content:center;flex-wrap:wrap;gap:1px 5px;
+ }
+ body>header #nav:has(#navGuide:not([hidden])) :is(.nav-tile,#settings.nav-tile) {
+  flex:0 0 auto;min-width:44px;min-height:44px;padding-inline:3px;
+ }
+ body>header #nav:has(#navGuide:not([hidden])) .nav-tile img {height:clamp(12px,1.65vw,16px);}
+}
+@media (max-width:620px) {
+ body>header #nav:has(#navGuide:not([hidden])) .quick-nav-row {
+  display:flex;justify-content:center;align-items:center;width:100%;gap:3px;
+ }
+ body>header #nav:has(#navGuide:not([hidden])) .nav-tile img {height:clamp(10px,2.85vw,13px);}
+}
+@media (max-width:375px) {
+ body>header:not([hidden]):has(#navGuide:not([hidden])) {padding-inline:6px;column-gap:7px;}
+ body>header #nav:has(#navGuide:not([hidden])) .quick-nav-row {gap:3px;flex-wrap:wrap;}
+ body>header #nav:has(#navGuide:not([hidden])) :is(.nav-tile,#settings.nav-tile) {padding-inline:0;}
+}
+@media (forced-colors:active) {
+ body>header #nav:has(#navGuide:not([hidden])) .nav-tile img {display:none;}
 }
