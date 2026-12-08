@@ -93,3 +93,40 @@ test("Rivals retries vary actions, not the skill band or a given attempt seed", 
   for(let t=0;t<=37;t+=.1) live.advance(t);
   assert.equal(live.finish().score,retry.result.score);
 });
+
+test("focused perk windows affect only the targeted half of playable timing",()=>{
+  const notes=Array.from({length:400},(_,i)=>({lane:i%4,t:.6+i*.4}));
+  const mid=(notes[0].t+notes.at(-1).t)/2;
+  const config={difficulty:"easy",seed:98201};
+  const base=preparePracticeBot(notes,config);
+  const cold=preparePracticeBot(notes,{...config,pressureWindow:{phase:"opening",multiplier:1.29}});
+  const rush=preparePracticeBot(notes,{...config,pressureWindow:{phase:"closing",multiplier:.77}});
+  const opening=actions=>actions.filter(a=>a.t<mid);
+  const closing=actions=>actions.filter(a=>a.t>=mid);
+  assert.deepEqual(closing(cold),closing(base));
+  assert.deepEqual(opening(rush),opening(base));
+  assert.ok(opening(cold).length<opening(base).length);
+  assert.ok(closing(rush).length>closing(base).length);
+  assert.deepEqual(preparePracticeBot(notes,{...config,pressureWindow:{phase:"unknown",multiplier:1.3}}),base);
+});
+
+test("focused perk references do not bleed between runs and reproduce live rival scores",()=>{
+  const song={...chart,bpm:150,duration:37};
+  const standard={difficulty:"normal",dogId:"beauceron",seed:1381,attempt:7};
+  const scoring={emptyPressScoring:"gap-taps-v2"};
+  const profiles=[
+    {...standard,pressureWindow:{phase:"opening",multiplier:1.29}},
+    {...standard,pressureWindow:{phase:"closing",multiplier:.77}},
+    {...standard},
+  ];
+  const score=profile=>{
+    const offline=previewRivalVariant(song,profile,profile.attempt,JudgeEngine,scoring).result.score;
+    const online=createPracticeBotRun(song,profile,{JudgeEngine,snapshot:()=>null,scoring});
+    for(let i=0;i<=370;i++)online.advance(i/10);
+    assert.equal(online.finish().score,offline);
+    return offline;
+  };
+  const [cold,rush,unchanged]=profiles.map(score);
+  assert.ok(cold<unchanged&&rush>unchanged);
+  assert.equal(score(profiles[0]),cold);
+});

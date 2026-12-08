@@ -22,33 +22,45 @@ function randomStream(seed) {
   };
 }
 
-export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed, pressure = 1 } = {}) {
+export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed, pressure = 1, pressureWindow } = {}) {
   const profile = Object.hasOwn(LEVELS, difficulty) ? LEVELS[difficulty] : difficulty==="casual" ? LEVELS.easy : LEVELS.normal;
-  const pressureFactor=Number.isFinite(pressure)?Math.max(.7,Math.min(1.3,pressure)):1;
+  const clampPressure = value => Math.max(.7,Math.min(1.3,value));
+  const pressureFactor=Number.isFinite(pressure)?clampPressure(pressure):1;
+  const phase=pressureWindow?.phase;
+  const multiplier=Number.isFinite(pressureWindow?.multiplier)&&["opening","closing"].includes(phase)?
+    clampPressure(pressureWindow.multiplier):1;
   const random = randomStream(seed), specialty=DOG_SPECIALTY[dogId], patterns=specialty?classifyPracticePatterns(notes,bpm):null;
   const vary = Number.isSafeInteger(attemptSeed) ? randomStream(attemptSeed) : null;
   const factor = Number.isFinite(windowScale) ? Math.min(1, Math.max(0, windowScale)) : 1;
   const lanes = [[], [], [], []];
+  let first=Infinity,last=-Infinity;
   for (const note of notes) {
     if (!Number.isInteger(note?.lane) || !lanes[note.lane] || !Number.isFinite(note.t) || note.t < 0) continue;
     lanes[note.lane].push(note);
+    if(multiplier!==1){
+      first=Math.min(first,note.t);
+      last=Math.max(last,note.t);
+    }
   }
+  const split=first<last?first+(last-first)*.5:null;
   const actions = [];
   for (let lane = 0; lane < lanes.length; lane++) {
     const row = lanes[lane].sort((a, b) => a.t - b.t);
     const sampleNote = note => {
       const favorite=Boolean(patterns?.get(note)?.has(specialty));
-      const skip = random() < profile.miss*pressureFactor*(favorite ? .42 : 1);
-      const offset = (random() + random() - 1) * profile.jitter * factor * pressureFactor * (favorite ? .67 : 1);
+      const focused=split!==null&&(phase==="opening"?note.t<split:note.t>=split);
+      const notePressure=focused?clampPressure(pressureFactor*multiplier):pressureFactor;
+      const skip = random() < profile.miss*notePressure*(favorite ? .42 : 1);
+      const offset = (random() + random() - 1) * profile.jitter * factor * notePressure * (favorite ? .67 : 1);
       const releaseRoll=random();
-      return {skip,offset,releaseRoll,favorite};
+      return {skip,offset,releaseRoll,favorite,focused};
     };
     const samples = vary ? row.map(sampleNote) : null;
     if(vary){
       const buckets=new Map();
       for(const [i,note] of row.entries()){
         const sample=samples[i], hold=Number.isFinite(note.end)&&note.end>note.t;
-        const poolKey=[sample.favorite,hold,hold&&sample.releaseRoll<profile.release*(sample.favorite ? .4 : 1)].join(":");
+        const poolKey=[sample.favorite,hold,hold&&sample.releaseRoll<profile.release*(sample.favorite ? .4 : 1),sample.focused].join(":");
         if(!buckets.has(poolKey))buckets.set(poolKey,{hit:[],miss:[]});
         buckets.get(poolKey)[sample.skip?"miss":"hit"].push(i);
         if(vary()<.18)sample.offset+=(vary()*2-1)*Math.min(.011,profile.jitter*.22)*factor;
@@ -152,7 +164,7 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
   if (Number.isSafeInteger(bot.attempt)) {
     let references = rivalReferences.get(chart);
     if (!references) rivalReferences.set(chart, references = new Map());
-    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, bot.pressure, scoring]);
+    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, bot.pressure, bot.pressureWindow?.phase, bot.pressureWindow?.multiplier, scoring]);
     const entry = references.get(key);
     const variant = previewRivalVariant(chart,bot,bot.attempt,JudgeEngine,scoring,entry?.judge===JudgeEngine ? entry.baseline : null);
     if (references.size >= 4 && !references.has(key)) references.delete(references.keys().next().value);

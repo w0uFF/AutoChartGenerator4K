@@ -1,9 +1,9 @@
 import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=892";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk} from "../../../runtime/rogue-intermission.mjs?v=892";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk} from "../../../runtime/rogue-intermission.mjs?v=898";
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
-import {pickPracticeBotDog} from "./practice-bot.mjs?v=892";
+import {pickPracticeBotDog} from "./practice-bot.mjs?v=898";
 import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
 import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";

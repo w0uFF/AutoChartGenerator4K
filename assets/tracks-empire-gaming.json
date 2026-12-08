@@ -113,6 +113,7 @@
     "subtitle": "w0uFF",
     "color": "#b3c58d",
     "audio": "assets/audio/empire-gaming-11.mp3",
+    "terminalSilence": { "from": 177.8755, "duration": 193.68 },
     "chart": "assets/charts/empire-gaming-11.json",
     "requires": [
       "empire-gaming-10"

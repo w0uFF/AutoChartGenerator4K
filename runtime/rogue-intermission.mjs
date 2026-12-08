@@ -2,13 +2,24 @@ import {BOSS_TRACK} from "./campaign-procedural-872.mjs?v=892";
 import {DOG_SPECIALTY,practiceSpecialty} from "../beta/group/match/practice-patterns.mjs?v=850";
 
 const PERKS = Object.freeze([
-  {id:"pressure",label:"Pressure",description:"The rivals play with slightly less precision on the next track."},
-  {id:"prime",label:"Victory Bounty",description:"Win the next duel for 3 extra medal points."},
-  {id:"clean",label:"Clean Take",description:"Win with at least 90% accuracy for 4 extra medal points."},
-  {id:"combo",label:"In the Groove",description:"Win with a combo spanning 40% of the chart for 4 extra medal points."},
-  {id:"closer",label:"Photo Finish",description:"Win by at least 30,000 score for 4 extra medal points."},
-  {id:"double-down",kind:"risk",label:"Double Down",description:"Rivals play more precisely on the next track. Win for 7 extra medal points."}
-].map(Object.freeze));
+  {id:"pressure",kind:"upgrade",label:"Pressure",description:"Rivals play a little less precisely throughout the next track."},
+  {id:"cold-start",kind:"upgrade",label:"Cold Start",description:"Rivals play less precisely in the first half of the next chart."},
+  {id:"double-down",kind:"risk",points:7,label:"Double Down",description:"Rivals play more precisely throughout the next track. Win"},
+  {id:"final-rush",kind:"risk",points:6,label:"Final Rush",description:"Rivals play more precisely in the second half of the next chart. Win"},
+  {id:"prime",kind:"neutral",points:3,label:"Victory Bounty",description:"Win the next duel"},
+  {id:"clean",kind:"neutral",points:4,label:"Clean Take",description:"Win with at least 90% accuracy"},
+  {id:"combo",kind:"neutral",points:4,label:"In the Groove",description:"Win with a combo spanning 40% of the chart"},
+  {id:"closer",kind:"neutral",points:4,label:"Photo Finish",description:"Win by at least 30,000 score",regularOnly:true}
+].map(perk=>Object.freeze({...perk,description:perk.points
+  ?perk.description+" for "+perk.points+" extra medal points."
+  :perk.description})));
+
+const LEVEL_OFFSETS = Object.freeze({easy:-1,normal:0,hard:1,expert:2});
+const pick = (items,random) => items[Math.floor(random()*items.length)];
+const PRESSURE_WINDOWS = Object.freeze({
+  "cold-start":Object.freeze({phase:"opening",multiplier:1.29}),
+  "final-rush":Object.freeze({phase:"closing",multiplier:.77})
+});
 
 export function rogueRandom(seed) {
   let n = 2166136261;
@@ -23,20 +34,36 @@ export function rogueRandom(seed) {
 
 export const roguePerk = id => PERKS.find(perk => perk.id === id) ?? null;
 export const rogueRivalPressure = id => id === "pressure" ? 1.18 : id === "double-down" ? .86 : 1;
+export const rogueRivalPressureWindow = id => Object.hasOwn(PRESSURE_WINDOWS,id) ? PRESSURE_WINDOWS[id] : undefined;
 
-export function perkOffers({seed,index,boss = false}) {
-  const random = rogueRandom(seed + ":perks:" + index);
-  const pool = PERKS.filter(perk => !boss || perk.id !== "closer").map(perk => ({perk,slot:random()}));
-  return pool.sort((a,b) => a.slot-b.slot).slice(0,3).map(row => row.perk);
+export function roguePerkPoints(id,level) {
+  const points=roguePerk(id)?.points;
+  return points?points+(Object.hasOwn(LEVEL_OFFSETS,level)?LEVEL_OFFSETS[level]:0):0;
 }
 
-export function roguePerkReward(id,{accuracy,maxCombo,notes,margin} = {}) {
-  if(id==="prime") return 3;
-  if(id==="double-down") return 7;
-  if(id==="clean") return accuracy>=90?4:0;
-  if(id==="combo") return notes>0&&maxCombo>=Math.ceil(notes*.4)?4:0;
-  if(id==="closer") return margin>=30000?4:0;
-  return 0;
+export function roguePerkDescription(id,level) {
+  const perk=roguePerk(id),points=roguePerkPoints(id,level);
+  if(!perk)return "";
+  return points?perk.description.replace(/\d+(?= extra medal points\.$)/,String(points)):perk.description;
+}
+
+export function perkOffers({seed,index,boss=false}) {
+  const random=rogueRandom(seed+":perks:"+index);
+  const eligible=PERKS.filter(card=>!boss||!card.regularOnly);
+  const fromKind=kind=>eligible.filter(card=>card.kind===kind);
+  const upgrade=pick(fromKind("upgrade"),random),risk=pick(fromKind("risk"),random);
+  const thirdKind=pick(["upgrade","risk","neutral"],random);
+  const third=pick(fromKind(thirdKind).filter(card=>card!==upgrade&&card!==risk),random);
+  return [upgrade,risk,third].map(perk=>({perk,slot:random()}))
+    .sort((a,b)=>a.slot-b.slot).map(row=>row.perk);
+}
+
+export function roguePerkReward(id,{accuracy,maxCombo,notes,margin,level} = {}) {
+  const points=roguePerkPoints(id,level);
+  if(id==="clean") return accuracy>=90?points:0;
+  if(id==="combo") return notes>0&&maxCombo>=Math.ceil(notes*.4)?points:0;
+  if(id==="closer") return margin>=30000?points:0;
+  return points;
 }
 
 const weight = stats => stats.density * .58 + stats.peak * .38 + (stats.holdsOutOf ?? 0) * .4;

@@ -152,20 +152,20 @@ export function mountResultLab(root, players, samples) {
     }
     const empty=make("p","No players selected. Select a player or choose Show all to display their curves.","result-lab-chart-empty");
     empty.setAttribute("role","status");empty.hidden=true;
-    panel.append(controls,empty,chart,slider,outer,make("p","Samples align to song time. Gaps are left blank. Score gains use the closest recorded samples; they aren’t adjusted for different chart difficulties."));
+    panel.append(controls,chart,slider,empty,outer,make("p","Samples align to song time. Gaps are left blank. Score gains use the closest recorded samples; they aren’t adjusted for different chart difficulties."));
     seek.oninput=render;
     function render(){
-      const time=Number(seek.value), def=metrics[metric], ymax=def.maximum || Math.max(1,...series.flatMap(line=>line.points.map(p=>p[metric])));
+      const time=Number(seek.value), hasPlayers=visible.size>0, def=metrics[metric], ymax=def.maximum || Math.max(1,...series.flatMap(line=>line.points.map(p=>p[metric])));
       const ns="http://www.w3.org/2000/svg";
       const part=(tag,attrs,text)=>{const el=doc.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);if(text!=null)el.textContent=text;return el;};
-      const svg=part("svg",{viewBox:"0 0 640 186",role:"img","aria-label":def.label+" by song time. Use the slider for exact recorded samples."});
+      const svg=part("svg",{viewBox:"0 0 640 186",role:"img","aria-label":def.label+" by song time. "+(hasPlayers?"Use the slider for exact recorded samples.":"No player curves displayed.")});
       const x=t=>60+t/total*554, y=value=>147-(value/ymax)*128;
       for(const ratio of [0,.5,1]){
         svg.append(part("line",{x1:60,x2:614,y1:y(ymax*ratio),y2:y(ymax*ratio),class:"result-lab-gridline"}));
         svg.append(part("text",{x:53,y:y(ymax*ratio)+4,"text-anchor":"end"},Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(ymax*ratio)+(metric==="accuracy"?"%":"")));
       }
       for(const ratio of [0,.25,.5,.75,1])svg.append(part("text",{x:x(total*ratio),y:169,"text-anchor":"middle"},timestamp(total*ratio)));
-      svg.append(part("line",{x1:x(time),x2:x(time),y1:18,y2:147,class:"result-lab-cursor"}));
+      if(hasPlayers)svg.append(part("line",{x1:x(time),x2:x(time),y1:18,y2:147,class:"result-lab-cursor"}));
       body.replaceChildren();
       for(const player of series){
         if(!visible.has(player.seat))continue;
@@ -189,8 +189,8 @@ export function mountResultLab(root, players, samples) {
       seek.setAttribute("aria-valuetext",timestamp(time));
       title.textContent="Song time · "+timestamp(time);
       chart.replaceChildren(svg);
-      empty.hidden=visible.size>0;
-      chart.hidden=slider.hidden=outer.hidden=!empty.hidden;
+      empty.hidden=hasPlayers;
+      outer.hidden=!hasPlayers;
     }
     render();
   }

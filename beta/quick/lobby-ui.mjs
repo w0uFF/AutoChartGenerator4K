@@ -1,5 +1,5 @@
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=892";
-import {roguePerk} from "../../runtime/rogue-intermission.mjs?v=892";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=898";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=892";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
@@ -10,7 +10,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=895";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=898";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -732,6 +732,13 @@ export function mountGroupBeta(bridge){
   loadoutWrap.className="rogue-intermission";loadoutWrap.append(loadoutTitle,loadoutCards,loadoutCopy);loadoutWrap.hidden=true;
   coopCollection?.parentElement?.before(loadoutWrap);
   const loadoutName=kind=>kind==="none"?"No modifier":kind==="second-chance"?"Second Chance":"High Stakes";
+  function labelPerk(button,kind){
+    if(!kind)return;
+    const badge=document.createElement("span");
+    badge.className="rogue-perk-kind";
+    badge.textContent=kind[0].toUpperCase()+kind.slice(1);
+    button.dataset.perkKind=kind;button.append(badge);
+  }
   let pickedLoadout="none", loadoutSignature="";
   function paintCoopLoadout(view,allowed){
     const c=view.campaign, active=(view.members??[]).filter(row=>isPlayerPlace(row.place)&&row.connected).sort((a,b)=>a.place-b.place);
@@ -751,6 +758,7 @@ export function mountGroupBeta(bridge){
       const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small");
       button.type="button";button.className="secondary rogue-choice-card";button.dataset.perk=kind;
       button.setAttribute("aria-pressed",String(pickedLoadout===kind));button.disabled=kind!=="none"&&!quote?.allowed;
+      labelPerk(button,kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null);
       name.textContent=loadoutName(kind);
       copy.textContent=kind==="none"?"Standard run.":kind==="second-chance"?
         (quote?"From "+quote.cost+" points · Retake one lost duel for the whole team.":"Retake one lost duel.") :
@@ -789,7 +797,8 @@ export function mountGroupBeta(bridge){
     checkpointPanel.hidden=!c?.strategic||Boolean(c.collection)||!checkpointPanel.childElementCount;
     const canVote=view.phase==="lobby"&&Boolean(myKey)&&!c?.teamChanged&&isPlayerPlace(own?.place)&&view.members
       .filter(row=>row.connected&&isPlayerPlace(row.place)).every(row=>row.coopProfile);
-    const choiceSignature=JSON.stringify([decision,canVote]);
+    const perkLevel=selectedDifficulty||own?.difficulty||"normal";
+    const choiceSignature=JSON.stringify([decision,canVote,perkLevel]);
     if(choicePanel.dataset.key!==choiceSignature){
       choicePanel.dataset.key=choiceSignature;
       const focus=choicePanel.contains(document.activeElement)?document.activeElement?.dataset.option:null;
@@ -797,7 +806,7 @@ export function mountGroupBeta(bridge){
       if(decision){
         const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
         heading.textContent=decision.kind==="rival"?"Choose the next rival":"Choose a one-track perk";
-        desc.textContent=canVote?"One vote each. The host breaks a tie.":"Waiting for the players to confirm their Campaign profiles.";
+        desc.textContent=canVote?(decision.kind==="perk"?"One vote each. Rewards shown for your difficulty. The host breaks a tie.":"One vote each. The host breaks a tie."):"Waiting for the players to confirm their Campaign profiles.";
         cards.className="rogue-choice-list";
         for(const row of decision.options){
           const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small"), count=document.createElement("small");
@@ -811,7 +820,7 @@ export function mountGroupBeta(bridge){
             name.textContent=bridge.dogRoster.find(dog=>dog.id===row.dog)?.name??row.dog;copy.textContent=row.pattern;
           }else{
             const perk=roguePerk(row.id);if(!perk)continue;
-            button.dataset.perk=perk.id;name.textContent=perk.label;copy.textContent=perk.description;
+            button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel);
           }
           button.append(name,copy,count);cards.append(button);
           button.onclick=()=>{if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");};

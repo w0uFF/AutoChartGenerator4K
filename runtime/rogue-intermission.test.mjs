@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerkReward,rogueRivalPressure} from "./rogue-intermission.mjs";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkPoints,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow} from "./rogue-intermission.mjs";
 import {BOSS_TRACK} from "./campaign-procedural-872.mjs";
 
 const ids=["alpha","beta","gamma","delta","epsilon","zeta","eta","theta"];
@@ -36,19 +36,63 @@ test("all tracks still offers different rivals when only one song remains",()=>{
   assert.notEqual(cards[0].dog,cards[1].dog);
   assert.deepEqual(rivalOffers({...config,index:ids.length}),[]);
 });
-test("perks draw three distinct options, pressure never changes chart rules",()=>{
-  const seen=new Set();
-  for(let turn=0;turn<40;turn++){
-    const options={seed:"test-"+turn,index:2,boss:turn%2===0};
-    const cards=perkOffers(options);
+test("perk drafts guarantee an upgrade and a risk, with a possible neutral third card",()=>{
+  const counts=new Map(), seen=new Set(), seenBoss=new Set();
+  for(let turn=0;turn<2400;turn++){
+    const options={seed:"test-"+turn,index:2+(turn%7),boss:turn%2===0};
+    const cards=perkOffers(options),kinds=cards.map(card=>card.kind);
+    assert.equal(cards.length,3);
     assert.equal(new Set(cards.map(row=>row.id)).size,3);
-    assert.deepEqual(perkOffers(options),cards);
-    for(const card of cards)seen.add(card.id);
+    assert.deepEqual(perkOffers(structuredClone(options)),cards);
+    assert.ok(kinds.includes("risk")&&kinds.includes("upgrade"));
+    const split=kinds.sort().join(",");
+    counts.set(split,(counts.get(split)??0)+1);
+    for(const card of cards)(options.boss?seenBoss:seen).add(card.id);
   }
-  assert.ok(seen.has("double-down"));
+  assert.deepEqual(new Set(counts.keys()),new Set(["risk,upgrade,upgrade","risk,risk,upgrade","neutral,risk,upgrade"]));
+  assert.ok([...counts.values()].every(count=>count>650&&count<950));
+  assert.deepEqual(seen,new Set(["pressure","cold-start","double-down","final-rush","prime","clean","combo","closer"]));
+  assert.deepEqual(seenBoss,new Set([...seen].filter(id=>id!=="closer")));
+});
+test("perk effects are bounded and apply to rival performance, not chart rules",()=>{
   assert.ok(rogueRivalPressure("double-down")<1&&rogueRivalPressure("pressure")>1);
+  assert.equal(rogueRivalPressureWindow("pressure"),undefined);
+  assert.equal(rogueRivalPressureWindow("constructor"),undefined);
+  assert.deepEqual(rogueRivalPressureWindow("cold-start"),{phase:"opening",multiplier:1.29});
+  assert.deepEqual(rogueRivalPressureWindow("final-rush"),{phase:"closing",multiplier:.77});
+  assert.equal(rogueRivalPressure("cold-start"),1);
+  assert.equal(rogueRivalPressure("final-rush"),1);
   assert.equal(roguePerkReward("double-down"),7);
+  assert.equal(roguePerkReward("final-rush"),6);
+  assert.equal(roguePerkReward("cold-start"),0);
+});
+test("saved bonus objectives remain playable and keep exactly their legacy payouts",()=>{
+  for(const id of ["prime","clean","combo","closer"])assert.equal(roguePerk(id)?.kind,"neutral");
+  assert.equal(roguePerkReward("prime"),3);
+  assert.equal(roguePerkReward("clean",{accuracy:90}),4);
   assert.equal(roguePerkReward("combo",{maxCombo:40,notes:100}),4);
   assert.equal(roguePerkReward("combo",{maxCombo:39,notes:100}),0);
   assert.equal(roguePerkReward("closer",{margin:30000}),4);
+});
+
+
+test("difficulty scales displayed and paid rewards without inverting the risk ladder",()=>{
+  const levels=["easy","normal","hard","expert"], basePoints={pressure:0,"cold-start":0,prime:3,clean:4,combo:4,closer:4,"final-rush":6,"double-down":7};
+  for(const [index,level] of levels.entries()) {
+    for(const [id,base] of Object.entries(basePoints)){
+      const expected=base?base+index-1:0;
+      assert.equal(roguePerkPoints(id,level),expected);
+      assert.equal(roguePerkReward(id,{level,accuracy:90,maxCombo:40,notes:100,margin:30000}),expected);
+      const description=roguePerkDescription(id,level);
+      if(expected)assert.ok(description.endsWith("for "+expected+" extra medal points."));
+      else assert.doesNotMatch(description,/medal points/);
+    }
+    assert.ok(roguePerkPoints("clean",level)<roguePerkPoints("final-rush",level));
+    assert.ok(roguePerkPoints("final-rush",level)<roguePerkPoints("double-down",level));
+  }
+  assert.equal(roguePerkPoints("double-down","__proto__"),7);
+  assert.equal(roguePerkReward("clean",{level:"expert",accuracy:89.99}),0);
+  assert.equal(roguePerkReward("closer",{level:"expert",margin:29999}),0);
+  assert.equal(roguePerkDescription("closer","expert"),"Win by at least 30,000 score for 6 extra medal points.");
+  assert.equal(roguePerkDescription("missing","expert"),"");
 });

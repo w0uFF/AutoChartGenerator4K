@@ -4,14 +4,15 @@ import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./c
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=895";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
-import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=892";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkReward,rogueRivalPressure,rogueRandom} from "./rogue-intermission.mjs?v=892";
+import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=898";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRandom} from "./rogue-intermission.mjs?v=898";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
 import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=856";
-import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=856";
+import {officialPlaybackEnd} from "./official-outro.mjs?v=898";
+import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=898";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
@@ -34812,10 +34813,14 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
   panel.hidden=!slot||!setup&&!gate;
   cards.replaceChildren();
   if(panel.hidden)return false;
-  const choice=(name,detail,{dog,perk,selected=false,disabled=false,onClick}={})=>{
+  const choice=(name,detail,{dog,perk,kind,selected=false,disabled=false,onClick}={})=>{
     const button=document.createElement("button"),label=document.createElement("strong"),sub=document.createElement("small");
     button.type="button";button.className="secondary rogue-choice-card";button.disabled=locked||disabled;
     if(perk)button.dataset.perk=perk;
+    if(kind){
+      button.dataset.perkKind=kind;
+      const badge=document.createElement("span");badge.className="rogue-perk-kind";badge.textContent=title(kind);button.append(badge);
+    }
     if(setup)button.setAttribute("aria-pressed",String(selected));
     if(dog){
       const art=document.createElement("span");art.className="campaign-dog-art";
@@ -34826,7 +34831,7 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
   };
   if(setup){
     set("rogueSoloChoiceTitle","Run loadout");
-    set("rogueSoloChoiceCopy","One optional upgrade for the whole run. Your chart, timing and score never change.");
+    set("rogueSoloChoiceCopy","Pick a whole-run upgrade or risk, or start with no modifier. Your chart, timing and score never change.");
     for(const [kind,name,description] of [
       ["none","Standard","No cost. A defeat ends the run."],
       ["second-chance","Second Chance","Retry one lost duel during this run."],
@@ -34837,7 +34842,7 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
       if(soloUpfrontChoice===kind&&!available)soloUpfrontChoice="none";
       const cost=quote?.cost?(" "+quote.cost+" points."+(quote.payout?" Boss payout: "+quote.payout+" points.":"")):"";
       choice(name,description+cost+(!available?" Not enough medal points.":""),{
-        perk:kind,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
+        perk:kind,kind:kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
           soloUpfrontChoice=kind;
           for(const row of cards.children)row.setAttribute("aria-pressed",String(row===event.currentTarget));
         }
@@ -34858,10 +34863,10 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
     }});
   }else{
     set("rogueSoloChoiceTitle",run.tracks[index]===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track");
-    set("rogueSoloChoiceCopy","Lasts one duel. Risk cards give a bigger reward if you win.");
+    set("rogueSoloChoiceCopy","Lasts one duel. Upgrades help you win, Neutral cards offer a bonus objective, and Risks trade a tougher rival for more points.");
     for(const id of checkpoint.perks){
       const perk=roguePerk(id);
-      if(perk)choice(perk.label,perk.description,{perk:id,onClick:()=>{
+      if(perk)choice(perk.label,roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
         if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,"perk",id))focusNext();
       }});
     }
@@ -35044,8 +35049,8 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
-    import("../beta/group/match/practice-bot.mjs?v=892"),
-    import("../beta/group/match/group-match.mjs?v=895"),
+    import("../beta/group/match/practice-bot.mjs?v=898"),
+    import("../beta/group/match/group-match.mjs?v=898"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35309,9 +35314,9 @@ async function startRogueTrack(track,level){
   let board,bot,legacy,results;
   try{[board,bot,legacy,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=859"),
-    import("../beta/group/match/practice-bot.mjs?v=892"),
+    import("../beta/group/match/practice-bot.mjs?v=898"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=895"),
+    import("../beta/group/match/group-match.mjs?v=898"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35334,7 +35339,7 @@ async function startRogueTrack(track,level){
   const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
   const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:bot.createPracticeBotRun(chart,
-    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure},
+    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk)},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
   const arena={profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
     expectedRun:bucket.run?.id??null,relaunch:()=>{if(isExpedition&&!game?.ended)return;exitGame();void startRogueTrack(track,level);}};
@@ -35411,7 +35416,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   if(delta&&isExpedition&&typeof campaignEconomyAward==="function"){
     const margin=(allies.length?ownTeamScore:stats.score)-Math.max(...botScores);
     award=campaignEconomyAward(slot,{runId:run.id,stageIndex:index,trackId:g.track.id,level,length:run.tracks.length,won,boss:g.track.id===BOSS_TRACK,
-      fullRun:delta.done,ended:lost,earned,perk:won?roguePerkReward(perk,{accuracy:stats.accuracy,maxCombo:stats.maxCombo,notes:g.chart.notes.length,margin}):0});
+      fullRun:delta.done,ended:lost,earned,perk:won?roguePerkReward(perk,{level,accuracy:stats.accuracy,maxCombo:stats.maxCombo,notes:g.chart.notes.length,margin}):0});
   }
   if(won&&!slot.cleared.includes(g.track.id))slot.cleared.push(g.track.id);
   const rewards=updateCampaignRewards(store,tracks).unlocked;
@@ -38710,6 +38715,7 @@ async function start(options2 = {}) {
       soundFx.preload(ctx, store.settings.soundFx).catch(() => {}) : null;
     if (prepareRound) showPlayPreparation("Preparing the playfield…");
     const clock = new AudioClock(ctx, buffer, store.settings.volume);
+    const playEnd = !replay && !studioReturn && !editorPreview && !videoFormat && !online ? officialPlaybackEnd(t,buffer.duration) : null;
     const mobileRender = useMobileGameplay({ replay, videoFormat });
     $("game").toggleAttribute("data-mobile-render", mobileRender);
     $("menu").hidden = true;
@@ -38787,6 +38793,7 @@ async function start(options2 = {}) {
       diff: d,
       mode,
       chart,
+      playEnd,
       prefs,
       liveScrollSpeed: dogDraft ? Number(dogDraft.controls.optSpeed) || prefs.speed : prefs.speed,
       life: healthOn ? createSoloHealth(prefs.healthProfile) : null,
@@ -38915,7 +38922,7 @@ async function start(options2 = {}) {
     monitor.disabled = false;
     monitor.setAttribute("aria-pressed", "false");
     $("cancelReplayVideo").textContent = videoFormat ? "Cancel export" : "Stop recording";
-    set("total", fmt(game.failedReplayEnd ?? buffer.duration));
+    set("total", fmt(game.failedReplayEnd ?? game.playEnd ?? buffer.duration));
     set("speedLabel", `Scroll: ${prefs.speed.toFixed(2)} s`);
     set("timingLabel", `AUDIO CLOCK \xB7 ${prefs.offset} ms OFFSET`);
     const keyCap = (k) => {
@@ -39006,7 +39013,7 @@ async function start(options2 = {}) {
           hudVisibility: appearance.visibility,
           direction: appearance.direction,
           format: videoFormat,
-          duration: buffer.duration,
+          duration: current.playEnd ?? buffer.duration,
           kind: videoFormat ? "replay" : "run",
           modeLabel: replayModeLabel(replay ?? mode)
         });
@@ -39329,7 +39336,7 @@ function sampleResultTimeline(g, now, force = false) {
   if(g.offlineRender || g.videoFormat || g.editorPreview || now < 0 || !Number.isFinite(now))return;
   const time=Math.round(now*1000), seat=g.group?.seat??0;
   if(!force && time<(g.nextResultSample??0))return;
-  const timeline=g.resultTimeline??=createResultTimeline(g.clock.buffer.duration);
+  const timeline=g.resultTimeline??=createResultTimeline(g.playEnd ?? g.clock.buffer.duration);
   g.nextResultSample=time+Math.floor(timeline.step*.75);
   const engine=g.engine;
   if(!g.group?.spectating&&engine.done)timeline.add(seat,time,engine.score,engine.combo,engine.accuracy,force);
@@ -39360,7 +39367,7 @@ function frame() {
     // Background tabs can stop requesting paint frames while the group song keeps playing.
     // Keep real judgments and progress flowing without drawing or playing effects off-screen.
     publishGroupFrame(g, now, t);
-    if (elapsed >= g.clock.buffer.duration + .2) finish();
+    if (elapsed >= (g.playEnd ?? g.clock.buffer.duration) + .2) finish();
     else scheduleGameFrame(g);
     return;
   }
@@ -39401,7 +39408,7 @@ function frame() {
     textIfChanged($("elapsed"), fmt(now));
     if (!g.mobileRender || g.video || g.progressPaintAt == null || now - g.progressPaintAt >= 0.04) {
       g.progressPaintAt = now;
-      $("bar").style.width = `${Math.max(0, Math.min(100, now / Math.max(.001,g.failedReplayEnd ?? g.clock.buffer.duration) * 100))}%`;
+      $("bar").style.width = `${Math.max(0, Math.min(100, now / Math.max(.001,g.failedReplayEnd ?? g.playEnd ?? g.clock.buffer.duration) * 100))}%`;
     }
   }
   const stamp = g.offlineStamp ?? performance.now();
@@ -39432,7 +39439,7 @@ function frame() {
       if (take2) {
         g.lastVideoFrame = take2;
         g.recordingStage?.draw(g.engine.notes, playfieldTime(g, now), g.liveScrollSpeed, g.pressed, keys3, active, g.beatGuides);
-        const duration = g.clock.buffer.duration;
+        const duration = g.playEnd ?? g.clock.buffer.duration;
         g.video.draw({
           score: g.engine.score,
           accuracy: g.engine.accuracy,
@@ -39459,7 +39466,7 @@ function frame() {
     }
   }
   if(g.offlineRender)return;
-  if (elapsed >= (g.failedReplayEnd ?? g.clock.buffer.duration + .2)) {
+  if (elapsed >= (g.failedReplayEnd ?? (g.playEnd ?? g.clock.buffer.duration) + .2)) {
     if (g.editorPreview) {
       setHudEditorTransport(false);
       return;
@@ -41505,10 +41512,10 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=897");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=898");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=892");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const lobbyFingerprints=new WeakMap();
@@ -41832,7 +41839,7 @@ async function mountFourPlayerBeta() {
   }
   function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake}={}){
     const pressure=rogueRivalPressure(perk)*(stake==="high-stakes"?.82:1);
-    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1},
+    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1},
       {JudgeEngine,snapshot:opponentSnapshot,maxActionsPerTick:512,scoring:{modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
   }
   function coopRivalScores(trackId,difficulty,dogs,attempt,modifier,augment){
@@ -42062,7 +42069,7 @@ async function mountFourPlayerBeta() {
         medalAward=campaignEconomyAward(slot,{runId:teamCampaign.runId,stageIndex:teamCampaign.index,trackId:g.track.id,
           level,won,boss,fullRun:boss&&fullRun,ended:teamCampaign.failed===true,length:teamCampaign.length,
           earned:earnedCampaignObjectives(g.chart,record??mine.result),
-          perk:won?roguePerkReward(teamCampaign.perk,{accuracy:mine.result.accuracy,maxCombo:mine.result.maxCombo,
+          perk:won?roguePerkReward(teamCampaign.perk,{level:seatLevel,accuracy:mine.result.accuracy,maxCombo:mine.result.maxCombo,
             notes:g.chart.notes.length,margin:team.score-team.target}):0});
         g.group.medalAwarded=true;
         progressSaved=save();

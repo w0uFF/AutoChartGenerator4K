@@ -57,3 +57,28 @@
   .rogue-choice-card[data-perk] > :is(strong,small,span) {grid-column:2;}
 }
 #rogueSoloIntermission, #rogueSoloRewardMount {grid-column:1/-1;}
+[data-perk=cold-start] {--perk-art:url("rogue-cards/clean.webp");}
+[data-perk=final-rush] {--perk-art:url("rogue-cards/combo.webp");}
+.rogue-choice-card[data-perk-kind=upgrade] {
+  --run-line:#598271;--run-accent:#a8ddbc;--perk-tint:#2f5143;--perk-floor:#22322a;
+}
+.rogue-choice-card[data-perk-kind=neutral] {
+  --run-line:#897454;--run-accent:#eed19b;--perk-tint:#50442c;--perk-floor:#30291f;
+}
+.rogue-choice-card[data-perk-kind=risk] {
+  --run-line:#ae695d;--run-accent:#ffc2ac;--perk-tint:#613a32;--perk-floor:#32221e;
+}
+#menu .rogue-choice-card[data-perk-kind] {
+  background:linear-gradient(145deg,var(--perk-tint),var(--perk-floor) 83%);
+}
+#menu .rogue-choice-card[data-perk-kind]:is(:hover,[aria-pressed=true],[aria-checked=true]):not(:disabled) {
+  border-color:var(--run-accent);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--perk-tint),var(--run-accent) 15%),var(--perk-floor) 83%);
+}
+.rogue-perk-kind {
+  box-sizing:border-box;padding:.11rem .42rem;border:1px solid var(--run-line);border-radius:100px;
+  color:var(--run-accent);background:#130f0a52;font-size:.69rem;font-weight:800;line-height:1.35;
+}
+@media (max-width:440px) {
+  .rogue-choice-card[data-perk-kind]::before {grid-row:1/span 4;align-self:center;}
+}
