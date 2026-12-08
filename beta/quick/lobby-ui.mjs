@@ -943,7 +943,6 @@ export function mountGroupBeta(bridge){
     const reopen=openPlayer?.dataset.playerId;
     const focusedMenu=openPlayer?.contains(document.activeElement);
     rosterPaint=rosterKey;openPlayer=null;
-    const showActionColumn=isHost&&isLobby&&rows.some(player=>player.connected&&player.seat!==seat);
     if(swapBox){
       swapBox.replaceChildren();
       swapBox.hidden=!mySwap;
@@ -994,7 +993,7 @@ export function mountGroupBeta(bridge){
         icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");icon.classList.add("group-host-crown");
         crown.setAttribute("d","m2 6 5 4 5-6 5 6 5-4-3 12H5z");icon.append(crown);
         const hostLabel=document.createElement("span");hostLabel.className="group-sr-only";hostLabel.textContent="Host: ";
-        if(showActionColumn)li.append(icon);else label.append(icon);
+        if(p.seat===seat&&isPlayerPlace(place))li.append(icon);else label.append(icon);
         label.append(hostLabel);
       }
       if(p.coHost){
@@ -1026,19 +1025,16 @@ export function mountGroupBeta(bridge){
           trigger.setAttribute("aria-haspopup","dialog");
           trigger.onclick=()=>openBotDifficulty(trigger,place,p);
           badge.replaceWith(trigger);
-          const actions=document.createElement("div");actions.className="group-bot-row-actions";
-          const remove=document.createElement("button");remove.type="button";remove.className="secondary group-bot-action";
-          remove.textContent="Remove";remove.setAttribute("aria-label","Remove "+p.name);
+          const menu=playerActions(li,p);
+          const remove=document.createElement("button");remove.type="button";remove.dataset.action="remove-bot";
+          remove.textContent="Remove bot";remove.setAttribute("aria-label","Remove "+p.name);
           remove.onclick=()=>{if(!coordinator?.removeBot(place))emit("That bot is no longer in the room.");};
-          actions.append(remove);li.append(actions);
+          menu.append(remove);
         }
         return li;
       }
       if(isLobby&&p.connected&&p.seat!==seat){
-        const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
-        detail.className="group-player-actions";detail.dataset.playerId=p.id;
-        summary.textContent="⋯";summary.setAttribute("aria-label","Manage "+p.name);summary.title="Manage "+p.name;
-        menu.className="group-player-menu";
+        const menu=playerActions(li,p), detail=menu.parentElement, summary=detail.firstElementChild;
         const add=(action,text)=>{
           const button=document.createElement("button");
           button.type="button";button.textContent=text;button.dataset.action=action;
@@ -1060,14 +1056,21 @@ export function mountGroupBeta(bridge){
           if(view.mode!=="coop"&&!p.coHost)add(p.canPickSong?"revoke":"grant",p.canPickSong?"Revoke song access":"Allow song selection");
           if(p.seat!==0)add("kick","Kick from lobby");
         }
-        detail.append(summary,menu);li.append(detail);
-        detail.addEventListener("toggle",()=>{
-          if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
-          else if(openPlayer===detail)openPlayer=null;
-        });
-        if(reopen===p.id){detail.open=true;openPlayer=detail;}
       }
       return li;
+    }
+    function playerActions(row,player){
+      const detail=document.createElement("details"), summary=document.createElement("summary"), menu=document.createElement("div");
+      detail.className="group-player-actions";detail.dataset.playerId=player.id;
+      summary.textContent="⋯";summary.setAttribute("aria-label","Manage "+player.name);summary.title="Manage "+player.name;
+      menu.className="group-player-menu";
+      detail.append(summary,menu);row.append(detail);
+      detail.addEventListener("toggle",()=>{
+        if(detail.open){if(openPlayer&&openPlayer!==detail)openPlayer.open=false;openPlayer=detail;}
+        else if(openPlayer===detail)openPlayer=null;
+      });
+      if(reopen===player.id){detail.open=true;openPlayer=detail;}
+      return menu;
     }
     rosterList.replaceChildren(...Array.from({length:PLAYER_PLACES},(_,i)=>renderPlace(i)));
     audience?.replaceChildren(...Array.from({length:ROOM_CAPACITY-PLAYER_PLACES},(_,i)=>renderPlace(i+PLAYER_PLACES)));

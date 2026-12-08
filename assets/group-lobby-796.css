@@ -56,7 +56,7 @@
   background:none;color:#f0dbca;font-size:.8rem;white-space:normal;
 }
 #multiplayerView .group-live .group-player-menu button:hover {background:#463329;}
-#multiplayerView .group-live .group-player-menu [data-action="kick"] {color:#ffb1ad;border-top:1px solid #644740;}
+#multiplayerView .group-live .group-player-menu :is([data-action="kick"],[data-action="remove-bot"]) {color:#ffb1ad;border-top:1px solid #644740;}
 .group-host-crown {width:1rem;height:1rem;fill:#ffd994;}
 .group-sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 #multiplayerView .group-live .group-song-picker {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-block:1rem;}
@@ -243,7 +243,7 @@ body:has(#multiplayerView[data-group-room-active]:not([hidden])) #quickPreviewHo
 #multiplayerView .group-live #groupBetaRoster li {
  display:grid;grid-template-columns:[name] minmax(0,1fr) [status] max-content;
 }
-#multiplayerView .group-live #groupBetaRoster:has(.group-player-actions) li {
+#multiplayerView .group-live #groupBetaRoster:has(> li > :is(.group-player-actions,.group-host-crown)) li {
  grid-template-columns:[actions] 1.8rem [name] minmax(0,1fr) [status] max-content;
 }
 #multiplayerView .group-live #groupBetaRoster li > strong {grid-area:1 / name;white-space:nowrap;min-inline-size:0;}
