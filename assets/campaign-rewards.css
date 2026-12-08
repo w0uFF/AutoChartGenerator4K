@@ -105,6 +105,7 @@
 #campaignMedalDialog::backdrop{background:#140e0b99;}
 #campaignMedalDialog .campaign-medal-head{
  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start;
+ block-size:auto; flex:none; overflow-wrap:anywhere;
  padding:clamp(14px,4vw,24px); border-bottom:1px solid var(--chrome-line,#695141);
 }
 #campaignMedalDialog :is(h2,h3,p){margin:0;}
@@ -113,7 +114,7 @@
 #campaignMedalDialog .campaign-medal-head p{margin-top:5px;}
 #campaignMedalDialog .medal-close{min-width:36px;min-height:36px;padding:0;font-size:1.3rem;}
 #campaignMedalDialog .campaign-medal-content{
- padding:clamp(14px,4vw,24px); overflow:auto; overscroll-behavior:contain;
+ flex:1 1 auto; min-block-size:0; padding:clamp(14px,4vw,24px); overflow:auto; overscroll-behavior:contain;
 }
 #campaignMedalDialog .campaign-medal-wallet{
  display:grid; gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:8px;
@@ -206,4 +207,13 @@
 #campaignMedalDialog .campaign-shop-filters button.secondary[aria-pressed=true] {
  border-color:var(--chrome-primary,#deaf88);
  background:color-mix(in srgb,var(--chrome-well,#251c17) 76%,var(--chrome-primary,#deaf88));
+}
+#campaignMedalDialog .campaign-medal-scope {
+ display:grid;gap:.24rem;margin-block:.75rem 0;padding:.6rem .8rem;
+ border:1px solid #97714f;border-inline-start:3px solid #e6b684;border-radius:.56rem;
+ background:linear-gradient(100deg,#4c3324,#372821);
+ color:#fff0dd;font-size:.85rem;line-height:1.45;
+}
+#campaignMedalDialog .campaign-medal-scope::before {
+ content:"Tip · Earn medal points";color:#ffce96;font-size:.75rem;line-height:1.2;font-weight:800;
 }
