@@ -32778,13 +32778,17 @@ function setMenuPreviewVolume(value) {
 function previewCatalog() {
   return [...tracks, ...custom];
 }
+function campaignMenuPreviewTracks(){return previewCatalog().filter(track=>track.id!==BOSS_TRACK&&!track.previewUnavailable);}
 function previewTrackForBanner(state2 = songPreview.state()) {
-  if(blindCampaignRoute())return null;
+  if(blindCampaignRoute()){
+    const available=campaignMenuPreviewTracks();
+    return [state2.track,initialBannerTrack,...available].find(track=>available.includes(track))??null;
+  }
   const all = previewCatalog();
   return [state2.track, tab === "free" || tab === "campaign" ? selected : null, lastFreeSelection?.track, initialBannerTrack].find((track) => all.includes(track)) ?? null;
 }
 function adjacentPreview(track, direction, repeatSingle = false) {
-  const queue = tab === "free" ? freePreviewOrder : tab === "campaign" ? chapterTracks(tracks, activeChapter) : previewCatalog();
+  const queue = tab === "free" ? freePreviewOrder : blindCampaignRoute()?campaignMenuPreviewTracks():tab === "campaign" ? chapterTracks(tracks, activeChapter) : previewCatalog();
   return previewNeighbor(track, direction, queue, { repeatSingle });
 }
 function seedBannerPreview() {
@@ -33672,7 +33676,7 @@ function stageDogCue(g, time, hp = 1) {
       if (beat >= 0) {
         bar = Math.floor(beat / meter);
         const key = i + ":" + bar;
-        if (key !== g.stageDogEnergyKey) {
+        if (key !== g.stageDogEnergyKey && g.clock?.buffer) {
           const buffer = g.clock.buffer, channel = buffer.getChannelData(0);
           const from = Math.max(0, Math.floor((t + bar * meter * period) * buffer.sampleRate));
           const to = Math.min(channel.length, from + Math.floor(meter * period * buffer.sampleRate));
@@ -33886,6 +33890,59 @@ function paintDogPose(sprite, col, bar, accent, variation = 0, pose = "dance", t
   sprite.dataset.pose = key;
 }
 var stageDogReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function mountCampaignCompanions(root,readAudio){
+  root.hidden=true;
+  const title=document.createElement("h3"), list=document.createElement("ul");
+  title.textContent="Stage companions";root.append(title,list);
+  let rows=[],states=[],signature="",visible=false,raf=0,gridTrack=null,grid=null;
+  function tick(stamp){
+    raf=0;
+    if(!visible||!rows.length||document.hidden||!root.isConnected)return;
+    const {track,playing,time}=readAudio();
+    if(gridTrack!==track){
+      gridTrack=track;
+      const chart=track?.charts?.normal??Object.values(track?.charts??{})[0];
+      grid=makeBeatGuideGrid(chart,null);
+      for(const row of states)row.stageDogSegment=0;
+    }
+    const animate=!stageDogReducedMotion.matches;
+    const dancing=Boolean(animate&&playing&&grid&&Number.isFinite(time));
+    for(const [index,state] of states.entries()){
+      const sprite=state.stageDogSprite;
+      if(dancing){
+        state.beatGuides=grid;
+        const {col,bar}=stageDogCue(state,time);
+        paintDancer(sprite,col,bar,false,index,Infinity,1,"dance",false,null,stamp/1000);
+      }else paintDogPose(sprite,stageDogIdleFrame(stamp/1000),-1,false,0,animate?"idle":"still",stamp/1000);
+    }
+    raf=requestAnimationFrame(tick);
+  }
+  function wake(){
+    if(!raf&&visible&&rows.length&&!document.hidden)raf=requestAnimationFrame(tick);
+  }
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake();}).observe(root);
+  document.addEventListener("visibilitychange",wake);
+  function setRows(value){
+    const next=JSON.stringify(value);
+    if(signature===next)return;
+    signature=next;rows=value;root.hidden=!rows.length;
+    list.replaceChildren();
+    states=rows.map(({dogId,player})=>{
+      const dog=stageDogId(dogId), card=document.createElement("li"), sprite=document.createElement("span"), dogName=document.createElement("strong"), profile=document.createElement("small");
+      sprite.className="dog-sprite";sprite.dataset.dog=dog;sprite.setAttribute("aria-hidden","true");
+      const idle=dog==="husky"?"side-stage/gamine/idle.webp?v=1":"side-stage/idle/"+dog+".webp?v=4";
+      sprite.style.setProperty("--companion-idle",'url("'+new URL("../assets/"+idle,import.meta.url).href+'")');
+      dogName.textContent=stageDogDisplayName(dog);
+      profile.textContent=player??"";
+      profile.hidden=!player;
+      card.append(sprite,dogName,profile);list.append(card);
+      paintDogPose(sprite,0,-1,false,0,"still");
+      return {stageDogSprite:sprite};
+    });
+    wake();
+  }
+  return {setRows};
+}
 function syncBeatGuides(g) {
   const enabled = store.settings.beatGuides === true && !g.editorPreview;
   g.beatGuides = enabled ? beatGuideGrid(g.chart, g.clock.buffer) : null;
@@ -34567,8 +34624,15 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div></div><div id="campaignBlindRivalMount"></div>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section>';
 $("rogueCampaignRecords").before(blindSetup);
+const campaignRivalMount=document.createElement("div");
+campaignRivalMount.id="campaignBlindRivalMount";campaignRivalMount.hidden=true;
+$("libraryView").querySelector(".library > .sectionhead").append(campaignRivalMount);
+const soloCampaignCompanions=mountCampaignCompanions($("campaignBlindCompanions"),()=>{
+  const state=songPreview.state(), clock=songPreview.visualClock(), mix=musicMonitorSettings();
+  return {track:state.track,time:clock?.now(),playing:clock?.playing&&!mix.previewMuted&&mix.previewVolume>0};
+});
 const campaignDifficultyHome=document.createComment("Song difficulty position");
 const campaignRivalHome=document.createComment("Song rival preview position");
 $("difficulties").before(campaignDifficultyHome);
@@ -34576,8 +34640,9 @@ $("campaignRivalPreview").before(campaignRivalHome);
 let blindCampaignLaunching=false;
 function renderBlindCampaignSetup(open){
   const host=$("difficulties"), rival=$("campaignRivalPreview");
-  blindSetup.hidden=!open;
+  blindSetup.hidden=!open;campaignRivalMount.hidden=!open;
   if(!open){
+    soloCampaignCompanions.setRows([]);
     if(host.parentNode===$("campaignBlindDifficultyMount"))campaignDifficultyHome.after(host);
     if(rival.parentNode===$("campaignBlindRivalMount"))campaignRivalHome.after(rival);
     return;
@@ -34585,6 +34650,7 @@ function renderBlindCampaignSetup(open){
   if(host.parentNode!==$("campaignBlindDifficultyMount"))$("campaignBlindDifficultyMount").append(host);
   if(rival.parentNode!==$("campaignBlindRivalMount"))$("campaignBlindRivalMount").append(rival);
   const slot=activeCampaignSave(store), songs=rogueChapterTracks(activeChapter,slot,diff);
+  soloCampaignCompanions.setRows(slot?[{id:slot.id,dogId:campaignDogId(slot)}]:[]);
   const course=proceduralCampaignCourses().find(row=>row.id===activeChapter);
   const index=roguePrefix(slot,activeChapter,diff), done=songs.length>0&&index===songs.length;
   const length=routeLength(activeChapter), total=length==="all"?(course?.tracks.length??0):Number(length)+1;
@@ -36138,8 +36204,7 @@ function renderPersonalBest(track, difficulty) {
 }
 function renderSelection() {
   if(blindCampaignRoute()){
-    if(songPreview.state().track)songPreview.select(null);
-    else songPreview.showTrack(null);
+    songPreview.showTrack(previewTrackForBanner());
     syncMobilePlayDock();
     return;
   }
@@ -41112,12 +41177,34 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=880");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=886");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
+  const lobbyFingerprints=new WeakMap();
+  async function coopMusicImports(roomId,active){
+    const saved=await readLibrary().catch(()=>[]);
+    const rows=new Map([...saved,...listGroupTracks().filter(track=>!track.official)].map(track=>[track.id,track]));
+    const shared=[];
+    for(const track of rows.values()){
+      if(!active())break;
+      if(!canPickRoomTrack(track))continue;
+      let cached=lobbyFingerprints.get(track);
+      if(!cached||cached.charts!==track.charts||cached.file!==track.sourceFile){
+        const key=studioSourceFile(track).then(async audio=>{
+          if(!(audio instanceof Blob)||!audio.size)return null;
+          const [song,layout]=await Promise.all([roomAudioKey(audio),roomChartSetKey(track)]);
+          return digest(encode.encode(song+":"+layout));
+        }).catch(()=>null);
+        cached={charts:track.charts,file:track.sourceFile,key};lobbyFingerprints.set(track,cached);
+      }
+      const key=await cached.key;
+      if(key&&active())shared.push([await digest(encode.encode(roomId+":"+key)),track]);
+    }
+    return shared;
+  }
   const groupTrack = id => listGroupTracks().find(track=>track.official&&track.id===id) ?? null;
   const roomTrack=(map,id)=>({id,title:map.title,subtitle:map.artist,chartNames:map.difficulties,charts:map.charts,
     duelAudio:map.audio,artworkOverride:map.artwork??null,color:"#dca780",roomOnly:true,duration:Math.max(...Object.values(map.charts).map(chart=>chart.duration))});
@@ -41456,7 +41543,7 @@ async function mountFourPlayerBeta() {
     profileSnapshot,
     chooseProfile:(onPicked,groupValid)=>openRoomCampaignProfile({groupValid,onPicked:slot=>{const state=profileSnapshot(slot.id);if(state)onPicked(state);}}),
     closeProfile(){if(modal.open&&$("roomChooseProfileTitle"))closeModal();},
-    listTracks:listGroupTracks,
+    listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
     songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
     sortSongs(catalog,query,scope,sort){
       const rows=searchLibrary(catalog,{query,scope}), byStars=isDifficultySort(sort);

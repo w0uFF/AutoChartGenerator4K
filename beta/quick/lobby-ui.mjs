@@ -13,7 +13,8 @@ import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
 import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=841";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=841";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=886";
+import {createCoopLobbyMusic} from "./coop-lobby-music.mjs?v=886";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -324,22 +325,53 @@ export function mountGroupBeta(bridge){
       }).catch(error=>{if(session===epoch)emit(error.message);}).finally(()=>{if(session===epoch&&restoring===identity)restoring=null;});
     }
   }
-  function campaignLobbyMusic(view){
-    const c=view.campaign;
-    if(!Array.isArray(c?.trackIds)||!c.trackIds.length||!c.stage)return null;
-    const excluded=new Set([...c.trackIds,view.track,BOSS_TRACK]);
-    const choices=localLibrary().filter(track=>track.official&&!excluded.has(track.id)&&previewSource(track))
-      .sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-    if(!choices.length)return null;
-    const hostID=view.members.find(row=>row.seat===0)?.id??"";
-    const seed=hostID+":"+c.trackIds.join("|")+":"+c.index;
-    let hash=2166136261;
-    for(const char of seed)hash=Math.imul(hash^char.charCodeAt(0),16777619);
-    return choices[(hash>>>0)%choices.length];
+  const coopMusic=createCoopLobbyMusic({send:(to,packet)=>transport?.send(to,packet)});
+  let coopMusicEntered=false, coopMusicTimer=null, coopScan=0, coopImports=null, coopLocalKey=null, coopLocalTrack=null;
+  function clearCoopMusic(){
+    clearTimeout(coopMusicTimer);coopMusicTimer=null;
+    coopMusicEntered=false;coopMusic.reset();++coopScan;coopImports=null;coopLocalKey=null;coopLocalTrack=null;
   }
+  function campaignLobbyMusic(view){
+    const entering=coopMusic.update(view,seat);
+    if(entering){
+      coopMusicEntered=true;
+      const scan=++coopScan, roomId=view.members.find(row=>row.seat===0)?.id??"";
+      void Promise.resolve().then(()=>bridge.coopMusicImports?.(roomId,()=>scan===coopScan)??[]).catch(()=>[]).then(entries=>{
+        if(scan!==coopScan)return;
+        coopImports=new Map(entries);
+        if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
+      });
+    }
+    const choices=new Map(localLibrary().filter(track=>track.official&&track.id!==BOSS_TRACK&&previewSource(track))
+      .map(track=>["official:"+track.id,track]));
+    for(const [key,track] of coopImports??[])choices.set(key,track);
+    coopMusic.setLibrary(choices,coopImports!==null);
+    coopMusic.tick();
+    if(coopMusicTimer===null&&view.phase==="lobby")coopMusicTimer=setTimeout(()=>{
+      coopMusicTimer=null;
+      if(lastView?.mode==="coop")paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
+    },500);
+    const key=coopMusic.key(), track=coopMusic.track();
+    if(key!==coopLocalKey){
+      coopLocalKey=key;coopLocalTrack=null;
+    }
+    if(!track||track.official)return track;
+    if(coopLocalTrack===null){
+      coopLocalTrack=false;
+      const scan=coopScan;
+      void Promise.resolve().then(()=>bridge.loadCoopMusic?.(track)).then(audio=>{
+        if(scan!==coopScan||key!==coopLocalKey)return;
+        if(audio instanceof Blob)coopLocalTrack={...track,duelAudio:audio};
+        if(lastView)paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
+      }).catch(()=>{});
+    }
+    return coopLocalTrack||null;
+  }
+  let companionMusicTrack=null;
   function paintLobbyAudio(view,own){
     if(!lobbyAudio)return;
     const campaign=view.mode==="coop";
+    if(!campaign&&coopMusicEntered)clearCoopMusic();
     const preview=campaign?null:overrideSong(), row=campaign?null:preview??activeSong(), identity=preview?.import?.key??null;
     if(identity!==previewKey){
       previewOffer?.decline();
@@ -348,9 +380,10 @@ export function mountGroupBeta(bridge){
     }
     const visible=!resultsNext&&!multiplayer.hidden&&!menu?.hidden&&view.phase==="lobby";
     const track=campaign?campaignLobbyMusic(view):resolveTrack(row?.id??view.track);
+    companionMusicTrack=visible&&campaign?track:null;
     if(visible)lobbyAudio.update(track);
     else lobbyAudio.stop();
-    const text=campaign?(track?.title??(view.campaign?.stage?"No lobby music outside this route":"Choose a campaign run")):preview?"Preview: "+preview.title:row?.title??track?.title??"Waiting for a song";
+    const text=campaign?(track?.title??"Choosing shared lobby music…"):preview?"Preview: "+preview.title:row?.title??track?.title??"Waiting for a song";
     if(audioTitle.textContent!==text)audioTitle.textContent=text;
     audioReset.hidden=!preview||!own?.canPickSong||view.mode==="coop";
     audioReset.disabled=!visible;
@@ -633,6 +666,10 @@ export function mountGroupBeta(bridge){
     coopStart=el("coopCourseStart"), coopPreview=el("coopCoursePreview");
   const lobbyMedia=document.createElement("div");
   lobbyMedia.className="coop-lobby-media";
+  const lobbyCast=document.createElement("section"), lobbyRight=document.createElement("div");
+  lobbyCast.className="campaign-companion-stage";
+  lobbyRight.className="coop-lobby-right";
+  const lobbyCompanions=bridge.campaignCompanions?.(lobbyCast,()=>({...lobbyAudio?.visualState(),track:companionMusicTrack}));
   const restoreProfile=document.createComment("Campaign profile panel");
   profilePanel.before(restoreProfile);
   let bossCinematic=null;
@@ -640,11 +677,13 @@ export function mountGroupBeta(bridge){
     if(active&&!lobbyMedia.isConnected&&audioPanel&&coopPreview){
       audioPanel.before(lobbyMedia);
       mapSummary?.after(profilePanel);
-      lobbyMedia.append(audioPanel,coopPreview);
+      lobbyRight.append(coopPreview,lobbyCast);
+      lobbyMedia.append(audioPanel,lobbyRight);
     }else if(!active&&lobbyMedia.isConnected){
       lobbyMedia.before(audioPanel);
       profilePanel.insertBefore(coopPreview,el("groupCampaignHelp"));
       restoreProfile.after(profilePanel);
+      lobbyCompanions?.setRows([]);
       lobbyMedia.remove();
     }
   }
@@ -724,6 +763,9 @@ export function mountGroupBeta(bridge){
   function paintCampaign(view,own,canControlLobby){
     const isCoop=view.mode==="coop", activeRoom=view.phase==="lobby", watching=own&&!isPlayerPlace(own.place);
     paintCampaignLayout(Boolean(isCoop&&view.campaign));
+    if(isCoop&&view.campaign)lobbyCompanions?.setRows(view.members
+      .filter(row=>!row.bot&&row.connected&&isPlayerPlace(row.place)&&Array.isArray(row.unlockedStages)&&row.dogId)
+      .sort((a,b)=>a.place-b.place).map(row=>({id:row.id,dogId:row.dogId,player:row.name})));
     modeBar.dataset.mode=isCoop?"coop":"ffa";
     ffa.setAttribute("aria-pressed",String(!isCoop));coop.setAttribute("aria-pressed",String(isCoop));
     for(const button of [ffa,coop])button.disabled=!canControlLobby||!activeRoom;
@@ -1502,7 +1544,10 @@ export function mountGroupBeta(bridge){
       },
       onData(remote,data){
         if(token!==epoch)return;
-        if(data.op==="track-packet")receiveTransfer(remote,data);
+        if(data.op==="coop-music-choice"||data.op==="coop-music-library"){
+          coopMusic.receive(remote,data);
+          if(lastView?.mode==="coop")paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
+        }else if(data.op==="track-packet")receiveTransfer(remote,data);
         else if(data.op==="preview-packet")receiveTransfer(remote,data,true);
         else if(data.op==="refresh-invite"&&seat===0&&data.protocol==="wuffbeat-group-1")void renewInvite(remote);
         else if(data.op==="invite-refresh-status"&&seat!==0&&remote===0&&data.protocol==="wuffbeat-group-1"&&typeof data.message==="string")emit(data.message.slice(0,200));
@@ -1537,7 +1582,7 @@ export function mountGroupBeta(bridge){
     resultsNext?.close();resultsNext=null;startedTrack=null;
     bossCinematic?.close();bossCinematic=null;
     coordinator?.close();coordinator=null;
-    lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
+    clearCoopMusic();lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();
     pendingDownload=null;if(dialog.open)dialog.close();packing=false;libraryKey="";search.value="";if(scopeFilter)scopeFilter.value="all";if(sortFilter)sortFilter.value="library";trackNotice("");
     localPick="";localRevision=null;rosterPaint="";openPlayer=null;closeBotPicker();shownMode=null;selectedProfile=null;bridge.closeProfile?.();seat=null;roster=[];lastView=null;opening=false;latestResults=null;

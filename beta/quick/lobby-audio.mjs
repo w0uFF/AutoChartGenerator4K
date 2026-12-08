@@ -75,5 +75,5 @@ export function createLobbyAudio({root, button, status, volumeInput, volumeValue
     label();
   };
   label();
-  return {update,stop};
+  return {update,stop,visualState:()=>({time:audio.currentTime,playing:Boolean(source&&!muted&&volume>0&&!audio.paused&&audio.readyState>=2)})};
 }

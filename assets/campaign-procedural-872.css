@@ -14,7 +14,7 @@
 #libraryView[data-awaiting-route] > .library {grid-column:1 / -1;min-width:0;}
 #libraryView[data-awaiting-route] > .selection {display:none!important;}
 #campaignBlindSetup[hidden] {display:none;}
-#campaignBlindSetup:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.8rem;margin-block:.6rem .75rem;}
+#campaignBlindSetup:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:.8rem;margin-block:.6rem .75rem;}
 .campaign-blind-controls {display:grid;min-width:0;gap:.8rem;}
 .campaign-blind-settings h3 {margin:0 0 .45rem;font-size:.88rem;}
 #libraryView #campaignBlindRivalMount .campaign-rival-preview:not([hidden]) {
@@ -27,7 +27,29 @@
 .campaign-blind-action {display:grid;gap:.4rem;}
 .campaign-blind-action p {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.82rem;}
 .campaign-blind-action button {min-block-size:3rem;}
+#libraryView[data-awaiting-route] .library > .sectionhead {align-items:start;gap:.6rem;flex-wrap:wrap;}
+#campaignBlindRivalMount {margin-inline-start:auto;max-inline-size:100%;}
+#libraryView[data-awaiting-route] #progressText {display:none;}
+.campaign-companion-stage:not([hidden]) {
+  display:grid;place-content:center;min-inline-size:0;gap:.13rem;
+  padding:.42rem .65rem;text-align:center;border-radius:.65rem;
+  background:radial-gradient(ellipse at 50% 80%,#b07b4826,transparent 70%);
+}
+.campaign-companion-stage h3 {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.77rem;}
+.campaign-companion-stage ul {
+  margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem .8rem;
+}
+.campaign-companion-stage li {display:grid;justify-items:center;min-width:0;max-width:7rem;}
+.campaign-companion-stage li strong,.campaign-companion-stage li small {overflow-wrap:anywhere;line-height:1.2;font-size:.73rem;}
+.campaign-companion-stage li small {color:var(--chrome-muted,#d3bbab);}
+.campaign-companion-stage .dog-sprite {--dog-width:clamp(2.4rem,5vw,4.35rem);--pose-rows:500%;background-position:0 0;}
+.campaign-companion-stage .dog-sprite:is([data-dog=corgi],[data-dog=husky],[data-dog=swiss],[data-dog=aussie]) {--pose-rows:300%;}
+.campaign-companion-stage .dog-sprite[data-dog=husky] {background-image:url("side-stage/gamine/dance.webp?v=1");}
+.campaign-companion-stage .dog-sprite[data-idle] {background-image:var(--companion-idle);background-size:300% 100%;}
 @media (max-width:680px) {
   #campaignBlindSetup:not([hidden]) {grid-template-columns:minmax(0,1fr);}
+}
+@media (max-width:455px) {
+  #campaignBlindRivalMount {flex-basis:100%;}
   #libraryView #campaignBlindRivalMount .campaign-rival-preview:not([hidden]) {margin-inline:0 auto;}
 }

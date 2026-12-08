@@ -54,3 +54,5 @@
 #multiplayerView .group-live #groupSelectedArtwork[data-campaign-art] svg {
   display:block;width:clamp(24px,6vw,48px);height:auto;
 }
+
+#multiplayerView .group-live .coop-lobby-right {display:grid;gap:.35rem;min-width:0;}
