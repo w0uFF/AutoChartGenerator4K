@@ -112,3 +112,15 @@ html:has(body>header:not([hidden])) {scroll-padding-block-start:var(--quick-head
   #quickPreviewHost .banner-preview-keys,
   #campaignMedalDialog .medal-shop-music .banner-preview-keys {font-size:.59rem;}
 }
+
+/* Keep the keyboard hint inside the sticky player's third row. */
+#quickPreviewHost .banner-preview-transport {row-gap:2px;padding-block:3px;}
+#quickPreviewHost .banner-preview-keys {margin:0;align-self:center;text-align:center;}
+@media (min-width:861px) {
+ #quickPreviewHost .banner-preview-actions button {height:29px;}
+}
+@media (min-width:861px) {
+ body>header:not([hidden]):has(#quickPreviewHost .banner-preview-keys) {
+  height:auto;min-height:64px;padding-block:4px;
+ }
+}

@@ -1,5 +1,6 @@
 /* Only the clipped illustration layer moves. Text and focus targets stay still. */
 :root #landingView .pf-destination {
+ isolation:isolate;overflow:hidden;position:relative;
  --tile-ink:#251a1a;
  --tile-fade:linear-gradient(0deg,#170b1bf5 1%,#170b1bbd 33%,#170b1b19 86%,transparent);
  --tile-filter:none;
@@ -29,15 +30,26 @@
  transform-origin:center;
  transition:transform 180ms ease-out;
 }
+#landingView .pf-utility-grid {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
+}
 :root #landingView .pf-utility-grid .pf-destination {
- --tile-fade:linear-gradient(90deg,#251727 44%,#251727f0 60%,#25172775 82%,#25172730);
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ min-height:64px;padding:10px 14px;
+ --tile-fade:linear-gradient(90deg,#251727 0%,#2517279c 35%,#25172730);
 }
 :root:not([data-menu-theme=vivid]) #landingView .pf-utility-grid .pf-destination {
- --tile-fade:linear-gradient(90deg,#2c221e 40%,#2c221ed4 63%,#2c221e62);
+ --tile-fade:linear-gradient(90deg,var(--tile-ink) 0%,#2c221e8c 38%,#2c221e42);
 }
 :root #landingView .pf-utility-grid button.pf-destination::before {
- background:var(--tile-fade),var(--menu-art) right 60%/158px auto no-repeat;
+ --utility-art-width:clamp(168px,30%,360px);
+ background:var(--tile-fade) right center/var(--utility-art-width) 100% no-repeat,
+  var(--menu-art) right 56%/var(--utility-art-width) auto no-repeat;
  transform-origin:right center;
+}
+#landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
+@media (max-width:570px) {
+ :root #landingView .pf-utility-grid .pf-destination {min-height:54px;padding:8px 11px;}
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
  :root #landingView button.pf-destination:hover:not(:disabled)::before { transform:scale(1.055); }
