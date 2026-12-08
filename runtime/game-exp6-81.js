@@ -36245,7 +36245,15 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
    (completeExpedition?'<button id="rivalsNewRoute" class="primary" type="button">New route</button>'+
    '<button id="rivalsRevenge" class="secondary" type="button">Revenge</button>':'')+
    '<button id="rivalsReturn" class="'+(!next&&!retry&&!completeExpedition?"primary":"secondary")+'" type="button">'+backLabel+'</button></div></section>',
-   {...next&&{rivalsNext:()=>{exitGame();if(!isExpedition)void startRogueTrack(next,level);else $("rogueSoloChoiceTitle").focus();}},
+   {...next&&{rivalsNext:()=>{
+     exitGame();
+     if(!isExpedition){void startRogueTrack(next,level);return;}
+     const choices=$("rogueSoloIntermission");
+     if(choices.hidden)return;
+     $("rogueSoloChoiceTitle").focus({preventScroll:true});
+     const headerBottom=document.querySelector("body > header")?.getBoundingClientRect().bottom??0;
+     window.scrollBy({top:choices.getBoundingClientRect().top-Math.max(0,headerBottom)-12,behavior:"instant"});
+   }},
     ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:()=>leavePlaySession()});
   showResultTrack(g,true);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));

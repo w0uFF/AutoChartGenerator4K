@@ -5,7 +5,11 @@
   gap:.32rem;padding:2.22rem .67rem .69rem;
 }
 #modal:has(#resultLab) .round-scoreboard:has(.round-player-dog) .round-player {
-  --round-portrait-height:clamp(3.9rem,8vw,5.75rem);
+  --round-art-height:clamp(3.9rem,8vw,5.75rem);
+  --round-portrait-height:var(--round-art-height);
+}
+#modal:has(#resultLab) .round-scoreboard:has(.round-player-crown) .round-player {
+  --round-portrait-height:calc(var(--round-art-height) + 1rem);
 }
 #modal .round-player > :is(.round-player-place,.round-player-mvp) {
   position:absolute;inset-block-start:.49rem;display:grid;place-items:center;
@@ -26,7 +30,7 @@
   position:relative;height:100%;display:grid;place-items:end center;
 }
 #modal .round-player-portrait .round-player-dog {
-  margin:0;height:calc(var(--round-portrait-height,5rem) - .85rem);max-height:100%;
+  margin:0;height:calc(var(--round-art-height,5rem) - .85rem);max-height:100%;
 }
 #modal .round-player-crown {
   display:none;position:absolute;inset-block-start:0;inset-inline-start:50%;
