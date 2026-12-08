@@ -63,3 +63,33 @@ test("strict import protects against malformed ledgers and future versions are n
   assert.equal(awardCompanionMastery(newer,result()).earned,0);
   assert.deepEqual(readCompanionMastery(undefined,{strict:true}),emptyCompanionMastery());
 });
+
+test("Free Play credits only new A–SSS thresholds per dog and song, across difficulties",async()=>{
+  const {awardFreePlayMastery}=await import("./companion-mastery.mjs");
+  const input={companionId:"beauceron",trackId:"dog-force",eligible:true};
+  const first=awardFreePlayMastery(null,{...input,rank:"A"});
+  assert.equal(first.earned,.5);
+  assert.equal(first.medalPoints,2);
+  assert.equal(awardFreePlayMastery(first.state,{...input,rank:"B"}).saved,undefined);
+  assert.equal(awardFreePlayMastery(first.state,{...input,rank:"A"}).medalPoints,0);
+  assert.equal(awardFreePlayMastery(first.state,{...input,rank:"SSS",eligible:false}).medalPoints,0);
+  const higher=awardFreePlayMastery(readCompanionMastery(first.state,{strict:true}),{...input,rank:"S"});
+  assert.equal(higher.earned,.5);
+  assert.equal(higher.medalPoints,2);
+  assert.equal(companionMasteryStatus(higher.state,input.companionId).points,1);
+  assert.equal(awardFreePlayMastery(higher.state,{...input,companionId:"staffie",rank:"A"}).earned,.5);
+});
+
+test("Campaign and Free Play on the same song count the larger share, not both",async()=>{
+  const {awardFreePlayMastery}=await import("./companion-mastery.mjs");
+  const input={companionId:"beauceron",trackId:"dog-force",eligible:true};
+  const practice=awardFreePlayMastery(null,{...input,rank:"SSS"});
+  assert.equal(practice.earned,2);
+  const partial=awardCompanionMastery(practice.state,{...input,mode:"campaign",human:true,goals:["combo"]});
+  assert.equal(partial.saved,true);
+  assert.equal(partial.earned,0);
+  const done=awardCompanionMastery(partial.state,{...input,mode:"coop",human:true,goals:["precision","holds"]});
+  assert.equal(done.earned,1);
+  assert.equal(companionMasteryStatus(done.state,input.companionId).points,3);
+  assert.throws(()=>readCompanionMastery({...done.state,practice:{beauceron:{"dog-force":5}}},{strict:true}));
+});

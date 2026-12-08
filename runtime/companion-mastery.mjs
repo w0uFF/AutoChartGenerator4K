@@ -39,12 +39,37 @@ export function readCompanionMastery(value, {strict=false}={}) {
     }
     if(unique.size)clean.dogs[dog]=[...unique];
   }
+  if(value.practice!==undefined){
+    if(!objectRecord(value.practice))invalid();
+    else for(const [dog,tracks] of Object.entries(value.practice)){
+      if(!companionIds.has(dog)||!objectRecord(tracks)||Object.keys(tracks).length>maxStamps){
+        invalid();continue;
+      }
+      const entries=Object.entries(tracks).filter(([track,rank])=>{
+        if(trackKey.test(track)&&Number.isInteger(rank)&&rank>=1&&rank<=4)return true;
+        invalid();return false;
+      });
+      if(entries.length)(clean.practice??={})[dog]=Object.fromEntries(entries);
+    }
+  }
   return clean;
+}
+
+function masteryPoints(state, companionId) {
+  const songs = new Map();
+  for(const stamp of state.dogs[companionId]??[]){
+    const track=stamp.slice(0,stamp.lastIndexOf(":"));
+    songs.set(track,(songs.get(track)??0)+2);
+  }
+  for(const [track,units] of Object.entries(state.practice?.[companionId]??{})){
+    songs.set(track,Math.max(units,songs.get(track)??0));
+  }
+  return [...songs.values()].reduce((total,units)=>total+units,0)/2;
 }
 
 export function companionMasteryStatus(value, companionId) {
   const valid = companionIds.has(companionId);
-  const points = valid ? (readCompanionMastery(value).dogs[companionId]?.length??0) : 0;
+  const points = valid ? masteryPoints(readCompanionMastery(value),companionId) : 0;
   const tiers = COMPANION_MASTERY_TIERS.map(tier=>({...tier, available:valid&&points>=tier.points}));
   return {valid,points,tiers,next:valid?tiers.find(tier=>!tier.available)??null:null};
 }
@@ -67,8 +92,27 @@ export function awardCompanionMastery(value, {companionId,trackId,goals,mode,hum
     const group=category(goal);
     if(group&&seen.size<maxStamps)seen.add(trackId+":"+group);
   }
-  const earned=seen.size-prior.length;
-  if(!earned)return unchanged;
+  if(seen.size===prior.length)return unchanged;
+  const before=masteryPoints(state,companionId);
   state.dogs[companionId]=[...seen];
-  return {state,earned,opened:COMPANION_MASTERY_TIERS.filter(tier=>tier.points>prior.length&&tier.points<=seen.size).map(tier=>tier.role)};
+  const after=masteryPoints(state,companionId);
+  return {state,saved:true,earned:after-before,opened:openedTiers(before,after)};
+}
+
+const PRACTICE_RANKS=Object.freeze(["A","S","SS","SSS"]);
+const openedTiers=(before,after)=>COMPANION_MASTERY_TIERS.filter(tier=>tier.points>before&&tier.points<=after).map(tier=>tier.role);
+
+export function awardFreePlayMastery(value, {companionId,trackId,rank,eligible}={}) {
+  const unchanged={state:value??emptyCompanionMastery(),earned:0,medalPoints:0,opened:[]};
+  const reached=PRACTICE_RANKS.indexOf(rank)+1;
+  if(!reached||eligible!==true||!companionIds.has(companionId)||typeof trackId!=="string"||!trackKey.test(trackId)||
+      value?.version!==undefined&&value.version!==COMPANION_MASTERY_VERSION)return unchanged;
+  const state=readCompanionMastery(value);
+  const dog=(state.practice??={})[companionId]??={};
+  const prior=Object.hasOwn(dog,trackId)?dog[trackId]:0;
+  if(reached<=prior||!prior&&Object.keys(dog).length>=maxStamps)return unchanged;
+  const before=masteryPoints(state,companionId);
+  Object.defineProperty(dog,trackId,{value:reached,enumerable:true,configurable:true,writable:true});
+  const after=masteryPoints(state,companionId);
+  return {state,saved:true,earned:after-before,medalPoints:(reached-prior)*2,opened:openedTiers(before,after)};
 }

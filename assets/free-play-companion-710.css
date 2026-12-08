@@ -9,3 +9,6 @@
   .library-mode-companion:has(#freePlayCompanion:not([hidden])) .library-mode { flex-basis:min(154px,100%); }
   #freePlayCompanion .campaign-dog-change { display:none; }
 }
+#freePlayMastery:not([hidden]) { display:inline-flex; align-items:center; gap:6px; min-height:40px; white-space:nowrap; padding-inline:11px; }
+#freePlayMastery svg { flex:none; color:var(--accent); }
+.library-mode-companion:has(#freePlayMastery:not([hidden])) { flex-wrap:wrap; }

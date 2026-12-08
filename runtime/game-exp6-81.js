@@ -3,8 +3,9 @@ import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} f
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
-import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=900";
-import {awardCompanionMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=900";
+import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=901";
+import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=900";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
@@ -2048,10 +2049,30 @@ function creditCompanionMastery(slot,g,stats,mode="campaign"){
   const dog=g.runStageCompanion?.id;
   const progress=awardCompanionMastery(slot.companionMastery,{companionId:dog,
     trackId:g.track.id,goals:earnedCampaignObjectives(g.chart,stats),mode,human:true});
-  if(!progress.earned)return null;
+  if(!progress.saved)return null;
   slot.companionMastery=progress.state;
+  if(!progress.earned)return null;
   const name=STAGE_DOGS.find(([id])=>id===dog)?.[1]??"Companion";
   return name+": +"+progress.earned+" mastery"+(progress.opened.length?" · New cosmetic available to buy":"");
+}
+function freePlayMasteryResult(g,rank){
+  if(g.mode!=="free"||!g.track?.official||g.group||g.online||g.replay||g.studioReturn||g.editorPreview||g.offlineRender||
+    g.modifier!=="standard"||g.prefs.noFail||!["A","S","SS","SSS"].includes(rank))return "";
+  const dog=g.runStageCompanion?.id;
+  const profile=g.freeMasteryProfile, slot=store.campaignSaves?.slots?.find(row=>row.id===profile?.id&&row.createdAt===profile.createdAt);
+  if(!slot)return "Choose a profile in Free Play → Mastery before your next track.";
+  const persisted=readSavedCampaignState()?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
+  const old=slot.companionMastery, oldWallet=slot.medalEconomy;
+  const progress=awardFreePlayMastery(persisted?.companionMastery??old,{companionId:dog,trackId:g.track.id,rank,eligible:true});
+  if(!progress.saved)return "";
+  const wallet=readCampaignEconomy(persisted?.medalEconomy??campaignSlotEconomy(slot));
+  wallet.earned=Math.min(10000000,wallet.earned+progress.medalPoints);
+  slot.companionMastery=progress.state;
+  slot.medalEconomy=wallet;
+  if(!save()){slot.companionMastery=old;slot.medalEconomy=oldWallet;return "Could not save your mastery progress.";}
+  const name=STAGE_DOGS.find(([id])=>id===dog)?.[1]??"Companion";
+  return [progress.earned?name+": +"+progress.earned+" mastery":"New Free Play rank for "+name,
+    "+"+progress.medalPoints+" Medal Points",progress.opened.length?"New cosmetic available to buy":null].filter(Boolean).join(" · ");
 }
 async function spendCampaignMedals(id,{store:store2,readStore}={}){
   if(!Object.hasOwn(CAMPAIGN_COSMETICS,id))return {ok:false,reason:"unknown"};
@@ -5266,8 +5287,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   dialog.setAttribute("aria-labelledby", "campaignMedalTitle");
   dialog.innerHTML = `
  <header class="campaign-medal-head">
-  <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" autofocus><span aria-hidden="true">←</span> Back</button>
-  <div><h2 id="campaignMedalTitle">Medal Shop</h2><p>Skins and gear earned by playing Campaign. No real-money purchases.</p></div>
+  <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">←</span><span>Back</span><kbd aria-hidden="true">Esc</kbd></button>
+  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p>Skins and gear unlocked with Medal Points. No real-money purchases.</p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p></div>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
@@ -5275,7 +5296,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
    <div><small>Highest clear</small><strong data-medal-tier></strong></div>
    <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
-  <p class="campaign-medal-scope">Win duels for points. Objectives award one medal and points the first time you achieve them, even on a loss.</p>
+  <p class="campaign-medal-scope">Win duels, complete objectives, or reach a new rank from A to SSS in Free Play to earn Medal Points.</p>
   <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Collections</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
   <section class="campaign-medal-confirm" hidden aria-labelledby="campaignMedalConfirmTitle">
    <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" data-medal-cancel>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
@@ -5295,6 +5316,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
   let pending=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
+  let shopReturn=null;
   const browseState={skins:{},mastery:{}};
   const syncSections=()=>{
     list2.hidden=shopMode==="gear"||Boolean(detail);
@@ -5569,15 +5591,18 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
   };
-  trigger.onclick = () => {
+  function openShop({section="skins",companion=null,returnTo=trigger}={}){
     message2();
-    selectedMastery=null;
-    showSection("skins");
+    selectedMastery=companion;
+    shopReturn=returnTo;
+    close.setAttribute("aria-label",returnTo===trigger?"Back to Campaign":"Back to Free Play");
+    showSection(section);
     if (!dialog.open) dialog.showModal();
     content.scrollTop = 0;
     close.focus({ preventScroll: true });
-    if (!medalWallet(store2).readable) message2("Choose a Campaign profile to earn and spend medal points.");
-  };
+    if (!medalWallet(store2).readable) message2("Choose a profile to earn and spend medal points.");
+  }
+  trigger.onclick = () => openShop();
   close.onclick = () => dialog.close();
   dialog.addEventListener("keydown", (event) => {
     event.stopPropagation();
@@ -5593,12 +5618,13 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     closeDetails();
     pending = null;
     confirm.hidden = true;
-    if (!host.hidden) trigger.focus({ preventScroll: true });
+    if(shopReturn?.isConnected)shopReturn.focus({preventScroll:true});
+    shopReturn=null;
   });
   win.addEventListener("storage", (event) => {
     if (event.key === MEDAL_WALLET_KEY && dialog.open && !pending) render();
   });
-  return { close: () => {
+  return {open:openShop, close: () => {
     if (dialog.open) dialog.close();
   } };
 }
@@ -25440,7 +25466,7 @@ function fromStoredProfile(slot) {
 }
 function validate(raw) {
   if (!record(raw) || raw.format !== CAMPAIGN_BACKUP_FORMAT) throw Error("Choose a WuffBeat campaign backup JSON file. No changes were made.");
-  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5) throw Error("This campaign backup version is not supported. No changes were made.");
+  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6) throw Error("This campaign backup version is not supported. No changes were made.");
   if (!keys2(raw, ["format", "version", "exportedAt", "profiles", "rewards"]) || !textDate(raw.exportedAt) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_CAMPAIGN_SAVES) throw invalid("backup structure");
   const profiles = raw.profiles.map(parseProfile);
   if (unique(profiles.map((profile) => profile.id)).length !== profiles.length) throw invalid("duplicate profile ID");
@@ -25469,7 +25495,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: store2.campaignSaves?.slots?.some(slot=>slot.companionMastery)||rewards.unlocked.length>64 ? 5 : store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
+    version: store2.campaignSaves?.slots?.some(slot=>slot.companionMastery?.practice) ? 6 : store2.campaignSaves?.slots?.some(slot=>slot.companionMastery)||rewards.unlocked.length>64 ? 5 : store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -33342,7 +33368,14 @@ function paintActiveCampaignDog() {
 function paintFreePlayDog() {
   const button = $("freePlayCompanion");
   button.hidden = tab !== "free";
-  if (!button.hidden) paintCampaignDogChip(button, null);
+  const mastery=$("freePlayMastery");
+  mastery.hidden=button.hidden;
+  if (!button.hidden) {
+    paintCampaignDogChip(button, null);
+    const profile=activeCampaignSave(store);
+    mastery.setAttribute("aria-label",profile?"Companion mastery for "+playerName(profile.nickname):"Set up Companion Mastery");
+    mastery.title=profile?"Companion mastery · "+playerName(profile.nickname):"Choose a profile to start earning mastery";
+  }
 }
 function openCampaignCompanion(slot, done) {
   const prev = campaignDogId(slot), g = game;
@@ -35957,9 +35990,9 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   select.disabled = waiting;
   refreshSelectMenus(select);
 }
-function openRoomCampaignProfile({ groupValid, onPicked, roomNickname } = {}) {
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false } = {}) {
   const valid = groupValid ?? (() => false);
-  if (!valid() || tab !== "multiplayer" ||
+  if (!valid() || tab !== (freePlay?"free":"multiplayer") ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
   const { slots, activeId } = campaignSlots();
   const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
@@ -35968,20 +36001,21 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname } = {}) {
     campaignPageChoice.select(slot.id);
     if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
     closeModal();
-    onPicked?.(slot);$("groupCampaignChooseProfile")?.focus({preventScroll:true});
+    onPicked?.(slot);
+    if(!freePlay)$("groupCampaignChooseProfile")?.focus({preventScroll:true});
   }
   modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles">
     <div id="roomProfileChoices">
-      <span class="eyebrow">MULTIPLAYER · CAMPAIGN CO-OP</span>
-      <h2 id="roomChooseProfileTitle">Saved profiles</h2>
-      <p>Each player uses their own Campaign profile.</p>
+      <span class="eyebrow">${freePlay?"FREE PLAY · COMPANION MASTERY":"MULTIPLAYER · CAMPAIGN CO-OP"}</span>
+      <h2 id="roomChooseProfileTitle">${freePlay?"Choose a profile":"Saved profiles"}</h2>
+      <p>${freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
       <ul class="campaign-profile-list" id="roomProfileCards" aria-label="Campaign profiles"></ul>
       <div class="modal-actions"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
       <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
     </div>
     <div id="roomProfileCreate" class="campaign-profile-edit" hidden>
       <h2 id="roomNewProfileTitle">New profile</h2>
-      <p>Pick a name and a dog to start your campaign.</p>
+      <p>${freePlay?"Choose your name and a companion to save your mastery.":"Pick a name and a dog to start your campaign."}</p>
       <form id="roomCreateProfileForm" class="campaign-create-form">
         ${campaignCreateProfileFields({name:"roomNewProfileNickname",submit:"roomCreateProfileSubmit",back:"roomProfileBack"})}
         <p id="roomCreateProfileError" role="status"></p>
@@ -36136,6 +36170,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   if (tab === "free" && t !== "free") lastFreeSelection = { track: selected, difficulty: diff };
   trackOptions.close();
   tab = t;
+  if(t==="multiplayer")campaignDevSandbox.sync();
   rememberMenuScreen(t);
   if (t !== "free") $("mobilePlayDock").hidden = true;
   trackOptions.update(t === "free", selected, busy);
@@ -38740,6 +38775,7 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
 }
 function leavePlaySession() {
   const g = game, restore2 = g?.studioReturn, online = g?.online;
+  if(isCampaignDevGroup(g?.group)){g.group.leave();return;}
   if(g?.group?.rivals){
     if(g.group.rivals.isExpedition&&!g.ended){
       modalOpen('<h2>Abandon this run?</h2><p>The run ends here. You keep medal points already earned, but won’t receive the finale bonus.</p>'+
@@ -38876,7 +38912,8 @@ async function warmPlayfield(g, audio, deadline) {
   await settleWarmPaint(g,paintBudget,draw);
 }
 async function start(options2 = {}) {
-  const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
+  const replay = options2.replay ?? null, videoFormat = options2.videoFormat ?? null, editorPreview = options2.editorPreview === true, studioReturn = options2.studioReturn ?? null, t = options2.track ?? selected, d = options2.difficulty ?? diff, mode = isCampaignDevGroup(options2.group) ? "campaign-sandbox" : editorPreview ? "hud-edit" : studioReturn ? "studio" : replay ? "replay" : tab;
+  if(mode!=="campaign-sandbox"&&campaignDevSandbox.enabled?.())return;
   const online = options2.online ?? null, group = options2.group ?? null, groupPlayback = options2.groupPlayback ?? null;
   const offline = videoFormat?.offline===true, exportSignal=offline?activeBackgroundVideo?.controller.signal:null;
   const soloHealthRun = !online && !group && !replay && !studioReturn && !editorPreview && !videoFormat &&
@@ -39065,6 +39102,10 @@ async function start(options2 = {}) {
       if (choice === "random") game.randomStageDog = group?.practiceDog ?? pickRandomStageDog();
       game.initialStageDog = stageDogForGame(game);
       game.runStageCompanion = starterCompanionSnapshot(game);
+      if(mode==="free"&&!online&&!group&&!offline){
+        const profile=activeCampaignSave(store);
+        if(profile)game.freeMasteryProfile={id:profile.id,createdAt:profile.createdAt};
+      }
     }
     syncPerformanceReadout(game);
     paintSoloLife(game.life ?? game.replayDogHealth);
@@ -39121,7 +39162,7 @@ async function start(options2 = {}) {
     $("pause").hidden = Boolean(replay);
     $("pause").disabled = Boolean(videoFormat);
     $("pause").setAttribute("aria-label", online ? "Open match menu" : "Pause track");
-    const back=$("backToSongs"), backLabel=group?.roguelike?"Back to Campaign":group?.rivals?"Back to Rivals":group||online?"Back to lobby":
+    const back=$("backToSongs"), backLabel=isCampaignDevGroup(group)?"Back to sandbox":group?.roguelike?"Back to Campaign":group?.rivals?"Back to Rivals":group||online?"Back to lobby":
       (replay?replay.mode==="campaign"&&t.official:mode==="campaign")?"Back to Campaign":"Back to Song Library";
     back.querySelector("span").textContent=backLabel;
     back.title=backLabel;back.setAttribute("aria-label",backLabel);
@@ -39279,7 +39320,7 @@ async function start(options2 = {}) {
       return;
     }
     const lead = videoIntroSeconds({ replay: Boolean(replay), recording: Boolean(current.video), preferred: store.settings.countdown });
-    if (online || group&&!group.rivals) {
+    if (online || group&&!group.rivals&&!isCampaignDevGroup(group)) {
       const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
       if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
       current.countdownLead = 3;
@@ -39798,6 +39839,7 @@ function mountMovablePauseMenu(dialog) {
 }
 
 function showOnlineGameMenu(g) {
+  if(isCampaignDevGroup(g?.group)){campaignDevSandbox.open();return;}
   if (game !== g || !g.online && !g.group || !g.started || g.ended) return;
   g.liveMenuOpen = true;
   const companion = g.group?.wireSeat!=null?null:campaignSaveForGame(g);
@@ -39951,7 +39993,7 @@ function resume() {
   tick(performance.now());
 }
 function restart(nextDifficulty) {
-  if (!game || game.online) return;
+  if (!game || game.online || isCampaignDevGroup(game.group)) return;
   if(game.group?.rivals){game.group.rivals.relaunch();return;}
   const g = game;
   const difficulty = typeof nextDifficulty === "string" && pauseDifficultySlots(g).includes(nextDifficulty) ? nextDifficulty : g.diff;
@@ -40446,6 +40488,7 @@ function finish() {
   const nextCampaign = campaignResultNext(g,cleared);
   const practiceOrOnlineReplay = g.studioReturn || g.replay?.mode === "multiplayer" || g.replay?.opponent;
   const grade = g.replay?.failed ? "F" : practiceOrOnlineReplay ? songRank(r.accuracy) : soloScoreRank(finalScore);
+  if(!campaignMessage&&g.mode==="free")campaignMessage=freePlayMasteryResult(g,grade);
   const campaignDefeat=g.mode==="campaign"&&!g.studioReturn&&!cleared;
   const defeatDog=campaignDefeat&&stageDogMode(g.replayDogLook?.motion??store.settings.stageDogMotion)!=="off"?stageDogForGame(g):null;
   modalOpen(
@@ -40975,6 +41018,27 @@ $("landingProfile").onsubmit = (e) => {
 };
 $("landingCampaign").onclick = requestCampaign;
 $("campaignSavesButton").onclick = openCampaignSaves;
+const campaignDevSandbox=installCampaignDevSandbox({
+  document,window,getCourses:proceduralCampaignCourses,getTrack:id=>tracks.find(t=>t.id===id),
+  getDogs:()=>STAGE_DOGS.map(([id,name])=>({id,name})),
+  getCompanion:()=>stageDogId(campaignDogId(activeCampaignSave(store))),
+  allowed:()=>isCampaignDevGroup(game?.group)||(!game&&!busy&&tab!=="multiplayer"&&
+    !document.querySelector("[data-group-room-active]")&&!document.documentElement.hasAttribute("data-room-create-resume")),
+  launch:args=>launchCampaignDevGameplay({...args,start,getGame:()=>game,exit:exitGame,
+    JudgeEngine,snapshot:opponentSnapshot,scoring:{holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING},
+    mount:makeGameGroupBoard,mountRivals:mountCoopRivalHud,showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdown:countdownStep})
+});
+$("freePlayMastery").onclick=()=>{
+  const valid=()=>tab==="free"&&!busy&&!game;
+  if(!valid())return;
+  const go=()=>{
+    paintFreePlayDog();
+    const id=campaignDogId(null);
+    campaignMedalDialog.open({section:"mastery",companion:id==="random"?null:stageDogId(id),returnTo:$("freePlayMastery")});
+  };
+  if(activeCampaignSave(store))go();
+  else openRoomCampaignProfile({groupValid:valid,onPicked:go,freePlay:true});
+};
 $("freePlayCompanion").onclick = () => {
   if (tab === "free" && !game && !busy) openCampaignCompanion(null, () => $("freePlayCompanion").focus({preventScroll:true}));
 };
@@ -41724,7 +41788,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=900");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=901");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");

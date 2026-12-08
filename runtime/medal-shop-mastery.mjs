@@ -14,7 +14,7 @@ export function mountMedalShopMastery(host, {dogs = [], selected, status, onSele
   heading.id = "medal-mastery-title-" + suffix;
   root.setAttribute("aria-labelledby", heading.id);
   const intro = node("p", "medal-mastery-intro",
-    "Complete Campaign objectives with a companion to unlock their cosmetics for purchase. Works in solo and co-op.");
+    "Complete Campaign objectives, or reach a new rank from A to SSS on an official Free Play track with your companion. Only higher rank milestones count in Free Play; Campaign and Free Play mastery on the same song do not stack.");
   const picker = node("div", "medal-mastery-picker");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", "Choose a companion to view");

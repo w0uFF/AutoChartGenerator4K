@@ -726,7 +726,8 @@ export function mountGroupBeta(bridge){
   checkpointPanel.className=choicePanel.className="rogue-intermission";
   checkpointPanel.hidden=choicePanel.hidden=true;
   const coopChat=mountCoopRoomChat(chatPanel,{send:(to,packet)=>transport?.send(to,packet)});
-  el("groupCampaignHelp")?.before(checkpointPanel,choicePanel,chatPanel);
+  el("groupCampaignHelp")?.before(checkpointPanel,choicePanel);
+  difficulty?.closest(".group-difficulty-field")?.after(chatPanel);
   const loadoutWrap=document.createElement("section"), loadoutTitle=document.createElement("h3"), loadoutCards=document.createElement("div"), loadoutCopy=document.createElement("p");
   loadoutTitle.id="coopRunLoadoutTitle";loadoutTitle.textContent="Run loadout";
   loadoutCards.className="rogue-choice-list";loadoutCards.setAttribute("role","group");loadoutCards.setAttribute("aria-labelledby",loadoutTitle.id);
