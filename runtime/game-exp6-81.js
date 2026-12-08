@@ -1,3 +1,4 @@
+import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=872";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=872";
@@ -5347,13 +5348,6 @@ function initializePageBannerImages(root) {
 }
 
 // src/banner-preview.js
-function previewNeighbor(track, direction, queue, { repeatSingle = false } = {}) {
-  if (!queue.length || !direction) return null;
-  const step = direction > 0 ? 1 : -1, index = queue.indexOf(track);
-  if (index < 0) return step > 0 ? queue[0] : queue.at(-1);
-  if (queue.length === 1) return repeatSingle ? queue[0] : null;
-  return queue[(index + step + queue.length) % queue.length];
-}
 function pickStartupPreview(tracks2, previousId, random = Math.random) {
   const options2 = tracks2.length > 1 ? tracks2.filter((track) => track.id !== previousId) : tracks2;
   return options2.length ? options2[Math.floor(random() * options2.length)] : null;
@@ -32738,7 +32732,8 @@ var songPreview = setupSongPreview({
 var freePreviewOrder = [];
 var lastFreeSelection = null;
 var hasOpenedFreePlay = false;
-var initialBannerTrack = null;
+var initialBannerTrack = null, startupPreviewHandled=false, startupPreviewTimer=null;
+var startupPreviewHistory=[];
 var bannerPreview = makeBannerPreview({
   onToggle: toggleBannerPreview,
   onPrevious: () => jumpBannerPreview(-1),
@@ -32780,30 +32775,46 @@ function previewCatalog() {
 }
 function campaignMenuPreviewTracks(){return previewCatalog().filter(track=>track.id!==BOSS_TRACK&&!track.previewUnavailable);}
 function previewTrackForBanner(state2 = songPreview.state()) {
-  if(blindCampaignRoute()){
-    const available=campaignMenuPreviewTracks();
-    return [state2.track,initialBannerTrack,...available].find(track=>available.includes(track))??null;
-  }
-  const all = previewCatalog();
-  return [state2.track, tab === "free" || tab === "campaign" ? selected : null, lastFreeSelection?.track, initialBannerTrack].find((track) => all.includes(track)) ?? null;
+  const all=previewCatalog();
+  if(state2.track&&all.includes(state2.track))return state2.track;
+  if(!startupPreviewHandled)return initialBannerTrack;
+  return [tab==="free"?selected:null,lastFreeSelection?.track,initialBannerTrack].find(track=>all.includes(track))??null;
 }
-function adjacentPreview(track, direction, repeatSingle = false) {
-  const queue = tab === "free" ? freePreviewOrder : blindCampaignRoute()?campaignMenuPreviewTracks():tab === "campaign" ? chapterTracks(tracks, activeChapter) : previewCatalog();
-  return previewNeighbor(track, direction, queue, { repeatSingle });
+function adjacentPreview(track, direction, repeatSingle = false, commit = false) {
+  if(!hasOpenedFreePlay&&direction<0){
+    const previous=startupPreviewHistory.findLastIndex(row=>row!==track&&campaignMenuPreviewTracks().includes(row));
+    if(previous<0)return null;
+    const back=startupPreviewHistory[previous];
+    if(commit)startupPreviewHistory.length=previous;
+    return back;
+  }
+  const neighbor=menuMusicNeighbor({current:track,direction,library:hasOpenedFreePlay?previewCatalog():campaignMenuPreviewTracks(),
+    ordered:freePreviewOrder,freeVisited:hasOpenedFreePlay,repeatSingle,random:commit?Math.random:()=>0});
+  if(commit&&!hasOpenedFreePlay&&track&&neighbor&&track!==neighbor){
+    startupPreviewHistory.push(track);
+    if(startupPreviewHistory.length>64)startupPreviewHistory.shift();
+  }
+  return neighbor;
+}
+function maybeStartOpeningTrack(){
+  if(startupPreviewHandled||!initialBannerTrack||game||busy||tab==="multiplayer"||
+      !musicMonitorSettings().previewAutoplay||musicMonitorSettings().previewMuted||musicMonitorSettings().previewVolume<=0)return;
+  if(songPreview.state().track){startupPreviewHandled=true;return;}
+  if(ctx?.state!=="running"&&!navigator.userActivation?.hasBeenActive&&navigator.getAutoplayPolicy?.("audiocontext")!=="allowed")return;
+  startupPreviewHandled=true;
+  songPreview.playTrack(initialBannerTrack);
 }
 function seedBannerPreview() {
-  const key = "wuffbeat-last-startup-preview";
-  let previous = null;
-  try {
-    previous = sessionStorage.getItem(key);
-  } catch {
-  }
-  initialBannerTrack = pickStartupPreview(tracks, previous);
-  if (initialBannerTrack) try {
-    sessionStorage.setItem(key, initialBannerTrack.id);
-  } catch {
-  }
+  initialBannerTrack=openingTrack(tracks);
+  maybeStartOpeningTrack();
 }
+function armOpeningTrack(event){
+  if(startupPreviewHandled||!event.isTrusted||event.target.closest?.("#quickPreviewHost,#songPreview"))return;
+  clearTimeout(startupPreviewTimer);
+  startupPreviewTimer=setTimeout(maybeStartOpeningTrack,0);
+}
+document.addEventListener("click",armOpeningTrack,{capture:true});
+document.addEventListener("keydown",armOpeningTrack,{capture:true});
 function updateBannerPreview(state2 = songPreview.state()) {
   const track = previewTrackForBanner(state2);
   const mix2 = musicMonitorSettings(), muted = mix2.previewMuted || mix2.previewVolume === 0;
@@ -32859,15 +32870,17 @@ function revealPreviewTrack() {
 function toggleBannerPreview() {
   if (busy || game) return;
   const state2 = songPreview.state(), track = previewTrackForBanner(state2);
+  if(track)startupPreviewHandled=true;
   if (state2.playing || state2.pending) songPreview.pause();
   else songPreview.playTrack(track);
 }
 function jumpBannerPreview(direction, { from = previewTrackForBanner(), automatic = false } = {}) {
   if (busy || game) return;
-  const track = adjacentPreview(from, direction, automatic);
+  const track = adjacentPreview(from, direction, automatic, true);
   if (!track) return;
+  startupPreviewHandled=true;
   const difficulty = studioDifficulty(track, diff);
-  if (!automatic || tab === "free" && selected === from) {
+  if (tab === "free" && (!automatic || selected === from)) {
     lastFreeSelection = { track, difficulty };
     if ((tab === "free" || tab === "campaign") && available().includes(track)) {
       selected = track;
@@ -35573,7 +35586,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   }
   if (tab === "home" && t !== "home") saveLandingProfile();
   const pageChanged = tab !== t, sameWizard=isCampaignWizardStep(tab)&&isCampaignWizardStep(t);
-  const startupFreeTrack = tab === "home" && t === "free" && restoreFree && !hasOpenedFreePlay
+  const startupFreeTrack = t === "free" && restoreFree && !hasOpenedFreePlay
     ? previewTrackForBanner() : null;
   if (t === "free") hasOpenedFreePlay = true;
   if (pageChanged && tab === "patch-notes") {
