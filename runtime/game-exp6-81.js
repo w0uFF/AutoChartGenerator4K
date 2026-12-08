@@ -24,7 +24,7 @@ import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mj
 import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=856";
 import {officialPlaybackEnd} from "./official-outro.mjs?v=898";
 import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=898";
-import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, playStartChime} from "./countdown-815.mjs?v=5";
+import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, loadStartChime, playStartChime} from "./countdown-815.mjs?v=6";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
 // src/options-window.js
@@ -5102,7 +5102,7 @@ var clips = Object.freeze({
   generated: "song-generated.wav",
   chat: "room-chat-tap.wav",
   hit: "note-hit.wav",
-  miss: "note-miss-690.wav"
+  miss: "note-miss-922.wav"
 });
 var HIT_SOUND_VOICES = Object.freeze(["original", "arcade"]);
 var cooldown = { hover: 130, generated: 550, chat: 180, hit: 66, miss: 115 };
@@ -32107,19 +32107,19 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         const help = "Matches the song tempo. Voices use the gameplay effects volume. Multiplayer keeps a shared start.";
         const current = () => status.isConnected && ticket === countdownPreviewId && modal2.open;
         const audible = choice !== "off" && volume > 0;
-        let context = null, buffer = null;
+        let context = null, buffer = null, goBuffer = null;
         if (audible) {
           status.textContent = "Loading the countdown voice…";
           try {
             context = await audioContext();
-            buffer = await loadCountdownVoice(context, choice);
+            [buffer, goBuffer] = await Promise.all([loadCountdownVoice(context, choice), loadStartChime(context)]);
           } catch {}
         }
         if (!current()) return;
         const audio = audible && context?.state === "running";
         const at = audio ? context.currentTime + seconds * step + .06 : null;
         const stopAudio = audio ? playCountdownVoice(context, buffer, { at, seconds, volume, step }) : () => {};
-        const stopChime = audio ? playStartChime(context, at, volume) : () => {};
+        const stopChime = audio ? playStartChime(context, goBuffer, at, volume) : () => {};
         const end = performance.now() + seconds * step * 1000;
         let frameId;
         const tick = () => {
@@ -32127,7 +32127,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           const left = Math.min(seconds, Math.ceil((audio ? at - context.currentTime : (end - performance.now()) / 1000) / step));
           const sinceStart = audio ? context.currentTime - at : (performance.now() - end) / 1000;
           if (sinceStart >= .55) {
-            status.textContent = audible && !buffer ? "The voice could not be played. Try again." : help;
+            status.textContent = audible && (!buffer || !goBuffer) ? "Some countdown audio could not be played. Try again." : help;
             return;
           }
           const label = left > 0 ? "Preview: " + left : "Preview: GO";
@@ -39144,7 +39144,7 @@ function prepareImage(url) {
 function armCountdown(g, at, seconds, chime = true) {
   g.cancelCountdownVoice?.();
   const stopVoice = playCountdownVoice(g.clock.ctx, g.countdownVoice, { at, seconds, volume: g.countdownVolume, step: g.countdownStep });
-  const stopChime = chime && g.countdownSoundOn ? playStartChime(g.clock.ctx, at, g.countdownVolume) : () => {};
+  const stopChime = chime && g.countdownSoundOn ? playStartChime(g.clock.ctx, g.startChime, at, g.countdownVolume) : () => {};
   g.cancelCountdownVoice = () => { stopVoice(); stopChime(); };
 }
 function settleWarmPaint(g, budget, draw) {
@@ -39247,7 +39247,8 @@ async function start(options2 = {}) {
     const queue = replay ? createReplayQueue(replay.events, { useRecordedAdvance: replay.useRecordedAdvance }) : null;
     soundFx.stop();
     const countdownChoice = videoFormat || editorPreview ? "off" : countdownVoice(store.settings.countdownVoice);
-    const countdownLoading = loadCountdownVoice(ctx, countdownChoice);
+    const countdownLoading = Promise.all([loadCountdownVoice(ctx, countdownChoice),
+      countdownChoice === "off" ? null : loadStartChime(ctx)]);
     const soundPreparation = !replay && !editorPreview && (store.settings.soundFx.hit || store.settings.soundFx.miss) ?
       soundFx.preload(ctx, store.settings.soundFx).catch(() => {}) : null;
     if (prepareRound) showPlayPreparation("Preparing the playfield…");
@@ -39362,6 +39363,7 @@ async function start(options2 = {}) {
       engine: new JudgeEngine(chart, { modifier, holdScoring: prefs.holdScoring, emptyPressScoring: prefs.emptyPressScoring }),
       clock,
       countdownVoice: null,
+      startChime: null,
       countdownStep: group ? validCountdownStep(group.countdownStep) : countdownStep(chart.bpm),
       countdownSoundOn: countdownChoice !== "off",
       countdownVolume: store.settings.soundFx.gameVolume,
@@ -39596,7 +39598,7 @@ async function start(options2 = {}) {
         stopAutoVideo(current, e.message || "Could not start the video recording.");
       }
     };
-    const countdownReady = countdownLoading.then(buffer => { current.countdownVoice = buffer; });
+    const countdownReady = countdownLoading.then(([voice, go]) => { current.countdownVoice = voice; current.startChime = go; });
     if (prepareRound) {
       await warmPlayfield(current, Promise.all([soundPreparation, countdownReady]), (online ?? group)?.deadline);
       if (game !== current || group?.active?.()===false) return;
@@ -42582,6 +42584,7 @@ async function mountFourPlayerBeta() {
       if(!track?.charts[slot]?.notes?.length)throw Error("Download the song and select an available difficulty.");
       const [,buffer]=await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
       void loadCountdownVoice(ctx, store.settings.countdownVoice);
+      if (countdownVoice(store.settings.countdownVoice) !== "off") void loadStartChime(ctx);
       if(track.roomOnly)track.buffer=buffer;
     },
     async begin(round, callbacks){

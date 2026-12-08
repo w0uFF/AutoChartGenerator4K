@@ -67,33 +67,40 @@ export function playCountdownVoice(context, buffer, { at, seconds, volume, step 
   };
 }
 
-export function playStartChime(context, at, volume) {
-  if (!context || context.state !== "running" || !Number.isFinite(at) || !(volume > 0)) return () => {};
-  const start = Math.max(context.currentTime, at);
-  const gain = context.createGain();
-  const level = Math.min(1, volume) * .25;
-  gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(level, start + .009);
-  gain.gain.exponentialRampToValueAtTime(level * .18, start + .09);
-  gain.gain.linearRampToValueAtTime(0, start + .15);
-  gain.connect(context.destination);
-  const voices = [659.25, 987.77].map(frequency => {
-    const tone = context.createOscillator();
-    tone.type = "sine";
-    tone.frequency.setValueAtTime(frequency, start);
-    tone.connect(gain);
-    tone.start(start);
-    tone.stop(start + .155);
-    return tone;
-  });
+const startChimes = new WeakMap();
+export function loadStartChime(context) {
+  if (!context) return Promise.resolve(null);
+  if (!startChimes.has(context)) {
+    const loading = fetch(new URL("../assets/countdown/go-922.wav", import.meta.url)).then(async response => {
+      if (!response.ok) throw Error("Start cue unavailable.");
+      return context.decodeAudioData(await response.arrayBuffer());
+    }).catch(() => { startChimes.delete(context); return null; });
+    startChimes.set(context, loading);
+  }
+  return startChimes.get(context);
+}
+
+export function playStartChime(context, buffer, at, volume) {
+  if (!buffer || context?.state !== "running" || !Number.isFinite(at) || !(volume > 0)) return () => {};
+  const source = context.createBufferSource();
+  const output = context.createGain();
+  source.buffer = buffer;
+  output.gain.value = Math.min(1, volume) * .28;
+  source.connect(output);
+  output.connect(context.destination);
+  let live = true;
   const clean = () => {
-    for (const tone of voices) tone.disconnect();
-    gain.disconnect();
+    if (!live) return;
+    live = false;
+    source.disconnect();
+    output.disconnect();
   };
-  voices[0].onended = clean;
+  source.onended = clean;
+  source.start(Math.max(context.currentTime, at));
   return () => {
-    voices[0].onended = null;
-    for (const tone of voices) try { tone.stop(); } catch {}
+    if (!live) return;
+    source.onended = null;
+    try { source.stop(); } catch {}
     clean();
   };
 }

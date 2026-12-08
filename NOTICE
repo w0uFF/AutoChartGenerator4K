@@ -12,3 +12,6 @@ https://github.com/w0uFF/AutoChartGenerator4K
 Keep this notice, LICENSE, and applicable copyright notices with the code.
 This notice is not a license to use WuffBeat artwork, music, branding, or
 third-party components. Those materials remain subject to their own terms.
+
+Third-party audio: the default Miss and GO cues use Kenney Interface Sounds
+(CC0 1.0 Universal). See assets/sfx/NOTICE.md and assets/countdown/NOTICE.md.
