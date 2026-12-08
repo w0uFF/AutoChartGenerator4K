@@ -225,3 +225,14 @@
 #campaignMedalDialog .campaign-medal-scope::before {
  content:"Tip · Earn medal points";color:#ffce96;font-size:.75rem;line-height:1.2;font-weight:800;
 }
+
+/* Store controls and art behave like game UI; search text is still editable. */
+#campaignMedalDialog {
+  -webkit-user-select:none;
+  user-select:none;
+}
+#campaignMedalDialog :is(input,textarea,[contenteditable=true]) {
+  -webkit-user-select:text;
+  user-select:text;
+}
+#campaignMedalDialog img {-webkit-user-drag:none;}

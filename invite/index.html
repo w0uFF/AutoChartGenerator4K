@@ -37,13 +37,11 @@ const status = document.getElementById("inviteStatus");
 const link = document.getElementById("inviteContinue");
 if (invite?.code) {
   destination.hash = inviteFragment(invite.code, invite.host);
-  link.href = destination.href;
-  link.textContent = "Continue to nickname";
-  status.textContent = "Opening the lobby nickname screen…";
-  link.hidden = false;
-  location.replace(destination);
+  status.textContent = "Opening your friend’s lobby…";
+  location.replace(destination.href);
 } else {
-  status.textContent = "This link is missing the room invite. Open the full link from the host or copy it into Multiplayer.";
+  status.textContent = "This invitation is incomplete or invalid. Ask the host for the full invite link.";
+  document.getElementById("inviteProgress").hidden = true;
   link.hidden = false;
 }
 </script>
@@ -52,6 +50,7 @@ if (invite?.code) {
 <main>
 <h1>Join a WuffBeat lobby</h1>
 <p id="inviteStatus" role="status">Opening WuffBeat…</p>
+<progress id="inviteProgress" aria-label="Opening the invitation"></progress>
 <a id="inviteContinue" href="../?view=multiplayer" hidden>Open Multiplayer</a>
 <noscript>Enable JavaScript and reopen the complete invite link to join.</noscript>
 </main>
