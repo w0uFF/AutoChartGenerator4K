@@ -33,38 +33,38 @@
 #campaignWizard #campaignProfileStep,
 #campaignWizard .campaign-wizard-step { width: 100%; max-width: none; margin: 0; padding: 0; }
 #campaignWizard .campaign-hub-heading h1 { font-size: clamp(2rem, 5vw, 3.3rem); overflow-wrap: anywhere; }
-#campaignWizard .campaign-profile-list {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-list {
   display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.6rem),10.75rem));
   justify-content: center; gap: .7rem; max-width: 46rem; margin: 0 auto; padding: 0; list-style: none;
 }
-#campaignWizard .campaign-profile-card {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-card {
   position: relative; display: flex; flex-direction: column; justify-content: flex-start;
   align-items: center; gap: .28rem; width: 100%; height: 100%; min-height: 10.1rem; min-width: 0;
   padding: .8rem .35rem; text-align: center; white-space: normal; border: 1px solid var(--chrome-line);
   border-radius: 10px; background: #2b201bdf;
 }
-#campaignWizard .campaign-profile-card strong { max-width: 100%; overflow-wrap: anywhere; font-size: .98rem; letter-spacing: normal; }
-#campaignWizard .campaign-dog-art { --companion-art-width: 3.65rem; }
-#campaignWizard .campaign-profile-dog-name { font-size: .74rem; color: #f0dfda; }
-#campaignWizard .campaign-profile-card small { font-size: .63rem; color: #d7cad4; }
-#campaignWizard .campaign-profile-card-tag { color: #f4cb9d !important; }
-#campaignWizard .campaign-profile-new { justify-content: center; }
-#campaignWizard .campaign-profile-new span { font-size: 2rem; color: #ecd6bd; line-height: 1; }
-#campaignWizard .campaign-profile-card:hover:not(:disabled) { border-color: #ffdebf; background-color: #564254; }
-#campaignWizard .campaign-profile-tile { list-style: none; min-width: 0; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-card strong { max-width: 100%; overflow-wrap: anywhere; font-size: .98rem; letter-spacing: normal; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-dog-art { --companion-art-width: 3.65rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-dog-name { font-size: .74rem; color: #f0dfda; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-card small { font-size: .63rem; color: #d7cad4; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-card-tag { color: #f4cb9d !important; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-new { justify-content: center; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-new span { font-size: 2rem; color: #ecd6bd; line-height: 1; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-card:hover:not(:disabled) { border-color: #ffdebf; background-color: #564254; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile { list-style: none; min-width: 0; }
 #campaignWizard .campaign-card-manage { display: none; }
 #campaignWizard .campaign-managing .campaign-card-manage { display:flex; flex-wrap:wrap; gap:.3rem; padding:.45rem 0 0; }
-#campaignWizard .campaign-managing .campaign-profile-card { height: auto; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-managing .campaign-profile-card { height: auto; }
 #campaignWizard .campaign-card-manage button { padding: .25rem .4rem; font-size: .64rem; }
 #campaignWizard .campaign-backup-panel { max-width: 40rem; margin: 1.2rem auto 0; padding-top: .9rem; border-top: 1px solid #e6c6ab40; border-radius: 0; }
 #campaignWizard :is(#campaignProfileStatus,#campaignBackupStatus,#rivalsDifficultyStatus):empty { display: none; }
 #campaignWizard :is(#campaignProfileStatus,#campaignBackupStatus,#rivalsDifficultyStatus,.campaign-profile-empty) { text-align: center; }
-#campaignWizard .campaign-profile-edit { border:0; max-width: 41rem; margin: 0 auto; padding: 0; background: none; }
-#campaignWizard .campaign-profile-edit > :is(h2,p,.campaign-dog-step) { display:block; text-align:center; }
-#campaignWizard .campaign-profile-edit :is(#campaignNameForm:not(.campaign-create-form),.campaign-profile-name-controls,.campaign-profile-actions) { max-width: 26rem; margin-inline: auto; }
-#campaignWizard .campaign-create-form > .campaign-dog-picker { margin: 1rem 0; }
-#campaignWizard .campaign-profile-edit .campaign-profile-actions { justify-content:center; flex-wrap:wrap; }
-#campaignWizard .campaign-dog-picker .campaign-dog-art { --companion-art-width: 2.1rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-edit { border:0; max-width: 41rem; margin: 0 auto; padding: 0; background: none; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-edit > :is(h2,p,.campaign-dog-step) { display:block; text-align:center; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-edit :is(#campaignNameForm:not(.campaign-create-form),.campaign-profile-name-controls,.campaign-profile-actions) { max-width: 26rem; margin-inline: auto; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form > .campaign-dog-picker { margin: 1rem 0; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-edit .campaign-profile-actions { justify-content:center; flex-wrap:wrap; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-dog-picker .campaign-dog-art { --companion-art-width: 2.1rem; }
 #sectionIntro[data-campaign-wizard-banner-only] > .page-banner-context { display: none; }
 #campaignWizard .campaign-profile-hero > .page-banner-context { margin-top: 0; }
 #menu #rivalsDifficultyChoices.difficulty {
@@ -94,66 +94,66 @@
 }
 #campaignWizard .rivals-stages li { display: grid; grid-template-columns: 6rem minmax(0,1fr) max-content; }
 #campaignWizard .campaign-rivals-portraits { display:flex; justify-content:center; gap:.1rem; }
-#campaignWizard .campaign-rivals-portraits .campaign-dog-art { --companion-art-width: 2.75rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-rivals-portraits .campaign-dog-art { --companion-art-width: 2.75rem; }
 @media (max-width: 520px) {
   #campaignWizard .campaign-mode-card.secondary { min-height: 8.25rem; }
   #campaignWizard .rivals-stages li { grid-template-columns: 4.1rem minmax(0,1fr); }
   #campaignWizard .rivals-stages li button { grid-column: 2; justify-self: start; }
-  #campaignWizard .campaign-rivals-portraits .campaign-dog-art { --companion-art-width: 1.95rem; }
+  :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-rivals-portraits .campaign-dog-art { --companion-art-width: 1.95rem; }
 }
 @media (max-width: 520px) {
-  #campaignWizard .campaign-profile-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
 @media (min-width: 760px) {
   #campaignWizardPanel { min-height: 24rem; }
 }
 
-#campaignWizard .campaign-create-form { max-width: 39rem; margin: 1.15rem auto 0; }
-#campaignWizard .campaign-create-toolbar {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form { max-width: 39rem; margin: 1.15rem auto 0; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar {
   display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end;
   gap: .65rem; padding-bottom: 1rem; border-bottom: 1px solid var(--chrome-line);
 }
-#campaignWizard .campaign-create-toolbar .campaign-profile-name-controls { max-width: none; margin: 0; min-width: 0; }
-#campaignWizard .campaign-create-toolbar input { width: 100%; }
-#campaignWizard .campaign-create-toolbar #confirmCampaignNickname { min-height: 2.65rem; }
-#campaignWizard .campaign-create-form > .campaign-dog-picker {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar .campaign-profile-name-controls { max-width: none; margin: 0; min-width: 0; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar input { width: 100%; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar :is(#confirmCampaignNickname,#roomCreateProfileSubmit) { min-height: 2.65rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form > .campaign-dog-picker {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem;
   margin: .85rem 0 0; padding: 0; border: 0; min-width: 0;
 }
-#campaignWizard .campaign-create-legend { padding: 0; margin-bottom: .5rem; font-size: .9rem; font-weight: 700; }
-#campaignWizard .campaign-create-form .campaign-dog-card {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-legend { padding: 0; margin-bottom: .5rem; font-size: .9rem; font-weight: 700; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-card {
   position: relative; display: flex; align-items: center; gap: .48rem; min-width: 0;
   min-height: 3.65rem; padding: .4rem .62rem; border: 1px solid var(--chrome-line);
   border-radius: 9px; background: var(--chrome-well); cursor: pointer; text-align: left;
 }
-#campaignWizard .campaign-create-form .campaign-dog-card:is(:hover,:has(input:checked)) {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-card:is(:hover,:has(input:checked)) {
   border-color: var(--chrome-accent, #eac39e);
 }
-#campaignWizard .campaign-create-form .campaign-dog-card:has(input:checked) {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-card:has(input:checked) {
   background: color-mix(in srgb, var(--chrome-well) 87%, var(--chrome-accent, #eac39e));
   box-shadow: inset 0 0 0 1px var(--chrome-accent, #eac39e);
 }
-#campaignWizard .campaign-create-form .campaign-dog-card:has(input:focus-visible) {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-card:has(input:focus-visible) {
   outline: 2px solid var(--chrome-text, #fff0db); outline-offset: 2px;
 }
-#campaignWizard .campaign-create-form .campaign-dog-card input {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-card input {
   position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0;
 }
-#campaignWizard .campaign-create-form .campaign-dog-copy { display: grid; min-width: 0; gap: .12rem; overflow-wrap: anywhere; }
-#campaignWizard .campaign-create-form .campaign-dog-copy :is(strong,small) { font-size: .77rem; line-height: 1.17; }
-#campaignWizard .campaign-create-form .campaign-dog-copy small { font-size: .67rem; }
-#campaignWizard .campaign-create-footer { display: flex; margin-top: .8rem; }
-#campaignWizard .campaign-create-form #campaignNameStatus:empty { display: none; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-copy { display: grid; min-width: 0; gap: .12rem; overflow-wrap: anywhere; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-copy :is(strong,small) { font-size: .77rem; line-height: 1.17; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form .campaign-dog-copy small { font-size: .67rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-footer { display: flex; margin-top: .8rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form #campaignNameStatus:empty { display: none; }
 @media (max-width: 560px) {
-  #campaignWizard .campaign-create-form > .campaign-dog-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #campaignWizard .campaign-create-toolbar { grid-template-columns: minmax(0, 1fr); gap: .48rem; }
-  #campaignWizard .campaign-create-toolbar #confirmCampaignNickname { width: 100%; }
+  :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-form > .campaign-dog-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar { grid-template-columns: minmax(0, 1fr); gap: .48rem; }
+  :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar :is(#confirmCampaignNickname,#roomCreateProfileSubmit) { width: 100%; }
 }
-#campaignWizard .campaign-profile-edit .campaign-create-toolbar .campaign-profile-name-controls {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-edit .campaign-create-toolbar .campaign-profile-name-controls {
   width: 100%; max-width: none; margin: 0;
 }
-#campaignWizard .campaign-create-toolbar #campaignNickname { width: 100%; max-width: none; margin: 0; min-height: 2.65rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-create-toolbar :is(#campaignNickname,#roomNewProfileNickname) { width: 100%; max-width: none; margin: 0; min-height: 2.65rem; }
 
 #campaignWizard .campaign-saves-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.4rem .8rem; }
 #campaignWizard .campaign-saves-heading h2 { margin:0; }
@@ -161,8 +161,8 @@
 #campaignWizard .campaign-save-transfer button,
 #campaignWizard .campaign-card-quick-actions button { padding:.28rem .52rem; min-height:2rem; font-size:.75rem; }
 #campaignWizard .campaign-save-transfer button { background:transparent; color:var(--chrome-text); }
-#campaignWizard .campaign-profile-tile { position:relative; display:flex; flex-direction:column; }
-#campaignWizard .campaign-profile-tile .campaign-profile-card { flex:1; padding-inline:1.55rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile { position:relative; display:flex; flex-direction:column; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile .campaign-profile-card { flex:1; padding-inline:1.55rem; }
 #campaignWizard .campaign-card-delete {
   position:absolute; inset:.25rem .26rem auto auto; width:1.8rem; height:1.8rem;
   display:grid; place-items:center; padding:0; border-color:transparent; background:transparent;
@@ -186,4 +186,10 @@
 #campaignWizard .campaign-save-confirm p { margin:.48rem 0; line-height:1.45; }
 #campaignWizard .campaign-save-confirm p:empty { display:none; }
 #campaignWizard .campaign-save-confirm .campaign-profile-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.45rem; margin-top:1rem; }
-#campaignWizard #campaignSaveList > li:has(> .campaign-profile-new) { margin-bottom:2.15rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) #campaignSaveList > li:has(> .campaign-profile-new) { margin-bottom:2.15rem; }
+
+#modal:has(#roomCampaignProfilePicker) {width:min(48rem,calc(100vw - 1.5rem));max-width:48rem;}
+#roomCampaignProfilePicker [hidden] {display:none!important;}
+#roomCampaignProfilePicker .campaign-profile-list {margin-block:1rem;}
+#roomCampaignProfilePicker :is(.campaign-profile-edit,#roomCreateProfileError) p:empty,
+#roomCampaignProfilePicker #roomCreateProfileError:empty {display:none;}

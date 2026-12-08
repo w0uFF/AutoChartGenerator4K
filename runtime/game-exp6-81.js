@@ -25262,6 +25262,42 @@ function updateCampaignWizardCopy(step) {
   set("campaignWizardKicker",kicker);
   set("campaignWizardCaption",caption);
 }
+function campaignProfileCard(slot, progress, isLastUsed, onSelect) {
+  const button=document.createElement("button"), name=document.createElement("strong"), portrait=document.createElement("span");
+  const dogLabel=document.createElement("span"), meta=document.createElement("small");
+  const dog=campaignDogId(slot), dogName=STAGE_DOG_CHOICES.find(entry=>entry[0]===dog)?.[1]??"Stage Dog";
+  button.type="button";button.className="secondary campaign-profile-card";button.onclick=onSelect;
+  name.textContent=playerName(slot.nickname);
+  portrait.className="campaign-dog-art";portrait.dataset.companionArt=dog;portrait.setAttribute("aria-hidden","true");
+  if(dog==="random")portrait.innerHTML=stageDogShuffleIcon;
+  dogLabel.className="campaign-profile-dog-name";dogLabel.textContent=dogName;
+  meta.textContent=progress;
+  button.setAttribute("aria-label","Continue as "+name.textContent+" · "+dogName);
+  button.append(name,portrait,dogLabel,meta);
+  if(isLastUsed){
+    const tag=document.createElement("small");tag.className="campaign-profile-card-tag";tag.textContent="Last used";button.append(tag);
+  }
+  return {button,name,meta};
+}
+function campaignNewProfileCard(id, disabled, onSelect) {
+  const button=document.createElement("button");
+  button.type="button";button.id=id;button.className="secondary campaign-profile-card campaign-profile-new";
+  button.disabled=disabled;button.onclick=onSelect;
+  button.innerHTML='<strong>New profile</strong><span aria-hidden="true">+</span><small>'+(disabled?"All slots in use":"Start fresh")+'</small>';
+  return button;
+}
+function campaignCreateProfileFields({name,submit,back,required=true,editing=false}) {
+  const nicknameField=`<div class="campaign-profile-name-controls">
+    <label for="${name}">Campaign nickname</label>
+    <input id="${name}" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${required?"required":""} placeholder="Player">
+  </div>`;
+  const submitButton=`<button type="submit" class="primary" id="${submit}">${editing?"Save name":"Create Profile"}</button>`;
+  const backButton=`<button type="button" class="secondary" id="${back}">Back</button>`;
+  return editing?`${nicknameField}<div class="campaign-profile-actions">${submitButton}${backButton}</div>`:
+    `<div class="campaign-create-toolbar">${nicknameField}${submitButton}</div>
+    ${campaignDogChoices("",{allowRandom:false,showLegend:true})}
+    <div class="campaign-create-footer">${backButton}</div>`;
+}
 function mountCampaignProfilePage(container, { read, load, create, rename, chooseCompanion, remove, back, exportBackup, importBackup, resetCampaign }) {
   const page = document.createElement("section");
   page.id = "campaignProfileStep";
@@ -25465,19 +25501,10 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
       return;
     }
     const editing = kind === "rename";
-    const nicknameField = `<div class="campaign-profile-name-controls">
-     <label for="campaignNickname">Campaign nickname</label>
-     <input id="campaignNickname" type="text" maxlength="${MAX_NICKNAME_LENGTH}" autocomplete="off" spellcheck="false" ${editing ? "" : "required"} placeholder="Player">
-    </div>`;
-    const createButton = `<button type="submit" class="primary" id="confirmCampaignNickname">${editing ? "Save name" : "Create Profile"}</button>`;
-    const backButton = '<button type="button" class="secondary" id="backCampaignSaves">Back</button>';
     action.innerHTML = `<h2 id="campaignProfileActionTitle">${editing ? "Rename profile" : "New profile"}</h2>
    <p>${editing ? "Only the name changes. Your campaign progress stays the same." : "Pick a name and a dog to start your campaign."}</p>
    <form id="campaignNameForm"${editing ? "" : ' class="campaign-create-form"'}>
-    ${editing ? `${nicknameField}<div class="campaign-profile-actions">${createButton}${backButton}</div>` :
-      `<div class="campaign-create-toolbar">${nicknameField}${createButton}</div>
-      ${campaignDogChoices("", {allowRandom: false, showLegend: true})}
-      <div class="campaign-create-footer">${backButton}</div>`}
+    ${campaignCreateProfileFields({name:"campaignNickname",submit:"confirmCampaignNickname",back:"backCampaignSaves",required:!editing,editing})}
     <p id="campaignNameStatus" role="status"></p>
    </form>`;
     const input = el("campaignNickname"), form = el("campaignNameForm");
@@ -25526,23 +25553,9 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
     el("campaignEmptyProfiles").hidden = slots4.length > 0;
     list2.replaceChildren();
     for (const slot of slots4) {
-      const item=document.createElement("li"),name=document.createElement("strong"),meta=document.createElement("small");
-      const portrait=document.createElement("span"),controls=document.createElement("div");
+      const item=document.createElement("li"),controls=document.createElement("div");
       item.className="campaign-profile-tile";
-      name.textContent=playerName(slot.nickname);
-      meta.textContent=stagesCleared(slot,data);
-      const dog=campaignDogId(slot),dogName=STAGE_DOG_CHOICES.find(entry=>entry[0]===dog)?.[1]??"Stage Dog";
-      portrait.className="campaign-dog-art";
-      portrait.dataset.companionArt=dog;
-      portrait.setAttribute("aria-hidden","true");
-      if(dog==="random")portrait.innerHTML=stageDogShuffleIcon;
-      const dogLabel=document.createElement("span");dogLabel.className="campaign-profile-dog-name";dogLabel.textContent=dogName;
-      const loadButton=button("",()=>load(slot.id),"secondary campaign-profile-card");
-      loadButton.setAttribute("aria-label","Continue as "+name.textContent+" · "+dogName);
-      loadButton.append(name,portrait,dogLabel,meta);
-      if(slot.id===activeId){
-        const tag=document.createElement("small");tag.className="campaign-profile-card-tag";tag.textContent="Last used";loadButton.append(tag);
-      }
+      const {button:loadButton,name,meta}=campaignProfileCard(slot,stagesCleared(slot,data),slot.id===activeId,()=>load(slot.id));
       const dogButton=button("Companion",()=>chooseCompanion(slot,saved=>{
         if(page.hidden)return;
         render(saved?"Companion saved.":"");
@@ -25557,10 +25570,8 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
       item.append(loadButton,deleteButton,controls);list2.append(item);
       rows.set(slot.id,{load:loadButton,rename:renameButton,remove:deleteButton,dog:dogButton,meta});
     }
-    const addTile=document.createElement("li"),add=button("",()=>edit("new",null),"secondary campaign-profile-card campaign-profile-new");
-    add.id="newCampaignSave";add.type="button";add.disabled=slots4.length>=limit3;
-    add.innerHTML='<strong>New profile</strong><span aria-hidden="true">+</span><small>'+ (add.disabled?"All slots in use":"Start fresh") +'</small>';
-    addTile.append(add);list2.append(addTile);
+    const addTile=document.createElement("li");
+    addTile.append(campaignNewProfileCard("newCampaignSave",slots4.length>=limit3,()=>edit("new",null)));list2.append(addTile);
     status(text3);
     updateBackupControls();
   }
@@ -35289,67 +35300,68 @@ function openRoomCampaignProfile({ groupValid, onPicked } = {}) {
     closeModal();
     onPicked?.(slot);$("groupCampaignChooseProfile")?.focus({preventScroll:true});
   }
-  modalOpen(`<span class="eyebrow">MULTIPLAYER · CAMPAIGN CO-OP</span>
-    <h2 id="roomChooseProfileTitle">Choose your Campaign profile</h2>
-    <p>Each player uses their own save. Pick an existing profile or start a new one.</p>
-    ${slots.length ? `<form id="roomUseProfileForm" class="room-profile-fields">
-      <label for="roomUseProfile">Campaign profile</label><select id="roomUseProfile"></select>
-      <div class="modal-actions"><button type="submit" class="primary" id="roomUseProfileButton">Use this profile</button>
-      ${canCreate ? '<button type="button" class="secondary" id="roomNewProfile" aria-controls="roomCreateProfileForm" aria-expanded="false">New profile</button>' : ''}</div>
-    </form>` : ''}
-    ${canCreate ? `<form id="roomCreateProfileForm" class="room-profile-fields"${slots.length ? ' hidden' : ''}>
-      <label for="roomNewProfileNickname">Profile name</label>
-      <input id="roomNewProfileNickname" maxlength="32" autocomplete="off" required>
-      <label for="roomNewProfileDog">Companion</label><select id="roomNewProfileDog">${STAGE_DOG_CHOICES.map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select>
-      <div class="modal-actions"><button type="submit" class="primary">Create and use profile</button></div>
-      <p id="roomCreateProfileError" role="status"></p>
-    </form>` : '<p>All profile slots are in use.</p>'}
-    <div class="modal-actions room-profile-secondary"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
-    <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>`, {
+  modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles">
+    <div id="roomProfileChoices">
+      <span class="eyebrow">MULTIPLAYER · CAMPAIGN CO-OP</span>
+      <h2 id="roomChooseProfileTitle">Saved profiles</h2>
+      <p>Each player uses their own Campaign profile.</p>
+      <ul class="campaign-profile-list" id="roomProfileCards" aria-label="Campaign profiles"></ul>
+      <div class="modal-actions"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
+      <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
+    </div>
+    <div id="roomProfileCreate" class="campaign-profile-edit" hidden>
+      <h2 id="roomNewProfileTitle">New profile</h2>
+      <p>Pick a name and a dog to start your campaign.</p>
+      <form id="roomCreateProfileForm" class="campaign-create-form">
+        ${campaignCreateProfileFields({name:"roomNewProfileNickname",submit:"roomCreateProfileSubmit",back:"roomProfileBack"})}
+        <p id="roomCreateProfileError" role="status"></p>
+      </form>
+    </div>
+  </section>`, {
     roomManageProfiles: () => openCampaignSaves(),
     roomProfileLater: closeModal
   });
-  const select = $("roomUseProfile"), create = $("roomCreateProfileForm");
-  if (select) {
-    select.replaceChildren(...slots.map((slot) => new Option(playerName(slot.nickname) + (slot.id === activeId ? " · Current" : ""), slot.id)));
-    select.value = slots.some((slot) => slot.id === activeId) ? activeId : slots[0].id;
-    refreshSelectMenus(select);
-    $("roomUseProfileForm").onsubmit = (event) => {
-      event.preventDefault();
-      useProfile(selectCampaignSave(store, select.value));
-    };
+  const list=$("roomProfileCards"), form=$("roomCreateProfileForm"), nickname=$("roomNewProfileNickname"), submit=$("roomCreateProfileSubmit");
+  function showCreate(open){
+    if(open&&(!canCreate||!valid()))return;
+    $("roomProfileChoices").hidden=open;
+    $("roomProfileCreate").hidden=!open;
+    modal.setAttribute("aria-labelledby",open?"roomNewProfileTitle":"roomChooseProfileTitle");
+    (open?nickname:$("roomNewProfile")).focus({preventScroll:true});
   }
-  if (create) {
-    const nickname = $("roomNewProfileNickname"), companion = $("roomNewProfileDog");
-    nickname.value = store.settings.nickname;
-    companion.value = campaignDogId(null);
-    refreshSelectMenus(companion);
-    const newProfile = $("roomNewProfile");
-    if (newProfile) newProfile.onclick = () => {
-      create.hidden = !create.hidden;
-      newProfile.setAttribute("aria-expanded", String(!create.hidden));
-      if (!create.hidden) nickname.focus({ preventScroll: true });
-    };
-    create.onsubmit = (event) => {
-      event.preventDefault();
-      if (!valid()) return;
-      if (!nickname.value.trim() || !validCampaignCompanionChoice(companion.value)) {
-        set("roomCreateProfileError", "Enter a profile name and choose a companion.");
-        return;
-      }
-      const slot = createCampaignSave(store, nickname.value, companion.value);
-      if (slot) useProfile(slot);
-      else set("roomCreateProfileError", "All profile slots are in use.");
-    };
+  for(const slot of slots){
+    const item=document.createElement("li");
+    item.className="campaign-profile-tile";
+    const total=tracks.filter(track=>track.official).length;
+    item.append(campaignProfileCard(slot,slot.cleared.length+" / "+total+" stages cleared",slot.id===activeId,()=>{
+      if(valid())useProfile(selectCampaignSave(store,slot.id));
+    }).button);
+    list.append(item);
   }
-  ($("roomUseProfileButton") || $("roomNewProfileNickname"))?.focus({ preventScroll: true });
+  const add=document.createElement("li");
+  add.append(campaignNewProfileCard("roomNewProfile",!canCreate,()=>showCreate(true)));
+  list.append(add);
+  nickname.value=store.settings.nickname;
+  const check=()=>{submit.disabled=!nickname.value.trim()||!form.querySelector('input[name="companion"]:checked');};
+  form.addEventListener("input",check);form.addEventListener("change",check);check();
+  $("roomProfileBack").onclick=()=>showCreate(false);
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(!valid())return;
+    const name=normalizeNickname(nickname.value), companion=new FormData(form).get("companion");
+    if(!name||!validCampaignCompanion(companion))return;
+    const slot=createCampaignSave(store,name,companion);
+    if(slot)useProfile(slot);
+    else set("roomCreateProfileError","All profile slots are in use.");
+  };
+  (list.querySelector("button:not(:disabled)")??$("roomProfileLater")).focus({preventScroll:true});
   return true;
 }
 var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=874", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=875", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
