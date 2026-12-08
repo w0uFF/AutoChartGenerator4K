@@ -29,13 +29,13 @@ test("the app and lobby build label matches the newest patch note", () => {
 });
 
 
-test("the 9.37–9.41 navigation and playfield work stays in one linked release note", () => {
+test("the 9.37 navigation and playfield batch stays in one linked release note", () => {
   const group = /<article class="patch-entry" id="v9-40"[\s\S]*?<\/article>/.exec(html)?.[0];
   assert.ok(group);
-  assert.match(group, /class="patch-version">9\.37–9\.41 Beta</);
+  assert.match(group, /class="patch-version">9\.37–9\.\d+ Beta</);
   const versions = /<nav class="patch-index"[\s\S]*?<\/nav>/.exec(html)?.[0];
-  assert.equal((versions?.match(/href="#v9-(?:37|38|39|40|41)"/g) ?? []).length, 1);
-  for (const id of ["37", "38", "39", "40", "41"]) {
+  assert.equal((versions?.match(/href="#v9-(?:37|38|39|40|41|42)"/g) ?? []).length, 1);
+  for (const id of ["37", "38", "39", "40", "41", "42"]) {
     assert.equal((html.match(new RegExp(`id="v9-${id}"`, "g")) ?? []).length, 1);
     assert.ok(group.includes(`id="v9-${id}"`));
   }

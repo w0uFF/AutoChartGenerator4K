@@ -45,10 +45,14 @@
 
 body>header #nav #navMore{display:flex;justify-content:center;align-items:center;gap:3px}
 #navMore .nav-more-wordmark{white-space:nowrap;line-height:1;font-style:italic;font-weight:900;text-transform:uppercase;color:#f8d7a4}
-.nav-more-chevron{color:#fce5bd;font-size:.74rem;line-height:1;align-self:center;rotate:180deg}
+.more-lockup{display:inline-flex;align-items:center;gap:2px;filter:saturate(.57) brightness(1.06)}
+body>header #nav #navMore .more-lockup img{opacity:1;transform:none}
+body>header #nav #navMore .more-lockup{opacity:.86}
+body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-lockup{opacity:1}
+.nav-more-chevron{width:clamp(7px,.74vw,10px);height:auto;flex:none;fill:#fbd48d}
+.more-arrow-open,[aria-expanded=true] .more-arrow-closed{display:none}
+[aria-expanded=true] .more-arrow-open{display:inline}
 #navMore[aria-expanded=true]{background:#d0935a23;color:#fff4e0}
-:is(#navMore,.shop-more-trigger)[aria-expanded=true] .nav-more-chevron{rotate:0deg}
-:is(#navMore,.shop-more-trigger) img{filter:saturate(.57) brightness(1.06)}
 .quick-more-panel:not([hidden]){
  display:grid;gap:2px;position:fixed;z-index:1450;width:min(12rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);
  overflow:auto;padding:.28rem;background:var(--chrome-panel,#2f2420);border:1px solid #ad806179;
@@ -66,7 +70,9 @@ body>header #nav #navMore{display:flex;justify-content:center;align-items:center
 @media (pointer:coarse){.quick-more-panel button{min-height:44px}}
 @media (forced-colors:active){
  .quick-more-panel button:focus-visible{outline:2px solid Highlight}
- #navMore .nav-more-wordmark,.nav-more-chevron{color:ButtonText;text-shadow:none}
+ #navMore .nav-more-wordmark{color:ButtonText;text-shadow:none}
+ .nav-more-chevron{fill:ButtonText}
+ .more-lockup{filter:none}
 }
 
 #campaignMedalDialog .medal-quick-nav{
