@@ -5073,8 +5073,8 @@ var DEFAULT_SOUND_FX = Object.freeze({
   chat: true,
   hit: true,
   miss: true,
-  uiVolume: 0.03,
-  gameVolume: 0.12,
+  uiVolume: 0.02,
+  gameVolume: 0.08,
   hitVoice: "original",
   missVoice: "original"
 });
@@ -27706,7 +27706,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.35, previewVolume: 0.22, previewMuted: false, previewAutoplay: true, startupMusic: false, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -30293,7 +30293,7 @@ function mountSoundSettings({ root, onPreview = () => {
   const scope2 = root;
   if (!scope2?.querySelector('[data-sound-value="gameVolume"]') || !scope2.querySelector("[data-custom-sound]")) throw new Error("Sound settings controls are missing");
   const fields = Object.fromEntries([...scope2.querySelectorAll("[data-sound-value]")].map((field) => [field.dataset.soundValue, field]));
-  const volume = (value, fallback = 0.35) => typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+  const volume = (value, fallback = DEFAULT_SOUND_FX.uiVolume) => typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
   const voice = (value) => voices.includes(value) ? value : "original";
   const read = () => ({
     hover: fields.hover.checked,
@@ -41898,7 +41898,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=902");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=903");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");
@@ -42258,7 +42258,8 @@ async function mountFourPlayerBeta() {
     dogRoster:STAGE_DOGS.map(([id,name])=>({id,name})),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),
     quietMenuPreview:()=>songPreview.release(),
-    incomingRoomChat:()=>{if(tab==="multiplayer"&&!game)void soundFx.play("chat",store.settings.soundFx);},
+    incomingRoomChat:()=>{if(!game||game.group?.wireSeat!=null)void soundFx.play("chat",store.settings.soundFx);},
+    allowRoomChatShortcut:event=>!game||findBoundLane(game.prefs,event.code)<0,
     campaignDuelFoley,
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,

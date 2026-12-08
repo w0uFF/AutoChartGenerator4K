@@ -1,0 +1,298 @@
+.room-chat-dock {
+  --room-chat-pad:.68rem;
+  --room-chat-edge:max(var(--room-chat-pad),env(safe-area-inset-right,0px));
+  --room-chat-bottom:calc(var(--room-chat-floor,0px) + max(var(--room-chat-pad),env(safe-area-inset-bottom,0px)));
+  --room-chat-ink:#f7eadd;
+  --room-chat-muted:#cfbdb0;
+  --room-chat-line:#8d6a53;
+  --room-chat-accent:#efc492;
+  position:fixed;
+  z-index:180;
+  right:var(--room-chat-edge);
+  bottom:var(--room-chat-bottom);
+  display:grid;
+  justify-items:end;
+  gap:.28rem;
+  inline-size:min(21rem,calc(100vw - var(--room-chat-edge) - max(var(--room-chat-pad),env(safe-area-inset-left,0px))));
+  max-inline-size:100%;
+  color:var(--room-chat-ink);
+  pointer-events:none;
+}
+.room-chat-dock[hidden],
+.room-chat-dock > [hidden],
+.room-chat-dock[data-expanded] > :is(.room-chat-launcher,.room-chat-preview),
+.room-chat-dock:not([data-expanded]) > .coop-room-chat {display:none!important;}
+
+.room-chat-dock .room-chat-launcher {
+  grid-row:3;
+  display:inline-flex;
+  align-items:center;
+  gap:.36rem;
+  min-block-size:34px;
+  max-inline-size:100%;
+  margin:0;
+  padding:.22rem .5rem;
+  border:1px solid var(--room-chat-line);
+  border-radius:999px;
+  background:#2c231fef;
+  box-shadow:0 .25rem .75rem #120c0bb0;
+  color:var(--room-chat-ink);
+  font-size:.78rem;
+  font-weight:750;
+  line-height:1;
+  cursor:pointer;
+  pointer-events:auto;
+}
+.room-chat-dock .room-chat-launcher:hover {border-color:var(--room-chat-accent);background:#493225;}
+.room-chat-dock .room-chat-launcher > svg {inline-size:1rem;block-size:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+.room-chat-dock .room-chat-open-label {white-space:nowrap;}
+.room-chat-dock .room-chat-shortcut {
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:1.04rem;
+  min-block-size:1.04rem;
+  padding:0 .16rem;
+  border:1px solid #806854;
+  border-radius:.22rem;
+  background:#1b1716;
+  color:#e7ceb6;
+  font-family:inherit; font-weight:700; line-height:1.1;
+  font-size:.62rem;
+}
+.room-chat-dock .room-chat-unread {
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:1.04rem;
+  min-block-size:1.04rem;
+  padding:0 .16rem;
+  border-radius:999px;
+  background:var(--room-chat-accent);
+  color:#291d17;
+  font-size:.62rem;
+  font-variant-numeric:tabular-nums;
+}
+.room-chat-dock .room-chat-unread[hidden] {display:none;}
+
+.room-chat-dock .room-chat-preview {
+  grid-row:2;
+  display:grid;
+  justify-items:end;
+  inline-size:min(18rem,100%);
+  max-inline-size:100%;
+  min-inline-size:0;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.room-chat-dock .room-chat-preview-row {
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  gap:.32rem;
+  block-size:1.68rem;
+  max-inline-size:100%;
+  min-inline-size:0;
+  margin:0;
+  padding:0 .46rem;
+  overflow:hidden;
+  border:1px solid #8d6a53b5;
+  border-radius:.38rem;
+  background:#251d1cec;
+  color:var(--room-chat-ink);
+  font-size:.75rem;
+  line-height:1.15;
+}
+.room-chat-dock .room-chat-preview-row + .room-chat-preview-row {margin-block-start:.2rem;}
+.room-chat-dock .room-chat-preview-row > :is(.room-chat-preview-author,.room-chat-preview-text) {
+  display:block;
+  min-inline-size:0;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.room-chat-dock .room-chat-preview-author {
+  flex:0 1 auto;
+  max-inline-size:35%;
+  color:var(--room-chat-accent);
+  font-weight:780;
+}
+.room-chat-dock .room-chat-preview-text {flex:0 1 auto;}
+.room-chat-dock .room-chat-preview-row[data-fading] {
+  animation:room-chat-preview-expire .46s ease-out 1.35s both;
+}
+@keyframes room-chat-preview-expire {
+  0% {opacity:1;}
+  56% {opacity:0;block-size:1.68rem;}
+  to {opacity:0;block-size:0;border-block-width:0;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .room-chat-dock .room-chat-preview-row[data-fading] {animation-duration:1ms;}
+}
+
+.room-chat-dock[data-expanded] > .coop-room-chat:not([hidden]) {
+  grid-row:1;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:.4rem;
+  box-sizing:border-box;
+  inline-size:100%;
+  min-inline-size:0;
+  margin:0;
+  padding:.6rem;
+  border:1px solid var(--room-chat-line);
+  border-radius:.75rem;
+  background:linear-gradient(155deg,#362922,#211b1a 72%);
+  box-shadow:0 .65rem 2rem #100d0bc7;
+  pointer-events:auto;
+}
+.room-chat-dock .coop-room-chat header {
+  position:static;
+  grid-row:1;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content;
+  align-items:center;
+  gap:.06rem .4rem;
+  min-inline-size:0;
+  inline-size:auto;
+  margin:0;
+  padding:0 .03rem .24rem;
+  border:0;
+  background:none;
+  box-shadow:none;
+  color:var(--room-chat-ink);
+}
+.room-chat-dock .coop-room-chat h3 {
+  grid-column:1;
+  margin:0;
+  font-size:.9rem;
+  line-height:1.25;
+}
+.room-chat-dock .coop-chat-caption {
+  grid-column:1;
+  margin:0;
+  color:var(--room-chat-muted);
+  font-size:.68rem;
+  line-height:1.25;
+}
+.room-chat-dock .room-chat-collapse {
+  grid-area:1 / 2 / span 2;
+  display:grid;
+  place-items:center;
+  inline-size:34px;
+  min-inline-size:34px;
+  block-size:34px;
+  min-block-size:34px;
+  padding:0;
+  border:1px solid #80634f;
+  border-radius:.4rem;
+  background:#32241e;
+  color:#f7dcc3;
+  cursor:pointer;
+}
+.room-chat-dock .room-chat-collapse:hover {border-color:var(--room-chat-accent);background:#493225;}
+.room-chat-dock .room-chat-collapse > svg {inline-size:1rem;block-size:1rem;}
+.room-chat-dock :is(.coop-chat-log,.coop-chat-empty) {grid-area:2/1;}
+.room-chat-dock .coop-chat-log {
+  box-sizing:border-box;
+  block-size:clamp(4rem,29dvh,12.4rem);
+  min-inline-size:0;
+  margin:0;
+  padding:.22rem .36rem;
+  overflow-x:hidden;
+  overflow-y:auto;
+  border:1px solid #705442;
+  border-radius:.38rem;
+  background:#1b1616;
+  list-style:none;
+  scrollbar-color:#a47b61 #21191b;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable;
+  overscroll-behavior:contain;
+}
+.room-chat-dock .coop-chat-log li {
+  padding:.22rem .08rem;
+  border-block-end:1px solid #795c46a1;
+  color:var(--room-chat-ink);
+  font-size:.76rem;
+  line-height:1.28;
+  overflow-wrap:anywhere;
+}
+.room-chat-dock .coop-chat-log li:last-child {border-block-end:0;}
+.room-chat-dock .coop-chat-log li > strong {
+  margin-inline-end:.4rem;
+  color:var(--room-chat-accent);
+}
+.room-chat-dock .coop-chat-log li[data-self] > strong {color:#edd9c9;}
+.room-chat-dock .coop-chat-empty {
+  z-index:1;
+  align-self:center;
+  justify-self:center;
+  margin:0;
+  padding:.25rem;
+  color:var(--room-chat-muted);
+  font-size:.76rem;
+  text-align:center;
+  pointer-events:none;
+}
+.room-chat-dock .coop-chat-compose {
+  grid-row:3;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content;
+  gap:.32rem;
+  min-inline-size:0;
+  margin:0;
+}
+.room-chat-dock .coop-chat-compose :is(input,button) {
+  box-sizing:border-box;
+  min-inline-size:0;
+  min-block-size:39px;
+  margin:0;
+}
+.room-chat-dock .coop-chat-compose input {
+  inline-size:100%;
+  padding:.36rem .48rem;
+  border:1px solid #82614d;
+  border-radius:.38rem;
+  background:#221a19;
+  color:var(--room-chat-ink);
+  font-size:.82rem;
+}
+.room-chat-dock .coop-chat-compose input::placeholder {color:#c3aea1;}
+.room-chat-dock .coop-chat-compose button {
+  padding:.28rem .56rem;
+  border:1px solid #b98a64;
+  border-radius:.38rem;
+  background:#503527;
+  color:#fff1df;
+  font-size:.78rem;
+  font-weight:770;
+}
+.room-chat-dock .coop-chat-compose button:not(:disabled):hover {background:#6b4935;}
+.room-chat-dock .coop-chat-compose button:disabled {opacity:.58;}
+.room-chat-dock .coop-chat-status {
+  grid-row:4;
+  max-block-size:2.55em;
+  overflow:auto;
+  margin:0;
+  color:var(--room-chat-muted);
+  font-size:.7rem;
+  line-height:1.23;
+  overflow-wrap:anywhere;
+}
+.room-chat-dock .coop-chat-status:empty {display:none;}
+.room-chat-dock :is(input,button,[role=log]):focus-visible {
+  outline:2px solid var(--room-chat-accent);
+  outline-offset:2px;
+}
+@media (pointer:coarse) {
+  .room-chat-dock :is(.room-chat-launcher,.room-chat-collapse,.coop-chat-compose button) {min-block-size:44px;}
+  .room-chat-dock .room-chat-collapse {min-inline-size:44px;}
+  .room-chat-dock .coop-chat-compose input {min-block-size:44px;font-size:16px;}
+}
+@media (max-width:500px) {
+  .room-chat-dock {--room-chat-pad:.48rem;}
+  body:has(#game:not([hidden])) > .room-chat-dock:not([data-expanded]) {
+    --room-chat-floor:var(--room-chat-mobile-game-floor,0px);
+    inline-size:min(14rem,calc(100vw - 1rem));
+  }
+}

@@ -47,19 +47,23 @@ test("only host broadcasts are accepted, and guests cannot claim another sender"
   tick();
   assert.deepEqual(chat[2].history(),[{name:"Guest",text:"<b>literal</b>",own:false}]);
 });
-test("drops duplicates, unknown seats and posts outside coop intermissions",()=>{
+test("chat follows both room modes across title, play, and intermission with one history",()=>{
   const {chat,tick}=room();
   const data={protocol,op:"coop-chat-post",client:1,text:"message"};
   chat[0].receive(5,data);
   chat[0].receive(1,data);
   tick(500);
   chat[0].receive(1,data);
-  chat[0].update({...coop,phase:"playing"},0);
-  chat[0].receive(2,data);
   assert.equal(chat[0].history().length,1);
-  assert.equal(chat[0].post("hello").ok,false);
-  chat[0].update({...coop,phase:"intermission"},0);
-  assert.equal(chat[0].post("hello").ok,true);
+  for(const [index,phase] of ["syncing","playing","intermission","lobby"].entries()){
+    for(const [seat,peer] of chat.entries())peer.update({...coop,mode:index%2===0?"coop":"ffa",phase},seat);
+    assert.equal(chat[2].post(phase).ok,true);
+    tick(500);
+    assert.equal(chat[0].history().at(-1).text,phase);
+  }
+  chat[0].update({...coop,phase:"offline"},0);
+  assert.equal(chat[0].post("off room").ok,false);
+  assert.equal(chat[0].history().length,5);
 });
 test("limits the author burst, caps history and clears chat when the room closes",()=>{
   const {chat,tick,deliveries}=room();

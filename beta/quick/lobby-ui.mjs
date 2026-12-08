@@ -1,7 +1,7 @@
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=902";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=900";
-import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=902";
+import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
@@ -17,7 +17,7 @@ import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
 import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=841";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=886";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=903";
 import {createCoopLobbyMusic} from "./coop-lobby-music.mjs?v=886";
 
 const el=id=>document.getElementById(id);
@@ -86,7 +86,7 @@ export function mountGroupBeta(bridge){
     decisionDialog.addEventListener("close",()=>{if(!decisionDialog.open)finishDecision(false);});
   }
   const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
-  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.6}):null;
+  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.15}):null;
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,4}$/;
   let shared="", sharedCodes="", confirmNickname=null, retryInvite=false, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null, priorCoHost=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
@@ -723,12 +723,11 @@ export function mountGroupBeta(bridge){
     coopStart=el("coopCourseStart"), coopPreview=el("coopCoursePreview");
   const lobbyMedia=document.createElement("div");
   lobbyMedia.className="coop-lobby-media";
-  const checkpointPanel=document.createElement("section"), choicePanel=document.createElement("section"), chatPanel=document.createElement("div");
+  const checkpointPanel=document.createElement("section"), choicePanel=document.createElement("section"), chatPanel=document.createElement("aside");
   checkpointPanel.className=choicePanel.className="rogue-intermission";
   checkpointPanel.hidden=choicePanel.hidden=true;
-  const coopChat=mountCoopRoomChat(chatPanel,{send:(to,packet)=>transport?.send(to,packet),onIncoming:bridge.incomingRoomChat});
+  const coopChat=mountCoopRoomChat(chatPanel,{send:(to,packet)=>transport?.send(to,packet),onIncoming:bridge.incomingRoomChat,allowShortcut:bridge.allowRoomChatShortcut});
   el("groupCampaignHelp")?.before(checkpointPanel,choicePanel);
-  difficulty?.closest(".group-difficulty-field")?.after(chatPanel);
   const loadoutWrap=document.createElement("section"), loadoutTitle=document.createElement("h3"), loadoutCards=document.createElement("div"), loadoutCopy=document.createElement("p");
   loadoutTitle.id="coopRunLoadoutTitle";loadoutTitle.textContent="Run loadout";
   loadoutCards.className="rogue-choice-list";loadoutCards.setAttribute("role","group");loadoutCards.setAttribute("aria-labelledby",loadoutTitle.id);
