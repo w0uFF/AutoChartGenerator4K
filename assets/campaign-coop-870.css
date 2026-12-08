@@ -1,14 +1,14 @@
-#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled) {
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden]), #freeLibraryToolbar:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled) {
   color: #fff3e2;
   background: linear-gradient(160deg,#8b5138 0%,#6e3d2c 100%);
   border-color: #e0a071;
   box-shadow: inset 0 1px #ffd9a836,0 5px 16px #100b0955;
 }
-#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled):hover {
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden]), #freeLibraryToolbar:not([hidden])) :is(#play,#mobilePlayTrack):not(:disabled):hover {
   background: linear-gradient(160deg,#93583b,#774431);
   border-color: #f3bf92;
 }
-#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden])) :is(#play,#mobilePlayTrack):focus-visible {
+#menu:has(#libraryView:not([hidden]) #campaignGoals:not([hidden]), #freeLibraryToolbar:not([hidden])) :is(#play,#mobilePlayTrack):focus-visible {
   outline: 2px solid #ffd1a6;
   outline-offset: 3px;
 }
