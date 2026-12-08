@@ -5835,7 +5835,8 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
  </div>`;
   const keysHint=document.createElement("small");
   keysHint.className="banner-preview-keys";
-  keysHint.textContent="Space Play/Pause · ←/→ Track";
+  keysHint.textContent="Space Play/Pause · ←→ Track · ↑↓ Vol";
+  keysHint.title="Space: play or pause · Left/Right: change track · Up/Down: change music volume";
   root.append(keysHint);
   const label2 = root.querySelector("strong"), previous = root.querySelector("[data-preview-previous]");
   const toggle = root.querySelector("[data-preview-toggle]"), next = root.querySelector("[data-preview-next]");
@@ -5881,6 +5882,7 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
     onMute();
   });
   slider.addEventListener("input", () => onVolume(+slider.value));
+  slider.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
   slider.addEventListener("change", onVolumeCommit);
   return {
     mount(host) {
@@ -33345,6 +33347,7 @@ function dockMedalShopRoomMusic(slot){
   button.type="button";button.className="secondary";button.setAttribute("aria-keyshortcuts","Space");
   slider.type="range";slider.min=volume.min;slider.max=volume.max;slider.step=volume.step;
   slider.setAttribute("aria-label","Lobby music volume");
+  slider.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
   const sync=()=>{
     const label=toggle.getAttribute("aria-label")??"Toggle lobby music";
     track.textContent=title.textContent||"Lobby music";
@@ -33360,7 +33363,7 @@ function dockMedalShopRoomMusic(slot){
   watch.observe(title,{childList:true,subtree:true,characterData:true});
   watch.observe(toggle,{attributes:true,attributeFilter:["aria-label","data-lobby-sound"]});
   watch.observe(volume,{attributes:true,attributeFilter:["aria-valuetext"]});
-  const hint=document.createElement("small");hint.className="banner-preview-keys";hint.textContent="Space Play/Pause";
+  const hint=document.createElement("small");hint.className="banner-preview-keys";hint.textContent="Space Play/Pause · ↑↓ Volume";
   controls.append(button,slider);local.append(track,controls,hint);slot.append(local);sync();
   return ()=>{watch.disconnect();local.remove();};
 }
@@ -41545,28 +41548,48 @@ gameTimeline.addEventListener("keydown", (event) => {
   }
 });
 function handleMenuMusicKey(event){
+  const key = event.code, volumeStep = key === "ArrowUp" ? 5 : key === "ArrowDown" ? -5 : 0;
   if(game||busy||event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
-    !["Space","ArrowLeft","ArrowRight"].includes(event.code)||
+    (!volumeStep&&!(["Space","ArrowLeft","ArrowRight"].includes(key)))||
     document.querySelector("dialog[open]:not(#campaignMedalDialog)"))return false;
   const target=event.target;
-  if(target?.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=combobox],[role=listbox],[role=menu],[role=tablist]"))return false;
-  if(event.code==="Space"&&document.documentElement.dataset.wbInput!=="pointer"&&
+  if(target?.closest?.("input,textarea,select,canvas,[contenteditable]:not([contenteditable=false]),[role=combobox],[role=listbox],[role=menu],[role=tablist]"))return false;
+  if(key==="Space"&&document.documentElement.dataset.wbInput!=="pointer"&&
     target?.closest?.("button,a[href],summary,[role=button],[role=tab],[role=option]"))return false;
   const room=$("multiplayerView");
   const lobbyPlayer=tab==="multiplayer"&&room?.hasAttribute("data-group-room-active")&&!$("groupBetaRoom")?.hidden;
   if(lobbyPlayer){
-    if(event.code!=="Space")return false;
+    if($("groupLobbyAudio")?.hidden)return false;
+    if(volumeStep){
+      const slider=$("groupLobbyVolume");
+      if(!slider||slider.disabled)return false;
+      event.preventDefault();
+      const next=Math.max(0,Math.min(100,slider.valueAsNumber+volumeStep));
+      if(next!==slider.valueAsNumber){
+        slider.value=String(next);
+        slider.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+      return true;
+    }
     const toggle=$("groupLobbyAudioMute");
-    if(!toggle||$("groupLobbyAudio")?.hidden)return false;
+    if(key!=="Space"||!toggle)return false;
     event.preventDefault();
     if(!event.repeat)toggle.click();
     return true;
   }
   if(tab==="multiplayer"||!previewTrackForBanner())return false;
   event.preventDefault();
-  if(!event.repeat){
-    if(event.code==="Space")toggleBannerPreview();
-    else jumpBannerPreview(event.code==="ArrowLeft"?-1:1);
+  if(volumeStep){
+    const prefs=musicMonitorSettings();
+    const current=prefs.previewMuted?0:prefs.previewVolume;
+    const next=Math.max(0,Math.min(100,Math.round(current*100)+volumeStep))/100;
+    if(next!==current){
+      setMenuPreviewVolume(next);
+      saveMenuPreviewVolume();
+    }
+  }else if(!event.repeat){
+    if(key==="Space")toggleBannerPreview();
+    else jumpBannerPreview(key==="ArrowLeft"?-1:1);
   }
   return true;
 }
