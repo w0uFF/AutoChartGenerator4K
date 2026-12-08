@@ -57,7 +57,7 @@ function simulate({level, length, chances, loadout="none", resetAfter=Infinity, 
     out.clear += probability*Number(cleared);
   }
   path(started,0,0,loadout==="second-chance",1,0);
-  return {...out, ppm:out.points/out.minutes, cost:purchase.cost, payout:purchase.payout};
+  return {...out, ppm:out.points/out.minutes, cost:purchase.cost};
 }
 const fixed = number => Math.round(number*1000)/1000;
 
@@ -77,15 +77,18 @@ test("takes a real stake and pays only on boss victory, not on deliberate first-
   for (const [i,level] of tiers.entries()) {
     const checks=[3,5,7,24].map(length=>{
       const quote=quoteCampaignLoadout(prizeWallet(),"high-stakes",level,length+1);
-      const threshold=quote.cost/quote.payout;
-      assert.ok(threshold>=.3&&threshold<=.82);
+      const expectedBonus=Math.round([10,11,13,15][i]*(length+2)*.30);
+      const payout=quote.stakeReturn+expectedBonus;
+      const threshold=quote.cost/payout;
+      assert.equal(quote.bonusPercent,30);
+      assert.ok(threshold>.15&&threshold<.65);
       const chances=scenarios["consistent on Expert"][i];
       const plain=simulate({level,length,chances}), stakes=simulate({level,length,chances,loadout:"high-stakes"});
       const reset=simulate({level,length,chances,resetAfter:1});
       const gambleReset=simulate({level,length,chances,resetAfter:1,loadout:"high-stakes"});
       assert.equal(gambleReset.stakePaid,0);
       assert.ok(gambleReset.ppm<reset.ppm);
-      assert.ok(Math.abs(stakes.stakePaid-quote.payout*stakes.clear)<1e-8);
+      assert.ok(Math.abs(stakes.stakePaid-payout*stakes.clear)<1e-8);
       return {length,plain:fixed(plain.ppm),stakes:fixed(stakes.ppm),reset:fixed(reset.ppm),clearWithStake:fixed(stakes.clear),payoutBreakEven:fixed(threshold)};
     });
     if(process.env.WUFF_BALANCE_REPORT) console.log(level, "stake and plain scenarios",checks);

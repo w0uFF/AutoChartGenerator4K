@@ -3,7 +3,7 @@
   "id": "mastery-husky",
   "name": "Gamine • Indie Kite",
   "atlas": "atlas.png",
-  "background": "playfield.webp",
+  "background": "playfield.webp?v=gamine-2",
   "colors": [
     "#ffc785",
     "#8fdbe5",

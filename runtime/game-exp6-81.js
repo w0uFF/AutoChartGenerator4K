@@ -6,13 +6,13 @@ import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=907";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
-import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=902";
+import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=908";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=907";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
-import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=905";
+import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=908";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
 import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
 import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
@@ -3858,7 +3858,7 @@ function loadSkin(id) {
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
-    url2.searchParams.set("build", id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
+    url2.searchParams.set("build", id === "mastery-husky" ? "gamine-2" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
     const atlas = await image(new URL(m.atlas, url2));
@@ -5382,7 +5382,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const descriptions=[
       ["none","Standard","A defeat ends the run."],
       ["second-chance","Second Chance","Retake the first lost duel once, including the finale. Timing and scores stay the same."],
-      ["high-stakes","High Stakes","Tougher rivals for this run. Win the finale for the listed payout, or lose your entry cost."]
+      ["high-stakes","High Stakes","Tougher rivals from halfway. Beat the boss to recover your stake and earn a bonus on victories and completed perk challenges. On defeat, keep the points you earned, but lose the stake."]
     ];
     for(const [kind,name,description] of descriptions){
       const quote=campaignEconomyQuote(slot,kind,level,length), stock=campaignGearQuote(slot,kind,level);
@@ -5390,7 +5390,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       card.dataset.perk=kind;
       card.className="campaign-shop-gear-card rogue-choice-tile";
       head.textContent=name;detail.textContent=description;
-      price.textContent=kind==="none"?"":quote?quote.cost+" points each"+(quote.payout?" · "+quote.payout+" on a finale win":""):"Choose a difficulty";
+      price.textContent=kind==="none"?"":quote?quote.cost+" points each"+(quote.bonusPercent?" · +"+quote.bonusPercent+"% on a finale win":""):"Choose a difficulty";
       const open=()=>chooseCampaignGearQuick(slot,kind,level,()=>{if(dialog.open)render();},()=>dialog.close());
       const tag=gearAvailability(doc,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name,owned:stock?.owned??0,onBuy:slot?open:null});
       card.append(head,detail,price,...tag?[tag]:[]);
@@ -5438,6 +5438,12 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       if (!groupsBySet.has(title2)) groupsBySet.set(title2, []);
       groupsBySet.get(title2).push(reward);
     }
+    const pieceImage=reward=>{
+      const id=reward.assetId??reward.id;
+      const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
+      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":"");
+    };
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="mastery-husky"?"gamine-2":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
@@ -5450,7 +5456,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       item.dataset.rewardRole=reward.role;
       item.dataset.unlocked = String(owned);
       preview2.className = "reward-preview";
-      preview2.src = `assets/skins/${reward.assetId ?? reward.id}/${reward.set ? "reward-" + reward.role + ".webp" : "reward-preview.webp"}`;
+      preview2.src = pieceImage(reward);
       preview2.alt = "";
       preview2.width = 288;
       preview2.height = 140;
@@ -5490,7 +5496,6 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       return [{name,rewards,single:false}];
     }).sort((a,b)=>Number(Boolean(medalShopCollection(b.rewards[0].assetId)))-
       Number(Boolean(medalShopCollection(a.rewards[0].assetId))));
-    const pieceImage=reward=>"assets/skins/"+(reward.assetId??reward.id)+"/"+(reward.set?"reward-"+reward.role+".webp":"reward-preview.webp");
     const roleSupports=(reward,mode)=>reward.role!=="notes"||
       Boolean(reward.assetId&&medalShopCollection(reward.assetId))||
       (reward.assetId==="starter-signal"?mode==="perspective":mode==="flat");
@@ -5506,7 +5511,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
         const ready=products.some(reward=>shopRewardReady(reward,wallet,slot,CAMPAIGN_COSMETICS[reward.id]?.[1]));
         const rowId=id+"-"+mode;
         const status=owned===products.length?"Owned":ready?"Ready to unlock":set?.dogId?"Companion mastery":"Campaign unlock required";
-        const baseArt=set?"assets/skins/"+set.id+"/showroom-"+mode+".webp?v=900":pieceImage(products.find(r=>r.role==="highway")??products[0]);
+        const baseArt=set?showroom(set.id,mode):pieceImage(products.find(r=>r.role==="highway")??products[0]);
         collectionRows.push({id:rowId,name,set,products,owned,mode,single,
           kind:single?"single":"collection",genre:set?.genre,tier:set?.tier?title(set.tier):undefined,status,
           total:products.length,artUrl:baseArt,description:set?.description,
@@ -5528,9 +5533,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       items.append(...row.products.map(renderReward));
       if(row.set){
         const set=row.set;
-        const art="assets/skins/"+set.id+"/showroom-";
-        setPreview=mountMedalShopPreview(previewHost,{name:set.name,flatUrl:art+"flat.webp?v=900",
-          perspectiveUrl:art+"perspective.webp?v=900",
+        setPreview=mountMedalShopPreview(previewHost,{name:set.name,flatUrl:showroom(set.id,"flat"),
+          perspectiveUrl:showroom(set.id,"perspective"),
           description:set.description,tier:set.tier,owned:row.owned,total:row.total,initialMode:view.mode,
           onBack:()=>closeDetails(true)});
       }else{
@@ -35102,12 +35106,12 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
     for(const [kind,name,description] of [
       ["none","Standard","A defeat ends the run."],
       ["second-chance","Second Chance","Retry one lost duel during this run."],
-      ["high-stakes","High Stakes","Tougher rivals from halfway. Earn a bonus if you beat the boss."]
+      ["high-stakes","High Stakes","Tougher rivals from halfway. Get your stake back and earn +"+HIGH_STAKES_BONUS_PERCENT+"% on victories and perk rewards if you beat the boss."]
     ]){
       const quote=typeof campaignEconomyQuote==="function"?campaignEconomyQuote(slot,kind,level,total):null;
       const available=kind==="none"||quote?.allowed;
       if(soloUpfrontChoice===kind&&!available)soloUpfrontChoice="none";
-      const cost=kind==="none"?"":quote?((quote.owned>0?" Uses one owned.":" "+quote.chargeOnLaunch+" points at launch.")+(quote.payout?" Boss payout: "+quote.payout+" points.":"")):"";
+      const cost=kind==="none"?"":quote?((quote.owned>0?" Uses one owned.":" "+quote.chargeOnLaunch+" points at launch.")):"";
       choice(name,description+cost+(!available?" Not enough medal points.":""),{
         perk:kind,kind:kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null,stock:quote,selected:soloUpfrontChoice===kind,disabled:!available,onClick:event=>{
           soloUpfrontChoice=kind;
@@ -35747,7 +35751,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   showResultTrack(g,true);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
   set("rogueEarned",[...rogueGoals(level,g.chart).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
-    ...(award?.points>0?[award.points+" medal points"]:[]),...(mastery?[mastery]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
+    ...(award?.points>0?[award.points+" medal points"]:[]),...(award?.stakeReturn>0?["High Stakes: "+award.stakeReturn+" returned + "+award.stakeBonus+" bonus"]:[]),...(mastery?[mastery]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
   const end=delta?.completion;
   set("rogueFinal",end?(rogueRank(end.score)+" · "+end.score.toLocaleString()+" average score across "+end.stages+" tracks · "+end.attempts+" attempts"):"");
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
@@ -41943,7 +41947,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=907");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=908");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -42557,6 +42561,7 @@ async function mountFourPlayerBeta() {
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
         </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:strategic?(teamCampaign.retried?"Second Chance used. Back in the lobby, you can retry this duel once.":teamCampaign.interrupted?"The lineup changed mid-duel. Your last checkpoint is safe.":"The rivals won this run. You keep the medal points you have earned."):teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
         ${mastery?'<p class="campaign-run-hint">'+mastery+'</p>':""}
+        ${medalAward?.stakeReturn>0?'<p class="campaign-run-hint">High Stakes: '+number.format(medalAward.stakeReturn)+' returned + '+number.format(medalAward.stakeBonus)+' bonus</p>':""}
         ${medalAward?.points>0?'<p class="campaign-run-hint">+'+number.format(medalAward.points)+' medal points · ' +number.format(medalAward.balance)+' available</p>':""}
         `:""}
         ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}

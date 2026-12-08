@@ -34,33 +34,56 @@ test("wins pay once per run leg, even after serialization and returning to the r
   assert.equal(play(loaded,{stageIndex:1,trackId:"next",level:"hard"}).points,13);
   assert.equal(play(loaded,{runId:"new-route"}).points,11);
 });
-test("purchased stakes pay once only on boss victory, using the fixed launch quote", () => {
+test("High Stakes pays 30% of credited victories and perks once, excluding goals and full clear awards", () => {
   const wallet=emptyCampaignEconomy();wallet.earned=100;
   const quote=quoteCampaignLoadout(wallet,"high-stakes","hard",4);
-  assert.equal(quote.cost,23);assert.equal(quote.payout,29);
-  assert.equal(quoteCampaignLoadout(wallet,"high-stakes","hard",6).payout,46);
-  assert.equal(quoteCampaignLoadout(wallet,"high-stakes","hard",8).payout,54);
-  assert.equal(quoteCampaignLoadout(wallet,"high-stakes","hard",25).payout,69);
+  assert.equal(quote.cost,23);assert.equal(quote.bonusPercent,30);assert.equal(quote.stakeReturn,23);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",4).ok,true);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",4).unchanged,true);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",25).reason,"started");
   assert.equal(buyCampaignLoadout(wallet,"route-a","second-chance","hard",4).reason,"started");
   assert.equal(wallet.spent,23);
-  assert.equal(play(wallet).stakePayout,0);
+  assert.equal(play(wallet,{perk:4,earned:["precision"]}).stakePayout,0);
+  assert.equal(play(wallet,{perk:4,earned:["precision"]}).points,0);
+  const loaded=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+  assert.equal(loaded.runs["route-a"].loadout.stake.eligiblePoints,15);
+  assert.equal(play(loaded,{stageIndex:1,trackId:"next",level:"easy"}).points,10);
   const final={stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:4,level:"hard"};
-  assert.equal(play(wallet,final).stakePayout,29);
-  assert.equal(play(wallet,final).points,0);
-  assert.equal(wallet.tier,"hard");
-  assert.equal(campaignTierAllows(wallet,"normal"),true);
-  assert.equal(campaignTierAllows(wallet,"expert"),false);
+  const result=play(loaded,final);
+  assert.equal(result.stakeBonus,15);
+  assert.equal(result.stakeReturn,23);
+  assert.equal(result.stakePayout,38);
+  assert.equal(play(loaded,final).points,0);
+  assert.equal(loaded.tier,"hard");
+  assert.equal(campaignTierAllows(loaded,"normal"),true);
+  assert.equal(campaignTierAllows(loaded,"expert"),false);
 });
+
+test("legacy committed stakes preserve fixed terms after save reload",()=>{
+  for(const [length,payout] of [[4,29],[6,46],[8,54],[25,69]]){
+    const wallet=readCampaignEconomy({earned:100,spent:23,tier:null,goals:[],runs:{
+      "route-a":{claimed:1,ended:false,loadout:{kind:"high-stakes",level:"hard",length}}
+    }},{strict:true});
+    const retry=buyCampaignLoadout(wallet,"route-a","high-stakes","hard",length);
+    assert.equal(retry.payout,payout);
+    assert.equal(retry.bonusPercent,0);
+    const final=play(wallet,{stageIndex:length-1,trackId:"cat-boss-finale",boss:true,length});
+    assert.equal(final.stakePayout,payout);
+    assert.equal(final.stakeBonus,0);
+  }
+});
+
 test("terminal defeat loses a paid stake; spending insufficient funds changes nothing", () => {
   const wallet=emptyCampaignEconomy();
   assert.equal(buyCampaignLoadout(wallet,"route-a","second-chance","expert",8).ok,false);
   assert.equal(wallet.spent,0);
   wallet.earned=100;
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","normal",8).ok,true);
-  assert.equal(play(wallet,{won:false,ended:true,earned:["precision"]}).points,4);
+  assert.equal(play(wallet,{perk:7}).points,18);
+  const loss=play(wallet,{stageIndex:1,won:false,ended:true,earned:["precision"]});
+  assert.equal(loss.points,4);
+  assert.equal(loss.balance,102);
+  assert.equal(loss.stakePayout,0);
   assert.equal(play(wallet,{stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true}).points,0);
   assert.equal(wallet.tier,null);
 });
@@ -120,10 +143,10 @@ test("higher tier High Stakes token pays at run level, and direct launch still c
   assert.ok(buyCampaignGear(wallet,"high-stakes","expert").ok);
   const launch=buyCampaignLoadout(wallet,"route-a","high-stakes","normal",9);
   assert.equal(launch.inventoryTier,"expert");
-  assert.equal(launch.payout,60);
+  assert.equal(launch.stakeReturn,26);
   assert.equal(wallet.spent,26);
   assert.equal(wallet.gear,undefined);
-  assert.equal(play(wallet,{stageIndex:8,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:9,level:"hard"}).stakePayout,60);
+  assert.equal(play(wallet,{stageIndex:8,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:9,level:"hard"}).stakePayout,34);
   const fallback=buyCampaignLoadout(wallet,"route-b","high-stakes","hard",4);
   assert.equal(fallback.inventoryTier,null);
   assert.equal(fallback.chargeOnLaunch,23);

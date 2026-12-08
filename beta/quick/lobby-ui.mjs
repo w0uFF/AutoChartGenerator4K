@@ -1,3 +1,4 @@
+import {HIGH_STAKES_BONUS_PERCENT} from "../../runtime/campaign-economy.mjs?v=908";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=907";
@@ -795,7 +796,7 @@ export function mountGroupBeta(bridge){
       button.disabled=!canVote||!(ballot.allowed??[]).includes(kind);
       labelPerk(button,kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null);
       title.textContent=loadoutName(kind);
-      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry one lost duel as a team.":"Tougher rivals. The sponsor earns a bonus for a finale win.";
+      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry one lost duel as a team.":"Tougher rivals. If you beat the boss, the sponsor gets their stake back plus "+HIGH_STAKES_BONUS_PERCENT+"% on their victories and perk rewards. On defeat, the stake is lost.";
       const offered=offers.filter(row=>row.kind===kind);
       copy.textContent=explanation+(kind==="none"||!ballot?"":offered.length?" Offered by "+offered.map(row=>name(row.seat)).join(", ")+".":" No perk offered yet.");
       const voters=picks.filter(row=>row.kind===kind);

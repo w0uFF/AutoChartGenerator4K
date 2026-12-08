@@ -13,13 +13,27 @@
 .medal-mastery-intro {margin:0}
 .medal-mastery-heading {font-size:clamp(1.04rem,3vw,1.28rem);line-height:1.15}
 .medal-mastery-intro {max-inline-size:68ch;color:#ddc5b0;font-size:.86rem;line-height:1.45}
-.medal-mastery-picker {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr));gap:.34rem}
+.medal-mastery-picker {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  justify-self:center;
+  gap:12px;
+  inline-size:100%;
+}
+@media (min-width:571px) and (max-width:715px) {
+  .medal-mastery-picker {max-inline-size:25rem}
+}
+@media (max-width:570px) {
+  .medal-mastery-picker {max-inline-size:15rem}
+}
 .medal-shop-mastery .medal-mastery-choice,
 #campaignMedalDialog .medal-shop-mastery .medal-mastery-choice {
   display:grid;
   grid-template-rows:auto auto;
   align-content:center;
   justify-items:center;
+  flex:0 0 3.75rem;
   min-inline-size:0;
   min-block-size:58px;
   padding:.25rem .16rem .35rem;
