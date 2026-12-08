@@ -41548,7 +41548,8 @@ gameTimeline.addEventListener("keydown", (event) => {
   }
 });
 function handleMenuMusicKey(event){
-  const key = event.code, volumeStep = key === "ArrowUp" ? 5 : key === "ArrowDown" ? -5 : 0;
+  const key = event.code && event.code !== "Unidentified" ? event.code : (event.key === " " ? "Space" : event.key);
+  const volumeStep = key === "ArrowUp" ? 5 : key === "ArrowDown" ? -5 : 0;
   if(game||busy||event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
     (!volumeStep&&!(["Space","ArrowLeft","ArrowRight"].includes(key)))||
     document.querySelector("dialog[open]:not(#campaignMedalDialog)"))return false;
@@ -41577,7 +41578,8 @@ function handleMenuMusicKey(event){
     if(!event.repeat)toggle.click();
     return true;
   }
-  if(tab==="multiplayer"||!previewTrackForBanner())return false;
+  // The Multiplayer entry screen still shows the shared menu player. Only an active room owns a separate player.
+  if(!volumeStep&&!previewTrackForBanner())return false;
   event.preventDefault();
   if(volumeStep){
     const prefs=musicMonitorSettings();
