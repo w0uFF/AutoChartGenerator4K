@@ -117,8 +117,11 @@ test("Neutral is random until a missed draft makes it mandatory, including for t
 test("rival risks produce distinct, bounded scores and preserve old committed Final Rush",()=>{
   assert.equal(rogueRivalScoreBonus("head-start","normal",500,0),18000);
   assert.equal(rogueRivalScoreBonus("head-start","normal",500,499),18000);
-  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,100),0);
-  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,300),15000);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,4),0);
+  assert.ok(rogueRivalScoreBonus("combo-chase","easy",1100,12)>0);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",20,10),30000);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",1,1),30000);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,40),15000);
   assert.equal(rogueRivalScoreBonus("combo-chase","expert",500,999),42000);
   assert.equal(rogueRivalScoreBonus("double-down","expert",500,499),0);
   assert.match(roguePerkDescription("combo-chase","hard"),/36,000.*8 extra medal points/);

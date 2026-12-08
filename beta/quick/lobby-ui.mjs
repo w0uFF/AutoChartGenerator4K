@@ -1,6 +1,6 @@
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
-import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=905";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=906";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
@@ -11,7 +11,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=905";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=906";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 

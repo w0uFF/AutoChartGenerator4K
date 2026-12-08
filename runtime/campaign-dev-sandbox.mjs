@@ -1,6 +1,6 @@
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {bossChallenge} from "./campaign-route-871.mjs";
-import {applyRivalOffer,perkOffers,rivalOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=905";
+import {applyRivalOffer,perkOffers,rivalOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=906";
 import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=905";
 import {mountGroupBoard,groupParticipantLabel} from "../beta/group/integration/group-board.mjs?v=865";
 

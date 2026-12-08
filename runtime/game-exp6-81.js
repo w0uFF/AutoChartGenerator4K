@@ -4,7 +4,7 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=905";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=906";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=902";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
@@ -15,7 +15,7 @@ import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=905";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
 import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=905";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=906";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -35317,7 +35317,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
-    import("../beta/group/match/group-match.mjs?v=905"),
+    import("../beta/group/match/group-match.mjs?v=906"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35601,7 +35601,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=905"),
+    import("../beta/group/match/group-match.mjs?v=906"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -41942,7 +41942,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=905");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=906");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

@@ -32,6 +32,7 @@ const RIVAL_SCORE_LIMITS=Object.freeze({
   "head-start":Object.freeze({easy:14000,normal:18000,hard:22000,expert:26000}),
   "combo-chase":Object.freeze({easy:24000,normal:30000,hard:36000,expert:42000})
 });
+const RIVAL_COMBO_TARGETS=Object.freeze({easy:26,normal:76,hard:160,expert:385});
 function rivalScoreLimit(id,level){
   const values=Object.hasOwn(RIVAL_SCORE_LIMITS,id)?RIVAL_SCORE_LIMITS[id]:null;
   return values?(Object.hasOwn(values,level)?values[level]:values.normal):0;
@@ -40,8 +41,10 @@ export function rogueRivalScoreBonus(id,level,notes,maxCombo){
   const maximum=rivalScoreLimit(id,level);
   if(id==="head-start")return maximum;
   if(id!=="combo-chase"||!Number.isFinite(notes)||notes<=0||!Number.isFinite(maxCombo))return 0;
-  // A rival starts gaining bonus only after chaining a fifth of the chart.
-  const share=Math.max(0,Math.min(1,(maxCombo/notes-.2)/.8));
+  const target=Object.hasOwn(RIVAL_COMBO_TARGETS,level)?RIVAL_COMBO_TARGETS[level]:RIVAL_COMBO_TARGETS.normal;
+  const cap=Math.max(1,Math.min(target,Math.floor(notes*.5)));
+  const floor=Math.min(4,cap-1);
+  const share=Math.max(0,Math.min(1,(maxCombo-floor)/(cap-floor)));
   return Math.round(maximum*share);
 }
 
