@@ -222,9 +222,8 @@
  background:linear-gradient(100deg,#4c3324,#372821);
  color:#fff0dd;font-size:.85rem;line-height:1.45;
 }
-#campaignMedalDialog .campaign-medal-scope::before {
- content:"Tip · Earn medal points";color:#ffce96;font-size:.75rem;line-height:1.2;font-weight:800;
-}
+#campaignMedalDialog .campaign-medal-scope > strong {color:#ffce96;font-size:.78rem;line-height:1.2;font-weight:800;}
+#campaignMedalDialog .campaign-medal-scope p {margin:0;color:inherit;}
 
 /* Store controls and art behave like game UI; search text is still editable. */
 #campaignMedalDialog {
@@ -235,4 +234,3 @@
   -webkit-user-select:text;
   user-select:text;
 }
-#campaignMedalDialog img {-webkit-user-drag:none;}

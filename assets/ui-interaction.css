@@ -1,0 +1,46 @@
+/* Game surfaces are controls, not document text. Guides, fields and shared text stay copyable. */
+:where(#menu,#game,body>header,body>footer,dialog,#exportJobStatus,#partyNotices) {
+  -webkit-user-select:none;
+  user-select:none;
+}
+:where(#playerGuideView,#patchNotesView,#scoreView,#roomChatLog,.group-chat-log,.coop-room-chat-messages,.coop-chat-log,
+  input:not([type]),input:is([type=text],[type=search],[type=email],[type=password],[type=url],[type=tel],[type=number]),
+  textarea,[contenteditable=true],[contenteditable=plaintext-only],[data-allow-text-selection]) {
+  -webkit-user-select:text;
+  user-select:text;
+}
+:where(#menu,#game,body>header,dialog) :is(button,[role=button],[role=tab],[role=option],summary) {
+  -webkit-user-select:none;
+  user-select:none;
+}
+:where(#menu,#game,body>header,dialog) img:not([draggable=true]) {-webkit-user-drag:none;}
+/* Keyboard users get a compact inset focus indicator. Pointer interactions do not paint rings. */
+:is(button,a[href],summary,select,[role=button],[role=tab],[role=option],[role=menuitem],
+  input:is([type=checkbox],[type=radio],[type=range],[type=file])):focus-visible {
+  outline:2px solid var(--chrome-primary,#ebca9e) !important;
+  outline-offset:-3px !important;
+}
+:root[data-wb-input=pointer] :is(button,a[href],summary,select,[role=button],[role=tab],[role=option],[role=menuitem],
+  input:is([type=checkbox],[type=radio],[type=range],[type=file])):focus {
+  outline:none !important;
+}
+:root[data-wb-input=pointer] :is(li,section,div)[tabindex="-1"]:focus:not([role]) {outline:none !important;}
+/* Page heading focus is for screen reader announcements, not navigation to a control. */
+:is(h1,h2,h3,h4)[tabindex="-1"]:focus {outline:none !important;}
+:is(.pf-hero,.multiplayer-hero):has(:is(h1,h2)[tabindex="-1"]:focus) {outline:none !important;}
+:is(.group-dogs-toggle,.duo-dogs-toggle,.campaign-dog-card,.chart-mode-card,.replay-preset-palette label,.lobby-library-row):has(:focus-visible),
+.campaign-track-switch input:focus-visible + .campaign-switch-rail,
+.chart-mode-card input:focus-visible + .chart-mode-copy {
+  outline-offset:-3px !important;
+}
+:root[data-wb-input=pointer] :is(.group-dogs-toggle,.duo-dogs-toggle,.campaign-dog-card,.chart-mode-card,.replay-preset-palette label,.lobby-library-row):focus-within,
+:root[data-wb-input=pointer] .campaign-track-switch input:focus + .campaign-switch-rail,
+:root[data-wb-input=pointer] .chart-mode-card input:focus + .chart-mode-copy {outline:none !important;}
+:where(input:not([type]),input:is([type=text],[type=search],[type=email],[type=password],[type=url],[type=tel],[type=number]),textarea):focus-visible {
+  outline-offset:-2px !important;
+}
+@media (forced-colors:active) {
+  :is(button,a[href],summary,select,input,[role=button],[role=tab],[role=option],[role=menuitem]):focus-visible {
+    outline-color:Highlight !important;
+  }
+}

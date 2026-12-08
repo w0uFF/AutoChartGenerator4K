@@ -3879,7 +3879,6 @@ function listSkins() {
     throw e;
   })).then(items => [...items,...studioSkinEntries()]);
 }
-const REFRAMED_BACKGROUND_SKINS=new Set(["mastery-husky","mastery-collie","mastery-corgi","alley-beats"]);
 function loadSkin(id) {
   const shape=studioNote(id);
   if(shape) return loadSkin(STARTER_SIGNAL_3D_NOTES).then(skin=>({...skin,id,name:shape.name,extruded:shape}));
@@ -3892,7 +3891,7 @@ function loadSkin(id) {
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
-    url2.searchParams.set("build", REFRAMED_BACKGROUND_SKINS.has(id) ? "gallery-909" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
+    url2.searchParams.set("build", id === "mastery-husky" ? "gamine-2" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
     const atlas = await image(new URL(m.atlas, url2));
@@ -5344,8 +5343,12 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
    <div><small>Shop tier</small><strong data-medal-tier></strong></div>
    <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
-  <p class="campaign-medal-scope">Win duels, complete objectives, or reach a new rank from A to SSS in Free Play to earn Medal Points.</p>
-  <p class="campaign-medal-scope" data-shop-finish-help>Finish different tracks in any mode to unlock shop tiers. Higher difficulties also count toward lower tiers.</p>
+  <aside class="campaign-medal-scope" aria-labelledby="medalShopTips">
+   <strong id="medalShopTips">Tip · Medal Points &amp; shop tiers</strong>
+   <p><b>Campaign:</b> Win rival duels, beat the boss, and clear the run. Bonus objectives can pay even in defeat. Win with a qualifying perk or finish a High Stakes run for extra points.</p>
+   <p><b>Free Play:</b> Reach a new A, S, SS or SSS milestone on an official track with HP on.</p>
+   <p><b>Shop tiers:</b> Finish different tracks in any mode. Harder difficulties count toward easier tiers too.</p>
+  </aside>
   <button type="button" class="secondary" data-shop-create-profile hidden>Create profile to buy</button>
   <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Collections</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
   <dialog class="campaign-medal-confirm" aria-labelledby="campaignMedalConfirmTitle">
@@ -5519,9 +5522,9 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const pieceImage=reward=>{
       const id=reward.assetId??reward.id;
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
-      return "assets/skins/"+id+"/"+asset+(REFRAMED_BACKGROUND_SKINS.has(id)&&reward.role==="background"?"?v=gallery-909":"");
+      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":"");
     };
-    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(REFRAMED_BACKGROUND_SKINS.has(id)?"gallery-909":"900");
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="mastery-husky"?"gamine-2":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");

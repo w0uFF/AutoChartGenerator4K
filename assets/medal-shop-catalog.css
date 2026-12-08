@@ -43,7 +43,7 @@
   background:var(--chrome-well,#251c17);
 }
 .medal-catalog-card:hover,
-.medal-catalog-card:focus-within {border-color:var(--catalog-copper,#deaf88)}
+:root:not([data-wb-input=pointer]) .medal-catalog-card:has(:focus-visible) {border-color:var(--catalog-copper,#deaf88)}
 .medal-catalog-art {
   position:relative;
   display:grid;

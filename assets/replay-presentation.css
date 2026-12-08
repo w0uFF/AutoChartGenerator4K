@@ -57,7 +57,7 @@
  padding:8px;border:1px solid #59463b;border-radius:8px;cursor:pointer;background:#201916;
 }
 .replay-preset-palette label:has(input:checked) {border-color:#e4a77b;background:#2c211c;}
-.replay-preset-palette label:focus-within {outline:1px solid #f3c69d;outline-offset:1px;}
+:root:not([data-wb-input=pointer]) .replay-preset-palette label:has(:focus-visible) {outline:1px solid #f3c69d;outline-offset:1px;}
 .replay-preset-palette input,.replay-preset-panels input {accent-color:#e9ad84;}
 .replay-preset-palette small {display:block;margin-top:3px;color:#dfc7ba;}
 .replay-preset-swatch {width:27px;height:24px;border-radius:6px;border:1px solid #b68b73;background:#473529;}

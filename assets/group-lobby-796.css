@@ -113,7 +113,7 @@
 #multiplayerView .group-live .group-library-tools select {inline-size:100%;min-inline-size:0;min-block-size:2rem;padding:.24rem .35rem;font-size:.78rem;}
 #multiplayerView .group-live .group-song-rows {gap:.32rem;max-height:17rem;align-content:start;}
 :is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li {min-inline-size:0;gap:.4rem;padding:.34rem;background:#231b1c;border:1px solid #5b4339;border-radius:.45rem;}
-:is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li:focus-within {border-color:#b38261;}
+:root:not([data-wb-input=pointer]) :is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li:has(:focus-visible) {border-color:#b38261;}
 :is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li strong {font-size:.87rem;}
 :is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li small {display:block;color:#cbb6a5;font-size:.73rem;line-height:1.35;}
 :is(#multiplayerView .group-live .group-song-rows,.group-drag-ghost) li button {min-inline-size:1.9rem;min-block-size:2rem;}

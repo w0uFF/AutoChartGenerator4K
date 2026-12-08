@@ -3,7 +3,7 @@
   "id": "mastery-collie",
   "name": "Bloom • Alpine Bell",
   "atlas": "atlas.png",
-  "background": "playfield.webp?v=gallery-909",
+  "background": "playfield.webp",
   "colors": [
     "#ffda87",
     "#98e4cf",

@@ -3,7 +3,7 @@
   "id": "mastery-corgi",
   "name": "Torro • Folkwood",
   "atlas": "atlas.png",
-  "background": "playfield.webp?v=gallery-909",
+  "background": "playfield.webp",
   "colors": [
     "#ffd176",
     "#94e0b0",

@@ -3,7 +3,7 @@
   "id": "alley-beats",
   "name": "Alley Beats Rooftop",
   "atlas": "atlas.png",
-  "background": "playfield.webp?v=gallery-909",
+  "background": "playfield.webp",
   "colors": [
     "#ffc16f",
     "#79dfd4",
