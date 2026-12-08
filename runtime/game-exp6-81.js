@@ -25607,6 +25607,19 @@ function campaignNewProfileCard(id, disabled, onSelect) {
   button.innerHTML='<strong>New profile</strong><span aria-hidden="true">+</span><small>'+(disabled?"All slots in use":"Start fresh")+'</small>';
   return button;
 }
+function bindProfileDogDoubleClick(form,nickname,submit){
+  form.addEventListener("dblclick",event=>{
+    if(event.button!==0||!nickname.value.trim())return;
+    const radio=event.target.closest?.(".campaign-dog-card")?.querySelector('input[type="radio"][name="companion"]');
+    if(!radio||radio.disabled||radio.form!==form)return;
+    event.preventDefault();
+    if(!radio.checked){
+      radio.checked=true;
+      radio.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    if(!submit.disabled)form.requestSubmit(submit);
+  });
+}
 function campaignCreateProfileFields({name,submit,back,required=true,editing=false}) {
   const nicknameField=`<div class="campaign-profile-name-controls">
     <label for="${name}">Campaign nickname</label>
@@ -25837,6 +25850,7 @@ function mountCampaignProfilePage(container, { read, load, create, rename, choos
       };
       form.addEventListener("input", checkCreate);
       form.addEventListener("change", checkCreate);
+      bindProfileDogDoubleClick(form,input,submit);
       checkCreate();
     }
     el("backCampaignSaves").onclick = () => clearAction();
@@ -36001,7 +36015,7 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   refreshSelectMenus(select);
 }
 let roomProfileUpdate=null;
-function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, onDismiss, claim, taken, currentDog, snapshot } = {}) {
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, onDismiss, claim, taken, snapshot } = {}) {
   const valid = groupValid ?? (() => false);
   if (!valid() || tab !== (freePlay?"free":"multiplayer") ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
@@ -36084,12 +36098,11 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     $("roomProfileCreate").hidden=!open;
     modal.setAttribute("aria-labelledby",open?"roomNewProfileTitle":"roomChooseProfileTitle");
     heading.textContent=slot?"Choose a room companion":"New profile";
-    copy.textContent=slot?"Pick an available dog for this room. Your saved companion stays the same.":copyNew;
+    copy.textContent=slot?"Pick an available dog for "+playerName(slot.nickname)+". This won’t change their saved companion.":copyNew;
     nickname.closest(".campaign-profile-name-controls").hidden=Boolean(slot);
     nickname.value=slot?.nickname??defaultName;
     submit.textContent=slot?"Lock companion":"Create Profile";
-    const prior=slot&&(currentDog?.(slot)??stageDogId(campaignDogId(slot)));
-    for(const radio of radios)radio.checked=radio.value===prior;
+    for(const radio of radios)radio.checked=false;
     showError("");paintDogs(taken?.()??new Map());
     const focus=open?slot?radios.find(radio=>!radio.disabled)??$("roomProfileBack"):nickname:$("roomNewProfile");
     focus?.focus({preventScroll:true});
@@ -36129,9 +36142,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     item.append(campaignProfileCard(slot,slot.cleared.length+" / "+total+" stages cleared",slot.id===activeId,()=>{
       if(!valid())return;
       if(!claim){useProfile(selectCampaignSave(store,slot.id));return;}
-      const dog=currentDog?.(slot)??stageDogId(campaignDogId(slot));
-      if((taken?.()??new Map()).has(dog))showCreate(true,slot);
-      else void lock(slot,dog);
+      showCreate(true,slot);
     }).button);
     list.append(item);
   }
@@ -36142,6 +36153,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
   form.addEventListener("input",check);form.addEventListener("change",()=>{
     if(!pending)showError("");check();
   });
+  bindProfileDogDoubleClick(form,nickname,submit);
   $("roomProfileBack").onclick=()=>showCreate(false);
   form.onsubmit=event=>{
     event.preventDefault();
@@ -41898,7 +41910,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=903");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=904");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");

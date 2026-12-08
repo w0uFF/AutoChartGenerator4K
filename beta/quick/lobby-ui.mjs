@@ -713,7 +713,6 @@ export function mountGroupBeta(bridge){
   }
   const pickProfile=()=>bridge.chooseProfile?.({
     claim:submitRoomProfile,taken:takenDogs,
-    currentDog:profile=>selectedProfile?.id===profile.id&&roomDog?roomDog:null,
     groupValid:()=>lastView?.mode==="coop"&&lastView.phase==="lobby"&&
       isPlayerPlace(lastView.members.find(row=>row.seat===seat&&row.connected)?.place),
     roomNickname:lastView?.members.find(row=>row.seat===seat)?.name

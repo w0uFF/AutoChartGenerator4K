@@ -582,3 +582,19 @@ test("human shop browsing clears Ready, blocks launch and resets on seat moves",
   assert.equal(r.states[0].members[1].inShop,true);
   r.close();
 });
+
+test("at most one of two, three, or four simultaneous companion claims succeeds",()=>{
+  for(const count of [2,3,4]){
+    const r=room(ids.map(()=>memory()),Array.from({length:count},(_,index)=>index));
+    const contested="malinois";
+    for(const [seat,player] of [...r.clients].reverse())
+      player.setCampaignAccess([],contested,ids[seat],700+seat);
+    r.advance(250);
+    const claims=r.access.filter(row=>row.request>=700);
+    assert.equal(claims.filter(row=>row.status==="accepted").length,1);
+    assert.equal(claims.filter(row=>row.status==="dog-taken").length,count-1);
+    for(const view of r.states.filter(Boolean))
+      assert.equal(view.members.filter(row=>row.dogId===contested).length,1);
+    r.close();
+  }
+});
