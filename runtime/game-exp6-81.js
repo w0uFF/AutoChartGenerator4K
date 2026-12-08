@@ -35568,13 +35568,29 @@ function renderCampaignChapters() {
   const slot=activeCampaignSave(store), options=tab==="campaign"&&!campaignClassic&&slot?proceduralCampaignCourses():[];
   routePicker.hidden=!options.length;
   const routeButtons=routePicker.querySelector(".campaign-chapter-list");
+  const savedRoutes=options.length?rogueRunState(slot).buckets:{};
   const focusRoute=routeButtons.contains(document.activeElement)?document.activeElement.dataset.chapter:null;
   routeButtons.replaceChildren(...options.map(course=>{
     const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("span");
     button.type="button";button.className="secondary";button.dataset.chapter=course.id;
     button.setAttribute("aria-pressed",String(activeChapter===course.id));
     name.textContent=routeTitle(routeLength(course.id));copy.textContent=(routeLength(course.id)==="all"?(course.tracks.length-1)+" tracks + ":"+ ")+"Boss Finale";
-    button.append(name,copy);button.onclick=()=>chooseCampaignChapter(course.id);return button;
+    button.append(name,copy);
+    const bucket=savedRoutes[rogueKey(course.id,diff)], run=bucket?.run;
+    if(run&&!run.expedition?.lost&&run.tracks.at(-1)===BOSS_TRACK&&run.tracks.every(id=>course.tracks.includes(id))){
+      const total=run.tracks.length-1, cleared=rogueActiveIndex(bucket,run.tracks);
+      if(total>0&&cleared<=total){
+        const badge=document.createElement("span");
+        badge.className="campaign-route-progress";
+        badge.textContent=cleared+"/"+total;
+        const status=cleared===total?"Boss Finale ready":(total-cleared)+" "+(total-cleared===1?"track":"tracks")+" until the boss";
+        badge.title=cleared+" of "+total+" tracks cleared · "+status;
+        button.setAttribute("aria-label",name.textContent+" + Boss Finale. "+badge.title);
+        button.toggleAttribute("data-route-boss-ready",cleared===total);
+        button.append(badge);
+      }
+    }
+    button.onclick=()=>chooseCampaignChapter(course.id);return button;
   }));
   if(options.length&&publishedChapters(tracks).some(c=>c.id===CLASSIC_CHAPTER)){
     const collections=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("span");

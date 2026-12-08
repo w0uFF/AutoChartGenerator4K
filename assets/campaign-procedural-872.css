@@ -5,6 +5,19 @@
 .rogue-route-picker .campaign-chapter-list button {
   min-height:3.3rem; padding:.45rem .62rem;
 }
+.rogue-route-picker .campaign-chapter-list button:has(.campaign-route-progress) {
+  grid-template-columns:minmax(0,1fr) max-content;column-gap:.38rem;
+}
+.rogue-route-picker button > :is(strong,span:not(.campaign-route-progress)) {grid-column:1;}
+.rogue-route-picker .campaign-route-progress {
+  grid-column:2;grid-row:1 / span 2;align-self:end;
+  padding:.15rem .34rem;border:1px solid #d5ab776e;border-radius:.32rem;
+  background:#b7855121;color:#ffddad;font-size:.73rem;font-weight:780;line-height:1.2;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.rogue-route-picker button[data-route-boss-ready] .campaign-route-progress {
+  background:#cfa46138;border-color:#e0bb84a6;color:#ffebc5;
+}
 .campaign-run-hint {margin:.44rem 0 0;color:var(--chrome-muted,#d3bbab);font-size:.77rem;line-height:1.4;}
 .coop-rival-hud .coop-pack-portraits {display:flex;flex-wrap:wrap;justify-content:center;gap:.22rem .34rem;}
 .coop-rival-hud .coop-pack-portraits li {padding:0 .2rem;}

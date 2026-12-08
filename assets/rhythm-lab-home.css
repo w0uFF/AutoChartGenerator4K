@@ -48,7 +48,11 @@
  mask-image:linear-gradient(90deg,transparent 0%,transparent 7%,#0007 24%,#000d 42%,#000 62%);
  transform-origin:right center;
 }
-#landingView .pf-utility-grid #patchNotesLink {grid-column:1/-1;}
+#landingView .pf-utility-grid #landingCalibration {grid-area:1/1;}
+#landingView .pf-utility-grid #landingOptions {grid-area:1/2;}
+#landingView .pf-utility-grid #landingHistory {grid-area:2/1;}
+#landingView .pf-utility-grid #landingGuide {grid-area:2/2;}
+#landingView .pf-utility-grid #patchNotesLink {grid-area:3/1/4/-1;}
 :root #landingView .pf-utility-grid #patchNotesLink::before {
  inset-inline-start:25%;
  background:var(--menu-art) 72% center/cover no-repeat;
