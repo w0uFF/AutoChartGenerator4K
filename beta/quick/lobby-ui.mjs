@@ -1,3 +1,4 @@
+import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=872";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
@@ -218,6 +219,15 @@ export function mountGroupBeta(bridge){
     }
   }
   let transport=null, coordinator=null, roster=[], seat=null, codeValue="", freshCodes=null, renewingInvite=false, opening=false, epoch=0, syncTimer=null, lastView=null, localPick="", localRevision=null, latestProgress=new Map(), latestResults=null, rosterPaint="", openPlayer=null;
+  let roomTabStorage,roomTabChannel,releaseRoomTab=null;
+  try { roomTabStorage=window.localStorage; } catch {}
+  try { roomTabChannel=new BroadcastChannel("wuffbeat:active-room:v1"); } catch {}
+  const roomTabGuard=createRoomTabGuard({locks:navigator.locks,storage:roomTabStorage,channel:roomTabChannel,
+    focusRoom(){
+      window.focus();
+      if(lastView&&bridge.canEnter())bridge.showMultiplayer?.();
+    }
+  });
   const emit=(msg)=>status.textContent=msg;
   let resultsNext=null, startedTrack=null;
   let transfer=null, activeKey=null, pendingDownload=null, offered=new Set(), packing=false, restoring=null, selectedProfile=null, shownMode=null;
@@ -1333,11 +1343,21 @@ export function mountGroupBeta(bridge){
       emit("Checking the game version…");
       multiplayer.setAttribute("data-group-room-active","");
     }
+    const reservation=await roomTabGuard.claim();
+    if(token!==epoch){reservation?.();return;}
+    if(!reservation){
+      roomTabGuard.requestFocus();
+      const message="You already have a multiplayer room open in another WuffBeat tab. Return to that tab to keep playing, or leave that room before opening another.";
+      await disconnect(message,false,kind==="join",kind==="create");
+      return;
+    }
+    releaseRoomTab=reservation;
     const upToDate=await checkLobbyEntry(kind);
     checkingEntry=false;
     if(token!==epoch)return;
     create.disabled=false;
     if(!upToDate){
+      releaseRoomTab=null;reservation();
       if(kind==="join")emit("Loading the latest WuffBeat build. If this screen stays open, refresh to retry this invite.");
       return;
     }
@@ -1509,7 +1529,8 @@ export function mountGroupBeta(bridge){
   function timersOff(){clearTimeout(syncTimer);syncTimer=null;}
   async function disconnect(message="",pageExit=false,keepInvite=false,failedCreate=false){
     if(!message&&!pageExit)coordinator?.leaveRoom();
-    ++epoch;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
+    ++epoch;checkingEntry=false;finishDecision(false);timersOff();clearTimeout(versionTimer);versionTimer=null;
+    const releaseTab=releaseRoomTab;releaseRoomTab=null;
     confirmNickname?.(null);confirmNickname=null;nicknameAccepted=false;autoStartRevision=null;priorSongPermission=null;priorCoHost=null;
     const old=transport;
     transport=null;
@@ -1541,7 +1562,11 @@ export function mountGroupBeta(bridge){
         if(message)(failedCreate?create:inviteInput)?.focus({preventScroll:true});
       }
     }
-    try{await old?.close();}catch{}
+    try {
+      const closing=old?.close();
+      if(pageExit)releaseTab?.();
+      await closing;
+    }catch{}finally{releaseTab?.();}
   }
   create.onclick=()=>void connect("create");
   el("groupLobbyCancel").onclick=()=>void disconnect();
