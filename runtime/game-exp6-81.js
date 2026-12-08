@@ -33032,6 +33032,7 @@ function paintActiveCampaignDog() {
   const button = $("campaignCompanion"), slot = tab === "campaign" ? activeCampaignSave(store) : null;
   button.hidden = !slot;
   if (slot) paintCampaignDogChip(button, slot);
+  soloCampaignCompanions.setRows(slot&&blindCampaignRoute()?[{id:slot.id,dogId:campaignDogId(slot)}]:[]);
 }
 function paintFreePlayDog() {
   const button = $("freePlayCompanion");
@@ -34642,7 +34643,6 @@ function renderBlindCampaignSetup(open){
   const host=$("difficulties"), rival=$("campaignRivalPreview");
   blindSetup.hidden=!open;campaignRivalMount.hidden=!open;
   if(!open){
-    soloCampaignCompanions.setRows([]);
     if(host.parentNode===$("campaignBlindDifficultyMount"))campaignDifficultyHome.after(host);
     if(rival.parentNode===$("campaignBlindRivalMount"))campaignRivalHome.after(rival);
     return;
@@ -34650,7 +34650,6 @@ function renderBlindCampaignSetup(open){
   if(host.parentNode!==$("campaignBlindDifficultyMount"))$("campaignBlindDifficultyMount").append(host);
   if(rival.parentNode!==$("campaignBlindRivalMount"))$("campaignBlindRivalMount").append(rival);
   const slot=activeCampaignSave(store), songs=rogueChapterTracks(activeChapter,slot,diff);
-  soloCampaignCompanions.setRows(slot?[{id:slot.id,dogId:campaignDogId(slot)}]:[]);
   const course=proceduralCampaignCourses().find(row=>row.id===activeChapter);
   const index=roguePrefix(slot,activeChapter,diff), done=songs.length>0&&index===songs.length;
   const length=routeLength(activeChapter), total=length==="all"?(course?.tracks.length??0):Number(length)+1;
