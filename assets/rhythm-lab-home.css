@@ -11,11 +11,11 @@
  --tile-fade:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%,transparent);
  --tile-filter:saturate(.32) brightness(.82) contrast(.93);
 }
-:root #landingView #landingCalibration { --menu-art:url(arcade/utility-927/timing.webp); }
-:root #landingView #landingOptions { --menu-art:url(arcade/utility-927/options.webp); }
-:root #landingView #landingHistory { --menu-art:url(arcade/utility-927/history.webp); }
-:root #landingView #landingMedalShop { --menu-art:url(arcade/utility-927/medals.webp); }
-:root #landingView #landingGuide { --menu-art:url(arcade/utility-927/guide.webp); }
+:root #landingView #landingCalibration { --menu-art:url(arcade/utility-930/timing.webp); }
+:root #landingView #landingOptions { --menu-art:url(arcade/utility-930/options.webp); }
+:root #landingView #landingHistory { --menu-art:url(arcade/utility-930/history.webp); }
+:root #landingView #landingMedalShop { --menu-art:url(arcade/utility-930/medals.webp); }
+:root #landingView #landingGuide { --menu-art:url(arcade/utility-930/guide.webp); }
 :root #landingView .pf-destination:is(:hover,:focus-visible):not(:disabled) {
  background:var(--tile-ink);
  transform:none;
@@ -33,22 +33,24 @@
  display:grid;grid-template-columns:minmax(0,1fr);row-gap:0;
 }
 :root #landingView .pf-utility-grid .pf-destination {
- display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:center;
  min-height:64px;padding:10px 14px;
 }
 :root:not([data-menu-theme=vivid]) #landingView .pf-utility-grid .pf-destination {
- --tile-filter:saturate(.64) brightness(.74);
+ --tile-filter:saturate(.7) brightness(.87);
 }
 :root #landingView .pf-utility-grid button.pf-destination::before {
- inset-inline-start:auto;inline-size:clamp(148px,37%,418px);
- background:var(--menu-art) 71% center/cover no-repeat;
- mask-image:linear-gradient(90deg,transparent 0%,#0007 33%,#000d 66%,#000 100%);
+ inset-inline-start:25%;
+ background:var(--menu-art) 72% center/cover no-repeat;
+ mask-image:linear-gradient(90deg,transparent 0%,#0007 16%,#000d 38%,#000 60%);
  transform-origin:right center;
 }
 #landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
 @media (max-width:570px) {
  :root #landingView .pf-utility-grid .pf-destination {min-height:54px;padding:8px 11px;}
- :root #landingView .pf-utility-grid button.pf-destination::before {inline-size:clamp(132px,43%,218px);mask-image:linear-gradient(90deg,transparent,#0006 38%,#000c 73%);}
+ :root #landingView .pf-utility-grid button.pf-destination::before {
+  background-image:linear-gradient(90deg,#241a1766,#241a178f 33%,#241a170f 82%),var(--menu-art);
+ }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
  :root #landingView button.pf-destination:hover:not(:disabled)::before { transform:scale(1.055); }
