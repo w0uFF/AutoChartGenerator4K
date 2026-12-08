@@ -20,6 +20,7 @@
   {
     "id": "dog-force",
     "title": "Dog Force - Through the Leash and the Garden",
+    "displayTitle": "Dog Force - Through the fire and the flames",
     "color": "#e29282",
     "audio": "assets/audio/dog-force.mp3",
     "chart": "assets/charts/dog-force.json",
