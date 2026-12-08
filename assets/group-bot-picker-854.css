@@ -43,7 +43,7 @@
   line-height:inherit;cursor:pointer;transform:none;
 }
 #multiplayerView .group-live #groupBetaRoster button.group-bot-level:is(:hover,[aria-expanded=true]) {
-  background:#eac29e1a;border-color:#deb693;
+  background:#b4edc51a;border-color:#8fbea0;
 }
 #multiplayerView .group-bot-picker.group-bot-difficulty-picker {
   width:min(11.5rem,calc(100vw - 16px));padding:.4rem;

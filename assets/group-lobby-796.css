@@ -13,7 +13,7 @@
 #multiplayerView .group-live [data-player-ready] {
   flex:none;padding:.2rem .43rem;border:1px solid #8a6652;border-radius:6px;color:#edc39d;font-weight:700;
 }
-#multiplayerView .group-live [data-player-ready][data-state="ready"] {color:#b4edc5;border-color:#629573;}
+#multiplayerView .group-live [data-player-ready]:is([data-state="ready"],[data-state="bot"]) {color:#b4edc5;border-color:#629573;}
 #multiplayerView .group-live .lobby-selected-map > :not([hidden]) { margin-block-end:.72rem; }
 #multiplayerView[data-group-room-active] > .group-live:not([hidden]) {display:grid!important;}
 #multiplayerView > .group-live[hidden] {display:none!important;}
