@@ -329,3 +329,27 @@
 #campaignMedalDialog .campaign-shop-gear-card > .campaign-shop-gear-action[data-affordable]:enabled {
   background:#ffce42;border-color:#ffdc73;color:#241800;
 }
+
+#campaignMedalDialog button.reward-preview-zoom {
+ display:block;position:relative;width:100%;min-width:0;padding:0;
+ background:transparent;border:0;border-radius:8px;box-shadow:none;cursor:zoom-in;
+}
+#campaignMedalDialog button.reward-preview-zoom:focus-visible {
+ outline:2px solid #ffdcad;outline-offset:2px;
+}
+#campaignMedalDialog .medal-piece-lightbox[open] {
+ position:fixed;inset:0;display:grid;place-items:center;
+ box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;
+ margin:0;padding:clamp(.65rem,3vw,2rem);border:0;background:transparent;
+}
+#campaignMedalDialog .medal-piece-lightbox::backdrop {background:#140e0c73;backdrop-filter:none;}
+#campaignMedalDialog .medal-piece-lightbox > img {
+ display:block;inline-size:min(100%,44rem);block-size:auto;max-block-size:calc(100dvh - 5.5rem);
+ object-fit:contain;filter:drop-shadow(0 10px 24px #100905b0);border-radius:.5rem;
+}
+#campaignMedalDialog .medal-piece-lightbox .medal-piece-lightbox-close {
+ position:absolute;inset:clamp(.65rem,2vw,1.3rem) clamp(.65rem,2vw,1.3rem) auto auto;
+ display:grid;place-items:center;min-inline-size:44px;min-block-size:44px;padding:0;
+ border:1px solid #a47755;background:#2c221e;color:#ffe4c9;font-size:1.55rem;line-height:1;
+}
+#campaignMedalDialog .medal-piece-lightbox[data-full-art] > img {inline-size:min(100%,68rem);}

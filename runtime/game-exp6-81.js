@@ -5419,6 +5419,10 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     <div><dt>After purchase</dt><dd data-purchase-after></dd></div>
    </dl><div><button type="button" class="secondary" data-medal-cancel autofocus>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
   </dialog>
+  <dialog class="medal-piece-lightbox" aria-label="Cosmetic preview">
+   <button type="button" class="medal-piece-lightbox-close" aria-label="Close preview" autofocus>×</button>
+   <img alt="">
+  </dialog>
   <p class="campaign-medal-status-live" role="status" tabindex="-1" hidden></p>
   <div data-medal-mastery-host hidden></div>
   <div data-medal-set-preview hidden></div>
@@ -5429,6 +5433,37 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   doc.body.append(dialog);
   const find = (selector) => dialog.querySelector(selector);
   const close = find(".medal-close"), list2 = find(".campaign-reward-groups"), confirm = find(".campaign-medal-confirm");
+  const pieceLightbox=find(".medal-piece-lightbox"), largePiece=pieceLightbox.querySelector("img"),
+    closeLargePiece=pieceLightbox.querySelector("button");
+  let piecePreviewOrigin=null;
+  function showPiecePreview(image,label,opener,fullImage){
+    if(!dialog.open||confirm.open||pieceLightbox.open||!image.naturalWidth)return;
+    const fallback=image.currentSrc||image.src;
+    pieceLightbox.toggleAttribute("data-full-art",Boolean(fullImage));
+    largePiece.onerror=fullImage?()=>{
+      largePiece.onerror=null;
+      pieceLightbox.removeAttribute("data-full-art");
+      largePiece.src=fallback;
+    }:null;
+    largePiece.src=fullImage||fallback;
+    largePiece.alt=label;
+    piecePreviewOrigin=opener;
+    pieceLightbox.showModal();
+    closeLargePiece.focus({preventScroll:true});
+  }
+  closeLargePiece.onclick=()=>pieceLightbox.close();
+  pieceLightbox.addEventListener("click",event=>{
+    if(event.target===pieceLightbox)pieceLightbox.close();
+  });
+  pieceLightbox.addEventListener("keydown",event=>event.stopPropagation());
+  pieceLightbox.addEventListener("cancel",event=>event.stopPropagation());
+  pieceLightbox.addEventListener("close",()=>{
+    if(piecePreviewOrigin?.isConnected&&dialog.open)piecePreviewOrigin.focus({preventScroll:true});
+    piecePreviewOrigin=null;
+    largePiece.onerror=null;
+    largePiece.removeAttribute("src");
+    largePiece.alt="";
+  });
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
   const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),masteryTab=find("[data-shop-mastery]"),gear=find("#campaignShopGear");
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]"), filterHost=find("[data-medal-filter-host]");
@@ -5643,7 +5678,19 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       action.setAttribute("aria-label", `Buy ${reward.set?reward.set+" ":""}${reward.name} for ${cost} medal points`);
       action.onclick=()=>requestPurchase([reward],action);
       info.append(heading, kind, summary, ...owned || !cost ? [] : [action]);
-      item.append(preview2, info, badge);
+      const zoom=doc.createElement("button"), label=reward.name+" preview";
+      zoom.className="reward-preview-zoom";zoom.type="button";
+      zoom.setAttribute("aria-label","Enlarge "+label);
+      zoom.setAttribute("aria-haspopup","dialog");
+      zoom.title="Double-click to enlarge";
+      zoom.append(preview2);
+      const fullImage=reward.set&&reward.role==="background"?preview2.src.replace(/reward-background\.webp.*$/,"playfield.webp"):null;
+      const enlarge=()=>showPiecePreview(preview2,label,zoom,fullImage);
+      zoom.addEventListener("dblclick",enlarge);
+      zoom.addEventListener("click",event=>{
+        if(event.detail===0||event.pointerType==="touch")enlarge();
+      });
+      item.append(zoom, info, badge);
       return item;
     };
     const groupsForShop=[...groupsBySet].flatMap(([name,rewards])=>{
@@ -5899,6 +5946,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     openShopOptions();
   });
   dialog.addEventListener("close", () => {
+    if(pieceLightbox.open)pieceLightbox.close();
     shopQuickMenu?.close();
     undockMusic?.();undockMusic=null;
     closeDetails();
