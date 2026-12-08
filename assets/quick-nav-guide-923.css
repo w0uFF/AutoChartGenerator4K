@@ -45,11 +45,11 @@
 
 body>header #nav #navMore{display:flex;justify-content:center;align-items:center;gap:3px}
 #navMore .nav-more-wordmark{white-space:nowrap;line-height:1;font-style:italic;font-weight:900;text-transform:uppercase;color:#f8d7a4}
-.more-lockup{display:inline-flex;align-items:center;gap:2px;filter:saturate(.57) brightness(1.06)}
+.more-lockup{display:inline-flex;align-items:center;gap:0;filter:saturate(.57) brightness(1.06)}
 body>header #nav #navMore .more-lockup img{opacity:1;transform:none}
 body>header #nav #navMore .more-lockup{opacity:.86}
 body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-lockup{opacity:1}
-.nav-more-chevron{width:clamp(7px,.74vw,10px);height:auto;flex:none;fill:#fbd48d}
+.nav-more-chevron{width:clamp(9px,.96vw,13px);height:auto;flex:none;margin-inline-start:-.8px;fill:#fbd48d}
 .more-arrow-open,[aria-expanded=true] .more-arrow-closed{display:none}
 [aria-expanded=true] .more-arrow-open{display:inline}
 #navMore[aria-expanded=true]{background:#d0935a23;color:#fff4e0}
@@ -75,25 +75,67 @@ body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-l
  .more-lockup{filter:none}
 }
 
-#campaignMedalDialog .medal-quick-nav{
- grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
- gap:0 clamp(4px,1vw,12px);min-inline-size:0;padding-block-start:.24rem;border-top:1px solid #ac795038;
+#campaignMedalDialog .medal-game-navigation{
+ flex:none;display:flex;align-items:center;justify-content:center;gap:0 clamp(8px,2vw,27px);
+ min-height:64px;padding:4px max(10px,calc((100vw - 1404px)/2));
+ background:var(--chrome-well,#241c19);border-bottom:1px solid var(--chrome-line,#695141);
 }
+#campaignMedalDialog .medal-game-navigation .brand{
+ display:flex;align-items:center;gap:8px;flex:none;color:inherit;text-decoration:none;
+}
+#campaignMedalDialog .medal-game-navigation .brand-mark{width:34px;height:34px}
+#campaignMedalDialog .medal-game-navigation .brand-wordmark:not([hidden]){
+ display:block;width:auto;height:clamp(25px,2.25vw,32px);max-width:122px;object-fit:contain;object-position:left center;
+}
+#campaignMedalDialog .medal-game-navigation .brand:has(.brand-wordmark:not([hidden])) .brand-fallback{display:none}
+#campaignMedalDialog .medal-quick-nav{
+ display:flex;justify-content:center;align-items:center;gap:0 clamp(4px,.75vw,12px);min-inline-size:0;height:auto;
+}
+#campaignMedalDialog .medal-quick-nav .quick-nav-row{display:contents}
 #campaignMedalDialog .medal-quick-nav .nav-tile{
- display:flex;justify-content:center;align-items:center;gap:3px;flex:none;min-width:36px;min-height:38px;
- padding:0 clamp(2px,.55vw,7px);margin:0;border:1px solid transparent;border-radius:6px;color:#ffe1b3;background:transparent;
+ display:flex;justify-content:center;align-items:center;gap:3px;position:relative;flex:none;min-width:36px;min-height:44px;
+ padding:0 clamp(2px,.4vw,6px);margin:0;border:1px solid transparent;border-radius:6px;color:#ffe1b3;background:transparent;
  box-shadow:none;font-size:.73rem;font-weight:840;line-height:1;
+}
+#campaignMedalDialog .medal-game-navigation .medal-shop-music{flex:none}
+#campaignMedalDialog .medal-game-navigation #quickPreviewHost button.preview-title{white-space:nowrap}
+@media (min-width:1081px){
+ #campaignMedalDialog .medal-game-navigation #quickPreviewHost .banner-preview-actions button{height:29px;min-height:0}
 }
 #campaignMedalDialog .medal-quick-nav .nav-tile[hidden]{display:none}
 #campaignMedalDialog .medal-quick-nav .nav-tile:is(:hover,[aria-expanded=true]){background:#d0935a23}
-#campaignMedalDialog .medal-quick-nav .nav-tile:focus-visible{outline:2px solid #f9cd95;outline-offset:1px}
+#campaignMedalDialog .medal-game-navigation :is(.brand,.nav-tile):focus-visible{outline:2px solid #f9cd95;outline-offset:1px}
+#campaignMedalDialog .medal-quick-nav .nav-tile[aria-current=page]::after{
+ content:"";position:absolute;inset:auto 23% 4px;height:2px;border-radius:100%;background:var(--chrome-primary,#deaf88);pointer-events:none;
+}
 #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){display:block;width:auto;height:clamp(11px,1.3vw,17px)}
 #campaignMedalDialog .medal-quick-nav .nav-tile:has(img:not([hidden])) .nav-label{display:none}
-@media (max-width:560px){
- #campaignMedalDialog .medal-quick-nav{grid-row:3;padding-block-start:.15rem}
- #campaignMedalDialog .medal-quick-nav .nav-tile{min-height:34px}
+#campaignMedalDialog[data-storefront] .campaign-medal-head:has(.medal-shop-back:first-child){
+ grid-template-columns:auto minmax(0,1fr);align-items:center;
+}
+#campaignMedalDialog[data-storefront] .campaign-medal-head>.medal-shop-back+div{grid-column:2;grid-row:1}
+@media (1081px <= width < 1400px){
+ #campaignMedalDialog .medal-game-navigation{padding-inline:clamp(10px,1.3vw,20px);column-gap:clamp(8px,1.3vw,20px)}
+ #campaignMedalDialog .medal-quick-nav{column-gap:clamp(4px,.75vw,10px)}
+ #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){height:clamp(11px,calc(11.25px + (100vw - 1081px)*.015),16px)}
+}
+@media (max-width:1080px){
+ #campaignMedalDialog .medal-game-navigation{flex-wrap:wrap;gap:2px 10px;padding:4px 8px}
+ #campaignMedalDialog .medal-game-navigation .medal-shop-music{order:1}
+ #campaignMedalDialog .medal-quick-nav{order:2;flex:0 0 100%;flex-wrap:wrap;gap:1px 5px}
+ #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){height:clamp(12px,1.65vw,16px)}
+}
+@media (max-width:620px){
+ #campaignMedalDialog .medal-quick-nav .quick-nav-row{display:flex;justify-content:center;flex-wrap:wrap;width:100%;gap:3px}
+ #campaignMedalDialog .medal-quick-nav .nav-tile{min-height:36px;padding:0 2px}
+ #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){height:clamp(10px,2.85vw,13px)}
+ #campaignMedalDialog .medal-game-navigation .brand-mark{width:24px;height:24px}
+ #campaignMedalDialog .medal-game-navigation .brand-wordmark:not([hidden]){max-width:92px;height:26px}
+ #campaignMedalDialog[data-storefront] .campaign-medal-head{gap:.4rem;padding-block:.48rem}
 }
 @media (forced-colors:active){
+ #campaignMedalDialog .medal-game-navigation .brand-wordmark:not([hidden]),
  #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){display:none}
+ #campaignMedalDialog .medal-game-navigation .brand:has(.brand-wordmark:not([hidden])) .brand-fallback,
  #campaignMedalDialog .medal-quick-nav .nav-tile:has(img:not([hidden])) .nav-label{display:inline}
 }

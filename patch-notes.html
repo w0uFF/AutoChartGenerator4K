@@ -8,9 +8,12 @@
   <title>Patch Notes | WuffBeat Rhythm Lab</title>
   <link rel="icon" href="assets/wuffbeat/dog-mark-664.png" type="image/png">
   <link rel="stylesheet" href="assets/patch-notes-669r2.css">
+  <link rel="stylesheet" href="assets/patch-notes-pagination.css?v=943">
   <script>
     if (!new URLSearchParams(location.search).has('plain')) {
       const game = new URL('./?view=patch-notes', location.href);
+      const page = new URLSearchParams(location.search).get("patchPage");
+      if (/^\d+$/.test(page ?? "")) game.searchParams.set("patchPage",page);
       if (/^#v[0-9]+(?:-[0-9]+)+$/.test(location.hash)) game.hash = location.hash;
       location.replace(game);
     }
@@ -46,7 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
-      <a href="#v9-40">9.37–9.42 Beta</a>
+      <a href="#v9-40">9.37–9.43 Beta</a>
       <a href="#v9-36">9.36 Beta</a>
       <a href="#v9-35">9.35 Beta</a>
       <a href="#v9-34">9.34 Beta</a>
@@ -121,7 +124,8 @@
       <span id="v9-39" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-41" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-42" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
-      <div class="patch-meta"><span class="patch-version">9.37–9.42 Beta</span><time datetime="2026-12-08">8 December 2026</time></div>
+      <span id="v9-43" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
+      <div class="patch-meta"><span class="patch-version">9.37–9.43 Beta</span><time datetime="2026-12-08">8 December 2026</time></div>
       <h2 id="patch-9-40-title">Collection playfields, shop navigation, and small-screen play</h2>
       <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
         <li><span class="patch-tag patch-tag-added">Added</span><span>Four collection playfields and quick navigation in the Medal Shop.</span></li>
@@ -134,9 +138,10 @@
         <h3>A panel that follows the stage</h3><p>The angled frame and dog-tag badge fit the Perspective highway without tilting the scores. Compact layouts keep their lighter stats display, and 2D placement is unchanged.</p>
         <h3>Matching shop previews</h3><p>The Perspective collection previews use the new panel. The 2D previews are unchanged.</p>
         <h3>Mastery on collection pages</h3><p>The companion picker and progress overview appear above each Mastery collection and scroll with the page.</p>
-        <h3>More in the header</h3><p>Open Guide, Medal Shop, Calibration or Patch Notes from More. Medal Shop has its own main-menu card next to Campaign. An illustrated Patch Notes tile takes its former spot between History and Guide, replacing the footer link.</p>
+        <h3>More in the header</h3><p>Open Guide, Medal Shop, Calibration or Patch Notes from More. Medal Shop has its own main-menu card next to Campaign. An illustrated Patch Notes tile takes its former spot between History and Guide, replacing the footer link. The five utility banners share a common framing, so their artwork lines up.</p>
         <h3>Choose a track, then play without scrolling back</h3><p>The dock follows the selected song and shows the difficulties it has. The list still scrolls past the dock, so the final songs and track options remain reachable. Wide desktop layouts are unchanged.</p>
-        <h3>Compact More menu</h3><p>Guide, Medal Shop, Calibration and Patch Notes open from small text buttons. More matches the other header wordmarks. The same quick navigation stays visible at the top of Medal Shop while you browse.</p>
+        <h3>Compact More menu</h3><p>Guide, Medal Shop, Calibration and Patch Notes open from small text buttons. More matches the other header wordmarks. The full WuffBeat header stays above the Medal Shop as you browse. Back returns to the catalog or to the previous page. Escape opens Options without leaving the shop.</p>
+        <h3>Browse older patch notes</h3><p>The recap and latest releases open first. Use the page controls for older releases. Every note and its version link are still available.</p>
       </div></details>
     </article>
 
@@ -1366,5 +1371,9 @@
       <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a>
     </footer>
   </main>
+  <script type="module">
+    import { mountPatchNotesPagination } from "./runtime/patch-notes-pagination.mjs?v=943";
+    mountPatchNotesPagination(document.querySelector(".patch-shell"))?.sync({scroll:true});
+  </script>
 </body>
 </html>

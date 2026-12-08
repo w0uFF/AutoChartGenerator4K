@@ -1,4 +1,5 @@
 import {mountQuickMore} from "./quick-more.mjs?v=938";
+import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=943";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
@@ -5386,11 +5387,13 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   dialog.setAttribute("data-storefront","");
   dialog.setAttribute("aria-labelledby", "campaignMedalTitle");
   dialog.innerHTML = `
- <header class="campaign-medal-head">
-  <button type="button" class="medal-close medal-shop-back" aria-label="Exit shop" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true" data-shop-nav-icon>×</span><span data-shop-nav-label>Exit shop</span><kbd aria-hidden="true">Esc</kbd></button>
-  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
-  <div class="medal-shop-music" data-shop-music></div>
+ <header class="medal-game-navigation">
   <nav class="medal-quick-nav" aria-label="Quick navigation"></nav>
+  <div class="medal-shop-music" data-shop-music></div>
+ </header>
+ <header class="campaign-medal-head">
+  <button type="button" class="medal-close medal-shop-back" aria-label="Back" autofocus><span aria-hidden="true">←</span><span>Back</span></button>
+  <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
  </header>
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
@@ -5432,9 +5435,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   let shopReturn=null, shopExitDestination="", shopCloseCallback=null, undockMusic=null;
   const browseState={skins:{},mastery:{}};
   const syncSections=()=>{
-    find("[data-shop-nav-icon]").textContent=detail?"←":"×";
-    find("[data-shop-nav-label]").textContent=detail?"Back":"Exit shop";
-    close.setAttribute("aria-label",detail?"Back to catalog":shopExitDestination?"Exit shop · "+shopExitDestination:"Exit shop");
+    close.setAttribute("aria-label",detail?"Back to catalog":shopExitDestination||"Back");
     list2.hidden=shopMode==="gear"||Boolean(detail);
     masteryHost.hidden=shopMode!=="mastery";
     gear.hidden=shopMode!=="gear";
@@ -5804,7 +5805,11 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     dialog.dataset.shopReturn=shopExitDestination;
     showSection(section);
     if (!dialog.open) dialog.showModal();
-    for(const [source,item] of mirroredLinks)item.hidden=source.hidden;
+    for(const [source,item] of mirroredLinks){
+      item.hidden=source.hidden;
+      if(source.getAttribute("aria-current")==="page")item.setAttribute("aria-current","page");
+      else item.removeAttribute("aria-current");
+    }
     undockMusic?.();
     undockMusic=showMusic(find("[data-shop-music]"));
     content.scrollTop = 0;
@@ -5819,18 +5824,39 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     afterShopNavigation=action;
     dialog.close();
   };
+  const openShopOptions=()=>{
+    if(submitting)return;
+    if(confirm.open){cancelPurchase();return;}
+    if(dialog.open)openSettings();
+  };
+  function mirrorArt(root){
+    for(const image of root.querySelectorAll("img[hidden]")){
+      const update=()=>{image.hidden=!image.naturalWidth;};
+      image.addEventListener("load",update);image.addEventListener("error",update);
+      if(image.complete)update();
+    }
+  }
+  const sourceBrand=doc.getElementById("home");
+  if(sourceBrand){
+    const brand=sourceBrand.cloneNode(true);
+    brand.removeAttribute("id");
+    brand.onclick=event=>{event.preventDefault();navigateFromShop(()=>sourceBrand.click());};
+    mirrorArt(brand);
+    shopNav.before(brand);
+  }
   if(sourceNav&&sourceMore){
     const morePanel=sourceMore.cloneNode(true);
     morePanel.id="shopMorePanel";morePanel.hidden=true;dialog.append(morePanel);
+    const rows=new Map();
     for(const source of sourceNav.querySelectorAll(".nav-tile")){
+      const parent=source.closest(".quick-nav-row");
+      if(!rows.has(parent)){
+        const row=doc.createElement("div");row.className="quick-nav-row";
+        rows.set(parent,row);shopNav.append(row);
+      }
       const item=source.cloneNode(true);
       item.removeAttribute("id");item.removeAttribute("aria-current");item.removeAttribute("data-ui-hover");
-      const image=item.querySelector("img");
-      if(image){
-        const update=()=>{image.hidden=!image.naturalWidth;};
-        image.addEventListener("load",update);image.addEventListener("error",update);
-        if(image.complete)update();
-      }
+      mirrorArt(item);
       if(source.id==="navMore"){
         item.classList.add("shop-more-trigger");
         item.setAttribute("aria-controls",morePanel.id);
@@ -5838,9 +5864,10 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
           link.dataset.quickMore,()=>link.dataset.quickMore==="shop"?showSection("skins"):navigateFromShop(()=>link.click())
         ]));
         shopQuickMenu=mountQuickMore({button:item,panel:morePanel,actions,canOpen:()=>dialog.open&&!confirm.open&&!submitting});
-      }else item.addEventListener("click",()=>navigateFromShop(()=>source.click()));
+      }else if(source.id==="settings")item.addEventListener("click",openShopOptions);
+      else item.addEventListener("click",()=>navigateFromShop(()=>source.click()));
       mirroredLinks.push([source,item]);
-      shopNav.append(item);
+      rows.get(parent).append(item);
     }
   }
   trigger.onclick = () => openShop();
@@ -5854,11 +5881,11 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     event.stopPropagation();
     if(event.key!=="Escape"){handleMenuMusicKey(event);return;}
     event.preventDefault();
-    if(!event.repeat)shopBack();
+    if(!event.repeat)openShopOptions();
   });
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
-    shopBack();
+    openShopOptions();
   });
   dialog.addEventListener("close", () => {
     shopQuickMenu?.close();
@@ -36620,8 +36647,7 @@ function openPatchNotes({ focus = true } = {}) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
-    const version = location.hash.match(/^#(v[0-9]+(?:-[0-9]+)+)$/)?.[1];
-    if (version) document.getElementById(version)?.scrollIntoView();
+    mountPatchNotesPagination(content)?.sync({scroll:true});
   });
 }
 const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
@@ -36678,6 +36704,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   if (pageChanged && tab === "patch-notes") {
     const url2 = new URL(location.href);
     if (url2.searchParams.get("view") === "patch-notes") url2.searchParams.delete("view");
+    url2.searchParams.delete("patchPage");
     if (/^#v[0-9]+(?:-[0-9]+)+$/.test(url2.hash)) url2.hash = "";
     if (url2.href !== location.href) history.replaceState(history.state, "", url2);
   }
