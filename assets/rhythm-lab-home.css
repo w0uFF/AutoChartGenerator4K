@@ -11,12 +11,11 @@
  --tile-fade:linear-gradient(0deg,#211a17fa 1%,#211a17b8 33%,#211a1733 84%,transparent);
  --tile-filter:saturate(.32) brightness(.82) contrast(.93);
 }
-:root #landingView #landingCalibration {
- --menu-art:url(wuffbeat/calibration.webp);
-}
-:root #landingView #landingOptions {
- --menu-art:url(arcade/tools.webp);
-}
+:root #landingView #landingCalibration { --menu-art:url(arcade/utility-927/timing.webp); }
+:root #landingView #landingOptions { --menu-art:url(arcade/utility-927/options.webp); }
+:root #landingView #landingHistory { --menu-art:url(arcade/utility-927/history.webp); }
+:root #landingView #landingMedalShop { --menu-art:url(arcade/utility-927/medals.webp); }
+:root #landingView #landingGuide { --menu-art:url(arcade/utility-927/guide.webp); }
 :root #landingView .pf-destination:is(:hover,:focus-visible):not(:disabled) {
  background:var(--tile-ink);
  transform:none;
@@ -36,20 +35,20 @@
 :root #landingView .pf-utility-grid .pf-destination {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
  min-height:64px;padding:10px 14px;
- --tile-fade:linear-gradient(90deg,#251727 0%,#2517279c 35%,#25172730);
 }
 :root:not([data-menu-theme=vivid]) #landingView .pf-utility-grid .pf-destination {
- --tile-fade:linear-gradient(90deg,var(--tile-ink) 0%,#2c221e8c 38%,#2c221e42);
+ --tile-filter:saturate(.64) brightness(.74);
 }
 :root #landingView .pf-utility-grid button.pf-destination::before {
- --utility-art-width:clamp(168px,30%,360px);
- background:var(--tile-fade) right center/var(--utility-art-width) 100% no-repeat,
-  var(--menu-art) right 56%/var(--utility-art-width) auto no-repeat;
+ inset-inline-start:auto;inline-size:clamp(148px,37%,418px);
+ background:var(--menu-art) 71% center/cover no-repeat;
+ mask-image:linear-gradient(90deg,transparent 0%,#0007 33%,#000d 66%,#000 100%);
  transform-origin:right center;
 }
 #landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
 @media (max-width:570px) {
  :root #landingView .pf-utility-grid .pf-destination {min-height:54px;padding:8px 11px;}
+ :root #landingView .pf-utility-grid button.pf-destination::before {inline-size:clamp(132px,43%,218px);mask-image:linear-gradient(90deg,transparent,#0006 38%,#000c 73%);}
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
  :root #landingView button.pf-destination:hover:not(:disabled)::before { transform:scale(1.055); }
@@ -73,9 +72,6 @@
  filter:saturate(.45);
 }
 .play-mode-choice .mode-art { grid-area:auto;align-self:stretch; }
-:root #landingView #landingCalibration::before {
- background-size:100% 100%,auto 110%;
-}
 #modal:has(#playModesTitle) {
  width:min(585px,calc(100% - 24px));
  height:min(232px,calc(100dvh - 24px));
