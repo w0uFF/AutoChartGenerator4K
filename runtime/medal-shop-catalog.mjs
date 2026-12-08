@@ -1,9 +1,11 @@
 let catalogCount = 0;
 const modes = [["flat","Classic 2D"],["perspective","Perspective 3D"]];
-const roles = [[null,"All"],["notes","Notes"],["highway","Highways"],["background","Backgrounds"],["hud","Judgments & combo"]];
+const roles = [[null,"Collections"],["notes","Notes"],["highway","Highways"],["background","Backgrounds"],["hud","Judgments & combo"]];
+const pieceNames = {notes:"Notes",highway:"Highway",background:"Background",hud:"Judgments & combo"};
+const pointsFormat = new Intl.NumberFormat("en");
 
 
-export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, initialMode, initialRole, initialQuery} = {}) {
+export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onChange, initialMode, initialRole, initialQuery} = {}) {
   const d = host.ownerDocument;
   const suffix = ++catalogCount;
   const node = (tag, cls, copy) => {
@@ -14,6 +16,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
   };
   const root = node("div", "medal-shop-catalog");
   const controls = new Map();
+  const buyControls = new Map();
   let mode = modes.some(([id]) => id === initialMode) ? initialMode : "flat";
   let role = roles.some(([id]) => id === initialRole) ? initialRole : null;
   let query = typeof initialQuery === "string" ? initialQuery : "";
@@ -75,6 +78,12 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
     results.append(group);
     for (const product of items) {
       const row = node("li", "medal-catalog-card");
+      const piece = role ? product.pieces?.[role] : null;
+      const bundle = !role && product.kind !== "single" ? product.bundle : null;
+      const offer = piece ?? bundle;
+      const buyRole = bundle ? "all" : role;
+      if (piece) row.setAttribute("data-catalog-piece", role);
+      if (bundle) row.setAttribute("data-catalog-bundle", "true");
       const art = node("div", "medal-catalog-art");
       art.setAttribute("aria-hidden", "true");
       const fallback = d.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -87,7 +96,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
       fallback.append(path);
       art.append(fallback);
       const modeArt = mode === "perspective" ? product.perspectiveArtUrl : product.flatArtUrl;
-      const roleArt = role ? product.pieceArt?.[role] : null;
+      const roleArt = role ? piece?.artUrl ?? product.pieceArt?.[role] : null;
       const imageUrl = (typeof roleArt === "string" ? roleArt : roleArt?.[mode]) || modeArt || product.artUrl;
       if (imageUrl) {
         const image = node("img", "medal-catalog-image");
@@ -101,27 +110,61 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
       }
 
       const body = node("div", "medal-catalog-body");
-      const titleEl = node("h4", "medal-catalog-name", product.name);
+      const pieceName = piece?.name || pieceNames[role];
+      const title = piece ? (product.kind === "single" ? product.name : product.name + " · " + pieceName) : product.name;
+      const titleEl = node("h4", "medal-catalog-name", title);
       const badges = node("div", "medal-catalog-badges");
       if (product.tier) badges.append(node("span", "medal-catalog-tier", product.tier));
-      if (product.status) badges.append(node("span", "medal-catalog-status", product.status));
-      if (Number.isInteger(product.total) && product.total > 0 && Number.isInteger(product.owned)) {
+      if (offer) {
+        const state = offer.owned === true ? "owned" : offer.eligible !== true ? "locked" :
+          offer.affordable !== true ? "short" : "ready";
+        row.setAttribute("data-piece-state", state);
+        const statusText = state === "owned" ? bundle ? "Set complete" : "Owned" :
+          state === "locked" ? offer.status || "Locked" :
+          state === "short" ? "Not enough Medal Points" : offer.status || "Available";
+        badges.append(node("span", "medal-catalog-piece-status", statusText));
+      } else if (product.status) badges.append(node("span", "medal-catalog-status", product.status));
+      if (!piece && Number.isInteger(product.total) && product.total > 0 && Number.isInteger(product.owned)) {
         const owned = Math.min(product.total, Math.max(0, product.owned));
         badges.append(node("span", "medal-catalog-owned", owned + "/" + product.total + " owned"));
       }
       if (product.genre) body.append(node("p", "medal-catalog-genre", product.genre));
       body.append(titleEl);
-      if (product.description) body.append(node("p", "medal-catalog-copy", product.description));
+      if (!piece && product.description) body.append(node("p", "medal-catalog-copy", product.description));
       if (badges.childElementCount) body.append(badges);
-      const actionLabel = kind === "single" ? "View item" : "View collection";
-      const action = node("button", "medal-catalog-action");
+      const actionLabel = piece ? "Inspect" : product.kind === "single" ? "View item" : "View collection";
+      const action = node("button", "medal-catalog-action" + (offer ? " medal-catalog-action-inspect" : ""));
       action.type = "button";
-      action.setAttribute("aria-label", actionLabel + ": " + product.name);
+      action.setAttribute("aria-label", actionLabel + ": " + title);
       const arrow = node("span", "medal-catalog-arrow", "→");
       arrow.setAttribute("aria-hidden", "true");
       action.append(node("span", "", actionLabel), arrow);
       action.addEventListener("click", () => onOpen?.(product.id, action, {mode,role}));
-      body.append(action);
+      if (offer) {
+        const actions = node("div", "medal-catalog-piece-actions");
+        if (offer.owned !== true && Number.isSafeInteger(offer.price) && offer.price >= 0) {
+          const priceLabel = pointsFormat.format(offer.price) + " Medal Points";
+          const button = node("button", "medal-catalog-action medal-catalog-action-buy");
+          button.type = "button";
+          button.disabled = typeof onBuy !== "function" || offer.eligible !== true || offer.affordable !== true;
+          button.setAttribute("aria-label", (bundle ? "Buy set " : "Buy ") + title + " for " + priceLabel);
+          button.append(node("span", "", bundle ? "Buy set" : "Buy"), node("strong", "", priceLabel));
+          const requestPurchase = () => {
+            if (!button.disabled) onBuy(product.id, button, {mode,role:buyRole});
+          };
+          button.addEventListener("click", event => {
+            if ((event?.detail ?? 0) <= 1) requestPurchase();
+          });
+          row.addEventListener("dblclick", event => {
+            if (event.target?.closest?.(".medal-catalog-piece-actions")) return;
+            requestPurchase();
+          });
+          buyControls.set(product.id, button);
+          actions.append(button);
+        }
+        actions.append(action);
+        body.append(actions);
+      } else body.append(action);
       controls.set(product.id, action);
       row.append(art, body);
       grid.append(row);
@@ -137,7 +180,8 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
   const normalize = value => String(value ?? "").normalize("NFD").replace(/\p{Mark}+/gu,"").toLowerCase();
   const searchIndex = new Map(valid.map(product => [product.id,normalize([
     product.name, product.genre, product.description, product.tier, product.status,
-    ...(product.roles ?? []).map(id => roles.find(([key]) => key === id)?.[1])
+    ...(product.roles ?? []).map(id => roles.find(([key]) => key === id)?.[1]),
+    ...Object.values(product.pieces ?? {}).map(piece => piece?.name)
   ].join(" "))]));
   function render(notify=false) {
     for (const [id,button] of modeChoice.buttons) button.setAttribute("aria-pressed", String(mode === id));
@@ -147,12 +191,18 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
       (!role || product.roles?.includes(role)) &&
       tokens.every(token => searchIndex.get(product.id).includes(token)));
     controls.clear();
+    buyControls.clear();
     results.replaceChildren();
     count.textContent = visible.length + (visible.length === 1 ? " result" : " results");
-    appendGroup(visible.filter(product => product.kind !== "single"), "Skin collections",
-      "Explore themed looks for your playfield.", "collection");
-    appendGroup(visible.filter(product => product.kind === "single"), "Individual cosmetics",
-      "Pick out a single piece for your own mix.", "single");
+    if (role && visible.some(product => product.pieces?.[role])) {
+      appendGroup(visible, roles.find(([id]) => id === role)[1],
+        "Buy a piece on its own or inspect it first.", "piece");
+    } else {
+      appendGroup(visible.filter(product => product.kind !== "single"), "Skin collections",
+        "Explore themed looks for your playfield.", "collection");
+      appendGroup(visible.filter(product => product.kind === "single"), "Individual cosmetics",
+        "Pick out a single piece for your own mix.", "single");
+    }
     if (!visible.length) {
       const empty = node("div", "medal-catalog-empty");
       empty.append(node("strong", "", valid.length ? "No matching cosmetics" : "No cosmetics to show"));
@@ -174,7 +224,11 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onChange, in
   render();
   host.append(root);
   return {
-    focus(id) { (controls.get(id) ?? controls.values().next().value ?? modeChoice.buttons.get(mode))?.focus({preventScroll:true}); },
+    focus(id, {action = "inspect"} = {}) {
+      const buyButton = action === "buy" ? buyControls.get(id) : null;
+      ((buyButton && !buyButton.disabled ? buyButton : controls.get(id)) ??
+        controls.values().next().value ?? modeChoice.buttons.get(mode))?.focus({preventScroll:true});
+    },
     destroy() { root.remove(); }
   };
 }

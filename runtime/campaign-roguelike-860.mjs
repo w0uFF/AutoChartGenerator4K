@@ -1,4 +1,4 @@
-import {campaignObjectiveGoals,earnedCampaignObjectives} from "./campaign-economy.mjs?v=908";
+import {campaignObjectiveGoals,earnedCampaignObjectives} from "./campaign-economy.mjs?v=909";
 
 export const ROGUE_LEVELS=["easy","normal","hard","expert"];
 const NUMBER_LIMIT=1e6;

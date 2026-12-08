@@ -1,4 +1,4 @@
-import {HIGH_STAKES_BONUS_PERCENT} from "../../runtime/campaign-economy.mjs?v=908";
+import {HIGH_STAKES_BONUS_PERCENT} from "../../runtime/campaign-economy.mjs?v=909";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=907";

@@ -1,7 +1,12 @@
+#landingMedalShop { --menu-art: url(skins/vinyl-gold/reward-preview.webp); --tile-accent: #d3aa7f; }
 #landingGuide { --menu-art: url(arcade/guide-694.webp); --tile-accent: #d3aa7f; }
-#landingView .pf-utility-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#landingView .pf-utility-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1000px) {
+  #landingView .pf-utility-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
 @media (max-width: 760px) {
   #landingView .pf-utility-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #landingView .pf-utility-grid .pf-destination:last-child { grid-column:1 / -1; }
 }
 .player-guide {
   display: grid; gap: clamp(16px, 2.4vw, 28px); padding: clamp(12px, 2vw, 24px) 0;

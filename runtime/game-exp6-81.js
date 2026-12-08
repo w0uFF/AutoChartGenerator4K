@@ -2,17 +2,17 @@ import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./m
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=900";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=909";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=907";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
-import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=908";
+import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=909";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=907";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
-import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=908";
+import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
 import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
 import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
@@ -1992,10 +1992,35 @@ function campaignSlotEconomy(slot){
   }
   return slot.medalEconomy;
 }
+const ANONYMOUS_SHOP_CLEARS_KEY="wuffbeat-shop-clears-unassigned-v1";
+let unassignedShopRecipient=null;
+function unassignedShopEconomy(){
+  let shopClears={};
+  try{shopClears=JSON.parse(localStorage.getItem(ANONYMOUS_SHOP_CLEARS_KEY)??"{}");}catch{}
+  return readCampaignEconomy({earned:0,spent:0,tier:null,goals:[],runs:{},shopClears});
+}
+function creditMedalShopFinish(g){
+  if(g.replay||g.videoFormat||g.studioReturn||g.editorPreview||g.offlineRender||
+    g.group?.spectating||isCampaignDevGroup(g.group)||!(g.group||g.online||["free","campaign"].includes(g.mode)))return;
+  const slot=g.shopProgressSave;
+  if(slot&&!(store.campaignSaves?.slots??[]).includes(slot))return;
+  const wallet=slot?campaignSlotEconomy(slot):unassignedShopEconomy();
+  if(!recordCampaignShopClear(wallet,g.track.sourceId??g.track.id,g.diff))return;
+  if(slot)save();
+  else try{localStorage.setItem(ANONYMOUS_SHOP_CLEARS_KEY,JSON.stringify(wallet.shopClears));}catch{}
+}
+function applyUnassignedShopClears(slot){
+  const pending=unassignedShopEconomy();
+  if(pending.shopClears){
+    const wallet=campaignSlotEconomy(slot);
+    for(const [id,level] of Object.entries(pending.shopClears))recordCampaignShopClear(wallet,id,level);
+    unassignedShopRecipient=slot;
+  }
+}
 function medalWallet(store2) {
-  const slot=activeCampaignSave(store2), row=campaignSlotEconomy(slot);
+  const slot=activeCampaignSave(store2), row=slot?campaignSlotEconomy(slot):unassignedShopEconomy();
   const purchased=[...new Set([...readLegacyMedalPurchases(store2),...(store2.campaignRewards?.shopPurchased??[])])];
-  return {earned:row.earned,spent:row.spent,balance:row.earned-row.spent,tier:row.tier,purchased,
+  return {earned:row.earned,spent:row.spent,balance:row.earned-row.spent,tier:row.tier,shopClears:row.shopClears,purchased,
     medals:row.goals.length,readable:Boolean(slot)};
 }
 function campaignEconomyQuote(slot,kind,level,length,ownedRunId){
@@ -2052,7 +2077,7 @@ function campaignEconomyAward(slot,outcome){
   return award;
 }
 function shopRewardReady(reward,wallet,slot,tier){
-  return reward?.masteryDog?companionMasteryAllows(slot?.companionMastery,reward.masteryDog,reward.role):campaignTierAllows(wallet,tier);
+  return reward?.masteryDog?companionMasteryAllows(slot?.companionMastery,reward.masteryDog,reward.role):campaignShopProgress(wallet,tier).unlocked;
 }
 function creditCompanionMastery(slot,g,stats,mode="campaign"){
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot)||!g?.track?.official||!stats||
@@ -2085,31 +2110,39 @@ function freePlayMasteryResult(g,rank){
   return [progress.earned?name+": +"+progress.earned+" mastery":"New Free Play rank for "+name,
     "+"+progress.medalPoints+" Medal Points",progress.opened.length?"New cosmetic available to buy":null].filter(Boolean).join(" · ");
 }
-async function spendCampaignMedals(id,{store:store2,readStore}={}){
-  if(!Object.hasOwn(CAMPAIGN_COSMETICS,id))return {ok:false,reason:"unknown"};
-  const [cost,tier]=CAMPAIGN_COSMETICS[id], slot=activeCampaignSave(store2);
+async function spendCampaignMedals(request,{store:store2,readStore}={}){
+  const ids=[...new Set(request?.ids??[])];
+  if(!ids.length||ids.some(id=>!Object.hasOwn(CAMPAIGN_COSMETICS,id)))return {ok:false,reason:"unknown"};
+  const slot=activeCampaignSave(store2);
   if(!slot)return {ok:false,reason:"unavailable"};
   const buy=()=>{
+    if(activeCampaignSave(store2)!==slot||slot.id!==request.profileId||slot.createdAt!==request.createdAt)return {ok:false,reason:"unavailable"};
     const persisted=readStore?.();
     const current=campaignSlotEconomy(slot);
     const persistedSlot=persisted?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
     const wallet=readCampaignEconomy(persistedSlot?.medalEconomy??current);
     const old=store2.campaignRewards;
     const unlocked=[...new Set([...(old?.unlocked??[]),...(persisted?.campaignRewards?.unlocked??[])])];
-    if(unlocked.includes(id)||readLegacyMedalPurchases(store2).includes(id))return {ok:false,reason:"owned"};
-    const reward=rewardsById.get(id);
-    if(!shopRewardReady(reward,wallet,persistedSlot??slot,tier))return {ok:false,reason:reward?.masteryDog?"mastery":"tier"};
+    const purchased=[...new Set([...(old?.shopPurchased??[]),...(persisted?.campaignRewards?.shopPurchased??[])])];
+    const legacy=readLegacyMedalPurchases(store2);
+    if(ids.some(id=>unlocked.includes(id)||purchased.includes(id)||legacy.includes(id)))return {ok:false,reason:"owned"};
+    let cost=0;
+    for(const id of ids){
+      const [price,tier]=CAMPAIGN_COSMETICS[id], reward=rewardsById.get(id);
+      if(!reward||!shopRewardReady(reward,wallet,persistedSlot??slot,tier))return {ok:false,reason:reward?.masteryDog?"mastery":"tier"};
+      cost+=price;
+    }
+    if(cost!==request.cost)return {ok:false,reason:"price"};
     if(wallet.earned-wallet.spent<cost)return {ok:false,reason:"balance"};
     wallet.spent+=cost;
     slot.medalEconomy=wallet;
-    store2.campaignRewards={...old,unlocked:[...unlocked,id],
-      shopPurchased:[...new Set([...(old?.shopPurchased??[]),...(persisted?.campaignRewards?.shopPurchased??[]),id])]};
+    store2.campaignRewards={...old,unlocked:[...unlocked,...ids],shopPurchased:[...purchased,...ids]};
     if(!save()){
       slot.medalEconomy=current;
       store2.campaignRewards=old;
       return {ok:false,reason:"unavailable"};
     }
-    return {ok:true};
+    return {ok:true,count:ids.length};
   };
   try {return await (navigator.locks?.request? navigator.locks.request(campaignPointsLock,buy):buy());}
   catch { return {ok:false,reason:"unavailable"}; }
@@ -3846,6 +3879,7 @@ function listSkins() {
     throw e;
   })).then(items => [...items,...studioSkinEntries()]);
 }
+const REFRAMED_BACKGROUND_SKINS=new Set(["mastery-husky","mastery-collie","mastery-corgi","alley-beats"]);
 function loadSkin(id) {
   const shape=studioNote(id);
   if(shape) return loadSkin(STARTER_SIGNAL_3D_NOTES).then(skin=>({...skin,id,name:shape.name,extruded:shape}));
@@ -3858,7 +3892,7 @@ function loadSkin(id) {
     const item = (await listSkins()).find((s2) => s2.id === id);
     if (!item || item.native) throw Error("Unknown skin: " + id);
     const url2 = new URL(item.manifest, base);
-    url2.searchParams.set("build", id === "mastery-husky" ? "gamine-2" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
+    url2.searchParams.set("build", REFRAMED_BACKGROUND_SKINS.has(id) ? "gallery-909" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
     const atlas = await image(new URL(m.atlas, url2));
@@ -5307,14 +5341,16 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
    <div><small>Medal Points</small><strong data-medal-balance></strong></div>
-   <div><small>Highest clear</small><strong data-medal-tier></strong></div>
+   <div><small>Shop tier</small><strong data-medal-tier></strong></div>
    <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
   <p class="campaign-medal-scope">Win duels, complete objectives, or reach a new rank from A to SSS in Free Play to earn Medal Points.</p>
+  <p class="campaign-medal-scope" data-shop-finish-help>Finish different tracks in any mode to unlock shop tiers. Higher difficulties also count toward lower tiers.</p>
+  <button type="button" class="secondary" data-shop-create-profile hidden>Create profile to buy</button>
   <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">Collections</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
-  <section class="campaign-medal-confirm" hidden aria-labelledby="campaignMedalConfirmTitle">
-   <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" data-medal-cancel>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
-  </section>
+  <dialog class="campaign-medal-confirm" aria-labelledby="campaignMedalConfirmTitle">
+   <h3 id="campaignMedalConfirmTitle">Confirm purchase</h3><p></p><div><button type="button" class="secondary" data-medal-cancel autofocus>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
+  </dialog>
   <p class="campaign-medal-status-live" role="status" hidden></p>
   <div data-medal-mastery-host hidden></div>
   <div data-medal-set-preview hidden></div>
@@ -5328,7 +5364,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
   const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),masteryTab=find("[data-shop-mastery]"),gear=find("#campaignShopGear");
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
-  let pending=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
+  let pending=null,purchaseOrigin=null,purchaseRow=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
   let shopReturn=null, shopCloseCallback=null;
   const browseState={skins:{},mastery:{}};
@@ -5371,7 +5407,16 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   function render() {
     const wallet = medalWallet(store2);
     find("[data-medal-earned]").textContent=wallet.medals;
-    find("[data-medal-tier]").textContent=wallet.tier?title(wallet.tier):"—";
+    const shopTier=[...ROGUE_LEVELS].reverse().find(level=>campaignShopProgress(wallet,level).unlocked);
+    find("[data-medal-tier]").textContent=shopTier?title(shopTier):"—";
+    const createProfile=find("[data-shop-create-profile]");
+    createProfile.hidden=wallet.readable;
+    createProfile.onclick=()=>{
+      if(activeCampaignSave(store2))return;
+      const back=shopReturn??trigger, caption=close.getAttribute("aria-label"), section=shopMode;
+      dialog.close();
+      openRoomCampaignProfile({groupValid:()=>!game&&!busy,shopEntry:tab,onPicked:()=>openShop({section,returnTo:back,backLabel:caption})});
+    };
     find("[data-medal-balance]").textContent=wallet.readable?wallet.balance.toLocaleString():"—";
     const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
     const length=route==="all"?Math.max(4,tracks.filter(track=>track.official).length):route?Number(route)+1:6;
@@ -5438,20 +5483,50 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       if (!groupsBySet.has(title2)) groupsBySet.set(title2, []);
       groupsBySet.get(title2).push(reward);
     }
+    const rewardDetails=reward=>{
+      const owned=wallet.purchased.includes(reward.id)||campaignSkinSelectable(store2,reward.assetId??reward.id,reward.role);
+      const [price,tier]=CAMPAIGN_COSMETICS[reward.id]??[null,null];
+      const ready=shopRewardReady(reward,wallet,slot,tier);
+      const mastery=reward.masteryDog?companionMasteryStatus(slot?.companionMastery,reward.masteryDog):null;
+      const goal=mastery?.tiers.find(t=>t.role===reward.role), progress=campaignShopProgress(wallet,tier);
+      const requirement=goal?"Mastery "+mastery.points+" / "+goal.points+" · Complete objectives with "+(STAGE_DOGS.find(([id])=>id===reward.masteryDog)?.[1]??"this companion")+".":
+        progress?Math.min(progress.completed,progress.required)+"/"+progress.required+" different tracks finished on "+title(tier)+(tier==="expert"?"":" or higher")+".":"";
+      return {owned,price,tier,ready,requirement,eligible:Boolean(ready&&wallet.readable),affordable:wallet.balance>=price};
+    };
+    function quotePieces(rewards){
+      const pieces=rewards.map(reward=>({reward,...rewardDetails(reward)})).filter(piece=>!piece.owned);
+      const price=pieces.reduce((sum,piece)=>sum+(piece.price??0),0);
+      const blocked=pieces.find(piece=>!piece.eligible||!piece.price);
+      return {pieces,price,owned:!pieces.length,eligible:Boolean(!blocked&&pieces.length),
+        affordable:wallet.balance>=price,status:!pieces.length?"Complete":!wallet.readable?"Choose a profile":
+        blocked?.requirement||(blocked?"Locked":wallet.balance<price?"Not enough points":pieces.length+" remaining")};
+    }
+    const requestPurchase=(rewards,opener,rowId=null,collectionName=null)=>{
+      const quote=quotePieces(rewards);
+      if(submitting||pending||quote.owned||!quote.price||!quote.eligible||!quote.affordable)return;
+      pending={ids:quote.pieces.map(piece=>piece.reward.id),cost:quote.price,profileId:slot.id,createdAt:slot.createdAt};
+      purchaseOrigin=opener;purchaseRow=rowId;
+      message2();
+      const reward=quote.pieces[0].reward;
+      const label=collectionName?collectionName+" · "+pending.ids.length+(pending.ids.length===1?" remaining piece":" remaining pieces"):
+        (reward.set?reward.set+" · ":"")+reward.name;
+      confirm.querySelector("p").textContent=`${label} costs ${quote.price} Medal Points. You’ll have ${(wallet.balance-quote.price).toLocaleString()} left.`;
+      buy.textContent="Spend "+quote.price+" points";
+      buy.disabled=false;
+      confirm.showModal();
+      cancel.focus({preventScroll:true});
+    };
     const pieceImage=reward=>{
       const id=reward.assetId??reward.id;
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
-      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":"");
+      return "assets/skins/"+id+"/"+asset+(REFRAMED_BACKGROUND_SKINS.has(id)&&reward.role==="background"?"?v=gallery-909":"");
     };
-    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="mastery-husky"?"gamine-2":"900");
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(REFRAMED_BACKGROUND_SKINS.has(id)?"gallery-909":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
-      const purchased=wallet.purchased.includes(reward.id), owned=campaignSkinSelectable(store2,reward.assetId??reward.id,reward.role);
-      const [cost,tier]=CAMPAIGN_COSMETICS[reward.id]??[null,null], tierReady=shopRewardReady(reward,wallet,slot,tier);
-      const mastery=reward.masteryDog?companionMasteryStatus(slot?.companionMastery,reward.masteryDog):null;
-      const goal=mastery?.tiers.find(t=>t.role===reward.role);
-      const requirement=goal?"Mastery "+mastery.points+" / "+goal.points+" · Complete objectives with "+(STAGE_DOGS.find(([id])=>id===reward.masteryDog)?.[1]??"this companion")+".":tier?"Finish a run in "+title(tier)+(tier==="expert"?"":" or higher")+" (boss included).":"";
+      const purchased=wallet.purchased.includes(reward.id);
+      const {price:cost,tier,owned,ready:tierReady,requirement}=rewardDetails(reward);
       item.dataset.reward = reward.id;
       item.dataset.rewardRole=reward.role;
       item.dataset.unlocked = String(owned);
@@ -5476,17 +5551,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       action.disabled=!wallet.readable||!tierReady||wallet.balance<cost||submitting;
       action.textContent=!tierReady?"Locked · "+cost+" points":wallet.balance<cost?"Costs "+cost+" points":"Buy · "+cost+" points";
       action.setAttribute("aria-label", `Buy ${reward.set?reward.set+" ":""}${reward.name} for ${cost} medal points`);
-      action.onclick = () => {
-        if (submitting) return;
-        pending = reward.id;
-        message2();
-        confirm.hidden = false;
-        confirm.querySelector("p").textContent = `Spend ${cost} points to unlock ${reward.set?reward.set+" · ":""}${reward.name}? Your earned medals are not spent.`;
-        buy.textContent = `Spend ${cost} points`;
-        buy.disabled = false;
-        confirm.scrollIntoView({ block: "nearest" });
-        cancel.focus({ preventScroll: true });
-      };
+      action.onclick=()=>requestPurchase([reward],action);
       info.append(heading, kind, summary, ...owned || !cost ? [] : [action]);
       item.append(preview2, info, badge);
       return item;
@@ -5516,7 +5581,14 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
           kind:single?"single":"collection",genre:set?.genre,tier:set?.tier?title(set.tier):undefined,status,
           total:products.length,artUrl:baseArt,description:set?.description,
           modes:[mode],roles:[...new Set(products.map(r=>r.role))],
-          pieceArt:Object.fromEntries(products.map(r=>[r.role,pieceImage(r)]))
+          pieceArt:Object.fromEntries(products.map(r=>[r.role,pieceImage(r)])),
+          bundle:quotePieces(rewards),allRewards:rewards,
+          pieces:Object.fromEntries(products.map(r=>{
+            const info=rewardDetails(r);
+            return [r.role,{name:single?r.name:name+" · "+r.name,artUrl:pieceImage(r),price:info.price,
+              owned:info.owned,eligible:info.eligible,affordable:info.affordable,
+              status:info.owned?"Owned":!wallet.readable?"Choose a profile":info.ready?(info.affordable?"Available":"Not enough points"):info.requirement||"Locked"}];
+          }))
         });
       }
     }
@@ -5566,6 +5638,15 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const search=browseState[shopMode]??{};
     catalog=mountMedalShopCatalog(list2,{products:collectionRows,initialMode:search.mode,initialRole:search.role,initialQuery:search.query,
       onChange:view=>{browseState[shopMode]=view;},
+      onBuy:(id,opener,view)=>{
+        const row=collectionRows.find(x=>x.id===id);
+        if(!row)return;
+        if(view.role==="all")requestPurchase(row.allRewards,opener,id,row.single?null:row.name);
+        else {
+          const reward=row.products.find(x=>x.role===view.role);
+          if(reward)requestPurchase([reward],opener,id);
+        }
+      },
       onOpen:(id,_opener,view)=>{
         if(submitting)return;
         if(pending)cancelPurchase();
@@ -5582,14 +5663,19 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     syncSections();
   }
   function cancelPurchase() {
-    const id = pending;
-    pending = null;
-    confirm.hidden = true;
-    (dialog.querySelector(`[data-medal-reward="${id}"]:not(:disabled)`) ?? close).focus({ preventScroll: true });
+    const id=pending?.ids[0], opener=purchaseOrigin, row=purchaseRow;
+    pending=purchaseOrigin=purchaseRow=null;
+    if(confirm.open)confirm.close();
+    if(opener?.isConnected){opener.focus({preventScroll:true});return;}
+    if(row&&catalog?.focus(row,{action:"buy"}))return;
+    (id&&dialog.querySelector(`[data-medal-reward="${CSS.escape(id)}"]:not(:disabled)`)||close).focus({preventScroll:true});
   }
-  cancel.onclick = () => {
-    if (!submitting) cancelPurchase();
-  };
+  cancel.onclick=()=>{if(!submitting)cancelPurchase();};
+  confirm.addEventListener("keydown",event=>{
+    event.stopPropagation();
+    if(event.key==="Escape"){event.preventDefault();if(!event.repeat&&!submitting)cancelPurchase();}
+  });
+  confirm.addEventListener("cancel",event=>{event.preventDefault();if(!submitting)cancelPurchase();});
   buy.onclick = async () => {
     if (submitting || !pending) return;
     submitting = true;
@@ -5601,10 +5687,11 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     if (!dialog.open) return;
     render();
     cancelPurchase();
-    message2(result.ok ? "Cosmetic unlocked. Equip it in Options \u2192 Skins." : {
-      owned: "This cosmetic is already unlocked. No points were spent.",
+    message2(result.ok ? (result.count>1?"Collection unlocked. Equip it in Options \u2192 Skins.":"Cosmetic unlocked. Equip it in Options \u2192 Skins.") : {
+      owned: "Ownership changed. Review the current price before trying again. No points were spent.",
+      price: "The price changed. Review it before trying again. No points were spent.",
       balance: "Not enough points are available. No points were spent.",
-      tier:"Finish the required Campaign difficulty before buying. No points were spent.",
+      tier:"Finish the required tracks before buying. No points were spent.",
       mastery:"Reach the required companion mastery first. No points were spent.",
       unavailable: "The medal wallet could not be saved in this browser. No points were spent."
     }[result.reason] ?? "This reward could not be purchased.");
@@ -5635,8 +5722,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   });
   dialog.addEventListener("close", () => {
     closeDetails();
-    pending = null;
-    confirm.hidden = true;
+    pending=purchaseOrigin=purchaseRow=null;
+    if(confirm.open)confirm.close();
     if(shopReturn?.isConnected)shopReturn.focus({preventScroll:true});
     shopReturn=null;
     const onClose=shopCloseCallback;shopCloseCallback=null;onClose?.();
@@ -25336,6 +25423,7 @@ function createCampaignSave(store2, nickname, companion) {
   const id = "campaign-" + next;
   state2.nextId = next + 1;
   const slot = { id, nickname: normalizeNickname(nickname), createdAt: (/* @__PURE__ */ new Date()).toISOString(), cleared: [], medals: {}, scores: {}, ...validCampaignCompanionChoice(companion) ? { companion: stageDogChoice(companion) } : {} };
+  if(!state2.slots.length)applyUnassignedShopClears(slot);
   state2.slots.push(slot);
   state2.activeId = id;
   return slot;
@@ -27804,7 +27892,13 @@ function saveSnapshot(snapshot) {
     return false;
   }
 }
-var save = () => saveSnapshot(state);
+var save = () => {
+  const saved=saveSnapshot(state);
+  if(saved&&unassignedShopRecipient&&store.campaignSaves?.slots?.includes(unassignedShopRecipient)){
+    try{localStorage.removeItem(ANONYMOUS_SHOP_CLEARS_KEY);unassignedShopRecipient=null;}catch{}
+  }
+  return saved;
+};
 function scoreKey(id, diff2) {
   return `${id}/${diff2}`;
 }
@@ -36039,9 +36133,9 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   refreshSelectMenus(select);
 }
 let roomProfileUpdate=null;
-function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, onDismiss, claim, taken, snapshot } = {}) {
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, shopEntry=null, onDismiss, claim, taken, snapshot } = {}) {
   const valid = groupValid ?? (() => false);
-  if (!valid() || tab !== (freePlay?"free":"multiplayer") ||
+  if (!valid() || tab !== (shopEntry??(freePlay?"free":"multiplayer")) ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
   const { slots, activeId } = campaignSlots();
   const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
@@ -36053,20 +36147,20 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     if (!save()) toast("Browser storage is unavailable. This save lasts for this session only.");
     closeModal();
     onPicked?.(slot);
-    if(!freePlay&&!profileShop)$("groupCampaignChooseProfile")?.focus({preventScroll:true});
+    if(!freePlay&&!profileShop&&!shopEntry)$("groupCampaignChooseProfile")?.focus({preventScroll:true});
   }
-  modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles" ${profileShop?"data-room-shop-profile":freePlay?"":"data-room-coop"}>
+  modalOpen(`<section id="roomCampaignProfilePicker" class="campaign-profiles" ${profileShop||shopEntry?"data-room-shop-profile":freePlay?"":"data-room-coop"}>
     <div id="roomProfileChoices">
-      <span class="eyebrow">${profileShop?"MULTIPLAYER · MEDAL SHOP":freePlay?"FREE PLAY · COMPANION MASTERY":"MULTIPLAYER · CAMPAIGN CO-OP"}</span>
-      <h2 id="roomChooseProfileTitle">${profileShop||freePlay?"Choose a profile":"Saved profiles"}</h2>
-      <p>${profileShop?"Choose your personal Medal Shop profile. This does not change the room’s profile or companion.":freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
+      <span class="eyebrow">${shopEntry?"MEDAL SHOP":profileShop?"MULTIPLAYER · MEDAL SHOP":freePlay?"FREE PLAY · COMPANION MASTERY":"MULTIPLAYER · CAMPAIGN CO-OP"}</span>
+      <h2 id="roomChooseProfileTitle">${profileShop||freePlay||shopEntry?"Choose a profile":"Saved profiles"}</h2>
+      <p>${shopEntry?"Choose or create a profile to buy from the Medal Shop. No Campaign run is required.":profileShop?"Choose your personal Medal Shop profile. This does not change the room’s profile or companion.":freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
       <ul class="campaign-profile-list" id="roomProfileCards" aria-label="Campaign profiles"></ul>
       <div class="modal-actions"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
       <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
     </div>
     <div id="roomProfileCreate" class="campaign-profile-edit" hidden>
       <h2 id="roomNewProfileTitle">New profile</h2>
-      <p id="roomProfileCreateCopy">${profileShop?"Choose your name and a companion for your profile.":freePlay?"Choose your name and a companion to save your mastery.":"Pick a name and a dog to start your campaign."}</p>
+      <p id="roomProfileCreateCopy">${profileShop||shopEntry?"Choose your name and a companion for your profile.":freePlay?"Choose your name and a companion to save your mastery.":"Pick a name and a dog to start your campaign."}</p>
       <form id="roomCreateProfileForm" class="campaign-create-form">
         ${campaignCreateProfileFields({name:"roomNewProfileNickname",submit:"roomCreateProfileSubmit",back:"roomProfileBack"})}
         <p id="roomCreateProfileError" role="status"></p>
@@ -36145,6 +36239,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
         if(state.slots.length>=MAX_CAMPAIGN_SAVES){
           showError("All profile slots are now in use. Free a slot, then try again.");paintDogs();return;
         }
+        if(!state.slots.length)applyUnassignedShopClears(slot);
         state.slots.push(slot);
       }
       selectCampaignSave(store,slot.id);
@@ -39071,6 +39166,8 @@ async function start(options2 = {}) {
   const autoVideo = !group && !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
+  const shopProgressSave=group?.campaignProfile?.id?store.campaignSaves?.slots?.find(slot=>slot.id===group.campaignProfile.id)??null:
+    campaignSave??activeCampaignSave(store);
   const nickname = normalizeNickname(replay ? replay.nickname : campaignSave?.nickname ?? store.settings.nickname);
   const playerPerk=group?.rivals?.perk??group?.rivalRound?.stage?.perk??group?.playerPerk;
   const baseModifier=replay?.settings?.modifier??group?.bossChallenge?.modifier??online?.modifier??
@@ -39231,7 +39328,7 @@ async function start(options2 = {}) {
       skin,
       hudSkin,
       appearance,
-      campaignSave,
+      campaignSave,shopProgressSave,
       replayPreset,
       replayDogLook,
       replayDogHealth: replay && replay.mode !== "multiplayer" && replay.settings?.noFail !== true && (replay.settings?.healthProfile || replayDogLook?.hp || replay.failed) ? createSoloHealth(replay.settings?.healthProfile) : null,
@@ -40580,6 +40677,7 @@ function finish() {
   }
   g.ended = true;
   g.clock.pause();
+  creditMedalShopFinish(g);
   if (g.group) {
     const now=g.clock.now();
     publishGroupFrame(g,now,now+g.prefs.offset/1e3,performance.now(),true);
@@ -41176,6 +41274,7 @@ $("landingProfile").onsubmit = (e) => {
   saveLandingProfile({ feedback: true, force: true });
 };
 $("landingCampaign").onclick = requestCampaign;
+$("landingMedalShop").onclick=()=>{if(tab==="home"&&!game&&!busy)campaignMedalDialog.open({returnTo:$("landingMedalShop"),backLabel:"Back to Main Menu"});};
 $("campaignSavesButton").onclick = openCampaignSaves;
 const campaignDevSandbox=installCampaignDevSandbox({
   document,window,getCourses:proceduralCampaignCourses,getTrack:id=>tracks.find(t=>t.id===id),
@@ -41947,7 +42046,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=908");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=909");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

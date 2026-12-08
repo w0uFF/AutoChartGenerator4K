@@ -6,6 +6,8 @@ const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const goalKey = /^(?:[a-z0-9][a-z0-9_-]{0,95}):(precision|combo|holds|clean)$/u;
 const MAX_RUNS = 1024;
 const MAX_GOALS = 768;
+const MAX_SHOP_TRACKS = 8192;
+const SHOP_REQUIRED = [3,5,7,10];
 const MAX_POINTS = 10_000_000;
 const LEVEL_POINTS = [10, 11, 13, 15];
 const RISK_COST = [18, 20, 23, 26];
@@ -65,6 +67,15 @@ export function readCampaignEconomy(raw, { strict = false } = {}) {
       }
     }
   }
+  const shopClears = {};
+  if (Object.hasOwn(raw,"shopClears")) {
+    const source=raw.shopClears;
+    if (!source || typeof source!=="object" || Array.isArray(source) || Object.keys(source).length>MAX_SHOP_TRACKS) return fail();
+    for(const [id,level] of Object.entries(source)){
+      if(!KEY.test(id)||levelIndex(level)<0)return fail();
+      shopClears[id]=level;
+    }
+  }
   const safeRuns = {};
   for (const [id, row] of Object.entries(runs)) {
     if (!KEY.test(id) || !row || !integer(row.claimed, 256) || typeof row.ended !== "boolean") return fail();
@@ -82,7 +93,7 @@ export function readCampaignEconomy(raw, { strict = false } = {}) {
         ...(stake&&{stake:{returnPoints:stake.returnPoints,bonusPercent:stake.bonusPercent,eligiblePoints:stake.eligiblePoints}})}})
     }, enumerable:true, configurable:true, writable:true});
   }
-  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns, ...(Object.keys(gear).length&&{gear})};
+  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns, ...(Object.keys(gear).length&&{gear}), ...(Object.keys(shopClears).length&&{shopClears})};
 }
 
 export function migrateCampaignEconomy(medals = {}, legacyBalance = 0) {
@@ -122,6 +133,25 @@ export function campaignTierAllows(wallet, level) {
   const target = levelIndex(level);
   return target >= 0 && tier >= target;
 }
+export function recordCampaignShopClear(wallet,trackId,level){
+  const rank=levelIndex(level);
+  if(!wallet||typeof trackId!=="string"||!KEY.test(trackId)||rank<0)return false;
+  const clears=wallet.shopClears??{};
+  const existing=Object.hasOwn(clears,trackId);
+  if(existing?levelIndex(clears[trackId])>=rank:Object.keys(clears).length>=MAX_SHOP_TRACKS)return false;
+  clears[trackId]=level;
+  wallet.shopClears=clears;
+  return true;
+}
+export function campaignShopProgress(wallet,level){
+  const rank=levelIndex(level);
+  if(rank<0)return null;
+  let completed=0;
+  for(const clearLevel of Object.values(wallet?.shopClears??{}))if(levelIndex(clearLevel)>=rank)completed++;
+  const required=SHOP_REQUIRED[rank],legacyUnlocked=campaignTierAllows(wallet,level);
+  return {level,completed,required,legacyUnlocked,unlocked:legacyUnlocked||completed>=required};
+}
+
 export function quoteCampaignGear(wallet, kind, level) {
   const index = levelIndex(level);
   if (index < 0 || !kinds.includes(kind)) return null;

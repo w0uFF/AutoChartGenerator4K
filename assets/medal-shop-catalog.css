@@ -185,3 +185,50 @@ html:has(#campaignMedalDialog[data-storefront][open]) {overflow:hidden;scrollbar
   color:#efd3b9; background:#33251d;
   font-family:inherit; font-size:.66rem; font-weight:600; line-height:1.1;
 }
+.medal-catalog-group[data-catalog-kind="piece"] .medal-catalog-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));
+  grid-auto-rows:auto;
+}
+.medal-catalog-group[data-catalog-kind="piece"] .medal-catalog-card {
+  display:grid;
+  grid-template-columns:minmax(4.5rem,27%) minmax(0,1fr);
+}
+.medal-catalog-group[data-catalog-kind="piece"] .medal-catalog-art {
+  aspect-ratio:auto;border-bottom:0;border-inline-end:1px solid var(--catalog-line,#695141);
+}
+.medal-catalog-group[data-catalog-kind="piece"] .medal-catalog-image {
+  object-fit:contain;
+}
+.medal-catalog-group[data-catalog-kind="piece"] .medal-catalog-body {
+  padding:clamp(.5rem,1.3vw,.7rem);
+}
+.medal-catalog-piece-actions {
+  display:flex;flex-wrap:wrap;gap:.32rem;
+  inline-size:100%;margin-block-start:auto;
+}
+.medal-shop-catalog .medal-catalog-action-inspect,
+#campaignMedalDialog .medal-shop-catalog .medal-catalog-action-inspect {
+  inline-size:auto;margin:0;
+  background:var(--chrome-well,#251c17);color:var(--catalog-ink,#fff1de);
+}
+.medal-shop-catalog .medal-catalog-action-buy,
+#campaignMedalDialog .medal-shop-catalog .medal-catalog-action-buy {
+  flex:1 1 7rem;inline-size:auto;min-inline-size:0;margin:0;
+  flex-wrap:wrap;column-gap:.55rem;row-gap:.1rem;
+  padding-inline:.5rem;
+  background:var(--catalog-copper,#deaf88);color:#251b14;
+}
+.medal-catalog-action-buy strong {font-variant-numeric:tabular-nums;font-size:.73rem}
+#campaignMedalDialog .medal-shop-catalog .medal-catalog-action-buy:not(:disabled):hover {
+  background:#f3c9a8;color:#251b14;
+}
+.medal-shop-catalog .medal-catalog-action-buy:disabled,
+#campaignMedalDialog .medal-shop-catalog .medal-catalog-action-buy:disabled {
+  opacity:1;background:#342823;color:#cbb6a5;border-color:#805f4777;cursor:default;
+}
+.medal-catalog-card[data-piece-state="owned"] .medal-catalog-piece-status,
+.medal-catalog-card[data-piece-state="ready"] .medal-catalog-piece-status {
+  border-color:#a7845e;color:#ffe0bd;
+}
+.medal-catalog-card[data-catalog-bundle] .medal-catalog-piece-actions {flex-direction:column}
+.medal-catalog-card[data-catalog-bundle] .medal-catalog-piece-actions > button {inline-size:100%;flex-basis:auto}

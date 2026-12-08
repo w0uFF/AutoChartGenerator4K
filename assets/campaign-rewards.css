@@ -146,10 +146,18 @@
 #campaignMedalDialog [data-unlocked=true] .reward-state{
  background:var(--chrome-primary,#deaf88);color:var(--chrome-well,#251c17);
 }
-#campaignMedalDialog .campaign-medal-confirm:not([hidden]){
- display:grid;gap:7px;margin-top:12px;padding:12px;
- border:1px solid var(--chrome-primary,#deaf88);border-radius:9px;background:var(--chrome-well,#251c17);
+#campaignMedalDialog .campaign-medal-confirm[open]{
+ position:fixed;inset:0;display:grid;gap:12px;width:min(28rem,calc(100% - 32px));height:max-content;
+ box-sizing:border-box;margin:auto;padding:clamp(16px,4vw,25px);
+ color:var(--chrome-text,#fff1db);border:1px solid var(--chrome-line-strong,#947357);border-radius:14px;
+ background:var(--chrome-well,#251c17);box-shadow:0 12px 50px #110c09a8;
 }
+#campaignMedalDialog .campaign-medal-confirm::backdrop{background:#160f0bcc;}
+#campaignMedalDialog .campaign-medal-confirm :is(h3,p){margin:0;}
+#campaignMedalDialog .campaign-medal-confirm p{line-height:1.55;}
+#campaignMedalDialog .campaign-medal-confirm button{min-height:44px;}
+#campaignMedalDialog [data-shop-create-profile]{margin-bottom:10px;}
+
 #campaignMedalDialog .campaign-medal-confirm div{display:flex;flex-wrap:wrap;gap:8px;}
 #campaignMedalDialog .campaign-medal-status-live:not([hidden]){margin-top:12px;}
 #campaignMedalDialog button:not(.medal-close){justify-self:start;min-height:36px;white-space:normal;}

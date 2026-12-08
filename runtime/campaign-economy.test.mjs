@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {
   CAMPAIGN_COSMETICS,emptyCampaignEconomy,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,
-  earnedCampaignObjectives,campaignTierAllows,quoteCampaignGear,buyCampaignGear,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy
+  earnedCampaignObjectives,campaignTierAllows,campaignShopProgress,recordCampaignShopClear,quoteCampaignGear,buyCampaignGear,quoteCampaignLoadout,buyCampaignLoadout,awardCampaignEconomy
 } from "./campaign-economy.mjs";
 
 const play = (wallet, extra={}) => awardCampaignEconomy(wallet, {
@@ -206,4 +206,43 @@ test("Co-op sponsorship can only consume a real stocked token, never Medal Point
   assert.equal(wallet.spent,spendBefore);
   assert.equal(buyCampaignLoadout(wallet,"sponsor-run","second-chance","normal",4,{requireStock:true}).unchanged,true);
   assert.equal(wallet.spent,spendBefore);
+});
+
+test("shop unlocks require distinct finished tracks and count harder finishes toward easier tiers",()=>{
+  const wallet=emptyCampaignEconomy();
+  assert.deepEqual(campaignShopProgress(wallet,"easy"),{level:"easy",completed:0,required:3,legacyUnlocked:false,unlocked:false});
+  assert.equal(recordCampaignShopClear(wallet,"track-one","hard"),true);
+  assert.equal(recordCampaignShopClear(wallet,"track-one","hard"),false);
+  assert.equal(recordCampaignShopClear(wallet,"track-one","easy"),false);
+  assert.equal(campaignShopProgress(wallet,"easy").completed,1);
+  assert.equal(campaignShopProgress(wallet,"expert").completed,0);
+  assert.equal(recordCampaignShopClear(wallet,"track-one","expert"),true);
+  assert.equal(campaignShopProgress(wallet,"expert").completed,1);
+  for(let n=2;n<=10;n++){
+    assert.ok(recordCampaignShopClear(wallet,"track-"+n,"expert"));
+    for(const [tier,required] of [["easy",3],["normal",5],["hard",7],["expert",10]]){
+      const quote=campaignShopProgress(wallet,tier);
+      assert.equal(quote.completed,n);
+      assert.equal(quote.required,required);
+      assert.equal(quote.unlocked,n>=required);
+    }
+  }
+  assert.equal(campaignTierAllows(wallet,"easy"),false);
+  assert.deepEqual(readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true}),wallet);
+});
+
+test("legacy boss tiers remain entitled; unrelated or invalid shop records cannot change them",()=>{
+  const wallet=emptyCampaignEconomy();wallet.tier="hard";
+  assert.deepEqual(campaignShopProgress(wallet,"hard"),{level:"hard",completed:0,required:7,legacyUnlocked:true,unlocked:true});
+  assert.equal(campaignShopProgress(wallet,"expert").unlocked,false);
+  assert.equal(wallet.shopClears,undefined);
+  assert.equal(recordCampaignShopClear(wallet,"__proto__","expert"),false);
+  assert.equal(recordCampaignShopClear(wallet,"valid","master"),false);
+  assert.throws(()=>readCampaignEconomy({...wallet,shopClears:{valid:"master"}},{strict:true}));
+  assert.throws(()=>readCampaignEconomy({...wallet,shopClears:[]},{strict:true}));
+  const shopClears=Object.fromEntries(Array.from({length:8192},(_,i)=>["song-"+i,"easy"]));
+  const capped=readCampaignEconomy({...wallet,shopClears},{strict:true});
+  assert.equal(recordCampaignShopClear(capped,"new-song","hard"),false);
+  assert.equal(recordCampaignShopClear(capped,"song-0","hard"),true);
+  assert.throws(()=>readCampaignEconomy({...wallet,shopClears:{...shopClears,extra:"easy"}},{strict:true}));
 });
