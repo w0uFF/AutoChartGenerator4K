@@ -242,3 +242,7 @@ html:has(#campaignMedalDialog[data-storefront][open]) {overflow:hidden;scrollbar
 .medal-catalog-card[data-piece-state="ready"] .medal-catalog-piece-status {
   border-color:#a7845e;color:#ffe0bd;
 }
+
+.medal-catalog-card[data-catalog-challenge] .medal-catalog-copy {margin:0;color:var(--chrome-text,#fff1dc);}
+.medal-catalog-card[data-catalog-challenge=locked] .medal-catalog-image {object-position:center;}
+.medal-catalog-card[data-catalog-challenge] .medal-catalog-action-buy {justify-content:center;}

@@ -43,9 +43,6 @@
  visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0);
  transition-delay:0s;
 }
-#quickPreviewHost .banner-preview-volume[data-keyboard-volume] .banner-preview-volume-pop {
- visibility:visible;opacity:1;transform:translate(-50%,0);transition-delay:0s;
-}
 @media (hover:hover) {
  #quickPreviewHost .banner-preview-volume:hover .banner-preview-volume-pop {
   visibility:visible;opacity:1;pointer-events:auto;transform:translate(-50%,0);

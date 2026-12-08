@@ -1,4 +1,5 @@
 import {normalizeContour,replayStudioModel} from "./note-studio-718.js";
+import {BOSS_NOTES,BOSS_NOTES_NAME,BOSS_NOTE_COLORS} from "./boss-reward-notes.mjs";
 
 const ellipse = (x,y,w,h,segments=12) => Array.from({length:segments},(_,i) => {
   const angle=(i+.5)*Math.PI*2/segments;
@@ -12,6 +13,12 @@ const stripe = (x0,y0,x1,y1,width) => {
 const mark = (color,points) => ({color,points});
 
 const definitions = [
+  {
+    flatId:BOSS_NOTES,name:BOSS_NOTES_NAME,motif:"Cat ears & eyes",
+    colors:BOSS_NOTE_COLORS,shadow:"#26172c",width:92,depth:78,lift:42,style:"plain",
+    outline:[[-.5,-.17],[-.38,-.50],[-.24,-.29],[.24,-.29],[.38,-.50],[.50,-.17],[.50,.24],[.31,.45],[-.31,.45],[-.50,.24]],
+    inlays:[mark("light",ellipse(-.18,0,.24,.17,10)),mark("light",ellipse(.18,0,.24,.17,10)),mark("shell",[[0,.105],[.095,.20],[0,.295],[-.095,.20]])]
+  },
   {
     flatId:"alley-beats",name:"Alley Beats Rooftop",motif:"Tape cassette",
     colors:["#ffc16f","#79dfd4","#c9a6ff","#f8999a"],shadow:"#171429",

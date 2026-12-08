@@ -1,9 +1,10 @@
+import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
 import {CINEMATIC_LANGUAGES,normalizeCinematicLanguage,resolveCinematicLanguage} from "./cinematic-language.mjs?v=916";
 import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./medal-shop-collections.mjs?v=900";
-import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=900";
+import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=933";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=909";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=933";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
@@ -364,7 +365,7 @@ function initialSkinSettings(saved, existing = false) {
 }
 const STARTER_SIGNAL_3D_NOTES = "starter-signal";
 const DEFAULT_3D_NOTES = "stadium-frets-3d";
-const registeredShopPerspective = SHOP_PERSPECTIVE_NOTES.filter(row=>medalShopCollection(row.flatId));
+const registeredShopPerspective = SHOP_PERSPECTIVE_NOTES.filter(row=>row.flatId===BOSS_NOTES||medalShopCollection(row.flatId));
 const EXTRA_3D_NOTES = Object.freeze({"stadium-frets-3d":"Stadium Frets", "backstage-pads-3d":"Backstage Pads", "pawprint-3d":"Pawprint 3D",
   ...Object.fromEntries(registeredShopPerspective.map(row=>[row.id,row.name]))});
 const currentShopPerspectiveNote = id => Object.hasOwn(EXTRA_3D_NOTES,id) ? shopPerspectiveNote(id) : null;
@@ -1985,7 +1986,7 @@ function existingCampaignTier(slot){
       bucket?.records?.some(entry=>Number.isInteger(entry?.stages)&&entry.stages>=4);
   }))??null;
 }
-const bossFinaleVictoryCopy="Boss Finale is ready to claim. Unlock it free in the Medal Shop to play it in Free Play.";
+const bossFinaleVictoryCopy="A free reward is ready to claim in the Medal Shop.";
 function bossFinaleRewardState(slot){
   if(slot?.bossFinaleReward==="claimed")return "claimed";
   if(slot?.bossFinaleReward==="eligible")return "eligible";
@@ -2435,6 +2436,7 @@ function updateCampaignRewards(store2, tracks2) {
   }) };
 }
 function campaignSkinSelectable(store2, id, role) {
+  if(id===BOSS_NOTES)return role==="notes"&&(store2.campaignSaves?.slots??[]).some(slot=>slot.bossFinaleReward==="claimed");
   const paired=currentShopPerspectiveNote(id);
   if(paired)return role==="notes"&&campaignSkinSelectable(store2,paired.flatId,"notes");
   if (is3DNotesExtra(id)) return role === "notes";
@@ -3917,7 +3919,7 @@ var image = (url2) => new Promise((resolve, reject) => {
 var registryPromise;
 var cache2 = /* @__PURE__ */ new Map([["original", Promise.resolve(ORIGINAL)]]);
 function listSkins() {
-  return (registryPromise ??= json(new URL("registry.json?v=900", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
+  return (registryPromise ??= json(new URL("registry.json?v=900", base)).then((items2) => [...items2.map((item) => item.id === ORIGINAL.id ? { ...item, name: ORIGINAL.name } : item), {id:BOSS_NOTES,name:BOSS_NOTES_NAME}, ...Object.entries(EXTRA_3D_NOTES).map(([id,name]) => ({id,name,procedural:true}))]).catch((e) => {
     registryPromise = null;
     throw e;
   })).then(items => [...items,...studioSkinEntries()]);
@@ -3928,6 +3930,7 @@ function loadSkin(id) {
   if (id?.startsWith("osu-") || id?.startsWith("wb-")) return loadManiaSkin(id);
   if (cache2.has(id)) return cache2.get(id);
   const p = (async () => {
+    if(id===BOSS_NOTES)return makeBossNotes(await loadSkin("arrow-neon"));
     const themed=currentShopPerspectiveNote(id);
     if(themed)return {...await loadSkin(STARTER_SIGNAL_3D_NOTES),id,name:themed.name,colors:themed.colors,extruded:themed.model};
     if (is3DNotesExtra(id)) return { ...await loadSkin(STARTER_SIGNAL_3D_NOTES), id, name: EXTRA_3D_NOTES[id] };
@@ -5403,11 +5406,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     <div><dt>After purchase</dt><dd data-purchase-after></dd></div>
    </dl><div><button type="button" class="secondary" data-medal-cancel autofocus>Cancel</button><button type="button" class="primary" data-medal-buy></button></div>
   </dialog>
-  <p class="campaign-medal-status-live" role="status" hidden></p>
-  <section class="campaign-medal-scope medal-boss-reward" data-boss-finale-reward aria-labelledby="bossFinaleRewardTitle" hidden>
-   <div><small>FREE PLAY TRACK</small><h3 id="bossFinaleRewardTitle">Boss Finale</h3><p data-boss-finale-state></p></div>
-   <button type="button" class="primary" data-boss-finale-claim hidden>Claim free</button>
-  </section>
+  <p class="campaign-medal-status-live" role="status" tabindex="-1" hidden></p>
   <div data-medal-mastery-host hidden></div>
   <div data-medal-set-preview hidden></div>
   <div class="campaign-reward-groups" id="campaignShopSkins" aria-label="Cosmetic rewards"></div>
@@ -5420,7 +5419,6 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const cancel = find("[data-medal-cancel]"), buy = find("[data-medal-buy]"), status = find("[role=status]"), content = find(".campaign-medal-content");
   const skinsTab=find("[data-shop-skins]"),gearTab=find("[data-shop-gear]"),masteryTab=find("[data-shop-mastery]"),gear=find("#campaignShopGear");
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
-  const bossCard=find("[data-boss-finale-reward]"),bossClaim=find("[data-boss-finale-claim]");
   let pending=null,purchaseOrigin=null,purchaseRow=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
   let shopReturn=null, shopCloseCallback=null, undockMusic=null;
@@ -5430,7 +5428,6 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     masteryHost.hidden=shopMode!=="mastery"||Boolean(detail);
     gear.hidden=shopMode!=="gear";
     previewHost.hidden=!detail;
-    bossCard.hidden=shopMode!=="skins"||Boolean(detail);
     skinsTab.setAttribute("aria-pressed",String(shopMode==="skins"));
     masteryTab.setAttribute("aria-pressed",String(shopMode==="mastery"));
     gearTab.setAttribute("aria-pressed",String(shopMode==="gear"));
@@ -5477,25 +5474,6 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     };
     find("[data-medal-balance]").textContent=wallet.readable?wallet.balance.toLocaleString():"—";
     const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
-    const bossState=freePlayTrackVisible({id:BOSS_TRACK})?"claimed":bossFinaleRewardState(slot);
-    find("[data-boss-finale-state]").textContent=({
-      claimed:"Unlocked in Free Play.",
-      eligible:"You beat the boss. Claim the song at no cost.",
-      locked:"Defeat the Campaign boss on Hard or Expert to unlock this free track."
-    })[bossState];
-    bossClaim.hidden=bossState!=="eligible";
-    bossClaim.onclick=async()=>{
-      if(bossClaim.disabled||bossClaim.hidden)return;
-      bossClaim.disabled=true;
-      const claimed=await claimBossFinaleReward(store2,slot);
-      bossClaim.disabled=false;
-      if(tab==="free"){renderOfficialFilters();renderTrackList();renderSelection();}
-      updateBannerPreview();
-      if(!dialog.open)return;
-      render();
-      message2(claimed?"Boss Finale unlocked in Free Play. No Medal Points spent.":"Could not save your unlock. Try again.");
-      if(claimed)close.focus({preventScroll:true});
-    };
     const length=route==="all"?Math.max(4,tracks.filter(track=>track.official).length):route?Number(route)+1:6;
     const gearIntro=doc.createElement("p");
     gearIntro.textContent="Gear is optional. Buy it with earned Medal Points, then equip up to one item before a run.";
@@ -5653,6 +5631,13 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       Boolean(reward.assetId&&medalShopCollection(reward.assetId))||
       (reward.assetId==="starter-signal"?mode==="perspective":mode==="flat");
     const collectionRows=[];
+    const bossState=freePlayTrackVisible({id:BOSS_TRACK})?"claimed":bossFinaleRewardState(slot);
+    if(shopMode==="skins"){
+      const locked=bossState==="locked";
+      collectionRows.push({id:"boss-encore-reward",name:locked?"":"Purrgath’s Encore Pack",kind:"challenge",roles:["notes"],challenge:bossState,
+        status:locked?"Beat the final boss on Hard or higher to unlock.":bossState==="claimed"?"Boss Finale in Free Play · Encore notes in Options → Skins":"Boss Finale track + Encore notes (2D & Perspective)",
+        artUrl:locked?"assets/skins/purrgath-encore-lock.svg":"assets/skins/purrgath-encore-preview.svg"});
+    }
     const selected=selectedMastery??stageDogId(campaignDogId(slot));
     for (const {name,rewards,single} of groupsForShop){
       const id=rewards[0].assetId??rewards[0].id, set=medalShopCollection(id);
@@ -5726,6 +5711,18 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const search=browseState[shopMode]??{};
     catalog=mountMedalShopCatalog(list2,{products:collectionRows,initialMode:search.mode,initialRole:search.role,initialQuery:search.query,
       onChange:view=>{browseState[shopMode]=view;},
+      onClaim:async id=>{
+        if(id!=="boss-encore-reward")return;
+        const claimed=await claimBossFinaleReward(store2,slot);
+        if(tab==="free"){renderOfficialFilters();renderTrackList();renderSelection();}
+        updateBannerPreview();
+        if(!dialog.open)return;
+        const scroll=content.scrollTop;
+        render();content.scrollTop=scroll;
+        message2(claimed?"Pack unlocked. No Medal Points spent.":"Could not save your unlock. Try again.");
+        if(claimed)status.focus({preventScroll:true});
+        else catalog?.focus(id);
+      },
       onBuy:(id,opener,view)=>{
         const row=collectionRows.find(x=>x.id===id);
         if(!row)return;
@@ -5881,6 +5878,11 @@ function paintButtonArt(button, name) {
   img.src = src;
   if (img.complete && img.naturalWidth > 0) button.setAttribute("data-art-ready", "");
 }
+function releasePointerVolumeFocus(slider) {
+  slider?.addEventListener("pointerup", () => {
+    if(slider.ownerDocument.activeElement===slider)slider.blur();
+  });
+}
 function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onVolume, onVolumeCommit }) {
   const root = document.createElement("div");
   root.className = "banner-preview-transport";
@@ -5902,8 +5904,8 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
  </div>`;
   const keysHint=document.createElement("small");
   keysHint.className="banner-preview-keys";
-  keysHint.textContent="Space Play/Pause · ←→ Track · ↑↓ Vol";
-  keysHint.title="Space: play or pause · Left/Right: change track · Up/Down: change music volume";
+  keysHint.textContent="Space Play/Pause · ←→ Track";
+  keysHint.title="Space: play or pause · Left/Right: change track";
   root.append(keysHint);
   const label2 = root.querySelector("strong"), previous = root.querySelector("[data-preview-previous]");
   const toggle = root.querySelector("[data-preview-toggle]"), next = root.querySelector("[data-preview-next]");
@@ -5928,12 +5930,6 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
   watcher.observe(text3);
   const mute = root.querySelector("[data-preview-mute]"), slider = root.querySelector("#bannerPreviewVolume");
   const volumeBox = mute.parentElement;
-  let volumeFeedback;
-  function showKeyboardVolume() {
-    volumeBox.setAttribute("data-keyboard-volume", "");
-    clearTimeout(volumeFeedback);
-    volumeFeedback = setTimeout(() => volumeBox.removeAttribute("data-keyboard-volume"), 1100);
-  }
   volumeBox.addEventListener("pointerdown", (event) => {
     volumeBox.dataset.input = event.pointerType === "touch" ? "touch" : "pointer";
     volumeBox.toggleAttribute("data-touch-open", event.pointerType === "touch");
@@ -5955,10 +5951,9 @@ function makeBannerPreview({ onToggle, onPrevious, onNext, onReveal, onMute, onV
     onMute();
   });
   slider.addEventListener("input", () => onVolume(+slider.value));
-  slider.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
+  releasePointerVolumeFocus(slider);
   slider.addEventListener("change", onVolumeCommit);
   return {
-    showKeyboardVolume,
     mount(host) {
       if (host && root.parentElement !== host) host.append(root);
     },
@@ -33289,6 +33284,7 @@ var lastFreeSelection = null;
 var hasOpenedFreePlay = false;
 var initialBannerTrack = null, startupPreviewHandled=false, startupPreviewTimer=null;
 var startupPreviewHistory=[];
+releasePointerVolumeFocus($("groupLobbyVolume"));
 var bannerPreview = makeBannerPreview({
   onToggle: toggleBannerPreview,
   onPrevious: () => jumpBannerPreview(-1),
@@ -33422,9 +33418,8 @@ function dockMedalShopRoomMusic(slot){
   track.className="medal-shop-current-track";
   button.type="button";button.className="secondary";button.setAttribute("aria-keyshortcuts","Space");
   slider.type="range";slider.min=volume.min;slider.max=volume.max;slider.step=volume.step;
-  slider.dataset.lobbyVolumeMirror="";
   slider.setAttribute("aria-label","Lobby music volume");
-  slider.setAttribute("aria-keyshortcuts","ArrowUp ArrowDown");
+  releasePointerVolumeFocus(slider);
   const sync=()=>{
     const label=toggle.getAttribute("aria-label")??"Toggle lobby music";
     track.textContent=title.textContent||"Lobby music";
@@ -33440,7 +33435,7 @@ function dockMedalShopRoomMusic(slot){
   watch.observe(title,{childList:true,subtree:true,characterData:true});
   watch.observe(toggle,{attributes:true,attributeFilter:["aria-label","data-lobby-sound"]});
   watch.observe(volume,{attributes:true,attributeFilter:["aria-valuetext"]});
-  const hint=document.createElement("small");hint.className="banner-preview-keys";hint.textContent="Space Play/Pause · ↑↓ Volume";
+  const hint=document.createElement("small");hint.className="banner-preview-keys";hint.textContent="Space Play/Pause";
   controls.append(button,slider);local.append(track,controls,hint);slot.append(local);sync();
   return ()=>{watch.disconnect();local.remove();};
 }
@@ -36126,17 +36121,19 @@ var campaignProfilePage = mountCampaignProfilePage($("campaignWizardPanel"), {
       throw Error("Could not update browser storage. The name was not changed.");
     }
   },
-  remove: (id) => {
-    updateCampaignRewards(store, tracks);
-    const snapshot = store.campaignSaves;
-    if (!deleteCampaignSave(store, id)) throw Error("This profile no longer exists.");
-    if (!save()) {
-      store.campaignSaves = snapshot;
-      throw Error("Could not update browser storage. The profile was not deleted.");
-    }
-    if (campaignPageChoice.id === id) campaignPageChoice.select(null);
-  }
+  remove: removeSavedCampaignProfile
 });
+function removeSavedCampaignProfile(id){
+  updateCampaignRewards(store,tracks);
+  const previous=store.campaignSaves;
+  if(!deleteCampaignSave(store,id))throw Error("This profile no longer exists.");
+  if(!save()){
+    store.campaignSaves=previous;
+    throw Error("Could not update browser storage. The profile was not deleted.");
+  }
+  if(campaignPageChoice.id===id)campaignPageChoice.select(null);
+  if(!freePlayTrackVisible(songPreview.state().track))songPreview.pause();
+}
 function requestCampaign() {
   if (busy || game) return;
   if (!tracks.length) {
@@ -36256,12 +36253,10 @@ function showNextTrackResults(track, slots, selectedSlot, {waiting = false} = {}
   refreshSelectMenus(select);
 }
 let roomProfileUpdate=null;
-function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, shopEntry=null, onDismiss, claim, taken, snapshot } = {}) {
+function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=false, profileShop=false, shopEntry=null, onDismiss, onProfileRemoved, claim, taken, snapshot } = {}) {
   const valid = groupValid ?? (() => false);
   if (!valid() || tab !== (shopEntry??(freePlay?"free":"multiplayer")) ||
       game || busy || !tracks.length || document.querySelector("dialog[open]")) return false;
-  const { slots, activeId } = campaignSlots();
-  const canCreate = slots.length < MAX_CAMPAIGN_SAVES;
   let pickedProfile=false;
   function useProfile(slot) {
     if (!slot || !valid()) return;
@@ -36278,8 +36273,16 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
       <h2 id="roomChooseProfileTitle">${profileShop||freePlay||shopEntry?"Choose a profile":"Saved profiles"}</h2>
       <p>${shopEntry?"Choose or create a profile to buy from the Medal Shop. No Campaign run is required.":profileShop?"Choose your personal Medal Shop profile. This does not change the room’s profile or companion.":freePlay?"Save your companion mastery and Medal Points to a profile. No Campaign run is required.":"Each player uses their own Campaign profile."}</p>
       <ul class="campaign-profile-list" id="roomProfileCards" aria-label="Campaign profiles"></ul>
-      <div class="modal-actions"><button type="button" class="secondary" id="roomManageProfiles">Manage profiles</button>
-      <button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
+      <div class="modal-actions"><button type="button" class="secondary" id="roomProfileLater">Not now</button></div>
+      <dialog class="campaign-save-confirm" id="roomProfileDeleteDialog" aria-labelledby="roomProfileDeleteTitle">
+        <h3 id="roomProfileDeleteTitle">Delete this profile?</h3>
+        <strong id="roomProfileDeleteSummary"></strong>
+        <p>This permanently removes this profile and its Campaign progress. Other profiles and Free Play scores stay unchanged.</p>
+        <div class="campaign-profile-actions">
+          <button type="button" class="secondary" id="roomProfileDeleteCancel" autofocus>Cancel</button>
+          <button type="button" class="secondary campaign-profile-danger" id="roomProfileDeleteConfirm">Delete profile</button>
+        </div><p id="roomProfileDeleteStatus" role="status"></p>
+      </dialog>
     </div>
     <div id="roomProfileCreate" class="campaign-profile-edit" hidden>
       <h2 id="roomNewProfileTitle">New profile</h2>
@@ -36290,7 +36293,6 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
       </form>
     </div>
   </section>`, {
-    roomManageProfiles: () => openCampaignSaves(),
     roomProfileLater: closeModal
   });
   const list=$("roomProfileCards"), form=$("roomCreateProfileForm"), nickname=$("roomNewProfileNickname"), submit=$("roomCreateProfileSubmit");
@@ -36332,7 +36334,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     check();
   }
   function showCreate(open,slot=null){
-    if(open&&(!valid()||!slot&&!canCreate))return;
+    if(open&&(!valid()||!slot&&campaignSlots().slots.length>=MAX_CAMPAIGN_SAVES))return;
     if(pending)return;
     existing=slot;denied=null;
     $("roomProfileChoices").hidden=open;
@@ -36377,20 +36379,61 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
     showError(result==="dog-taken"?(STAGE_DOGS.find(([id])=>id===dogId)?.[1]??"That companion")+" was taken. Choose an available dog.":"Couldn’t reserve that companion. Try again.");
     (radios.find(input=>!input.disabled)??$("roomProfileBack")).focus({preventScroll:true});
   }
-  for(const slot of slots){
-    const item=document.createElement("li");
-    item.className="campaign-profile-tile";
-    const total=tracks.filter(track=>track.official).length;
-    item.append(campaignProfileCard(slot,slot.cleared.length+" / "+total+" stages cleared",slot.id===activeId,()=>{
-      if(!valid())return;
-      if(!claim){useProfile(selectCampaignSave(store,slot.id));return;}
-      showCreate(true,slot);
-    }).button);
-    list.append(item);
+  const deletion=$("roomProfileDeleteDialog"), deleteStatus=$("roomProfileDeleteStatus");
+  let deleting=null, deleteOpener=null;
+  function cancelDelete(){
+    deletion.close();
+    deleting=null;
+    deleteOpener?.focus({preventScroll:true});
   }
-  const add=document.createElement("li");
-  add.append(campaignNewProfileCard("roomNewProfile",!canCreate,()=>showCreate(true)));
-  list.append(add);
+  deletion.addEventListener("cancel",e=>{e.preventDefault();cancelDelete();});
+  deletion.addEventListener("keydown",e=>{
+    if(e.key!=="Escape")return;
+    e.preventDefault();e.stopPropagation();
+    if(!e.repeat)cancelDelete();
+  });
+  $("roomProfileDeleteCancel").onclick=cancelDelete;
+  $("roomProfileDeleteConfirm").onclick=()=>{
+    if(!deleting||!deletion.open||!valid())return;
+    const id=deleting.id;
+    try{removeSavedCampaignProfile(id);}
+    catch(error){deleteStatus.textContent=error.message;return;}
+    deletion.close();
+    deleting=null;deleteOpener=null;
+    renderProfileCards();
+    onProfileRemoved?.(id);
+    (list.querySelector("button:not(:disabled)")??$("roomProfileLater")).focus({preventScroll:true});
+  };
+  function renderProfileCards(){
+    const {slots,activeId}=campaignSlots();
+    const total=tracks.filter(track=>track.official).length;
+    list.replaceChildren();
+    for(const slot of slots){
+      const item=document.createElement("li"),remove=document.createElement("button");
+      item.className="campaign-profile-tile";
+      const progress=slot.cleared.length+" / "+total+" stages cleared";
+      const card=campaignProfileCard(slot,progress,slot.id===activeId,()=>{
+        if(!valid())return;
+        if(!claim){useProfile(selectCampaignSave(store,slot.id));return;}
+        showCreate(true,slot);
+      });
+      remove.type="button";remove.className="secondary campaign-card-delete";remove.textContent="×";
+      remove.title="Delete profile";
+      remove.setAttribute("aria-label","Delete save: "+card.name.textContent);
+      remove.setAttribute("aria-haspopup","dialog");
+      remove.onclick=()=>{
+        if(!valid()||pending)return;
+        deleting=slot;deleteOpener=remove;deleteStatus.textContent="";
+        $("roomProfileDeleteSummary").textContent=playerName(slot.nickname)+" · "+progress;
+        deletion.showModal();$("roomProfileDeleteCancel").focus();
+      };
+      item.append(card.button,remove);list.append(item);
+    }
+    const add=document.createElement("li");
+    add.append(campaignNewProfileCard("roomNewProfile",slots.length>=MAX_CAMPAIGN_SAVES,()=>showCreate(true)));
+    list.append(add);
+  }
+  renderProfileCards();
   nickname.value=defaultName;
   form.addEventListener("input",check);form.addEventListener("change",()=>{
     if(!pending)showError("");check();
@@ -41635,39 +41678,16 @@ gameTimeline.addEventListener("keydown", (event) => {
 });
 function handleMenuMusicKey(event){
   const key = event.code && event.code !== "Unidentified" ? event.code : (event.key === " " ? "Space" : event.key);
-  const volumeStep = key === "ArrowUp" ? 5 : key === "ArrowDown" ? -5 : 0;
   if(game||busy||event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||
-    (!volumeStep&&!["Space","ArrowLeft","ArrowRight"].includes(key)))return false;
+    !["Space","ArrowLeft","ArrowRight"].includes(key)||document.querySelector("dialog[open]:not(#campaignMedalDialog)"))return false;
   const target=event.target;
-  const options=Boolean(volumeStep&&settingsModal.open&&settingsModal.contains(target));
-  const ownerDialog=options?"#settingsModal":"#campaignMedalDialog";
-  if(document.querySelector("dialog[open]:not("+ownerDialog+")"))return false;
+  if(target?.closest?.("input,textarea,select,canvas,[contenteditable]:not([contenteditable=false]),[role=combobox],[role=listbox],[role=menu],[role=tablist]"))return false;
+  if(key==="Space"&&document.documentElement.dataset.wbInput!=="pointer"&&
+    target?.closest?.("button,a[href],summary,[role=button],[role=tab],[role=option]"))return false;
   const room=$("multiplayerView"), roomAudio=$("groupLobbyAudio"), shop=$("campaignMedalDialog");
   const lobbyPlayer=shop?.open
     ? Boolean(shop.querySelector(".medal-shop-lobby-music"))
     : tab==="multiplayer"&&room?.hasAttribute("data-group-room-active")&&!$("groupBetaRoom")?.hidden&&!roomAudio?.hidden;
-  const slider=options?$("optPreviewVolume"):lobbyPlayer?$("groupLobbyVolume"):$("bannerPreviewVolume");
-  const exactSlider=target===slider||lobbyPlayer&&target?.matches?.("[data-lobby-volume-mirror]");
-  const localControl=target?.closest?.("input,textarea,select,canvas,[contenteditable]:not([contenteditable=false]),[role=combobox],[role=listbox],[role=menu]");
-  if(localControl&&!(volumeStep&&exactSlider))return false;
-  if(!volumeStep&&target?.closest?.("[role=tablist]"))return false;
-  if(key==="Space"&&document.documentElement.dataset.wbInput!=="pointer"&&
-    target?.closest?.("button,a[href],summary,[role=button],[role=tab],[role=option]"))return false;
-  if(volumeStep){
-    if(!slider||slider.disabled)return false;
-    event.preventDefault();
-    const isMenu=!options&&!lobbyPlayer;
-    const max=lobbyPlayer&&!options?100:1;
-    const current=isMenu?(musicMonitorSettings().previewMuted?0:musicMonitorSettings().previewVolume):slider.valueAsNumber;
-    const next=Math.max(0,Math.min(100,Math.round(current*100/max)+volumeStep))*max/100;
-    if(next!==current){
-      slider.value=String(next);
-      slider.dispatchEvent(new Event("input",{bubbles:true}));
-      if(isMenu)slider.dispatchEvent(new Event("change",{bubbles:true}));
-    }
-    if(isMenu)bannerPreview.showKeyboardVolume();
-    return true;
-  }
   if(lobbyPlayer){
     const toggle=$("groupLobbyAudioMute");
     if(key!=="Space"||!toggle)return false;
@@ -42227,7 +42247,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=916");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=933");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

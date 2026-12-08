@@ -227,17 +227,6 @@
 #campaignMedalDialog .campaign-medal-scope > strong {color:#ffce96;font-size:.78rem;line-height:1.2;font-weight:800;}
 #campaignMedalDialog .campaign-medal-scope p {margin:0;color:inherit;}
 
-#campaignMedalDialog .medal-boss-reward:not([hidden]) {
- grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.45rem 1rem;margin-block:.6rem;
-}
-#campaignMedalDialog .medal-boss-reward[hidden],
-#campaignMedalDialog [data-boss-finale-claim][hidden] {display:none;}
-#campaignMedalDialog .medal-boss-reward small {color:#ffd7a6;font-weight:800;letter-spacing:.08em;}
-#campaignMedalDialog .medal-boss-reward h3 {margin:.06rem 0 .16rem;font-size:1.04rem;}
-#campaignMedalDialog [data-boss-finale-claim] {min-height:44px;white-space:nowrap;}
-@media (max-width:440px) {
- #campaignMedalDialog .medal-boss-reward:not([hidden]) {grid-template-columns:1fr;justify-items:start;}
-}
 #modal .boss-reward-result {
  padding:.6rem .8rem;border-inline-start:3px solid #e6b684;
  border-radius:.4rem;background:var(--chrome-well,#372821);color:#ffe0b0;

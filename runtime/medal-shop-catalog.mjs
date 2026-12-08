@@ -5,7 +5,7 @@ const pieceNames = {notes:"Notes",highway:"Highway",background:"Background",hud:
 const pointsFormat = new Intl.NumberFormat("en");
 
 
-export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onChange, initialMode, initialRole, initialQuery} = {}) {
+export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onClaim, onChange, initialMode, initialRole, initialQuery} = {}) {
   const d = host.ownerDocument;
   const suffix = ++catalogCount;
   const node = (tag, cls, copy) => {
@@ -74,10 +74,31 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCha
     group.setAttribute("aria-labelledby", heading.id);
     const intro = node("p", "medal-catalog-lead", lead);
     const grid = node("ul", "medal-catalog-grid");
-    group.append(heading, intro, grid);
+    group.append(heading);if(lead)group.append(intro);group.append(grid);
     results.append(group);
     for (const product of items) {
       const row = node("li", "medal-catalog-card");
+      if(product.kind==="challenge"){
+        row.dataset.catalogChallenge=product.challenge;
+        const art=node("div","medal-catalog-art"), image=node("img","medal-catalog-image");
+        image.alt=product.challenge==="locked"?"Locked":"";
+        image.loading="lazy";image.decoding="async";image.src=product.artUrl;
+        art.dataset.imageReady="true";art.append(image);
+        const body=node("div","medal-catalog-body");
+        if(product.name)body.append(node("h4","medal-catalog-name",product.name));
+        body.append(node("p","medal-catalog-copy",product.status));
+        if(product.challenge==="eligible"&&onClaim){
+          const action=node("button","medal-catalog-action medal-catalog-action-buy","Claim free");
+          action.type="button";controls.set(product.id,action);
+          action.addEventListener("click",async()=>{
+            if(action.disabled)return;
+            action.disabled=true;
+            try{await onClaim(product.id);}finally{action.disabled=false;}
+          });
+          body.append(action);
+        }
+        row.append(art,body);grid.append(row);continue;
+      }
       const piece = role ? product.pieces?.[role] : null;
       const bundle = !role && product.kind !== "single" ? product.bundle : null;
       const offer = piece ?? bundle;
@@ -173,7 +194,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCha
 
   const ids = new Set();
   const valid = products.filter(product => {
-    if (!product?.id || !product.name || ids.has(product.id)) return false;
+    if (!product?.id || (!product.name && product.kind!=="challenge") || ids.has(product.id)) return false;
     ids.add(product.id);
     return true;
   });
@@ -194,13 +215,15 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCha
     buyControls.clear();
     results.replaceChildren();
     count.textContent = visible.length + (visible.length === 1 ? " result" : " results");
-    if (role && visible.some(product => product.pieces?.[role])) {
-      appendGroup(visible, roles.find(([id]) => id === role)[1],
+    appendGroup(visible.filter(product=>product.kind==="challenge"),"Challenge rewards","","challenge");
+    const cosmetics=visible.filter(product=>product.kind!=="challenge");
+    if (role && cosmetics.some(product => product.pieces?.[role])) {
+      appendGroup(cosmetics, roles.find(([id]) => id === role)[1],
         "Buy a piece on its own or inspect it first.", "piece");
     } else {
-      appendGroup(visible.filter(product => product.kind !== "single"), "Skin collections",
+      appendGroup(cosmetics.filter(product => product.kind !== "single"), "Skin collections",
         "Explore themed looks for your playfield.", "collection");
-      appendGroup(visible.filter(product => product.kind === "single"), "Individual cosmetics",
+      appendGroup(cosmetics.filter(product => product.kind === "single"), "Individual cosmetics",
         "Pick out a single piece for your own mix.", "single");
     }
     if (!visible.length) {

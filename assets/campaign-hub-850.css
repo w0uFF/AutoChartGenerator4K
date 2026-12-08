@@ -163,15 +163,15 @@
 #campaignWizard .campaign-save-transfer button { background:transparent; color:var(--chrome-text); }
 :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile { position:relative; display:flex; flex-direction:column; }
 :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile .campaign-profile-card { flex:1; padding-inline:1.55rem; }
-#menu #campaignWizard button.campaign-card-delete {
+:is(#menu #campaignWizard,#modal #roomCampaignProfilePicker) button.campaign-card-delete {
   position:absolute; inset:.25rem .26rem auto auto; width:2rem; height:2rem; min-width:0; min-height:0;
   display:grid; place-items:center; padding:0; border:0; background:transparent;
   border-radius:6px; color:var(--chrome-text,#fff0db);font-size:1.42rem;line-height:1;z-index:1;
 }
-#menu #campaignWizard button.campaign-card-delete:is(:hover,:active) {
+:is(#menu #campaignWizard,#modal #roomCampaignProfilePicker) button.campaign-card-delete:is(:hover,:active) {
   color:#ffc8bd;background:transparent;box-shadow:none;
 }
-#menu #campaignWizard button.campaign-card-delete:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
+:is(#menu #campaignWizard,#modal #roomCampaignProfilePicker) button.campaign-card-delete:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
 #campaignWizard .campaign-card-quick-actions { display:flex; gap:.15rem; justify-content:center; flex-wrap:wrap; margin-top:.15rem; }
 #campaignWizard .campaign-card-quick-actions button { background:transparent; border-color:transparent; font-size:.67rem; }
 #campaignWizard .campaign-card-quick-actions button:hover { border-color:var(--chrome-line); }
@@ -183,17 +183,17 @@
 #campaignWizard .campaign-saves-footer { display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:.45rem 1.15rem; margin-block-start:auto; padding-block-start:.8rem; }
 #campaignWizard #openCampaignHardReset { color:#ffc2b5; border-color:#a95a55; background:#5228274d; font-size:.75rem; }
 #campaignWizard #openCampaignHardReset:hover:not(:disabled) { background:#75353388; }
-#campaignWizard .campaign-save-confirm {
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm {
   color:var(--chrome-text,#fff0db); background:var(--chrome-well,#231d1b);
   border:1px solid var(--chrome-line,#6a4d3b); border-radius:12px;
   max-width:min(28rem, calc(100vw - 2rem)); margin:auto; padding:1.15rem; text-align:left;
   box-shadow:0 12px 48px #0008;
 }
-#campaignWizard .campaign-save-confirm::backdrop { background:#120d0ac4; }
-#campaignWizard .campaign-save-confirm h3 { margin:0 0 .45rem; }
-#campaignWizard .campaign-save-confirm p { margin:.48rem 0; line-height:1.45; }
-#campaignWizard .campaign-save-confirm p:empty { display:none; }
-#campaignWizard .campaign-save-confirm .campaign-profile-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.45rem; margin-top:1rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm::backdrop { background:#120d0ac4; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm h3 { margin:0 0 .45rem; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm p { margin:.48rem 0; line-height:1.45; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm p:empty { display:none; }
+:is(#campaignWizard,#roomCampaignProfilePicker) .campaign-save-confirm .campaign-profile-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.45rem; margin-top:1rem; }
 :is(#campaignWizard,#roomCampaignProfilePicker) #campaignSaveList > li:has(> .campaign-profile-new) { margin-bottom:2.15rem; }
 
 #modal:has(#roomCampaignProfilePicker) {width:min(48rem,calc(100vw - 1.5rem));max-width:48rem;}
@@ -206,3 +206,5 @@
   grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));
  }
 }
+
+#roomCampaignProfilePicker .campaign-profile-danger {color:var(--chrome-danger,#ffc2b5);border-color:#a86773;}

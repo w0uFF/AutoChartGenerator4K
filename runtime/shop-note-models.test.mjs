@@ -15,13 +15,15 @@ const luminance = hex => [1,3,5].map(i=>channel(parseInt(hex.slice(i,i+2),16)/25
   .reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i],0);
 
 test("each paid flat Notes piece has exactly one fixed 3D counterpart",()=>{
-  assert.equal(SHOP_PERSPECTIVE_NOTES.length,13);
-  assert.equal(new Set(SHOP_PERSPECTIVE_NOTES.map(x=>x.flatId)).size,13);
+  assert.equal(SHOP_PERSPECTIVE_NOTES.filter(row=>row.flatId!=="purrgath-encore").length,13);
+  assert.equal(shopPerspectiveNoteForFlat("purrgath-encore").id,"purrgath-encore-3d");
+  assert.equal(new Set(SHOP_PERSPECTIVE_NOTES.map(x=>x.flatId)).size,SHOP_PERSPECTIVE_NOTES.length);
   for(const entry of SHOP_PERSPECTIVE_NOTES){
     assert.equal(entry.id,entry.flatId+"-3d");
     assert.equal(shopPerspectiveNote(entry.id),entry);
     assert.equal(shopPerspectiveNoteForFlat(entry.flatId),entry);
     assert.equal(shopPerspectiveNote(entry.flatId),null);
+    if(entry.flatId==="purrgath-encore")continue;
     const manifest=JSON.parse(readFileSync(new URL("../assets/skins/"+entry.flatId+"/manifest.json",import.meta.url),"utf8"));
     assert.deepEqual(entry.colors,manifest.colors);
     assert.equal(entry.name,manifest.name);

@@ -12,7 +12,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=910";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=933";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -714,6 +714,12 @@ export function mountGroupBeta(bridge){
   }
   const pickProfile=()=>bridge.chooseProfile?.({
     claim:submitRoomProfile,taken:takenDogs,
+    onProfileRemoved:id=>{
+      if(selectedProfile?.id!==id)return;
+      selectedProfile=null;roomDog=null;
+      coordinator?.setCampaignAccess([],null,null);
+      paint();
+    },
     groupValid:()=>lastView?.mode==="coop"&&lastView.phase==="lobby"&&
       isPlayerPlace(lastView.members.find(row=>row.seat===seat&&row.connected)?.place),
     roomNickname:lastView?.members.find(row=>row.seat===seat)?.name
@@ -1246,13 +1252,14 @@ export function mountGroupBeta(bridge){
     }
     const options=course?DIFFICULTIES:levels(track), isLobby=view.phase==="lobby";
     const choices=!campaign&&options.length?bridge.difficultyCards?.(track)??{}:{};
-    const signature=JSON.stringify(options.map(id=>[id,choices[id]?.name]));
+    const displayed=legacyDifficulty?options:DIFFICULTIES;
+    const signature=JSON.stringify(displayed.map(id=>[id,choices[id]?.name]));
     selectedDifficulty=[localPick,own?.difficulty,preferredLobbyDifficulty(bridge.recentDifficulties?.()??[],options)].find(p=>options.includes(p))??"";
     const canChoose=isLobby&&Boolean(own?.connected)&&!watching&&!own?.ready&&!opening;
     if(difficulty.dataset.options!==signature){
       difficulty.dataset.options=signature;
       if(legacyDifficulty)difficulty.replaceChildren(...options.map(id=>new Option(choices[id]?.name??id,id)));
-      else difficulty.replaceChildren(...options.map(id=>{
+      else difficulty.replaceChildren(...displayed.map(id=>{
         const button=document.createElement("button"), word=document.createElement("span"), label=document.createElement("span"), stars=document.createElement("span");
         const standardName=id[0].toUpperCase()+id.slice(1), name=choices[id]?.name??standardName;
         button.type="button";button.dataset.diff=id;button.dataset.uiHover="";
@@ -1267,7 +1274,9 @@ export function mountGroupBeta(bridge){
     if(legacyDifficulty){difficulty.value=selectedDifficulty;difficulty.disabled=!canChoose||!options.length;}
     else for(const button of difficulty.querySelectorAll("button[data-diff]")){
       const id=button.dataset.diff, selected=id===selectedDifficulty, mark=button.querySelector(".difficulty-stars"), estimate=choices[id]?.stars??"";
-      button.disabled=!canChoose;
+      const unavailable=!options.includes(id);
+      button.disabled=!canChoose||unavailable;
+      button.toggleAttribute("data-unavailable",unavailable);
       button.classList.toggle("active",selected);
       button.setAttribute("aria-pressed",String(selected));
       mark.hidden=!estimate;

@@ -325,9 +325,9 @@ body:has(#multiplayerView[data-group-room-active]:not([hidden])) #quickPreviewHo
 #multiplayerView .group-version-warning p {margin:0;white-space:pre-line;font-size:.81rem;}
 #multiplayerView .group-version-warning button:not([hidden]) {justify-self:start;margin-top:.18rem;}
 
-#multiplayerView .group-difficulty-slot {display:grid;grid-template-areas:"slot";min-block-size:51px;}
-#multiplayerView .group-difficulty-slot > :is(#groupBetaDifficulty,#groupDifficultyHelp) {grid-area:slot;align-self:start;}
+#multiplayerView .group-difficulty-slot {display:grid;align-content:start;min-block-size:51px;}
 #multiplayerView .group-difficulty-slot > #groupDifficultyHelp {margin:.3rem 0 0;}
+#menu #multiplayerView #groupBetaDifficulty button[data-unavailable] {filter:saturate(0);opacity:.58;cursor:default;}
 @media (max-width:720px) {
  #multiplayerView .group-difficulty-slot {min-block-size:110px;}
 }

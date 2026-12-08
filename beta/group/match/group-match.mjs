@@ -830,6 +830,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       if(!availableHumanDog(from,dogId))return reply("dog-taken");
       members.find(p=>p.seat===from).dogId=dogId;
     }
+    if(!ids.length&&dogId===null&&coopProfile===null&&request==null)members.find(p=>p.seat===from).dogId=null;
     if(strategic()&&coopProfileKeyOK(coopProfile))coopProfiles.set(from,coopProfile);
     else coopProfiles.delete(from);
     stageAccess.set(from,[...new Set(ids)]);

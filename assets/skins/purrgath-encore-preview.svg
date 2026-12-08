@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="310" viewBox="0 0 600 310">
+  <defs>
+    <radialGradient id="b"><stop stop-color="#714d69"/><stop offset="1" stop-color="#211a29"/></radialGradient>
+    <g id="note">
+      <path d="M-59-15-47-39-29-24H29l18-15 12 24v28L42 31h-84l-17-18Z" fill="#422840" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+      <path d="m-31-9 22 5-9 9Zm62 0L9-4l9 9ZM-6 10H6L0 16Z" fill="currentColor"/>
+    </g>
+  </defs>
+  <rect width="600" height="310" fill="url(#b)"/>
+  <path d="M40 232 218 74h164l178 158Z" fill="#2d2035" stroke="#c29899" stroke-width="2"/>
+  <path d="M169 232 259 74m41 158V74m130 158L341 74M73 205h454m-411-42h368m-323-40h278" fill="none" stroke="#d29faf" opacity=".4"/>
+  <use href="#note" x="143" y="191" style="color:#ffd078"/><use href="#note" x="251" y="149" style="color:#83e0d1"/>
+  <use href="#note" x="353" y="188" style="color:#c9acff"/><use href="#note" x="459" y="148" style="color:#ffa5ba"/>
+</svg>
