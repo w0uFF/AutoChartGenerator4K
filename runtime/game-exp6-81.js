@@ -1,3 +1,4 @@
+import {mountQuickMore} from "./quick-more.mjs?v=938";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
@@ -5434,7 +5435,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     find("[data-shop-nav-label]").textContent=detail?"Back":"Exit shop";
     close.setAttribute("aria-label",detail?"Back to catalog":shopExitDestination?"Exit shop · "+shopExitDestination:"Exit shop");
     list2.hidden=shopMode==="gear"||Boolean(detail);
-    masteryHost.hidden=shopMode!=="mastery"||Boolean(detail);
+    masteryHost.hidden=shopMode!=="mastery";
     gear.hidden=shopMode!=="gear";
     previewHost.hidden=!detail;
     find("[data-challenge-shortcut]").hidden=shopMode!=="skins"||Boolean(detail);
@@ -5597,7 +5598,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
       return "assets/skins/"+id+"/"+asset+(id==="vinyl-gold"||id==="signal-pack"&&reward.role==="hud"?"?v=937":id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":reward.role==="hud"&&medalShopCollection(id)?"?v=935":"");
     };
-    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id==="signal-pack"?"937":id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
+    const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(mode==="perspective"?"938":id==="signal-pack"?"937":id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
     const renderReward = (reward) => {
       const item = doc.createElement("li"), preview2 = doc.createElement("img"), info = doc.createElement("div"), heading = doc.createElement("h3");
       const kind = doc.createElement("small"), badge = doc.createElement("span"), summary = doc.createElement("p"), action = doc.createElement("button");
@@ -5699,7 +5700,10 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
       }
       previewHost.append(parts);
       if(preserveScroll)content.scrollTop=currentScroll;
-      else if(view.role){
+      else if(shopMode==="mastery"){
+        if(focus)setPreview?.focus();
+        content.scrollTop=0;
+      }else if(view.role){
         const target=parts.querySelector('[data-reward-role="'+view.role+'"]');
         target?.scrollIntoView?.({block:"nearest"});
         target?.setAttribute("tabindex","-1");target?.focus({preventScroll:true});
@@ -35636,7 +35640,7 @@ async function startRivalsRun(profileId,level,index){
   rivalsLoading=true;
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
-    import("../beta/group/integration/group-board.mjs?v=865"),
+    import("../beta/group/integration/group-board.mjs?v=938"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/group/match/group-match.mjs?v=910"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
@@ -37357,7 +37361,7 @@ async function startStoredReplay(run, videoFormat, prepared) {
       const playback = createGroupReplayPlayer(entry.group, validOpponentSnapshot, entry.charts ?? {}, run.difficulty, {allowMissingPeers:!videoFormat});
       if (!playback || entry.group.mode !== run.roomMode || playback.roster.length !== run.playerCount ||
           chartFingerprint(entry.charts[run.difficulty]) !== run.fingerprint || !(entry.audio instanceof Blob)) throw Error("This group replay is incomplete.");
-      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=865");
+      const { mountGroupBoard } = await import("../beta/group/integration/group-board.mjs?v=938");
       const track = { ...source, id: run.trackId, title: run.title, charts: entry.charts, chartNames: entry.chartNames, duelAudio: entry.audio };
       const dogIds = new Set();
       if (videoFormat && playback.showDogs) {
@@ -42141,6 +42145,15 @@ $("landingGuide").onclick = () => {
   history.pushState(history.state, "", guideUrl);
   tabTo("guide");
 };
+if(!rendererToken)mountQuickMore({
+  button:$("navMore"),panel:$("navMorePanel"),canOpen:()=>!game&&!busy&&!modal.open&&!settingsModal.open,
+  actions:{
+    guide:()=>$("landingGuide").click(),
+    shop:()=>campaignMedalDialog.open({returnTo:$("navMore"),backLabel:tab==="home"?"Back to Main Menu":undefined}),
+    calibration:()=>$("landingCalibration").click(),
+    patches:()=>$("patchNotesLink").click()
+  }
+});
 $("guideBack").onclick = () => tabTo("home");
 $("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
@@ -42488,7 +42501,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
 }
 async function mountFourPlayerBeta() {
   const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=933");
-  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
+  const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");

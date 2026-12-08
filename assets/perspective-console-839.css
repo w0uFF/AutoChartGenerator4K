@@ -58,13 +58,13 @@
     position:relative;
     isolation:isolate;
     align-self:end;
-    margin-block-end:clamp(.65rem,4vh,2.4rem);
+    margin-block-end:clamp(.38rem,1.3vh,1.1rem);
     justify-self:end;
     width:min(100%,14rem);
     height:auto;
     min-height:0;
     max-height:none;
-    padding:.92rem 1.12rem 1.08rem .96rem;
+    padding:.70rem .95rem .82rem .82rem;
     background:none;
     border-color:transparent;
     box-shadow:none;
@@ -82,15 +82,15 @@
   }
   #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
     > .game-layout > .game-side:not(.rightside)::before {
-    background:linear-gradient(154deg,var(--p839-hud-glint),var(--p839-hud-rail) 38%,#252025 72%,#0b111b);
-    clip-path:polygon(7% 0,83% 0,91% 5%,100% 92%,96% 100%,0 100%,0 6%);
+    background:linear-gradient(154deg,var(--p839-hud-glint),var(--p839-hud-rail) 26%,#3a312f 53%,var(--p839-hud-rail) 88%,#171c23);
+    clip-path:polygon(8% 0,80% 0,88% 5%,100% 91%,94% 100%,5% 100%,0 94%,0 8%);
   }
   #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
     > .game-layout > .game-side:not(.rightside)::after {
-    inset:2px 6px 6px 2px;
-    background:linear-gradient(154deg,var(--p839-hud-highlight),var(--p839-hud-mid) 42%,var(--p839-hud-base));
-    clip-path:polygon(6.5% 0,84% 0,92% 5%,100% 95%,97% 100%,0 100%,0 6%);
-    box-shadow:inset 4px 2px 0 #f6dbb318,inset 0 -4px 0 #080d15a6;
+    inset:2px 5px 5px 2px;
+    background:linear-gradient(154deg,var(--p839-hud-highlight),var(--p839-hud-mid) 36%,var(--p839-hud-base));
+    clip-path:polygon(8% 0,80% 0,88% 5%,100% 92%,94% 100%,5% 100%,0 94%,0 8%);
+    box-shadow:inset 4px 2px 0 #f6dbb315,inset 0 -4px 0 #080d15a6;
   }
   #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
     > .game-layout > .game-side:not(.rightside) > small { margin-block-start:.28rem; }
@@ -140,7 +140,7 @@
   min-height:0;
   max-height:none;
   height:auto;
-  translate:0 -50%;
+  translate:0 -100%;
   margin-block-end:0;
 }
 #game#game#game[data-group-board][data-group-performance="right"] > .game-layout > .game-side:not(.rightside)::before,
@@ -164,4 +164,27 @@
 #game#game#game[data-group-board] .wb-group-rail[data-group-local="true"] > .wb-group-track-head:has(.wb-group-performance-details[open]) {
   position:relative;
   z-index:8;
+}
+
+@media (min-width:860px) and (min-height:530px) and (forced-colors:none) {
+ #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+   > .game-layout > .game-side:not(.rightside) > #performanceLabel {
+   display:flex;align-items:center;gap:.45rem;align-self:start;max-width:100%;
+   margin:0 0 .30rem 0;padding:.31rem .64rem .31rem .46rem;
+   border:1px solid var(--p839-hud-rail);
+   border-radius:4px 9px 9px 4px;
+   background:linear-gradient(155deg,#241e20,var(--p839-hud-base));
+   color:var(--p839-hud-glint);box-shadow:inset 0 1px #ffefd526;
+   font-size:.65rem;line-height:1.15;letter-spacing:.08em;
+ }
+ #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+   > .game-layout > .game-side:not(.rightside) > #performanceLabel::before {
+   content:"";width:.78rem;height:.78rem;flex:none;background:currentColor;
+   mask:url("wuffbeat/performance-paw.svg") center/contain no-repeat;
+ }
+ #game#game#game:is([data-direction="perspective"]:not([data-online],[data-duel-replay],[data-group-board],[data-mobile-render],[hidden]),[data-group-performance])
+   > .game-layout > .game-side:not(.rightside) > #performanceLabel::after {
+   content:"";width:.22rem;height:.22rem;flex:none;border-radius:50%;
+   border:1px solid var(--p839-hud-rail);background:#15151b;
+ }
 }

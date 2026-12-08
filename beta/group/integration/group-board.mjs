@@ -221,7 +221,7 @@ export function mountGroupBoard({gameRoot, layout, localSlot, localDog, roster, 
       const width=Math.min(224,leftRoom-22);
       gameRoot.dataset.groupPerformance=side;
       layout.style.setProperty("--wb-group-performance-x",(focus.x-width-12)+"px");
-      layout.style.setProperty("--wb-group-performance-y",(focus.y+focus.labelHeight+focus.height/2)+"px");
+      layout.style.setProperty("--wb-group-performance-y",(focus.y+focus.labelHeight+focus.height-10)+"px");
       layout.style.setProperty("--wb-group-performance-width",width+"px");
     }else{
       delete gameRoot.dataset.groupPerformance;
