@@ -95,3 +95,8 @@ body:has(#game[hidden]) #menu :is(#sectionIntro,.campaign-profiles .campaign-pro
  }
  #menu .shared-preview-rail {background:Canvas;border-color:CanvasText;}
 }
+
+#menu #sectionPageBanner > #historyBack {
+ position:absolute;z-index:4;inset-block-start:clamp(7px,1.3vw,16px);
+ inset-inline-start:clamp(7px,1.3vw,16px);margin:0;
+}
