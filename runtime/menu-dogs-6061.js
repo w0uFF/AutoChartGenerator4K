@@ -1,5 +1,6 @@
 const rest={transform:'none'};
 const motion={
+ platform:[rest,{transform:'scale(1.05,.94)'},{transform:'scale(.98,1.04)'},rest],
  home:[rest,{transform:'rotate(-9deg) translateY(-2px)'},{transform:'rotate(6deg)'},rest],
  free:[rest,{transform:'translateX(-4px) scale(1.09,.92)'},{transform:'translate(8px,-5px)'},{transform:'translate(3px,-1px)'},rest],
  studio:[rest,{transform:'scale(1.12,.82)'},{transform:'translateY(-10px) scale(.91,1.08)'},{transform:'scale(1.04,.96)'},rest],
@@ -10,10 +11,11 @@ const motion={
  'multiplayer-collie':[rest,{transform:'translateX(-4px) rotate(-6deg)'},{transform:'translateX(5px) rotate(4deg)'},rest],
  background:[rest,{transform:'rotate(-7deg) translate(-4px,-3px)'},{transform:'rotate(6deg) translate(5px,-5px)'},{transform:'rotate(-3deg) translate(-3px,-2px)'},rest]
 };
-const duration={home:430,free:410,studio:420,campaign:480,'campaign-profiles':500,scores:580,background:520,'multiplayer-bulldog':440,'multiplayer-collie':485};
+const duration={platform:520,home:430,free:410,studio:420,campaign:480,'campaign-profiles':500,scores:580,background:520,'multiplayer-bulldog':440,'multiplayer-collie':485};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const menu=document.getElementById('menu');
 const groove={
+ platform:(d,p)=>'scale('+(1+p*.04)+','+(1-p*.06)+')',
  home:(d,p)=>'rotate('+d*(3+p*5)+'deg) translateY('+(-2-p*3)+'px)',
  free:(d,p)=>'translateX('+d*(2+p*4)+'px) scale(1.05,.94)',
  studio:(d,p)=>'translateY('+(-4-p*7)+'px) scale(.96,1.05)',
@@ -37,7 +39,8 @@ function dog(kind){
  art.className='menu-dog-art';art.setAttribute('aria-hidden','true');
  button.append(art);
  let animation,dancing,direction=1;
- const scene=()=>kind==='banner'?button.closest('[data-page-banner]')?.dataset.pageBanner:kind;
+ const scene=()=>kind==='banner'?button.closest('[data-page-banner]')?.dataset.pageBanner:
+  kind==='background'&&document.getElementById('landingView')?.hidden===false?'platform':kind;
  document.addEventListener('wuffbeat:preview-beat',event=>{
   if(reduce.matches||!dancingInView(button)||animation?.playState==='running'||typeof art.animate!=='function')return;
   const id=scene(),move=groove[id];
@@ -72,10 +75,41 @@ function mount(){
  }
 }
 mount();
+function anchorHomeDog(button){
+ const landing=document.getElementById('landingView');
+ const tools=landing?.querySelector('.pf-utility-grid');
+ if(!tools)return;
+ // Paw positions on the three left terraces in the 1672 × 941 continuation artwork.
+ const platforms=[[151,883,149],[65,805,88],[34,758,49]];
+ function place(){
+  if(landing.hidden)return;
+  const width=document.documentElement.clientWidth,height=document.documentElement.clientHeight;
+  const scale=Math.max(width/1672,height/941);
+  const crop=(width-1672*scale)/2;
+  const edge=tools.getBoundingClientRect().left;
+  for(const [x,y,span] of platforms){
+   const pawX=crop+x*scale,pawY=y*scale;
+   const available=2*Math.min(pawX-4,edge-8-pawX);
+   const size=Math.floor(Math.min(90,span*scale,available));
+   if(available<44||size<36||pawY>height-4||pawY-Math.max(44,size/1.12)<0)continue;
+   button.style.setProperty('--home-dog-x',pawX+'px');
+   button.style.setProperty('--home-dog-y',pawY+'px');
+   button.style.setProperty('--home-dog-size',size+'px');
+   button.dataset.homePlatform='';
+   return;
+  }
+  delete button.dataset.homePlatform;
+ }
+ window.addEventListener('resize',place,{passive:true});
+ new ResizeObserver(place).observe(tools);
+ place();
+}
 const footer=document.getElementById('menuFooter');
 if(footer) {
- footer.append(dog('background'));
+ const backgroundDog=dog('background');
+ footer.append(backgroundDog);
  document.body.dataset.backgroundDogReady='';
+ anchorHomeDog(backgroundDog);
 }
 if(!document.getElementById('campaignProfilesView')){
  const observer=new MutationObserver(()=>{

@@ -44,3 +44,14 @@ body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
 @media (forced-colors:active) {
  #menu button.menu-dog:focus-visible {outline-color:Highlight;}
 }
+
+body:has(#landingView:not([hidden])) #menu button.menu-dog--background {
+ position:fixed;inset:auto;left:var(--home-dog-x,0px);top:var(--home-dog-y,0px);
+ transform:translate(-50%,-100%);align-items:end;z-index:1;
+}
+body:has(#landingView:not([hidden])) #menu button.menu-dog--background:not([data-home-platform]) {
+ visibility:hidden;
+}
+body:has(#landingView:not([hidden])) #menu .menu-dog--background .menu-dog-art {
+ inline-size:var(--home-dog-size,44px);transform-origin:center bottom;
+}
