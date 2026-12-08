@@ -40,3 +40,16 @@ test("the 9.37 navigation and playfield batch stays in one linked release note",
     assert.ok(group.includes(`id="v9-${id}"`));
   }
 });
+
+test("the accessible GitHub recap matches the six cards shown in the game", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const block = html.split('<h2 id="patch-recap-title">')[1].split('</div>')[0];
+  const cards = [...block.matchAll(/<section><h3>(.*?)<\/h3><p>(.*?)<\/p><\/section>/g)]
+    .map(([, heading, content]) => heading + ". " + content.replace(/<[^>]+>/g, ""));
+  const text = readme.split("<summary>Read the recap as text</summary>")[1].split("</details>")[0];
+  const lines = [...text.matchAll(/^- \*\*(.*?)\*\* (.*)$/gm)]
+    .map(([, heading, content]) => heading + " " + content.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
+  assert.equal(cards.length, 6);
+  assert.deepEqual(lines, cards);
+  assert.match(readme, /assets\/docs\/wuffbeat-game-recap\.png\)\]\(https:\/\/wuffbeat\.org\/\?view=patch-notes#v6-71\)/);
+});

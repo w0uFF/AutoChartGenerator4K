@@ -16,10 +16,10 @@
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** PulseFour is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or choose 3, 5, 7 or all built-in tracks before facing Purrgath.
+- **Play in your browser.** PulseFour is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks.
 - **Play with friends.** Invite friends to a private 2–4-player room. Pick your own difficulty in Free-for-All or share a Campaign route with friends in Co-op while playing at your own level.
 - **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
-- **Make it yours.** Play in Classic 2D or Perspective 3D, customize your skins, and pick a Stage Dog that dances on hits and reacts to misses.
+- **Make it yours.** Play in Classic 2D or Perspective 3D and pick a Stage Dog that reacts to your hits and misses. Unlock cosmetics in the Medal Shop with points earned by playing, never real money.
 - **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible solo and multiplayer runs.
 - **Learn the controls.** The [Player Guide](https://wuffbeat.org/?view=guide) is a searchable, illustrated reference for controls, scoring, Campaign, Multiplayer, customization, importing and replays.
 
