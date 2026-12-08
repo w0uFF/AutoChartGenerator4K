@@ -1,3 +1,4 @@
+import {CINEMATIC_LANGUAGES,normalizeCinematicLanguage,resolveCinematicLanguage} from "./cinematic-language.mjs?v=916";
 import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./medal-shop-collections.mjs?v=900";
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=900";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
@@ -9,7 +10,7 @@ import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companio
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=909";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
-import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=907";
+import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
@@ -27832,7 +27833,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, cinematicSubtitles: "auto", ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -31830,6 +31831,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <label class="settingrow"><span class="settings-label">Recording skin<small>Changes the video, not your gameplay.</small></span><select id="optRecordSkin"><option value="player">My gameplay skin</option><option value="default">Default preset \xB7 ${DEFAULT_APPEARANCE_PRESET.label}</option></select></label>
        </fieldset>
        <label class="settingrow"><span class="settings-label">Auto-preview songs<small>Play a preview when you choose a song.</small></span><input id="optAutoplay" type="checkbox" class="settings-switch"></label>
+       <label class="settingrow"><span class="settings-label">Cinematic subtitles<small>Cinematics only. Menus and gameplay stay in English.</small></span><select id="optCinematicSubtitles"><option value="auto">Auto (browser language)</option><option value="off">Off</option>${Object.entries(CINEMATIC_LANGUAGES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
       </div>
       <details class="settings-note settings-recording-details"><summary>How automatic recording works</summary><p>Download saved videos from Results or History. The game keeps up to five videos within 512 MiB. It uses MP4 when supported, otherwise WebM. Nothing is uploaded.</p></details>
      `)}
@@ -32003,6 +32005,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("optRecordMiss").checked = replayAudio.missSound;
       el("optRecordSkin").value = p.autoRecordSkin === "default" ? "default" : "player";
       el("optAutoplay").checked = p.previewAutoplay;
+      el("optCinematicSubtitles").value=normalizeCinematicLanguage(p.cinematicSubtitles);
       syncAutoRecord();
     };
     const setAudio = (p) => {
@@ -32135,6 +32138,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           beatGuides: el("optBeatGuides").checked,
           ...dogStudio.read(),
           previewAutoplay: el("optAutoplay").checked,
+          cinematicSubtitles:normalizeCinematicLanguage(el("optCinematicSubtitles").value),
           startupMusic: el("optStartupMusic").checked,
           countdown: countdownLength(Number(el("optCountdown").value)),
           countdownVoice: countdownVoice(el("optCountdownVoice").value),
@@ -32402,7 +32406,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth", "optPerspectiveWidth"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optCinematicSubtitles", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth", "optPerspectiveWidth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
@@ -35764,14 +35768,14 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=907");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=916");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
       const companion={id:own,name:rivalTitle(own)}, rivals=dogs.map(id=>({id,name:rivalTitle(id)}));
       if(challenge){
-        if(!await playSoloBossCinematic(campaignCinematicVolume))return;
-      }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id,audio:campaignDuelFoley()})==="aborted")return;
+        if(!await playSoloBossCinematic(campaignCinematicVolume,campaignSubtitleLanguage))return;
+      }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id,audio:campaignDuelFoley(),subtitleLanguage:campaignSubtitleLanguage()})==="aborted")return;
       if(!stillHere())return;
       const cover=artworkURL(track)||(track.official&&CAMPAIGN_CHAPTERS.find(c=>c.trackCover&&c.id===track.chapter)?.cover)||null;
       if(!await new Promise(resolve=>{
@@ -38022,6 +38026,7 @@ function renderScores() {
   enhanceSelectMenus($("scoreTable"));
 }
 function campaignCinematicVolume(){return musicMonitorSettings().volume;}
+function campaignSubtitleLanguage(){return resolveCinematicLanguage(store.settings.cinematicSubtitles,navigator.languages?.length?navigator.languages:navigator.language);}
 function campaignDuelFoley(){return {context:audioContext,volume:campaignCinematicVolume()};}
 async function audioContext() {
   ctx ??= new AudioContext();
@@ -42067,7 +42072,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=910");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=916");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -42431,7 +42436,7 @@ async function mountFourPlayerBeta() {
     quietMenuPreview:()=>songPreview.release(),
     incomingRoomChat:()=>{if(!game||game.group?.wireSeat!=null)void soundFx.play("chat",store.settings.soundFx);},
     allowRoomChatShortcut:event=>!game||findBoundLane(game.prefs,event.code)<0,
-    campaignDuelFoley,campaignCinematicVolume,
+    campaignDuelFoley,campaignCinematicVolume,campaignSubtitleLanguage,
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",

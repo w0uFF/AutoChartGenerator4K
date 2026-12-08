@@ -17,3 +17,17 @@
 .boss-cinematic-hold:not([hidden]) {display:grid;gap:.18rem;min-width:6rem;text-align:center;color:#eed8be;}
 .boss-cinematic-hold progress {width:100%;height:.3rem;accent-color:#e5ad78;}
 @media (pointer:coarse) {.boss-cinematic-hold {display:none!important;}}
+.boss-cinematic-caption:not([hidden]) {
+  position:absolute;z-index:2;inset:auto 0 clamp(80px,13dvh,132px);margin:0 auto;
+  inline-size:max-content;max-inline-size:min(54rem,calc(100% - 28px));
+  padding:.42rem .78rem;border-radius:.42rem;background:#0a0807e8;
+  color:#fff9ed;font-size:clamp(.88rem,1.8vmin,1.32rem);font-weight:750;
+  line-height:1.35;text-align:center;text-wrap:pretty;overflow-wrap:anywhere;pointer-events:none;
+}
+@media (max-height:460px) {
+  .boss-cinematic-controls {min-height:0;padding-block:6px;gap:6px;}
+  .boss-cinematic-caption:not([hidden]) {inset-block-end:64px;}
+}
+@media (orientation:portrait) {
+  .boss-cinematic-caption:not([hidden]) {inset-block-end:clamp(115px,20dvh,260px);}
+}

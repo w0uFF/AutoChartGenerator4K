@@ -1,5 +1,6 @@
+import {bossSubtitleAt} from "./cinematic-boss-locales.mjs?v=916";
 const asset = new URL("../assets/cinematics/purrgath-intro.mp4",import.meta.url);
-const style = new URL("../assets/boss-cinematic-872.css?v=895",import.meta.url);
+const style = new URL("../assets/boss-cinematic-872.css?v=916",import.meta.url);
 
 const el=(tag,cls,text)=>{
   const item=document.createElement(tag);
@@ -13,7 +14,7 @@ function loadStyle(){
     document.head.append(link);
   }
 }
-export function createBossCinematic({seat,onAction,onCancel,musicVolume}){
+export function createBossCinematic({seat,onAction,onCancel,musicVolume,subtitleLanguage}){
   function syncVolume(player){
     const value=Number(musicVolume?.());
     const volume=Number.isFinite(value)?Math.min(1,Math.max(0,value)):.25;
@@ -97,7 +98,21 @@ export function createBossCinematic({seat,onAction,onCancel,musicVolume}){
         hold.hidden=!participant;
         skipMeter=el("progress");skipMeter.max=1;skipMeter.value=0;skipMeter.setAttribute("aria-label","Hold Space to skip");
         hold.append(el("small",null,"Hold Space to skip"),skipMeter);
-        strip.append(body,spare,hold,action);if(onCancel)strip.append(cancel());dialog.append(video,strip);
+        strip.append(body,spare,hold,action);if(onCancel)strip.append(cancel());
+        const lang=subtitleLanguage?.();
+        const caption=el("p","boss-cinematic-caption");
+        caption.hidden=true;
+        if(lang){
+          caption.lang=lang;
+          const drawCaption=()=>{
+            if(video!==player)return;
+            const text=player.ended?"":bossSubtitleAt(player.currentTime,lang);
+            if(caption.textContent!==text)caption.textContent=text;
+            caption.hidden=!text;
+          };
+          for(const event of ["loadedmetadata","timeupdate","seeked","ended"])video.addEventListener(event,drawCaption);
+        }
+        dialog.append(video,caption,strip);
         video.addEventListener("error",()=>{
           if(video!==player)return;
           if(body)body.textContent="Cinematic unavailable. Waiting for the pack…";
@@ -115,9 +130,9 @@ export function createBossCinematic({seat,onAction,onCancel,musicVolume}){
   return {update,close};
 }
 
-export function playSoloBossCinematic(musicVolume){
+export function playSoloBossCinematic(musicVolume,subtitleLanguage){
   return new Promise(resolve=>{
-    const cine=createBossCinematic({seat:0,musicVolume,onCancel(){cine.close();resolve(false);},onAction(action){
+    const cine=createBossCinematic({seat:0,musicVolume,subtitleLanguage,onCancel(){cine.close();resolve(false);},onAction(action){
       if(action==="ended"||action==="skip"){cine.close();resolve(true);}
     }});
     cine.update({id:1,phase:"intro",required:[0],skipped:[],watched:[],ready:[]});

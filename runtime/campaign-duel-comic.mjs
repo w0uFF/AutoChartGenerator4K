@@ -1,3 +1,4 @@
+import {rivalSubtitle} from "./cinematic-rival-locales.mjs?v=916";
 export const DUEL_COMIC_MS = 8500;
 export const DUEL_COMIC_ASK_MS = 900;
 export const DUEL_COMIC_REPLY_MS = 4250;
@@ -141,7 +142,7 @@ function actorSprite(row, side, index, speaker, teamSize) {
   return sprite;
 }
 
-function dialogue(frame) {
+function dialogue(frame,subtitleLanguage) {
   const row = frame.cast[frame.speaker];
   const panel = element("div","duel-ink-panel");
   panel.dataset.side = frame.kind;
@@ -156,7 +157,9 @@ function dialogue(frame) {
   const bubble = element("blockquote","duel-ink-bubble");
   const tail = element("span","duel-ink-tail");
   tail.setAttribute("aria-hidden","true");
-  bubble.append(tail,element("cite","duel-scene-speaker",row.name),element("p","duel-scene-quote",frame.quote));
+  const quote=element("p","duel-scene-quote",rivalSubtitle(frame.quote,subtitleLanguage));
+  if(subtitleLanguage)quote.lang=subtitleLanguage;
+  bubble.append(tail,element("cite","duel-scene-speaker",row.name),quote);
   if(FOLEY_INK[frame.effect]){
     const impact=element("span","duel-ink-impact",FOLEY_INK[frame.effect]);
     impact.setAttribute("aria-hidden","true");
@@ -336,7 +339,7 @@ export function playCampaignDuelComic(options = {}) {
     };
     const shot = (index) => {
       dialog.dataset.shot = script[index].kind;
-      captions.replaceChildren(dialogue(script[index]));
+      captions.replaceChildren(dialogue(script[index],options.subtitleLanguage));
       if(script[index].effect&&now()-started < (index===0?DUEL_COMIC_ASK_MS:DUEL_COMIC_REPLY_MS)+400){
         timers.push(setTimeout(()=>foley.play(script[index].effect),180));
       }

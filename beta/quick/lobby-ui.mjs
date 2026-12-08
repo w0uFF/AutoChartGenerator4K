@@ -4,7 +4,7 @@ import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckp
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=907";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
-import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=907";
+import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
 import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=850";
@@ -919,14 +919,14 @@ export function mountGroupBeta(bridge){
     const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
     const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
-    void import("../../runtime/campaign-duel-comic.mjs?v=907").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    void import("../../runtime/campaign-duel-comic.mjs?v=916").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){
         let ended=false;
         const finish=()=>{if(!ended){ended=true;send("ended");}};
         return playCampaignDuelComic({companions,rivals,stageIndex:gate.cast?.stageIndex,stageCount:gate.cast?.stageCount,
-          runId:gate.cast?.runId,signal,audio:bridge.campaignDuelFoley?.(),spectator:!required,voteToSkip:true,onSkip:()=>send("skip"),onEnded:finish,
+          runId:gate.cast?.runId,signal,audio:bridge.campaignDuelFoley?.(),subtitleLanguage:bridge.campaignSubtitleLanguage?.(),spectator:!required,voteToSkip:true,onSkip:()=>send("skip"),onEnded:finish,
           skipStatus:{subscribe(listener){
             scene.voteListeners.add(listener);
             listener({votes:scene.gate.skipped.length,required:scene.gate.skipNeeded});
@@ -1762,7 +1762,7 @@ export function mountGroupBeta(bridge){
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
-          bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,onAction:action=>coordinator?.setBossIntroAction(action)});
+          bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,subtitleLanguage:bridge.campaignSubtitleLanguage,onAction:action=>coordinator?.setBossIntroAction(action)});
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
             strategicCoop:bridge.coopStrategic===true,
             readCheckpoint:keys=>readCoopCheckpoint(keys,roomTabStorage),
