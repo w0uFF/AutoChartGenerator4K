@@ -34,8 +34,8 @@ test("the 9.37 navigation and playfield batch stays in one linked release note",
   assert.ok(group);
   assert.match(group, /class="patch-version">9\.37–9\.\d+ Beta</);
   const versions = /<nav class="patch-index"[\s\S]*?<\/nav>/.exec(html)?.[0];
-  assert.equal((versions?.match(/href="#v9-(?:37|38|39|40|41|42|43|44|45|46|47|48)"/g) ?? []).length, 1);
-  for (const id of ["37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"]) {
+  assert.equal((versions?.match(/href="#v9-(?:37|38|39|40|41|42|43|44|45|46|47|48|49)"/g) ?? []).length, 1);
+  for (const id of ["37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49"]) {
     assert.equal((html.match(new RegExp(`id="v9-${id}"`, "g")) ?? []).length, 1);
     assert.ok(group.includes(`id="v9-${id}"`));
   }
