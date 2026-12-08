@@ -33,18 +33,22 @@
  transition:transform 180ms ease-out;
 }
 #landingView .pf-utility-grid {
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4px;row-gap:0;
 }
 #landingView .pf-utility-grid #landingCalibration {grid-area:1/1;}
 #landingView .pf-utility-grid #landingOptions {grid-area:1/2;}
 #landingView .pf-utility-grid #landingHistory {grid-area:2/1;}
 #landingView .pf-utility-grid #landingGuide {grid-area:2/2;}
-#landingView .pf-utility-grid #patchNotesLink {grid-area:3/1/4/-1;}
+#landingView .pf-utility-grid #patchNotesLink {grid-area:3/1/4/-1;margin-block-start:4px;}
 
 :root #landingView .pf-utility-grid .pf-destination {
- --utility-art-width:39%;
+ --utility-art-width:56%;
+ --utility-art-position:right 15% center;
+ --utility-light:76% 75%;
+ --utility-measure:auto 109%;
+ --utility-fade:linear-gradient(90deg,transparent 0%,#0007 26%,#000 57%);
  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
- min-height:64px;padding:10px 14px;padding-inline-end:var(--utility-art-width);
+ min-height:64px;padding:10px 14px;padding-inline-end:37%;
  text-align:start;
 }
 :root:not([data-menu-theme=vivid]) #landingView .pf-utility-grid .pf-destination {
@@ -52,25 +56,28 @@
 }
 :root #landingView .pf-utility-grid :is(button,a).pf-destination::before,
 :root #landingView .pf-utility-grid #patchNotesLink::after {
- content:"";position:absolute;inset:1px 5px 1px auto;inline-size:var(--utility-art-width);z-index:-1;
+ content:"";position:absolute;inset:0 0 0 auto;inline-size:var(--utility-art-width);z-index:-1;
  pointer-events:none;opacity:1;
- background:var(--menu-art) center / contain no-repeat,
-   radial-gradient(ellipse at 50% 75%,#c4864c29,transparent 70%) center / 100% 100% no-repeat;
+ background:var(--menu-art) var(--utility-art-position) / var(--utility-measure) no-repeat,
+   radial-gradient(ellipse at var(--utility-light),#9c63364f 0%,#2517109e 62%,#211611a8 100%);
  filter:var(--tile-filter);
- mask-image:none;
+ mask-image:var(--utility-fade);
  scale:1;transform-origin:center;
  transition:scale 180ms ease-out;
 }
 :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory) {
- padding-inline:var(--utility-art-width) 14px;text-align:end;
+ padding-inline:37% 14px;text-align:end;
 }
 :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory)::before,
 :root #landingView .pf-utility-grid #patchNotesLink::after {
- inset:1px auto 1px 5px;
+ inset:0 auto 0 0;
+ --utility-art-position:left 15% center;
+ --utility-light:24% 75%;
+ --utility-fade:linear-gradient(270deg,transparent 0%,#0007 26%,#000 57%);
 }
 :root #landingView .pf-utility-grid #patchNotesLink {
- --utility-art-width:27%;
- padding-inline:var(--utility-art-width);
+ --utility-art-width:34%;
+ padding-inline:28%;
  text-align:center;
 }
 :root #landingView .pf-utility-grid #patchNotesLink::after {
@@ -78,8 +85,17 @@
 }
 #landingView .pf-utility-grid .pf-destination small {display:block;margin-top:3px;}
 @media (max-width:760px) {
- :root #landingView .pf-utility-grid .pf-destination {--utility-art-width:32%;min-height:54px;padding-block:8px;}
- :root #landingView .pf-utility-grid #patchNotesLink {--utility-art-width:24%;}
+ :root #landingView .pf-utility-grid .pf-destination {
+  --utility-art-width:32%;--utility-measure:contain;min-height:54px;
+  padding-block:8px;padding-inline-end:32%;
+ }
+ :root #landingView .pf-utility-grid :is(#landingCalibration,#landingHistory) {padding-inline:32% 14px;}
+ :root #landingView .pf-utility-grid #patchNotesLink {--utility-art-width:24%;padding-inline:24%;}
+ :root #landingView .pf-utility-grid :is(button,a).pf-destination::before,
+ :root #landingView .pf-utility-grid #patchNotesLink::after {
+  --utility-art-position:center;mask-image:none;
+  background:var(--menu-art) center / contain no-repeat,radial-gradient(ellipse,#ad774532,transparent 70%);
+ }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
  :root #landingView :is(button,a).pf-destination:hover:not(:disabled)::before {transform:scale(1.055);}
@@ -131,6 +147,11 @@
 }
 
 /* The destination is the button; its arrow is only a directional hint. */
+@media (min-width:761px) {
+ :root #landingView .pf-landing-grid .pf-destination:has(.pf-arrow) {padding-inline-end:2.05rem;}
+}
 :root #landingView .pf-landing-grid .pf-destination .pf-arrow {
+ position:absolute;inset:auto .58rem .55rem auto;
+ inline-size:auto;block-size:auto;line-height:1;
  background:none;border:0;box-shadow:none;
 }
