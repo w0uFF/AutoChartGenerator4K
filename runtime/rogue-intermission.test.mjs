@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkPoints,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,replaceRetiredRisk,ghostNoteCutoff} from "./rogue-intermission.mjs";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkPoints,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,replaceRetiredRisk,validPerkDraft,ghostNoteCutoff} from "./rogue-intermission.mjs";
 import {BOSS_TRACK} from "./campaign-procedural-872.mjs";
 
 const ids=["alpha","beta","gamma","delta","epsilon","zeta","eta","theta"];
@@ -37,9 +37,9 @@ test("all tracks still offers different rivals when only one song remains",()=>{
   assert.deepEqual(rivalOffers({...config,index:ids.length}),[]);
 });
 test("perk drafts guarantee an upgrade and a risk, with a possible neutral third card",()=>{
-  const counts=new Map(), seen=new Set(), seenBoss=new Set();
+  const counts=new Map(), seen=new Set();
   for(let turn=0;turn<2400;turn++){
-    const options={seed:"test-"+turn,index:2+(turn%7),boss:turn%2===0};
+    const options={seed:"test-"+turn,index:2+(turn%7)};
     const cards=perkOffers(options),kinds=cards.map(card=>card.kind);
     assert.equal(cards.length,3);
     assert.equal(new Set(cards.map(row=>row.id)).size,3);
@@ -47,12 +47,11 @@ test("perk drafts guarantee an upgrade and a risk, with a possible neutral third
     assert.ok(kinds.includes("risk")&&kinds.includes("upgrade"));
     const split=kinds.sort().join(",");
     counts.set(split,(counts.get(split)??0)+1);
-    for(const card of cards)(options.boss?seenBoss:seen).add(card.id);
+    for(const card of cards)seen.add(card.id);
   }
   assert.deepEqual(new Set(counts.keys()),new Set(["risk,upgrade,upgrade","risk,risk,upgrade","neutral,risk,upgrade"]));
   assert.ok([...counts.values()].every(count=>count>650&&count<950));
   assert.deepEqual(seen,new Set(["pressure","cold-start","wide-window","double-down","head-start","combo-chase","tight-window","ghost-notes","prime","clean","combo","closer"]));
-  assert.deepEqual(seenBoss,new Set([...seen].filter(id=>id!=="closer")));
 });
 test("perk effects are bounded and apply to rival performance, not chart rules",()=>{
   assert.ok(rogueRivalPressure("double-down")<1&&rogueRivalPressure("pressure")>1);
@@ -147,4 +146,27 @@ test("one fresh opponent can be offered with different songs without forcing rep
   assert.equal(cards.length,2);
   assert.equal(new Set(cards.map(row=>row.track)).size,2);
   assert.ok(cards.every(row=>row.dog==="staffie"));
+});
+
+
+test("boss drafts have exactly one exclusive card of each kind; legacy IDs stay understood",()=>{
+  const legacy=perkOffers({seed:"old",index:3});
+  const boss=perkOffers({seed:"one",index:3,boss:true});
+  assert.deepEqual(boss.map(card=>card.id),["boss-signal-jam","boss-clean-signal","boss-kibble-boost"]);
+  assert.deepEqual(boss.map(card=>card.kind),["upgrade","neutral","risk"]);
+  assert.deepEqual(perkOffers({seed:"different",index:7,boss:true,previousHadNeutral:true}),boss);
+  assert.ok(validPerkDraft(boss,{boss:true}));
+  assert.ok(!validPerkDraft(boss,{boss:false}));
+  assert.ok(!validPerkDraft(legacy,{boss:true}));
+  assert.ok(validPerkDraft(legacy));
+});
+
+test("boss effects work through existing simulation and difficulty-scaled rewards",()=>{
+  assert.deepEqual(rogueRivalPressureWindow("boss-signal-jam"),{phase:"closing",multiplier:1.26});
+  assert.equal(roguePerkReward("boss-signal-jam"),0);
+  assert.equal(roguePerkReward("boss-clean-signal",{level:"hard",accuracy:89.99}),0);
+  assert.equal(roguePerkReward("boss-clean-signal",{level:"hard",accuracy:90}),5);
+  assert.equal(rogueRivalScoreBonus("boss-kibble-boost","hard",300,0),34000);
+  assert.equal(roguePerkReward("boss-kibble-boost",{level:"hard"}),9);
+  assert.match(roguePerkDescription("boss-kibble-boost","hard"),/34,000.*9 extra medal points/);
 });

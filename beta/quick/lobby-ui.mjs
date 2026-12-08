@@ -1,9 +1,9 @@
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
-import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=906";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=907";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
-import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=895";
+import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=907";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
 import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=850";
@@ -11,7 +11,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=906";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=907";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -848,14 +848,15 @@ export function mountGroupBeta(bridge){
     const canVote=view.phase==="lobby"&&Boolean(myKey)&&!c?.teamChanged&&isPlayerPlace(own?.place)&&view.members
       .filter(row=>row.connected&&isPlayerPlace(row.place)).every(row=>row.coopProfile);
     const perkLevel=selectedDifficulty||own?.difficulty||"normal";
-    const choiceSignature=JSON.stringify([decision,canVote,perkLevel]);
+    const bossDraft=decision?.kind==="perk"&&decision.options.some(row=>roguePerk(row.id)?.bossOnly);
+    const choiceSignature=JSON.stringify([decision,canVote,perkLevel,c?.baseDifficulty]);
     if(choicePanel.dataset.key!==choiceSignature){
       choicePanel.dataset.key=choiceSignature;
       const focus=choicePanel.contains(document.activeElement)?document.activeElement?.dataset.option:null;
       choicePanel.replaceChildren();
       if(decision){
         const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
-        heading.textContent=decision.kind==="rival"?"Choose the next rival":"Choose a one-track perk";
+        heading.textContent=decision.kind==="rival"?"Choose the next rival":bossDraft?"Choose a perk for the boss":"Choose a one-track perk";
         desc.textContent=canVote?(decision.kind==="perk"?"One vote each. Rewards shown for your difficulty. The host breaks a tie.":"One vote each. The host breaks a tie."):"Waiting for the players to confirm their Campaign profiles.";
         cards.className="rogue-choice-list";
         for(const row of decision.options){
@@ -870,7 +871,7 @@ export function mountGroupBeta(bridge){
             name.textContent=bridge.dogRoster.find(dog=>dog.id===row.dog)?.name??row.dog;copy.textContent=row.pattern;
           }else{
             const perk=roguePerk(row.id);if(!perk)continue;
-            button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel);
+            button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel,bossDraft?c?.baseDifficulty??perkLevel:perkLevel);
           }
           button.append(name,copy,count);cards.append(button);
           button.onclick=()=>{if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");};
@@ -923,7 +924,7 @@ export function mountGroupBeta(bridge){
     const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
     const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
-    void import("../../runtime/campaign-duel-comic.mjs?v=905").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    void import("../../runtime/campaign-duel-comic.mjs?v=907").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){
@@ -1765,7 +1766,7 @@ export function mountGroupBeta(bridge){
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
-          bossCinematic=createBossCinematic({seat,onAction:action=>coordinator?.setBossIntroAction(action)});
+          bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,onAction:action=>coordinator?.setBossIntroAction(action)});
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
             strategicCoop:bridge.coopStrategic===true,
             readCheckpoint:keys=>readCoopCheckpoint(keys,roomTabStorage),

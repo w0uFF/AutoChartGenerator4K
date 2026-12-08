@@ -297,23 +297,26 @@ html:has(dialog.campaign-theater[open]),body:has(dialog.campaign-theater[open]) 
   .duel-scene[data-shot=rival] .duel-actor[data-side=rival][data-gesture] .duel-actor-art {opacity:0}
 }
 .duel-matchup[data-boss] {
-  background:radial-gradient(ellipse at 50% 30%,#452415,#180f0b 70%)!important;
+  background:#22140e url("./campaign-matchup/boss.webp") center 8%/cover no-repeat!important;
 }
-.duel-matchup[data-boss] .duel-matchup-art {object-fit:contain;object-position:center top}
+.duel-matchup[data-boss] .duel-matchup-art {object-fit:cover;object-position:center 8%}
 .duel-matchup[data-boss]::after {
   background:linear-gradient(0deg,#100b09f7 0%,#100b0999 19%,transparent 42%);
 }
 @media (orientation:portrait) {
   .duel-matchup[data-boss] .duel-matchup-art {
-    height:min(66dvh,100vw);object-position:center center;
-    mask-image:linear-gradient(180deg,#000 76%,transparent 100%);
+    height:68%;object-fit:contain;object-position:center 36%;
+    mask-image:linear-gradient(180deg,transparent 11%,#000 29% 71%,transparent 93%);
+  }
+  .duel-matchup[data-boss]::before {
+    content:"";position:absolute;inset:0;z-index:-3;
+    background:inherit;filter:blur(20px) brightness(.53);transform:scale(1.13);
   }
   .duel-matchup[data-boss]::after {
     background:linear-gradient(0deg,#100b09 0%,#100b0999 38%,transparent 64%);
   }
 }
 @media (min-aspect-ratio:4/3) and (min-width:800px) {
-  .duel-matchup[data-boss] .duel-matchup-art {height:calc(100% - clamp(7rem,20dvh,13rem))}
   .duel-matchup[data-boss]::after {
     background:linear-gradient(0deg,#100b09 0%,#100b0995 17%,transparent 29%);
   }

@@ -120,3 +120,6 @@
 [data-perk="tight-window"] {--perk-art:url("rogue-cards/pressure.webp");}
 [data-perk="ghost-notes"] {--perk-art:url("rogue-cards/high-stakes.webp");}
 [data-perk="wide-window"] {--perk-art:url("rogue-cards/second-chance.webp");}
+[data-perk="boss-signal-jam"] {--perk-art:url("rogue-cards/pressure.webp");}
+[data-perk="boss-clean-signal"] {--perk-art:url("rogue-cards/clean.webp");}
+[data-perk="boss-kibble-boost"] {--perk-art:url("rogue-cards/closer.webp");}

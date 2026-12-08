@@ -14,7 +14,10 @@ const PERKS = Object.freeze([
   {id:"prime",kind:"neutral",points:3,label:"Victory Bounty",description:"Win the next duel"},
   {id:"clean",kind:"neutral",points:4,label:"Clean Take",description:"Win with at least 90% accuracy"},
   {id:"combo",kind:"neutral",points:4,label:"In the Groove",description:"Win with a combo spanning 40% of the chart"},
-  {id:"closer",kind:"neutral",points:4,label:"Photo Finish",description:"Win by at least 30,000 score",regularOnly:true}
+  {id:"closer",kind:"neutral",points:4,label:"Photo Finish",description:"Win by at least 30,000 score",regularOnly:true},
+  {id:"boss-signal-jam",kind:"upgrade",label:"Signal Jam",description:"Purrgath plays less precisely in the second half of the boss track.",bossOnly:true},
+  {id:"boss-clean-signal",kind:"neutral",points:4,label:"Clean Signal",description:"Beat Purrgath with at least 90% accuracy",bossOnly:true},
+  {id:"boss-kibble-boost",kind:"risk",points:8,label:"Kibble Boost",description:"Purrgath starts with a {bonus}-point lead. Win",bossOnly:true}
 ].map(perk=>Object.freeze({...perk,description:perk.points
   ?perk.description+" for "+perk.points+" extra medal points."
   :perk.description})));
@@ -30,7 +33,8 @@ export function ghostNoteCutoff(time,lead){
 const LEVEL_OFFSETS = Object.freeze({easy:-1,normal:0,hard:1,expert:2});
 const RIVAL_SCORE_LIMITS=Object.freeze({
   "head-start":Object.freeze({easy:14000,normal:18000,hard:22000,expert:26000}),
-  "combo-chase":Object.freeze({easy:24000,normal:30000,hard:36000,expert:42000})
+  "combo-chase":Object.freeze({easy:24000,normal:30000,hard:36000,expert:42000}),
+  "boss-kibble-boost":Object.freeze({easy:22000,normal:28000,hard:34000,expert:40000})
 });
 const RIVAL_COMBO_TARGETS=Object.freeze({easy:26,normal:76,hard:160,expert:385});
 function rivalScoreLimit(id,level){
@@ -39,7 +43,7 @@ function rivalScoreLimit(id,level){
 }
 export function rogueRivalScoreBonus(id,level,notes,maxCombo){
   const maximum=rivalScoreLimit(id,level);
-  if(id==="head-start")return maximum;
+  if(id==="head-start"||id==="boss-kibble-boost")return maximum;
   if(id!=="combo-chase"||!Number.isFinite(notes)||notes<=0||!Number.isFinite(maxCombo))return 0;
   const target=Object.hasOwn(RIVAL_COMBO_TARGETS,level)?RIVAL_COMBO_TARGETS[level]:RIVAL_COMBO_TARGETS.normal;
   const cap=Math.max(1,Math.min(target,Math.floor(notes*.5)));
@@ -51,7 +55,8 @@ export function rogueRivalScoreBonus(id,level,notes,maxCombo){
 const pick = (items,random) => items[Math.floor(random()*items.length)];
 const PRESSURE_WINDOWS = Object.freeze({
   "cold-start":Object.freeze({phase:"opening",multiplier:1.29}),
-  "final-rush":Object.freeze({phase:"closing",multiplier:.77})
+  "final-rush":Object.freeze({phase:"closing",multiplier:.77}),
+  "boss-signal-jam":Object.freeze({phase:"closing",multiplier:1.26})
 });
 
 export function rogueRandom(seed) {
@@ -74,23 +79,25 @@ export function roguePerkPoints(id,level) {
   return points?points+(Object.hasOwn(LEVEL_OFFSETS,level)?LEVEL_OFFSETS[level]:0):0;
 }
 
-export function roguePerkDescription(id,level) {
+export function roguePerkDescription(id,level,scoreLevel=level) {
   const perk=roguePerk(id),points=roguePerkPoints(id,level);
   if(!perk)return "";
-  const description=perk.description.replace("{bonus}",rivalScoreLimit(id,level).toLocaleString("en-US"));
+  const description=perk.description.replace("{bonus}",rivalScoreLimit(id,scoreLevel).toLocaleString("en-US"));
   return points?description.replace(/\d+(?= extra medal points\.$)/,String(points)):description;
 }
 
-export function validPerkDraft(cards) {
+export function validPerkDraft(cards,{boss}={}) {
   const ids = cards?.map(card => typeof card === "string" ? card : card.id) ?? [];
-  const kinds = ids.map(id => roguePerk(id)?.kind);
+  const perks = ids.map(roguePerk), kinds=perks.map(perk=>perk?.kind);
   return ids.length === 3 && new Set(ids).size === 3 && kinds.every(Boolean) &&
-    kinds.includes("risk") && kinds.includes("upgrade");
+    kinds.includes("risk") && kinds.includes("upgrade") &&
+    (boss===true?perks.every(perk=>perk.bossOnly)&&kinds.includes("neutral"):boss===false?perks.every(perk=>!perk.bossOnly):true);
 }
 
 export function perkOffers({seed,index,boss=false,previousHadNeutral}) {
   const random=rogueRandom(seed+":perks:"+index);
-  const eligible=PERKS.filter(card=>!card.retired&&(!boss||!card.regularOnly));
+  const eligible=PERKS.filter(card=>boss?card.bossOnly:!card.retired&&!card.bossOnly);
+  if(boss)return eligible;
   const fromKind=kind=>eligible.filter(card=>card.kind===kind);
   const upgrade=pick(fromKind("upgrade"),random),risk=pick(fromKind("risk"),random);
   const drawnKind=pick(["upgrade","risk","neutral"],random);
@@ -111,7 +118,7 @@ export function replaceRetiredRisk(cards,seed,index){
 
 export function roguePerkReward(id,{accuracy,maxCombo,notes,margin,level} = {}) {
   const points=roguePerkPoints(id,level);
-  if(id==="clean") return accuracy>=90?points:0;
+  if(id==="clean"||id==="boss-clean-signal") return accuracy>=90?points:0;
   if(id==="combo") return notes>0&&maxCombo>=Math.ceil(notes*.4)?points:0;
   if(id==="closer") return margin>=30000?points:0;
   return points;

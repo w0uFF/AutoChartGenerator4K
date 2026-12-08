@@ -13,7 +13,13 @@ function loadStyle(){
     document.head.append(link);
   }
 }
-export function createBossCinematic({seat,onAction,onCancel}){
+export function createBossCinematic({seat,onAction,onCancel,musicVolume}){
+  function syncVolume(player){
+    const value=Number(musicVolume?.());
+    const volume=Number.isFinite(value)?Math.min(1,Math.max(0,value)):.25;
+    player.volume=volume;
+    player.muted=volume===0;
+  }
   let dialog,video,body,action,state,currentId,phase,spare,skipMeter,holdStart=0,holdFrame=0;
   function releaseHold(){
     if(holdFrame)cancelAnimationFrame(holdFrame);
@@ -73,7 +79,7 @@ export function createBossCinematic({seat,onAction,onCancel}){
         return button;
       };
       if(phase==="intro"){
-        video=el("video","boss-cinematic-video");video.playsInline=true;video.preload="auto";video.src=asset;
+        video=el("video","boss-cinematic-video");video.playsInline=true;video.preload="auto";syncVolume(video);video.src=asset;
         video.addEventListener("ended",()=>{
           if(body)body.textContent="Waiting for the pack…";
           if(participant)onAction("ended");
@@ -81,7 +87,7 @@ export function createBossCinematic({seat,onAction,onCancel}){
         spare=el("button","boss-cinematic-secondary","Play cinematic");
         spare.type="button";spare.hidden=true;
         const player=video, playButton=spare;
-        const play=()=>player.play().then(()=>{if(video===player)playButton.hidden=true;},()=>{if(video===player)playButton.hidden=false;});
+        const play=()=>{syncVolume(player);return player.play().then(()=>{if(video===player)playButton.hidden=true;},()=>{if(video===player)playButton.hidden=false;});};
         spare.addEventListener("click",play);
         body=el("p","boss-cinematic-status");body.setAttribute("aria-live","polite");
         action=el("button","boss-cinematic-secondary",state.required.length===1?"Skip intro":"Vote to skip");
@@ -102,15 +108,16 @@ export function createBossCinematic({seat,onAction,onCancel}){
         action.focus({preventScroll:true});
       }
     }
+    syncVolume(video);
     action.disabled=state.skipped.includes(seat)||video.ended;
     if(!video.error&&!video.ended)body.textContent=!participant?"Spectating":state.required.length>1?`${state.skipped.length}/${state.skipNeeded??state.required.length} votes to skip`:"";
   }
   return {update,close};
 }
 
-export function playSoloBossCinematic(){
+export function playSoloBossCinematic(musicVolume){
   return new Promise(resolve=>{
-    const cine=createBossCinematic({seat:0,onCancel(){cine.close();resolve(false);},onAction(action){
+    const cine=createBossCinematic({seat:0,musicVolume,onCancel(){cine.close();resolve(false);},onAction(action){
       if(action==="ended"||action==="skip"){cine.close();resolve(true);}
     }});
     cine.update({id:1,phase:"intro",required:[0],skipped:[],watched:[],ready:[]});

@@ -1,6 +1,6 @@
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD} from "../../../runtime/scroll-speed.mjs?v=905";
 import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=905";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePlayerModifier} from "../../../runtime/rogue-intermission.mjs?v=906";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePlayerModifier} from "../../../runtime/rogue-intermission.mjs?v=907";
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
@@ -359,7 +359,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     checkpoint=structuredClone(saved);sponsoredRun=null;resetLoadoutBallot();votes.clear();voteKey="";lineupKey="";
     roundSerial=Math.max(roundSerial,checkpoint.lastRound);
     if(checkpoint.choice?.kind==="perk"){
-      if(!validPerkDraft(checkpoint.choice.options))checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
+      const boss=checkpoint.order[checkpoint.index]==="cat-boss-finale";
+      if(!validPerkDraft(checkpoint.choice.options,{boss}))checkpoint.choice=buildCoopPerkDraft(boss);
       else checkpoint.choice.options=replaceRetiredRisk(checkpoint.choice.options,checkpoint.seed,checkpoint.index);
     }
     revision++;unreadyCampaignPlayers();storeCheckpoint(false);showStrategicTrack();return true;
@@ -1028,7 +1029,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
           }
           return ids.map(id=>scores.get(id));
         };
-        opponents=scoreTeam(stage.rivals,stage.rivalDifficulties,stage.rivalModifiers,{perk:stage.perk??null,stake:stage.stake??null});
+        opponents=scoreTeam(stage.rivals,stage.rivalDifficulties,stage.rivalModifiers,{perk:stage.perk??null,stake:stage.stake??null,...(roguePerk(stage.perk)?.bossOnly&&{baseDifficulty:rivalRound.baseDifficulty})});
         if(stage.allies?.length)allies=scoreTeam(stage.allies,stage.allyDifficulties,stage.allyModifiers);
       }
       catch{stopSync("The rivals could not load.");return;}

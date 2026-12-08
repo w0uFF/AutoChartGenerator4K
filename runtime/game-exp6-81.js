@@ -4,18 +4,18 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=906";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=907";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=902";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
-import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=895";
+import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=907";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=905";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
 import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=906";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -35317,7 +35317,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
-    import("../beta/group/match/group-match.mjs?v=906"),
+    import("../beta/group/match/group-match.mjs?v=907"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35421,7 +35421,7 @@ function createSoloCheckpoint(run,slot,chapter,level,course){
   if(current?.perk)return run;
   const previous=expedition.stages.find(stage=>stage.index===index-1);
   const boss=run.tracks[index]===BOSS_TRACK;
-  const perks=current&&validPerkDraft(current.perks)?replaceRetiredRisk(current.perks,run.id,index):
+  const perks=current&&validPerkDraft(current.perks,{boss})?replaceRetiredRisk(current.perks,run.id,index):
     perkOffers({seed:run.id,index,boss,previousHadNeutral:previous?.perks.some(id=>roguePerk(id)?.kind==="neutral")}).map(row=>row.id);
   const roster=STAGE_DOGS.map(([id])=>id), own=roguePlayerDog(slot,chapter);
   const history=soloProceduralRivals(run.tracks,expedition,roster,own,run.id).slice(0,index);
@@ -35601,7 +35601,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=906"),
+    import("../beta/group/match/group-match.mjs?v=907"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35645,13 +35645,13 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=905");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=907");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
       const companion={id:own,name:rivalTitle(own)}, rivals=dogs.map(id=>({id,name:rivalTitle(id)}));
       if(challenge){
-        if(!await playSoloBossCinematic())return;
+        if(!await playSoloBossCinematic(campaignCinematicVolume))return;
       }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id,audio:campaignDuelFoley()})==="aborted")return;
       if(!stillHere())return;
       const cover=artworkURL(track)||(track.official&&CAMPAIGN_CHAPTERS.find(c=>c.trackCover&&c.id===track.chapter)?.cover)||null;
@@ -37901,7 +37901,8 @@ function renderScores() {
   });
   enhanceSelectMenus($("scoreTable"));
 }
-function campaignDuelFoley(){return {context:audioContext,volume:normalizeSoundFx(store.settings.soundFx).gameVolume};}
+function campaignCinematicVolume(){return musicMonitorSettings().volume;}
+function campaignDuelFoley(){return {context:audioContext,volume:campaignCinematicVolume()};}
 async function audioContext() {
   ctx ??= new AudioContext();
   await ctx.resume();
@@ -41817,9 +41818,9 @@ function makeGameGroupBoard(g,round,mountGroupBoard,participantLabel=player=>pla
             if(notesRequirePerspective(received.notes)===perspective)return received;
             return {...received,notes:perspective?DEFAULT_3D_NOTES:ARROW};
           }:null,
-          onStageAppearance: snapshot=>dog?.appearance(snapshot),
-          onStageHit:(time,grade)=>dog?.hit(time,grade),
-          onStageMiss:(time,streak)=>dog?.miss(time,streak),
+          onStageAppearance: snapshot=>dog?.appearance?.(snapshot),
+          onStageHit:(time,grade)=>dog?.hit?.(time,grade),
+          onStageMiss:(time,streak)=>dog?.miss?.(time,streak),
           view:()=>({direction:g.appearance.direction,speed:watchLook?.speed??g.liveScrollSpeed,highwayZoom:!round.spectating&&g.appearance.highwayReadAhead&&(!g.replay||g.appearance.highwayDepthV2)?(scope.previewLocalZoom??g.appearance.groupHighwayZoom):undefined,inputOffset:watchLook?.offset??g.prefs.offset,visualOffset:watchLook?.visualOffset??g.prefs.visualOffset,camera:watchLook?.camera??g.appearance.perspectiveCamera})
         });
       },
@@ -41942,7 +41943,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=906");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=907");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -42267,10 +42268,11 @@ async function mountFourPlayerBeta() {
       completed.add(collection);localStorage.setItem(coopRecordKey(slot),JSON.stringify({...data,[level]:[...completed]}));return true;
     } catch {return false;}
   }
-  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake}={}){
+  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake,baseDifficulty}={}){
+    if(roguePerk(perk)?.bossOnly&&dogId!==BOSS_RIVAL)perk=null;
     const pressure=rogueRivalPressure(perk)*(stake==="high-stakes"?.82:1);
     return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1,
-      scoreBonus:combo=>rogueRivalScoreBonus(perk,difficulty,chart.notes.length,combo)},
+      scoreBonus:combo=>rogueRivalScoreBonus(perk,roguePerk(perk)?.bossOnly?baseDifficulty??difficulty:difficulty,chart.notes.length,combo)},
       {JudgeEngine,snapshot:opponentSnapshot,maxActionsPerTick:512,scoring:{modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
   }
   function coopRivalScores(trackId,difficulty,dogs,attempt,modifier,augment){
@@ -42305,7 +42307,7 @@ async function mountFourPlayerBeta() {
     quietMenuPreview:()=>songPreview.release(),
     incomingRoomChat:()=>{if(!game||game.group?.wireSeat!=null)void soundFx.play("chat",store.settings.soundFx);},
     allowRoomChatShortcut:event=>!game||findBoundLane(game.prefs,event.code)<0,
-    campaignDuelFoley,
+    campaignDuelFoley,campaignCinematicVolume,
     notify:message=>toast(message),
     roomVolume:()=>musicMonitorSettings().previewVolume,
     defaultShowDogs:()=>stageDogMode(store.settings.stageDogMotion)!=="off",
@@ -42447,7 +42449,7 @@ async function mountFourPlayerBeta() {
       for(const bot of [...rivalRows,...allyRows]){
         const chart=track.charts[bot.difficulty];
         if(!chart?.notes?.length)throw Error("A chart for one of the Campaign rivals is unavailable.");
-        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier,bot.seat<32?rivalStage:undefined)});
+        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier,bot.seat<32?{...rivalStage,baseDifficulty:round.rivalRound.baseDifficulty}:undefined)});
       }
       const coopHud=rivalRows.length?mountCoopRivalHud([...rivalRows,...allyRows],!rivalLanes,networkRound.roster.map(row=>row.seat)):null;
       const drawRound=rivalLanes?{...round,allowFive:true,roster:[...round.roster,...rivalRows]}:round;
