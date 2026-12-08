@@ -114,6 +114,11 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
       const bundle = !role && product.kind !== "single" ? product.bundle : null;
       const offer = piece ?? bundle;
       const buyRole = bundle ? "all" : role;
+      const collectionView=!role&&product.kind!=="single";
+      if(collectionView)row.addEventListener("dblclick",event=>{
+        if(event.target?.closest?.("button,a,input,select,textarea"))return;
+        onOpen?.(product.id,controls.get(product.id),{mode,role});
+      });
       if (piece) row.setAttribute("data-catalog-piece", role);
       if (bundle) row.setAttribute("data-catalog-bundle", "true");
       const art = node("div", "medal-catalog-art");
@@ -187,7 +192,7 @@ export function mountMedalShopCatalog(host, {products = [], onOpen, onBuy, onCla
           button.addEventListener("click", event => {
             if ((event?.detail ?? 0) <= 1) requestPurchase();
           });
-          row.addEventListener("dblclick", event => {
+          if(!collectionView)row.addEventListener("dblclick", event => {
             if (event.target?.closest?.(".medal-catalog-piece-actions")) return;
             requestPurchase();
           });

@@ -1,10 +1,11 @@
+import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
 import {CINEMATIC_LANGUAGES,normalizeCinematicLanguage,resolveCinematicLanguage} from "./cinematic-language.mjs?v=916";
 import {SHOP_SET_CATALOG,MASTERY_SHOP_COLLECTIONS,medalShopCollection} from "./medal-shop-collections.mjs?v=900";
 import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} from "./shop-note-models.mjs?v=933";
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
-import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=934";
+import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=935";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
@@ -3940,7 +3941,9 @@ function loadSkin(id) {
     url2.searchParams.set("build", id === "mastery-husky" ? "gamine-2" : id === "copper-signal" ? "607" : id === "classic-bars" ? "5996" : id === "starter-signal" ? "726" : "exp5-2");
     const m = await json(url2);
     if (m.id !== id) throw Error("Skin ID mismatch");
-    const atlas = await image(new URL(m.atlas, url2));
+    const atlasUrl=new URL(m.atlas,url2);
+    if(medalShopCollection(id))atlasUrl.searchParams.set("hud","935");
+    const atlas = await image(atlasUrl);
     validateManifest(m, atlas.width, atlas.height);
     const background = new URL(m.background, url2).href;
     await image(background);
@@ -5380,7 +5383,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   dialog.setAttribute("aria-labelledby", "campaignMedalTitle");
   dialog.innerHTML = `
  <header class="campaign-medal-head">
-  <button type="button" class="medal-close medal-shop-back" aria-label="Back to Campaign" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">←</span><span>Back</span><kbd aria-hidden="true">Esc</kbd></button>
+  <button type="button" class="medal-close medal-shop-back" aria-label="Exit shop" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true" data-shop-nav-icon>×</span><span data-shop-nav-label>Exit shop</span><kbd aria-hidden="true">Esc</kbd></button>
   <div><div class="medal-shop-title"><h2 id="campaignMedalTitle">Medal Shop</h2><span class="medal-shop-experimental">Experimental</span></div><p class="medal-shop-no-money"><strong>No real money. No microtransactions. Ever.</strong><span>Earn Medal Points by playing. You can’t buy them, and some rewards are free.</span></p><p class="medal-shop-phase">The shop’s design will change once all features are in place and tested.</p><span data-challenge-shortcut></span></div>
   <div class="medal-shop-music" data-shop-music></div>
  </header>
@@ -5421,9 +5424,12 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   const previewHost=find("[data-medal-set-preview]"), masteryHost=find("[data-medal-mastery-host]");
   let pending=null,purchaseOrigin=null,purchaseRow=null,submitting=false,shopMode="skins",catalog=null,masteryPicker=null;
   let detail=null,setPreview=null,previousListScroll=0,selectedMastery=null;
-  let shopReturn=null, shopCloseCallback=null, undockMusic=null;
+  let shopReturn=null, shopExitDestination="", shopCloseCallback=null, undockMusic=null;
   const browseState={skins:{},mastery:{}};
   const syncSections=()=>{
+    find("[data-shop-nav-icon]").textContent=detail?"←":"×";
+    find("[data-shop-nav-label]").textContent=detail?"Back":"Exit shop";
+    close.setAttribute("aria-label",detail?"Back to catalog":shopExitDestination?"Exit shop · "+shopExitDestination:"Exit shop");
     list2.hidden=shopMode==="gear"||Boolean(detail);
     masteryHost.hidden=shopMode!=="mastery"||Boolean(detail);
     gear.hidden=shopMode!=="gear";
@@ -5469,7 +5475,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     createProfile.hidden=wallet.readable;
     createProfile.onclick=()=>{
       if(activeCampaignSave(store2))return;
-      const back=shopReturn??trigger, caption=close.getAttribute("aria-label"), section=shopMode;
+      const back=shopReturn??trigger, caption=shopExitDestination, section=shopMode;
       dialog.close();
       openRoomCampaignProfile({groupValid:()=>!game&&!busy,shopEntry:tab,onPicked:()=>openShop({section,returnTo:back,backLabel:caption})});
     };
@@ -5586,7 +5592,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     const pieceImage=reward=>{
       const id=reward.assetId??reward.id;
       const asset=reward.set?"reward-"+reward.role+".webp":"reward-preview.webp";
-      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":"");
+      return "assets/skins/"+id+"/"+asset+(id==="mastery-husky"&&reward.role==="background"?"?v=gamine-2":reward.role==="hud"&&medalShopCollection(id)?"?v=935":"");
     };
     const showroom=(id,mode)=>"assets/skins/"+id+"/showroom-"+mode+".webp?v="+(id.startsWith("mastery-")&&id!=="mastery-beauceron"?"companion-914":"900");
     const renderReward = (reward) => {
@@ -5681,14 +5687,12 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
         const set=row.set;
         setPreview=mountMedalShopPreview(previewHost,{name:set.name,flatUrl:showroom(set.id,"flat"),
           perspectiveUrl:showroom(set.id,"perspective"),
-          description:set.description,tier:set.tier,owned:row.owned,total:row.total,initialMode:view.mode,
-          onBack:()=>closeDetails(true)});
+          description:set.description,tier:set.tier,owned:row.owned,total:row.total,initialMode:view.mode});
       }else{
-        const header=doc.createElement("div"),title2=doc.createElement("h2"),back=doc.createElement("button");
-        header.className="medal-store-detail-top";back.type="button";back.className="secondary medal-shop-back";
-        back.textContent="← Collections";back.onclick=()=>closeDetails(true);
-        title2.textContent=row.name;header.append(back,title2);previewHost.append(header);
-        if(focus)back.focus({preventScroll:true});
+        const header=doc.createElement("div"),title2=doc.createElement("h2");
+        header.className="medal-store-detail-top";
+        title2.textContent=row.name;title2.tabIndex=-1;header.append(title2);previewHost.append(header);
+        if(focus)title2.focus({preventScroll:true});
       }
       previewHost.append(parts);
       if(preserveScroll)content.scrollTop=currentScroll;
@@ -5788,7 +5792,8 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     selectedMastery=companion;
     shopReturn=returnTo;
     shopCloseCallback=onClose??null;
-    close.setAttribute("aria-label",backLabel??(returnTo===trigger?"Back to Campaign":"Back to Free Play"));
+    shopExitDestination=backLabel??(returnTo===trigger?"Back to Campaign":"Back to Free Play");
+    dialog.dataset.shopReturn=shopExitDestination;
     showSection(section);
     if (!dialog.open) dialog.showModal();
     undockMusic?.();
@@ -5798,16 +5803,21 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     if (!medalWallet(store2).readable) message2("Choose a profile to earn and spend medal points.");
   }
   trigger.onclick = () => openShop();
-  close.onclick = () => dialog.close();
+  function shopBack(){
+    if(submitting)return;
+    if(detail){closeDetails(true);return;}
+    dialog.close();
+  }
+  close.onclick = shopBack;
   dialog.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if(event.key!=="Escape"){handleMenuMusicKey(event);return;}
     event.preventDefault();
-    if(!event.repeat&&!submitting)dialog.close();
+    if(!event.repeat)shopBack();
   });
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
-    if(!submitting)dialog.close();
+    shopBack();
   });
   dialog.addEventListener("close", () => {
     undockMusic?.();undockMusic=null;
@@ -30500,15 +30510,15 @@ var soundMixSettingsMarkup = `<div class="sound-fx sound-fx-mix-settings">
  </section>
 </div>`;
 var soundCustomizationMarkup = `<div class="sound-fx sound-fx-customization" data-sound-settings>
+ <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-interface">
+  <h4 id="sound-fx-interface">Interface sounds</h4>
+  ${uiEvent("hover")}${uiEvent("generated")}${uiEvent("chat")}
+ </section>
  <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-gameplay">
   <h4 id="sound-fx-gameplay">Gameplay sounds</h4>
   ${gameEvent("hit")}${customSlot("hit")}
   ${gameEvent("miss")}${customSlot("miss")}
   <p class="muted sound-fx-custom-hint">Use a clip up to 2 seconds and 1 MiB. Imported clips stay in this browser.</p>
- </section>
- <section class="settings-group sound-fx-group" aria-labelledby="sound-fx-interface">
-  <h4 id="sound-fx-interface">Interface sounds</h4>
-  ${uiEvent("hover")}${uiEvent("generated")}${uiEvent("chat")}
  </section>
 </div>`;
 function mountSoundSettings({ root, onPreview = () => {
@@ -31514,7 +31524,7 @@ var playfieldViewMarkup = `
         <div class="settings-label"><label id="noteDirectionLabel" for="optDirection">Note direction</label><small>Choose how notes approach the hit line. Timing stays the same.</small></div>
         <div id="noteDirectionChoices"><select id="optDirection" aria-labelledby="noteDirectionLabel">${Object.entries(SCROLL_DIRECTIONS).map(([id, label2]) => `<option value="${id}"${id==="perspective"?" hidden":""}>${label2}</option>`).join("")}</select></div>
         <div id="perspectiveNotesAlert" class="settings-direction-alert" role="alert" aria-atomic="true"></div>
-        <button id="openPerspectiveControls" type="button" class="secondary">Perspective (GH Style) settings</button>
+        <button id="openPerspectiveControls" type="button" class="secondary">3D Perspective (GH Style) settings</button>
        </div>
        <div class="highway-zoom-options">
         <label class="settingrow"><span class="settings-label">Free Play highway zoom<small>Zoom out to narrow the lane and see farther ahead. Also applies to other single-lane play; hit timing is unchanged.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
@@ -31559,8 +31569,8 @@ var skinPanelMarkup = `
  </div>`;
 var skinLibraryMarkup = `
  <div class="skin-studio skin-library-workspace">
-  <header class="customization-intro"><h4>Skin library</h4><p>Bring your own skins into WuffBeat, manage local files, or export a skin to share.</p></header>
-  <details class="skin-tools"><summary>Import a skin</summary>
+  <header class="customization-intro"><h4>Skin library</h4><p>Import WuffBeat skins or osu!mania 4K skins (.osk, .zip, or an extracted folder). Manage and export skins from this library.</p></header>
+  <details class="skin-tools"><summary>Import a WuffBeat or osu!mania 4K skin</summary>
    <p>Import a WuffBeat .wbskin, an osu!mania 4K .osk/.zip, or an extracted osu! skin folder. Files stay in this browser.</p>
    <label>Skin package <input type="file" id="skinArchive" accept=".wbskin,.osk,.zip" aria-label="Skin package"></label>
    <label>Extracted osu! skin folder <input type="file" id="skinFolder" webkitdirectory multiple aria-label="Extracted osu! skin folder"></label>
@@ -31972,7 +31982,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      ${settingsPane(6, `
       <div class="customization-tabs" role="tablist" aria-label="Customization categories">
        <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
-       <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">Perspective (GH Style)</button>
+       <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">3D Perspective (GH Style)</button>
        <button id="customizationSounds" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationSoundPane" tabindex="-1">Sounds</button>
        <button id="customizationLibrary" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationLibraryPane" tabindex="-1">Skin Library</button>
        <button id="customizationDogs" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationDogsPane" tabindex="-1">Stage Dogs</button>
@@ -31984,7 +31994,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       </section>
       <section id="customizationPerspectivePane" role="tabpanel" aria-labelledby="customizationPerspective" hidden>
        <header class="perspective-tab-top">
-        <div><h4>Perspective (GH Style)</h4><p>Play on a 3D highway. Your camera and note style don't change scoring.</p></div>
+        <div><h4>3D Perspective (GH Style)</h4><p>Play on a 3D highway. Your camera and note style don't change scoring.</p></div>
         <label class="perspective-tab-switch"><input id="perspectiveTabEnabled" type="checkbox" class="settings-switch"><span>Use Perspective</span></label>
        </header>
        <p id="perspectiveOffHint" class="settings-note">Perspective is off. Turn it on to choose 3D notes and adjust the camera. You can switch back to your flat view anytime.</p>
@@ -32412,7 +32422,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const perspective = directionInput.value === "perspective";
       const info = el("perspectiveNotesHint");
       info.hidden = !perspective;
-      info.textContent = "Perspective is active. To change your 3D notes or return to a flat view, open Perspective (GH Style).";
+      info.textContent = "Perspective is active. To change your 3D notes or return to a flat view, open 3D Perspective (GH Style).";
       el("flatNotesSkinCard").hidden = perspective;
       el("noteDirectionChoices").hidden = perspective;
       directionInput.disabled = perspective;
@@ -33287,6 +33297,18 @@ var lastFreeSelection = null;
 var hasOpenedFreePlay = false;
 var initialBannerTrack = null, startupPreviewHandled=false, startupPreviewTimer=null;
 var startupPreviewHistory=[];
+const menuMusicSessionKey="wuffbeat-menu-reader:"+new URL(".",location.href).pathname;
+let menuMusicStorage;
+if(!rendererToken)try{menuMusicStorage=window.localStorage;}catch{}
+const previousMenuTrack=readMenuMusicSession(menuMusicStorage,menuMusicSessionKey);
+let menuMusicReady=false,lastMenuTrackId=null;
+function saveLastMenuTrack(){
+  if(menuMusicReady&&lastMenuTrackId)saveMenuMusicSession(menuMusicStorage,menuMusicSessionKey,lastMenuTrackId);
+}
+if(!rendererToken){
+  window.addEventListener("pagehide",saveLastMenuTrack);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)saveLastMenuTrack();});
+}
 releasePointerVolumeFocus($("groupLobbyVolume"));
 var bannerPreview = makeBannerPreview({
   onToggle: toggleBannerPreview,
@@ -33359,9 +33381,13 @@ function maybeStartOpeningTrack(){
   songPreview.playTrack(initialBannerTrack);
 }
 function seedBannerPreview() {
-  initialBannerTrack=openingTrack(tracks);
-  startupPreviewHandled=store.settings.startupMusic!==true;
-  maybeStartOpeningTrack();
+  initialBannerTrack=menuMusicSessionTrack(previewCatalog(),previousMenuTrack)??openingTrack(tracks);
+  menuMusicReady=true;
+  const alreadyChosen=Boolean(songPreview.state().track)||startupPreviewHandled;
+  startupPreviewHandled=alreadyChosen||store.settings.startupMusic!==true;
+  if(!alreadyChosen&&startupPreviewHandled&&initialBannerTrack)songPreview.select(initialBannerTrack);
+  else maybeStartOpeningTrack();
+  updateBannerPreview();
 }
 function armOpeningTrack(event){
   if(startupPreviewHandled||!event.isTrusted||event.target.closest?.("#quickPreviewHost,#songPreview"))return;
@@ -33372,6 +33398,11 @@ document.addEventListener("click",armOpeningTrack,{capture:true});
 document.addEventListener("keydown",armOpeningTrack,{capture:true});
 function updateBannerPreview(state2 = songPreview.state()) {
   const track = previewTrackForBanner(state2);
+  if(menuMusicReady&&!game&&!busy&&!(tab==="multiplayer"&&$("multiplayerView")?.hasAttribute("data-group-room-active"))&&
+    track&&!track.previewUnavailable&&track.id!==lastMenuTrackId){
+    lastMenuTrackId=track.id;
+    saveLastMenuTrack();
+  }
   const mix2 = musicMonitorSettings(), muted = mix2.previewMuted || mix2.previewVolume === 0;
   bannerPreview.update({
     ...state2,
@@ -42003,7 +42034,7 @@ for (const stepButton of guideStepButtons) stepButton.onclick = () => {
 };
 if (wantsGuide()) tabTo("guide", { focus: false });
 if (!reloadMenuScreen && tab === "home") rememberMenuScreen("home");
-async function addAlbumChapters() {
+async function addAlbumChapters(customLibraryReady) {
   const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter(), loadBossChapter()]);
   const known = new Set(tracks.map((track) => track.id));
   for (const album of albums) {
@@ -42018,6 +42049,7 @@ async function addAlbumChapters() {
     tracks.push(...album.value);
     for (const track of album.value) known.add(track.id);
   }
+  if(previousMenuTrack&&!menuMusicSessionTrack(previewCatalog(),previousMenuTrack))await customLibraryReady;
   seedBannerPreview();
   if (updateCampaignRewards(store, tracks).changed) save();
   if (game || busy) return;
@@ -42046,17 +42078,19 @@ if (!rendererToken) (async () => {
     mountBannerPreview(tab);
     if (tab === "free" || tab === "campaign" || tab === "studio") tabTo(tab, { focus: false });
     restoreMenuScreen();
-    void addAlbumChapters();
-    try {
-      const saved = await readLibrary();
-      for (const entry of saved) if (!custom.some((t) => t.id === entry.id)) custom.push(entry);
-      void scanExistingCovers(saved);
-      if (!busy && !game && tab === "free") renderMenu();
-      else if (tab === "scores") renderScores();
-      else if (tab === "studio") renderStudioLauncher();
-    } catch {
-      message("Local storage is unavailable. Imports will last for this session only.");
-    }
+    const customLibraryReady=(async()=>{
+      try {
+        const saved = await readLibrary();
+        for (const entry of saved) if (!custom.some((t) => t.id === entry.id)) custom.push(entry);
+        void scanExistingCovers(saved);
+        if (!busy && !game && tab === "free") renderMenu();
+        else if (tab === "scores") renderScores();
+        else if (tab === "studio") renderStudioLauncher();
+      } catch {
+        message("Local storage is unavailable. Imports will last for this session only.");
+      }
+    })();
+    void addAlbumChapters(customLibraryReady);
   } catch (e) {
     message("Failed to load tracks: " + e.message);
     toast("Use the local HTTP launcher instead of opening index.html directly.");
@@ -42644,7 +42678,7 @@ async function mountFourPlayerBeta() {
     closeRoomShop(){
       if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-shop-profile"))closeModal();
       const shop=$("campaignMedalDialog");
-      if(shop?.open&&shop.querySelector('.medal-shop-back')?.getAttribute("aria-label")==="Back to room")campaignMedalDialog.close();
+      if(shop?.open&&shop.dataset.shopReturn==="Back to room")campaignMedalDialog.close();
     },
     closeProfile(){if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-coop"))closeModal();},
     listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
