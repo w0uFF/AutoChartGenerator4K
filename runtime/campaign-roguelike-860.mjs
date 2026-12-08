@@ -117,7 +117,7 @@ export function rogueResult(bucket,run,track,chart,difficulty,result,bots,teamVe
       accuracy:Math.round(next.wins.reduce((sum,w)=>sum+w.accuracy,0)/next.wins.length*100)/100};
     if(run.expedition){
       completion.modifier=run.expedition.modifier;
-      completion.assisted=run.expedition.secondChanceUsed||run.expedition.stages.some(choice=>["pressure","cold-start"].includes(choice.perk));
+      completion.assisted=run.expedition.secondChanceUsed||run.expedition.stages.some(choice=>["pressure","cold-start","wide-window"].includes(choice.perk));
     }
     records=[...records.filter(r=>r.id!==completion.id),completion].sort((a,b)=>b.score-a.score||b.accuracy-a.accuracy||a.attempts-b.attempts).slice(0,8);
   }

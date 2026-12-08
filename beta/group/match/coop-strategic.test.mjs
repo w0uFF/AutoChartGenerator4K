@@ -598,3 +598,68 @@ test("at most one of two, three, or four simultaneous companion claims succeeds"
     r.close();
   }
 });
+
+test("human timing perks sync for both players without changing the rival or ally chart rules",()=>{
+  const stores=[memory(),memory()];
+  let r=room(stores);
+  assert.ok(r.control.setCampaignCourse("route-3","expert"));r.advance(125);
+  assert.ok(r.stage({levels:["expert","expert"]}).won);r.resolve();
+  let snapshot=readCoopCheckpoint(ids.slice(0,2),stores[0]);
+  r.close();
+  function resumeWith(perk){
+    snapshot={...snapshot,perk,version:snapshot.version+1};
+    for(let i=0;i<2;i++)saveCoopCheckpoint(snapshot,ids[i],stores[i]);
+    const fresh=room(stores,[1,0]);
+    assert.ok(fresh.control.resumeCoop(snapshot.id));fresh.advance(125);
+    return fresh;
+  }
+  r=resumeWith("tight-window");
+  assert.ok(r.stage({levels:["normal","expert"],afterGate:gate=>assert.equal(gate.cast.perk,"tight-window")}).won);
+  assert.equal(r.starts.length,2);
+  for(const start of r.starts){
+    assert.deepEqual(start.roster.map(row=>[row.difficulty,row.modifier]),[["normal","perk-tight"],["expert","perk-tight"]]);
+    assert.ok(start.rivalRound.stage.rivalModifiers.every(value=>value==="standard"));
+  }
+  r.resolve();
+  assert.ok(r.stage({levels:["expert","expert"]}).won);r.resolve();
+  snapshot=readCoopCheckpoint(ids.slice(0,2),stores[0]);r.close();
+  r=resumeWith("wide-window");
+  assert.ok(r.stage({levels:["normal","expert"],afterGate:gate=>assert.equal(gate.cast.perk,"wide-window")}).won);
+  assert.equal(r.starts.length,2);
+  for(const start of r.starts){
+    assert.deepEqual(start.roster.map(row=>[row.difficulty,row.modifier]),[["hard","perk-wide"],["expert","boss-perk-wide"]]);
+    assert.ok(start.rivalRound.stage.rivalModifiers.every(value=>value==="boss-timing"));
+    assert.ok(start.rivalRound.stage.allyModifiers.every(value=>value==="boss-timing"));
+  }
+  r.close();
+});
+
+for(const humans of [2,4])test(`Co-op rival rotation survives resume with ${humans} humans and saves actual cleared casts`,()=>{
+  const roster=Array.from({length:humans},(_,i)=>i), stores=roster.map(memory);
+  let r=room(stores,roster);
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  const first=r.states[0].campaign.stage.rivals;
+  assert.equal(first.length,humans);
+  assert.ok(r.stage().won);
+  const saved=readCoopCheckpoint(ids.slice(0,2),stores[0]);
+  assert.deepEqual(saved.rivalHistory,[first]);
+  const decision=r.states[0].campaign.decision;
+  assert.ok(decision.options.every(row=>!first.includes(row.dog)));
+  r.close();
+  r=room(stores,roster);
+  assert.ok(r.control.resumeCoop(saved.id));r.advance(250);
+  assert.deepEqual(r.states[0].campaign.decision,decision);
+  r.resolve();
+  const second=r.states[0].campaign.stage.rivals;
+  assert.equal(second.length,humans);
+  assert.ok(!first.includes(second[0]));
+  assert.equal(second.filter(id=>!first.includes(id)).length,Math.min(humans,dogs.length-2*humans));
+  assert.ok(r.stage().won);
+  r.resolve();
+  const third=r.states[0].campaign.stage.rivals;
+  assert.equal(third.length,humans); // Penultimate regular stage, not the finale.
+  assert.notEqual(third[0],second[0]);
+  assert.ok(r.stage().won);
+  assert.deepEqual(readCoopCheckpoint(ids.slice(0,2),stores[0]).rivalHistory,[first,second,third]);
+  r.close();
+});

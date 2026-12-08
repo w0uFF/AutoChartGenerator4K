@@ -189,6 +189,11 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
       }
     },
   });
+  function duelScore(raw,combo){
+    const bonus=bot.scoreBonus?.(combo);
+    if(!Number.isFinite(bonus)||bonus<=0)return raw;
+    return Math.max(raw,Math.min(999999,raw+Math.round(bonus)));
+  }
   return {
     advance(t) {
       const state = timeline.advance(t);
@@ -196,8 +201,13 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
       const pressed = engine.holds.map((_, lane) => Boolean(state.pressed & (1 << lane)));
       const stage = snapshot(engine, state.time, pressed, pulses, index, undefined, bot.dogId, lastKind, lastTime, streak);
       pulses = 0;
-      return { time: state.time, score: engine.score, accuracy: engine.accuracy, maxCombo: engine.maxCombo, stage };
+      const score=duelScore(engine.score,engine.maxCombo);
+      return { time: state.time, score, accuracy: engine.accuracy, maxCombo: engine.maxCombo,
+        stage:stage&&score!==engine.score?{...stage,score}:stage };
     },
-    finish() { return engine.result(); },
+    finish() {
+      const result=engine.result(), score=duelScore(result.score,result.maxCombo);
+      return score===result.score?result:{...result,score};
+    },
   };
 }

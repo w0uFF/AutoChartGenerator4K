@@ -1,9 +1,10 @@
-import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=902";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,roguePerk} from "../../../runtime/rogue-intermission.mjs?v=900";
+import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD} from "../../../runtime/scroll-speed.mjs?v=905";
+import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=905";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePlayerModifier} from "../../../runtime/rogue-intermission.mjs?v=905";
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
-import {pickPracticeBotDog} from "./practice-bot.mjs?v=898";
+import {pickPracticeBotDog} from "./practice-bot.mjs?v=905";
 import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
 import {countdownStep,validCountdownStep} from "../../../runtime/countdown-815.mjs?v=5";
 import {cleanBuild,lobbyBuildStatus} from "./lobby-build.mjs?v=795";
@@ -90,7 +91,7 @@ const watchDirection = new Set(["down","up","left","right","perspective"]);
 function watchView(value){
   if(!value||!watchDirection.has(value.direction))return null;
   const within=(n,min,max,base)=>finite(n)?Math.min(max,Math.max(min,n)):base;
-  return {direction:value.direction,speed:within(value.speed,.5,3,1.55),offset:within(value.offset,-250,250,0),
+  return {direction:value.direction,speed:within(value.speed,SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,1.55),offset:within(value.offset,-250,250,0),
     visualOffset:within(value.visualOffset,-250,250,0),
     ...(mapIdOk(value.dogId)&&{dogId:value.dogId}),camera:{tilt:within(value.camera?.tilt,-100,200,80),depth:within(value.camera?.depth,-100,200,80),width:within(value.camera?.width,75,145,120)}};
 }
@@ -299,6 +300,19 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       if(snapshot.founders.some(row=>row.key===profileKey(members.find(p=>p.seat===to))))wire(to,"coop-checkpoint-save",{snapshot});
     }
   }
+  function availableRivals(playing){
+    const teammates=new Set(playing.map(row=>row.dogId));
+    return dogs.map(dog=>dog.id).filter(id=>!teammates.has(id));
+  }
+  function rankCoopRivals(available,preferred=[]){
+    const lastSeen=new Map();
+    for(const [index,lineup] of (checkpoint.rivalHistory??[]).entries())
+      for(const dog of lineup??[])lastSeen.set(dog,index);
+    const order=[...new Set([...preferred,...available])].filter(dog=>available.includes(dog));
+    const ranked=order.sort((a,b)=>(lastSeen.get(a)??-1)-(lastSeen.get(b)??-1));
+    const preceding=checkpoint.rivalHistory?.[checkpoint.index-1]??[];
+    return {ranked,lastSeen,preceding};
+  }
   function refreshStrategicCourse(){
     if(!checkpoint||pending||intro||round)return;
     campaignRun={index:checkpoint.index,attempts:checkpoint.attempts,lastRound:checkpoint.lastRound,wins:checkpoint.wins};
@@ -314,10 +328,11 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!rebuilt)return;
     const activeStage=rebuilt.stages[checkpoint.index];
     if(activeStage){
-      const available=dogs.filter(d=>!playing.some(p=>p.dogId===d.id)).map(d=>d.id);
-      if(checkpoint.lead&&!activeStage.rivals.includes(BOSS_RIVAL)&&available.includes(checkpoint.lead)){
-        const rivals=[checkpoint.lead,...activeStage.rivals.filter(id=>id!==checkpoint.lead)];
-        activeStage.rivals=rivals.slice(0,activeStage.rivals.length);
+      const available=availableRivals(playing);
+      if(!activeStage.rivals.includes(BOSS_RIVAL)){
+        const {ranked,preceding}=rankCoopRivals(available,activeStage.rivals);
+        const lead=available.includes(checkpoint.lead)?checkpoint.lead:ranked.find(id=>id!==preceding[0])??ranked[0];
+        activeStage.rivals=[lead,...ranked.filter(id=>id!==lead)].slice(0,activeStage.rivals.length);
       }
       if(checkpoint.perk)activeStage.perk=checkpoint.perk;
       if(checkpoint.loadout.kind==="high-stakes"&&checkpoint.index>=Math.floor((checkpoint.order.length-1)/2))activeStage.stake="high-stakes";
@@ -343,8 +358,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!saved)return false;
     checkpoint=structuredClone(saved);sponsoredRun=null;resetLoadoutBallot();votes.clear();voteKey="";lineupKey="";
     roundSerial=Math.max(roundSerial,checkpoint.lastRound);
-    if(checkpoint.choice?.kind==="perk"&&!validPerkDraft(checkpoint.choice.options)){
-      checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
+    if(checkpoint.choice?.kind==="perk"){
+      if(!validPerkDraft(checkpoint.choice.options))checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
+      else checkpoint.choice.options=replaceRetiredRisk(checkpoint.choice.options,checkpoint.seed,checkpoint.index);
     }
     revision++;unreadyCampaignPlayers();storeCheckpoint(false);showStrategicTrack();return true;
   }
@@ -363,10 +379,14 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!c||checkpoint.index===checkpoint.order.length)return;
     checkpoint.lead=null;checkpoint.perk=null;votes.clear();
     const boss=checkpoint.order[checkpoint.index]==="cat-boss-finale";
-    const avoidDogs=activeConnected().map(row=>row.dogId);
+    const {ranked,lastSeen,preceding}=rankCoopRivals(availableRivals(activeConnected()));
+    const unseen=ranked.filter(dog=>!lastSeen.has(dog));
+    const rested=ranked.filter(dog=>!preceding.includes(dog));
+    const alternateLead=ranked.filter(dog=>dog!==preceding[0]);
+    const leadPool=unseen.length?unseen:rested.length?rested:alternateLead.length?alternateLead:ranked;
     const options=boss?[]:rivalOffers({seed:checkpoint.seed,index:checkpoint.index,order:checkpoint.order,
       pool:c.procedural?c.tracks:[checkpoint.order[checkpoint.index]],trackInfo:c.trackInfo,difficulty:checkpoint.difficulty,
-      dogs:dogs.map(row=>row.id),avoidDogs});
+      dogs:leadPool});
     checkpoint.choice=options.length?{kind:"rival",index:checkpoint.index,options}:
       buildCoopPerkDraft(boss);
   }
@@ -409,7 +429,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   const stageModifier=()=>currentStage()?.modifier??campaignCourse?.modifier;
   const selectedCampaignLevel=participant=>players.get(participant.seat)?.difficulty??campaignCourse?.baseDifficulty??campaignCourse?.difficulty??"normal";
   const highestCampaignLevel=levels=>DIFFICULTIES.reduce((hardest,level)=>levels.includes(level)?level:hardest,DIFFICULTIES[0]);
-  const campaignChart=(level, stage)=>stage?.rivals.includes(BOSS_RIVAL)?bossChallenge(level):{difficulty:level,modifier:"standard"};
+  function campaignChart(level,stage){
+    const base=stage?.rivals.includes(BOSS_RIVAL)?bossChallenge(level):{difficulty:level,modifier:"standard"};
+    return {...base,modifier:roguePlayerModifier(base.modifier,stage?.perk)};
+  }
   function campaignStagePlan(){
     const stage=currentStage();
     if(!stage)return null;
@@ -1051,6 +1074,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         players:playing.map(p=>({seat:p.seat,id:p.dogId??"beauceron",name:p.name,difficulty:campaignChart(players.get(p.seat)?.difficulty,currentStage()).difficulty})),
         rivals:currentStage().rivals.map(id=>({id,name:dogs.find(d=>d.id===id)?.name??(id===BOSS_RIVAL?"Purrgath":id)})),
         stageIndex:checkpoint?.index??campaignRun.index,stageCount:checkpoint?checkpoint.order.length-1:undefined,runId:checkpoint?.id,
+        ...(currentStage()?.perk&&{perk:currentStage().perk}),
         ...(checkpoint?.index===0&&{loadout:checkpoint.loadout.kind}),
         ...(loadoutSponsor()&&{gearSponsor:{seat:loadoutSponsor().seat,name:loadoutSponsor().name}})
       };
@@ -1258,6 +1282,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         ...(checkpoint.loadout.personal&&{gearSponsorSeat:round.roster.find(row=>row.coopProfile===checkpoint.loadout.owner)?.seat??null}),
         fullRunSeats:won&&advance.done?round.roster.filter(row=>checkpoint.eligible.includes(seats[row.seat])).map(row=>row.seat):[],
         careerLevels:Object.fromEntries(round.roster.flatMap(row=>checkpoint.minLevels[seats[row.seat]]?[[row.seat,checkpoint.minLevels[seats[row.seat]]]]:[]))};
+      if(won){
+        checkpoint.rivalHistory??=Array(checkpoint.index).fill(null);
+        checkpoint.rivalHistory.push([...round.rivalRound.stage.rivals]);
+      }
       if(!(interrupted&&checkpoint.loadout.funded===false))Object.assign(checkpoint,advance.run);
       if(retried)checkpoint.loadout.used=true;
       if(failed)checkpoint.status="failed";

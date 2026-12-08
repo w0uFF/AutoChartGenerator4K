@@ -4,8 +4,13 @@ import {DOG_SPECIALTY,practiceSpecialty} from "../beta/group/match/practice-patt
 const PERKS = Object.freeze([
   {id:"pressure",kind:"upgrade",label:"Pressure",description:"Rivals play a little less precisely throughout the next track."},
   {id:"cold-start",kind:"upgrade",label:"Cold Start",description:"Rivals play less precisely in the first half of the next chart."},
+  {id:"wide-window",kind:"upgrade",label:"Breathing Room",description:"Your hit windows are 12% wider for this track."},
   {id:"double-down",kind:"risk",points:7,label:"Double Down",description:"Rivals play more precisely throughout the next track. Win"},
-  {id:"final-rush",kind:"risk",points:6,label:"Final Rush",description:"Rivals play more precisely in the second half of the next chart. Win"},
+  {id:"final-rush",kind:"risk",points:6,label:"Final Rush",description:"Rivals play more precisely in the second half of the next chart. Win",retired:true},
+  {id:"head-start",kind:"risk",points:6,label:"Head Start",description:"Rivals start with a {bonus}-point lead. Win"},
+  {id:"combo-chase",kind:"risk",points:7,label:"Combo Chase",description:"Rivals gain up to {bonus} extra score from their best combo. Win"},
+  {id:"tight-window",kind:"risk",points:7,label:"Needle Eye",description:"Your hit windows are 12% narrower for this track. Win"},
+  {id:"ghost-notes",kind:"risk",points:8,label:"Ghost Notes",description:"Incoming notes disappear before the hit line. Hold notes reappear while held. Win"},
   {id:"prime",kind:"neutral",points:3,label:"Victory Bounty",description:"Win the next duel"},
   {id:"clean",kind:"neutral",points:4,label:"Clean Take",description:"Win with at least 90% accuracy"},
   {id:"combo",kind:"neutral",points:4,label:"In the Groove",description:"Win with a combo spanning 40% of the chart"},
@@ -14,7 +19,32 @@ const PERKS = Object.freeze([
   ?perk.description+" for "+perk.points+" extra medal points."
   :perk.description})));
 
+export function roguePlayerModifier(base,perk){
+  const suffix=perk==="tight-window"?"tight":perk==="wide-window"?"wide":null;
+  return suffix?(typeof base==="string"&&base.startsWith("boss-")?"boss-":"")+"perk-"+suffix:base;
+}
+export function ghostNoteCutoff(time,lead){
+  return time+Math.min(.24,Math.max(.03,lead*.42));
+}
+
 const LEVEL_OFFSETS = Object.freeze({easy:-1,normal:0,hard:1,expert:2});
+const RIVAL_SCORE_LIMITS=Object.freeze({
+  "head-start":Object.freeze({easy:14000,normal:18000,hard:22000,expert:26000}),
+  "combo-chase":Object.freeze({easy:24000,normal:30000,hard:36000,expert:42000})
+});
+function rivalScoreLimit(id,level){
+  const values=Object.hasOwn(RIVAL_SCORE_LIMITS,id)?RIVAL_SCORE_LIMITS[id]:null;
+  return values?(Object.hasOwn(values,level)?values[level]:values.normal):0;
+}
+export function rogueRivalScoreBonus(id,level,notes,maxCombo){
+  const maximum=rivalScoreLimit(id,level);
+  if(id==="head-start")return maximum;
+  if(id!=="combo-chase"||!Number.isFinite(notes)||notes<=0||!Number.isFinite(maxCombo))return 0;
+  // A rival starts gaining bonus only after chaining a fifth of the chart.
+  const share=Math.max(0,Math.min(1,(maxCombo/notes-.2)/.8));
+  return Math.round(maximum*share);
+}
+
 const pick = (items,random) => items[Math.floor(random()*items.length)];
 const PRESSURE_WINDOWS = Object.freeze({
   "cold-start":Object.freeze({phase:"opening",multiplier:1.29}),
@@ -44,7 +74,8 @@ export function roguePerkPoints(id,level) {
 export function roguePerkDescription(id,level) {
   const perk=roguePerk(id),points=roguePerkPoints(id,level);
   if(!perk)return "";
-  return points?perk.description.replace(/\d+(?= extra medal points\.$)/,String(points)):perk.description;
+  const description=perk.description.replace("{bonus}",rivalScoreLimit(id,level).toLocaleString("en-US"));
+  return points?description.replace(/\d+(?= extra medal points\.$)/,String(points)):description;
 }
 
 export function validPerkDraft(cards) {
@@ -56,7 +87,7 @@ export function validPerkDraft(cards) {
 
 export function perkOffers({seed,index,boss=false,previousHadNeutral}) {
   const random=rogueRandom(seed+":perks:"+index);
-  const eligible=PERKS.filter(card=>!boss||!card.regularOnly);
+  const eligible=PERKS.filter(card=>!card.retired&&(!boss||!card.regularOnly));
   const fromKind=kind=>eligible.filter(card=>card.kind===kind);
   const upgrade=pick(fromKind("upgrade"),random),risk=pick(fromKind("risk"),random);
   const drawnKind=pick(["upgrade","risk","neutral"],random);
@@ -64,6 +95,15 @@ export function perkOffers({seed,index,boss=false,previousHadNeutral}) {
   const third=pick(fromKind(thirdKind).filter(card=>card!==upgrade&&card!==risk),random);
   return [upgrade,risk,third].map(perk=>({perk,slot:random()}))
     .sort((a,b)=>a.slot-b.slot).map(row=>row.perk);
+}
+
+export function replaceRetiredRisk(cards,seed,index){
+  if(!validPerkDraft(cards))return cards;
+  const ids=cards.map(card=>typeof card==="string"?card:card.id);
+  if(!ids.includes("final-rush"))return cards;
+  const replacement=pick(PERKS.filter(card=>["head-start","combo-chase"].includes(card.id)&&!ids.includes(card.id)),
+    rogueRandom(seed+":risk-refresh:"+index));
+  return cards.map(card=>(typeof card==="string"?card:card.id)==="final-rush"?(typeof card==="string"?replacement.id:replacement):card);
 }
 
 export function roguePerkReward(id,{accuracy,maxCombo,notes,margin,level} = {}) {
@@ -101,12 +141,13 @@ export function rivalOffers({seed,index,order,pool,trackInfo,difficulty,dogs,avo
     Math.abs(baseline-position)/Math.max(1,ranked.length-1)
     +(row.chapter&&row.chapter===priorChapter? .10:0)
     +(row.id===order[index]?-.28:0)+random()*.23}]).sort((a,b)=>a.cost-b.cost);
-  const count=Math.min(Math.max(2,candidates.length),roster.length,index<3?2:3);
+  const count=Math.min(Math.max(2,candidates.length),Math.max(roster.length,candidates.length),index<3?2:3);
   if(!candidates.length)return [];
   const picked=new Set();
   return Array.from({length:count},(_,choice)=>{
     const row=candidates[choice]??candidates[0];
-    const dog=roster.filter(id=>!picked.has(id)).map(id=>({id,cost:
+    const fresh=roster.filter(id=>!picked.has(id));
+    const dog=(fresh.length?fresh:roster).map(id=>({id,cost:
       (row.stats.patterns?.[DOG_SPECIALTY[id]]??0)*2+random()*.22})).sort((a,b)=>b.cost-a.cost)[0].id;
     picked.add(dog);
     return {id:"rival-"+index+"-"+(choice+1),track:row.id,dog,pattern:patternFor(row.stats,dog)};

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkPoints,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow} from "./rogue-intermission.mjs";
+import {rivalOffers,applyRivalOffer,perkOffers,roguePerk,roguePerkPoints,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,replaceRetiredRisk,ghostNoteCutoff} from "./rogue-intermission.mjs";
 import {BOSS_TRACK} from "./campaign-procedural-872.mjs";
 
 const ids=["alpha","beta","gamma","delta","epsilon","zeta","eta","theta"];
@@ -51,7 +51,7 @@ test("perk drafts guarantee an upgrade and a risk, with a possible neutral third
   }
   assert.deepEqual(new Set(counts.keys()),new Set(["risk,upgrade,upgrade","risk,risk,upgrade","neutral,risk,upgrade"]));
   assert.ok([...counts.values()].every(count=>count>650&&count<950));
-  assert.deepEqual(seen,new Set(["pressure","cold-start","double-down","final-rush","prime","clean","combo","closer"]));
+  assert.deepEqual(seen,new Set(["pressure","cold-start","wide-window","double-down","head-start","combo-chase","tight-window","ghost-notes","prime","clean","combo","closer"]));
   assert.deepEqual(seenBoss,new Set([...seen].filter(id=>id!=="closer")));
 });
 test("perk effects are bounded and apply to rival performance, not chart rules",()=>{
@@ -112,4 +112,36 @@ test("Neutral is random until a missed draft makes it mandatory, including for t
       previousHadNeutral=draft.some(card=>card.kind==="neutral");
     }
   }
+});
+
+test("rival risks produce distinct, bounded scores and preserve old committed Final Rush",()=>{
+  assert.equal(rogueRivalScoreBonus("head-start","normal",500,0),18000);
+  assert.equal(rogueRivalScoreBonus("head-start","normal",500,499),18000);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,100),0);
+  assert.equal(rogueRivalScoreBonus("combo-chase","normal",500,300),15000);
+  assert.equal(rogueRivalScoreBonus("combo-chase","expert",500,999),42000);
+  assert.equal(rogueRivalScoreBonus("double-down","expert",500,499),0);
+  assert.match(roguePerkDescription("combo-chase","hard"),/36,000.*8 extra medal points/);
+  const old=["cold-start","final-rush","double-down"], replacement=replaceRetiredRisk(old,"same-seed",2);
+  assert.ok(["head-start","combo-chase"].includes(replacement[1]));
+  assert.deepEqual(replacement,replaceRetiredRisk(old,"same-seed",2));
+  assert.equal(replacement[2],"double-down");
+  assert.equal(old[1],"final-rush");
+  assert.equal(roguePerkReward("final-rush"),6);
+});
+
+test("player timing does not double-apply when the host already supplied the modifier",()=>{
+  assert.equal(roguePlayerModifier("standard","wide-window"),"perk-wide");
+  assert.equal(roguePlayerModifier("boss-timing","tight-window"),"boss-perk-tight");
+  assert.equal(roguePlayerModifier("boss-perk-tight","tight-window"),"boss-perk-tight");
+  assert.equal(roguePlayerModifier("boss-timing","ghost-notes"),"boss-timing");
+  assert.ok(ghostNoteCutoff(12,.5)-12>.16);
+  assert.ok(ghostNoteCutoff(12,2)-12<.25);
+});
+
+test("one fresh opponent can be offered with different songs without forcing repeat dogs",()=>{
+  const cards=rivalOffers({...base,dogs:["staffie"]});
+  assert.equal(cards.length,2);
+  assert.equal(new Set(cards.map(row=>row.track)).size,2);
+  assert.ok(cards.every(row=>row.dog==="staffie"));
 });

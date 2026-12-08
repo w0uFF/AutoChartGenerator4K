@@ -1,7 +1,7 @@
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {bossChallenge} from "./campaign-route-871.mjs";
-import {applyRivalOffer,perkOffers,rivalOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow} from "./rogue-intermission.mjs?v=900";
-import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=898";
+import {applyRivalOffer,perkOffers,rivalOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=905";
+import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=905";
 import {mountGroupBoard,groupParticipantLabel} from "../beta/group/integration/group-board.mjs?v=865";
 
 const LEVELS=["easy","normal","hard","expert"];
@@ -249,10 +249,11 @@ export async function launchCampaignDevGameplay({stage,track,done,onExit,start,g
   const botRuns=[...team,...rivals].map(row=>({seat:row.seat,run:createPracticeBotRun(chart,{
     difficulty:stage.difficulty,dogId:row.dogId,seed:Math.floor(rand()*4294967296),attempt:stage.index+1,
     beatable:true,windowScale:boss?.window??1,pressure:row.ally?1:rogueRivalPressure(stage.perk),
-    pressureWindow:row.ally?undefined:rogueRivalPressureWindow(stage.perk)
+    pressureWindow:row.ally?undefined:rogueRivalPressureWindow(stage.perk),
+    scoreBonus:row.ally?undefined:combo=>rogueRivalScoreBonus(stage.perk,stage.baseDifficulty,chart.notes.length,combo)
   },{JudgeEngine,snapshot,scoring:{...scoring,modifier:boss?.modifier}})}));
   const leave=()=>{if(!isCampaignDevGroup(getGame()?.group)||getGame()?.group!==group)return false;exit();return true;};
-  const group={...round,campaignDevSandbox:true,practice:true,practiceDog:stage.own.id,bossChallenge:boss,botRuns,
+  const group={...round,campaignDevSandbox:true,playerPerk:stage.perk,practice:true,practiceDog:stage.own.id,bossChallenge:boss,botRuns,
     latest:()=>latest,progress(){},botProgress(seat,value){
       latest.set(seat,value);
       if(value.stage)getGame()?.group?.board?.update(seat,value.stage);

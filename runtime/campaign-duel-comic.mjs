@@ -472,6 +472,7 @@ export function showCampaignMatchup(options = {}) {
   if (options.subtitle) metadata.append(element("p",null,tidy(options.subtitle,100)));
   if (options.difficulty) metadata.append(element("span","duel-matchup-difficulty",tidy(options.difficulty,48)));
   if (options.loadout) metadata.append(element("span","duel-matchup-loadout","Voted loadout · "+tidy(options.loadout,40)));
+  if (options.perk) metadata.append(element("span","duel-matchup-loadout","Track perk · "+tidy(options.perk,38)));
   track.append(metadata);
   const matchup = element("div","duel-matchup-teams");
   if (team.length) matchup.append(teamLabel("Your pack",team));

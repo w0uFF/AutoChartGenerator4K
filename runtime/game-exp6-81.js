@@ -4,7 +4,7 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=900";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=901";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=905";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,readCampaignEconomy,migrateCampaignEconomy,campaignObjectiveGoals,earnedCampaignObjectives,campaignTierAllows,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=902";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
@@ -12,8 +12,10 @@ import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./c
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=895";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
-import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=898";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRandom} from "./rogue-intermission.mjs?v=900";
+import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=905";
+import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
+import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
+import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=905";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -1052,7 +1054,12 @@ var GAMEPLAY_MODIFIERS = Object.freeze({...Object.fromEntries([null, ...TIMING_C
     windowScale: timing?.windowScale ?? 1, releaseGrace: hold?.releaseGrace ?? .075,
     scorePercent: active.reduce((sum, card) => sum + card.scorePercent, 0), timing: timing?.id ?? "", hold: hold?.id ?? "" })];
 }))),"boss-timing":Object.freeze({id:"boss-timing",label:"Boss Timing",windowScale:EXPERT_BOSS_WINDOW,
- releaseGrace:.075,scorePercent:0,timing:"",hold:""})});
+ releaseGrace:.075,scorePercent:0,timing:"",hold:""}),
+ ...Object.fromEntries([false,true].flatMap(boss=>[["tight","Needle Eye",.88],["wide","Breathing Room",1.12]].map(([type,label,factor])=>{
+   const id=(boss?"boss-":"")+"perk-"+type;
+   return [id,Object.freeze({id,label,windowScale:(boss?EXPERT_BOSS_WINDOW:1)*factor,releaseGrace:.075,scorePercent:0,timing:"",hold:""})];
+ })))
+});
 function chartHasHolds(chart) {
   return Boolean(chart?.notes?.some(note => Number.isFinite(note.end) && note.end > note.t));
 }
@@ -4197,7 +4204,7 @@ function mountOpponentStage(root, chart, { getSkin = loadSkin, replay, onStageMi
         }
       }
       const direction = normalizeScrollDirection2(specific.direction);
-      const baseLead = Number.isFinite(specific.speed) ? clamp6(specific.speed, 0.5, 3) : LOOKAHEAD;
+      const baseLead = Number.isFinite(specific.speed) ? clamp6(specific.speed, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD) : LOOKAHEAD;
       const lead=highwayReadAhead(baseLead,specific.highwayZoom,true);
       if (root.dataset.peerView !== direction) root.dataset.peerView = direction;
       if (root.dataset.peerLead !== String(lead)) root.dataset.peerLead = String(lead);
@@ -24813,16 +24820,14 @@ function openChartStudio({ modal: modal2, show, close, title: title2, difficulty
 }
 var EPSILON = 1e-6;
 
-const scrollSpeedLabel = (seconds) => Number((31 / clamp(Number(seconds) || 1.55, .5, 3)).toFixed(2));
-const scrollSpeedSeconds = (value) => clamp(31 / clamp(value, 10.33, 62), .5, 3);
 function scrollSpeedMarkup(id, quick = false) {
   return `<section class="scroll-speed-control${quick ? " scroll-speed-quick" : ""}" aria-labelledby="${id}Title">
     <div class="scroll-speed-copy">
       <label id="${id}Title" for="${id}Number">Note scroll speed</label>
       <p id="${id}Help">Higher numbers move notes faster. This does not change song tempo or hit timing.</p>
       <div class="scroll-speed-fields">
-        <input id="${id}Slider" type="range" min="10.33" max="62" step=".01" aria-label="Note scroll speed slider" aria-describedby="${id}Help">
-        <input id="${id}Number" type="number" min="10.33" max="62" step=".01" inputmode="decimal" aria-labelledby="${id}Title" aria-describedby="${id}Help">
+        <input id="${id}Slider" type="range" min="${SCROLL_VALUE_MIN}" max="${SCROLL_VALUE_MAX}" step=".01" aria-label="Note scroll speed slider" aria-describedby="${id}Help">
+        <input id="${id}Number" type="number" min="${SCROLL_VALUE_MIN}" max="${SCROLL_VALUE_MAX}" step=".01" inputmode="decimal" aria-labelledby="${id}Title" aria-describedby="${id}Help">
       </div>
       <div class="scroll-speed-scale" aria-hidden="true"><span>Slower</span><span>Faster</span></div>
     </div>
@@ -24906,7 +24911,7 @@ function createScrollSpeed(root, { update, commit = () => {} }) {
     draw();
   }
   function adjust(raw, preserveNumeric = false) {
-    const value = Number(clamp(raw, 10.33, 62).toFixed(2));
+    const value = Number(clamp(raw, SCROLL_VALUE_MIN, SCROLL_VALUE_MAX).toFixed(2));
     if (value !== scrollSpeedLabel(seconds)) {
       seconds = scrollSpeedSeconds(value);
       update(seconds);
@@ -24916,7 +24921,7 @@ function createScrollSpeed(root, { update, commit = () => {} }) {
   slider.oninput = () => adjust(slider.valueAsNumber);
   slider.onchange = () => { adjust(slider.valueAsNumber); commit(seconds); };
   numeric.oninput = () => {
-    if (Number.isFinite(numeric.valueAsNumber) && numeric.valueAsNumber >= 10.33 && numeric.valueAsNumber <= 62) adjust(numeric.valueAsNumber, true);
+    if (Number.isFinite(numeric.valueAsNumber) && numeric.valueAsNumber >= SCROLL_VALUE_MIN && numeric.valueAsNumber <= SCROLL_VALUE_MAX) adjust(numeric.valueAsNumber, true);
   };
   numeric.onchange = () => {
     if (Number.isFinite(numeric.valueAsNumber)) adjust(numeric.valueAsNumber);
@@ -24926,7 +24931,7 @@ function createScrollSpeed(root, { update, commit = () => {} }) {
   numeric.onblur = () => reflect(scrollSpeedLabel(seconds));
   numeric.onkeydown = (event) => { if (event.key === 'Enter') { event.preventDefault(); numeric.blur(); } };
   return {
-    set(value) { seconds = clamp(Number(value) || 1.55, .5, 3); reflect(scrollSpeedLabel(seconds)); },
+    set(value) { seconds = clamp(Number(value) || 1.55, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD); reflect(scrollSpeedLabel(seconds)); },
     destroy() { observer.disconnect(); document.removeEventListener('visibilitychange', refresh); cancelAnimationFrame(frame); }
   };
 }
@@ -27730,7 +27735,7 @@ try {
 }
 var s = state.settings;
 s.nickname = normalizeNickname(s.nickname);
-for (const [key, min, max] of [["speed", 0.5, 3], ["offset", -250, 250], ["visualOffset", -250, 250], ["volume", 0, 1], ["previewVolume", 0, 1]]) {
+for (const [key, min, max] of [["speed", SCROLL_MIN_LEAD, SCROLL_MAX_LEAD], ["offset", -250, 250], ["visualOffset", -250, 250], ["volume", 0, 1], ["previewVolume", 0, 1]]) {
   if (typeof s[key] !== "number" || !Number.isFinite(s[key])) s[key] = DEFAULT_SETTINGS[key];
   else s[key] = Math.max(min, Math.min(max, s[key]));
 }
@@ -28631,7 +28636,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     Number.isInteger(raw.playerCount) && raw.playerCount >= 1 && raw.playerCount <= 4 ?
     { roomMode: raw.roomMode, playerCount: raw.playerCount, ...(raw.practice===true&&{practice:true}) } : {};
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
-  const settings2 = { ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, 0.5, 3, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  const settings2 = { ...(raw.settings?.ghostNotes===true&&["campaign","multiplayer"].includes(mode)&&{ghostNotes:true}), ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
   const healthProfile = soloHealthProfile(raw.settings?.healthProfile);
   if (healthProfile && mode !== "multiplayer" && !settings2.noFail) settings2.healthProfile = healthProfile;
   if (keysAreValid(raw.settings?.keys)) {
@@ -32008,7 +32013,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           nickname: normalizeNickname(el("optNickname").value),
           soundFx: normalizeSoundFx(soundOptions.read()),
           ...musicDraft(),
-          speed: number4("optSpeed", 0.5, 3, 1.55),
+          speed: number4("optSpeed", SCROLL_MIN_LEAD, SCROLL_MAX_LEAD, 1.55),
           offset: number4("optOffset", -250, 250, 0),
           visualOffset: number4("optVisualOffset", -250, 250, 0),
           autoRecordRuns: el("optAutoRecord").checked,
@@ -35311,8 +35316,8 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
-    import("../beta/group/match/practice-bot.mjs?v=898"),
-    import("../beta/group/match/group-match.mjs?v=902"),
+    import("../beta/group/match/practice-bot.mjs?v=905"),
+    import("../beta/group/match/group-match.mjs?v=905"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35413,13 +35418,20 @@ function createSoloCheckpoint(run,slot,chapter,level,course){
   if(expedition.lost)return run;
   if(!index)return run.expedition?run:{...run,expedition};
   const current=expedition.stages.find(stage=>stage.index===index);
-  if(current&&(current.perk||validPerkDraft(current.perks)))return run;
+  if(current?.perk)return run;
   const previous=expedition.stages.find(stage=>stage.index===index-1);
   const boss=run.tracks[index]===BOSS_TRACK;
-  const perks=perkOffers({seed:run.id,index,boss,previousHadNeutral:previous?.perks.some(id=>roguePerk(id)?.kind==="neutral")}).map(row=>row.id);
-  if(current)return {...run,expedition:{...expedition,stages:expedition.stages.map(stage=>stage===current?{...stage,perks}:stage)}};
-  const rivals=expedition.lineup?[]:rivalOffers({seed:run.id,index,order:run.tracks,pool:course.tracks,trackInfo:course.trackInfo,difficulty:level,
-    dogs:STAGE_DOGS.map(([id])=>id),avoidDogs:[roguePlayerDog(slot,chapter)]});
+  const perks=current&&validPerkDraft(current.perks)?replaceRetiredRisk(current.perks,run.id,index):
+    perkOffers({seed:run.id,index,boss,previousHadNeutral:previous?.perks.some(id=>roguePerk(id)?.kind==="neutral")}).map(row=>row.id);
+  const roster=STAGE_DOGS.map(([id])=>id), own=roguePlayerDog(slot,chapter);
+  const history=soloProceduralRivals(run.tracks,expedition,roster,own,run.id).slice(0,index);
+  const available=campaignRivalCandidates({roster,avoidDogs:[own],history});
+  const rivals=current?.rival||current?.rivals.length&&current.rivals.every(row=>available.includes(row.dog))?current.rivals:
+    expedition.lineup?[]:rivalOffers({seed:run.id,index,order:run.tracks,pool:course.tracks,trackInfo:course.trackInfo,difficulty:level,dogs:available});
+  if(current){
+    if(perks===current.perks&&rivals===current.rivals)return run;
+    return {...run,expedition:{...expedition,stages:expedition.stages.map(stage=>stage===current?{...stage,perks,rivals}:stage)}};
+  }
   return {...run,expedition:{...expedition,stages:[...expedition.stages,{index,rivals,rival:null,perks,perk:null}]}};
 }
 function ensureSoloCheckpoint(slot,chapter,level,course){
@@ -35507,19 +35519,26 @@ function roguePlayerDog(slot,chapter){
   const n=[chapter,slot?.createdAt??slot?.nickname].join(":").split("").reduce((k,c)=>Math.imul(k,31)+c.charCodeAt(0),0)>>>0;
   return ids[n%ids.length]??"beauceron";
 }
+function soloProceduralRivals(tracks,expedition,roster,own,seed){
+  const history=[];
+  for(const [index,track] of tracks.entries()){
+    if(track===BOSS_TRACK){history.push([BOSS_RIVAL]);continue;}
+    const size=index===tracks.length-2?2:1, saved=expedition?.lineup?.[index];
+    const decision=expedition?.stages.find(stage=>stage.index===index);
+    const chosen=saved?.[0]??(index===0?expedition?.opener?.[0]:undefined)??decision?.rivals.find(offer=>offer.id===decision.rival)?.dog;
+    history.push(saved?.length===size?saved:campaignRivalTeam({
+      roster,avoidDogs:[own,BOSS_RIVAL],history,count:size,seed:seed+":"+index+":"+track,lead:chosen
+    }));
+  }
+  return history;
+}
+
 function rogueLineupFor(slot,chapter,level=diff){
-  const songs=rogueChapterTracks(chapter,slot,level);
-  const bucket=rogueBucket(slot,chapter,level);
-  const lineup=rogueLineup(songs.filter(t=>t.id!==BOSS_TRACK).map(t=>t.id),roguePlayerDog(slot,chapter),STAGE_DOGS.map(row=>row[0]),chapter,bucket.seed);
-  return songs.map((t,i)=>{
-    if(t.id===BOSS_TRACK)return [BOSS_RIVAL];
-    const expedition=bucket.run?.expedition;
-    if(expedition?.lineup?.[i])return expedition.lineup[i];
-    if(i===0&&expedition?.opener?.length)return expedition.opener;
-    const decision=bucket.run?.expedition?.stages.find(stage=>stage.index===i);
-    const dog=decision?.rivals.find(offer=>offer.id===decision.rival)?.dog;
-    return dog?[dog]:lineup[i];
-  });
+  const songs=rogueChapterTracks(chapter,slot,level), bucket=rogueBucket(slot,chapter,level);
+  const own=roguePlayerDog(slot,chapter), roster=STAGE_DOGS.map(row=>row[0]), trackIds=songs.map(row=>row.id);
+  if(routeLength(chapter))return soloProceduralRivals(trackIds,bucket.run?.expedition,roster,own,bucket.run?.id??bucket.seed);
+  const lineup=rogueLineup(trackIds.filter(id=>id!==BOSS_TRACK),own,roster,chapter,bucket.seed);
+  return trackIds.map((id,index)=>id===BOSS_TRACK?[BOSS_RIVAL]:lineup[index]);
 }
 function setRogueDifficulty(level){
   const slot=activeCampaignSave(store);
@@ -35580,9 +35599,9 @@ async function startRogueTrack(track,level){
   let board,bot,legacy,results;
   try{[board,bot,legacy,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=859"),
-    import("../beta/group/match/practice-bot.mjs?v=898"),
+    import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=902"),
+    import("../beta/group/match/group-match.mjs?v=905"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35605,7 +35624,8 @@ async function startRogueTrack(track,level){
   const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
   const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:bot.createPracticeBotRun(chart,
-    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk)},
+    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk),
+      scoreBonus:row.ally?undefined:combo=>rogueRivalScoreBonus(checkpoint?.perk,level,chart.notes.length,combo)},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
   const arena={profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
     expectedRun:bucket.run?.id??null,relaunch:()=>{if(isExpedition&&!game?.ended)return;exitGame();void startRogueTrack(track,level);}};
@@ -35625,7 +35645,7 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=902");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=905");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
@@ -35638,7 +35658,7 @@ async function startRogueTrack(track,level){
       if(!await new Promise(resolve=>{
         const matchup=showCampaignMatchup({title:track.title,cover,companion,rivals,
           subtitle:challenge?"Take back the beat. Play together to shut down Purrgath’s kibble beam.":undefined,
-          difficulty:difficultyName(track,chartLevel),boss:Boolean(challenge),
+          difficulty:difficultyName(track,chartLevel),perk:roguePerk(checkpoint?.perk)?.label,boss:Boolean(challenge),
           onReady(){matchup.close();resolve(true);},onCancel(){matchup.close();resolve(false);}});
       })||!stillHere())return;
     }catch(error){console.warn("Campaign pre-match unavailable:",error);toast("The pre-match screen couldn’t load. Try again.");return;}
@@ -35698,7 +35718,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),
     mode:"campaign",rivals:true,roguelike:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
-  if(won)recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
+  if(won&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
   const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
@@ -39047,9 +39067,13 @@ async function start(options2 = {}) {
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
   const nickname = normalizeNickname(replay ? replay.nickname : campaignSave?.nickname ?? store.settings.nickname);
-  const modifier = gameplayModifier(replay?.settings?.modifier ?? group?.bossChallenge?.modifier ?? online?.modifier ?? (soloHealthRun ? holdModifierForChart(soloGameplayModifier, chartHasHolds(t.charts[d])) : "standard"));
+  const playerPerk=group?.rivals?.perk??group?.rivalRound?.stage?.perk??group?.playerPerk;
+  const baseModifier=replay?.settings?.modifier??group?.bossChallenge?.modifier??online?.modifier??
+    (soloHealthRun?holdModifierForChart(soloGameplayModifier,chartHasHolds(t.charts[d])):"standard");
+  const modifier=gameplayModifier(replay?baseModifier:roguePlayerModifier(baseModifier,playerPerk));
+  const ghostNotes=Boolean(replay?.settings?.ghostNotes||!replay&&playerPerk==="ghost-notes");
   const chart = t.charts[d], prefs = {
-    modifier,
+    modifier,...(ghostNotes&&{ghostNotes:true}),
     ...noFail ? { noFail: true } : {},
     ...healthOn ? { healthProfile: soloHealthProfile(d) ?? "normal" } : {},
     emptyPressScoring: replay ? replay.settings?.emptyPressScoring ?? null : online ? online.emptyPressScoring ?? null : GAP_TAP_SCORING,
@@ -39151,6 +39175,14 @@ async function start(options2 = {}) {
     playfieldPosition.set(appearance.playfieldPosition, { ...appearance, online: Boolean(online || group || groupPlayback || replay?.opponent) });
     const stageRenderer = group?.spectating || offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
+    if(ghostNotes){
+      const draw=stage.draw.bind(stage);
+      stage.draw=(notes,time,lead,...renderArgs)=>{
+        const start=firstNote(notes,ghostNoteCutoff(time,lead));
+        const end=firstNote(notes,time+Math.max(lead*2.5,2));
+        draw(notes.slice(start,end),time,lead,...renderArgs);
+      };
+    }
     const perfParam = new URLSearchParams(location.search);
     const frameBudget = mobileRender ? mobileFrameBudget(perfParam.get("perf") === "low") : null;
     stage.mobileReduced = Boolean(frameBudget?.reduced);
@@ -39278,7 +39310,7 @@ async function start(options2 = {}) {
     }
     set("gameTitle", t.title);
     set("replayPlayerName", playerName(nickname));
-    set("gameDifficulty", difficultyName(t, d) + " \xB7 " + chart.bpm + " BPM est. \xB7 " + playerName(nickname) + (modifier !== "standard" ? " \xB7 " + modifierLabel(modifier) : ""));
+    set("gameDifficulty", difficultyName(t, d) + " \xB7 " + chart.bpm + " BPM est. \xB7 " + playerName(nickname) + (modifier !== "standard" ? " \xB7 " + modifierLabel(modifier) : "") + (ghostNotes?" · Ghost Notes":""));
     $("videoExportBanner").hidden = offline || (!videoFormat && !autoVideo);
     if (!offline && (videoFormat || autoVideo)) set("videoFocusHint",videoFormat ? "Real-time export: keep this tab in the foreground." : "Live auto-recording stops if you switch tabs. Your replay is kept.");
     $("pause").hidden = Boolean(replay);
@@ -39296,7 +39328,7 @@ async function start(options2 = {}) {
     monitor.setAttribute("aria-pressed", "false");
     $("cancelReplayVideo").textContent = videoFormat ? "Cancel export" : "Stop recording";
     set("total", fmt(game.failedReplayEnd ?? game.playEnd ?? buffer.duration));
-    set("speedLabel", `Scroll: ${prefs.speed.toFixed(2)} s`);
+    set("speedLabel", `Scroll: ${scrollSpeedLabel(prefs.speed)}`);
     set("timingLabel", `AUDIO CLOCK \xB7 ${prefs.offset} ms OFFSET`);
     const keyCap = (k) => {
       const el = document.createElement("kbd");
@@ -41910,10 +41942,10 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=904");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=905");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
   const lobbyFingerprints=new WeakMap();
@@ -42186,7 +42218,7 @@ async function mountFourPlayerBeta() {
     if(onlineGrades)return onlineGrades;
     onlineGrades=new Map();
     for(const run of readRunHistory()){
-      if(run.mode!=="multiplayer"||run.failed||run.practice)continue;
+      if(run.mode!=="multiplayer"||run.failed||run.practice||["perk-wide","boss-perk-wide"].includes(run.settings?.modifier))continue;
       const previous=onlineGrades.get(run.trackId);
       if(!previous||run.accuracy>previous.accuracy||run.accuracy===previous.accuracy&&run.score>previous.score)onlineGrades.set(run.trackId,run);
     }
@@ -42237,7 +42269,8 @@ async function mountFourPlayerBeta() {
   }
   function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake}={}){
     const pressure=rogueRivalPressure(perk)*(stake==="high-stakes"?.82:1);
-    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1},
+    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1,
+      scoreBonus:combo=>rogueRivalScoreBonus(perk,difficulty,chart.notes.length,combo)},
       {JudgeEngine,snapshot:opponentSnapshot,maxActionsPerTick:512,scoring:{modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
   }
   function coopRivalScores(trackId,difficulty,dogs,attempt,modifier,augment){
@@ -42506,7 +42539,7 @@ async function mountFourPlayerBeta() {
           completeCoopCollection(slot,teamCampaign.collection,level);
         }
         commitCampaignRun(slot,g.track.id,g.diff,g.chart,record,{teamCleared:true});
-        recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
+        if(teamCampaign?.perk!=="wide-window")recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
         updateCampaignRewards(store,tracks);
         progressSaved=save();
         g.group.progressSaved=true;
