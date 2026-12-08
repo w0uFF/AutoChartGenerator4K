@@ -12,7 +12,7 @@ The host and guests with song access can search the library and add tracks with 
 
 ## Campaign Co-op
 
-Everyone chooses their own profile. The host picks a stage everyone has unlocked. All players must finish with at least **75% average accuracy as a team** to save progress. If the run falls short, use **Ready to retry**. The results show team stats, individual scores, and awards.
+Everyone chooses their own Campaign profile and difficulty. The host chooses the run length or an unlocked collection. The room shows the campaign, not the next song; lobby music is separate from the run. Select **Ready up** when you’re ready. Before Purrgath, each player’s difficulty is matched by a rival. Everyone needs to finish and beat the rival team’s average score to advance. On the results screen, player awards and portraits are separate from the rival lineup.
 
 ## Replays and video
 

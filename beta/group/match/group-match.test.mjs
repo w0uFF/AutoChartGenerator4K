@@ -515,7 +515,7 @@ test("host can adjust an existing bot's skill while ready without replacing its 
 });
 const campaignCatalog=()=>[{id:"starter",title:"Starter",tracks:["first","final"],requires:[]},{id:"dogs",title:"Dogs",tracks:["encore"],requires:["starter"]}];
 const rivalScores=(_track,_diff,ids)=>ids.map(id=>({id,finished:true,score:870000,accuracy:90,maxCombo:80}));
-for(const size of [1,2,3,4])test("Rival Campaign Co-op shares difficulties, retries and finale without consuming seats: "+size,()=>{
+for(const size of [1,2,3,4])test("Rival Campaign Co-op retries and finale without consuming seats: "+size,()=>{
  const {players:p,starts,results,advance}=seed([0,24,49,100].slice(0,size),{campaignCatalog,rivalScores});
  assert.equal(p[0].changeMode("coop"),true);advance(140);
  assert.equal(p[0].setCampaignCourse("starter","normal"),false);
@@ -523,7 +523,7 @@ for(const size of [1,2,3,4])test("Rival Campaign Co-op shares difficulties, retr
  assert.equal(p[0].setCampaignCourse("dogs","hard"),false);
  assert.equal(p[0].setCampaignCourse("starter","hard"),true);advance(140);
  assert.equal(p.at(-1).getState().campaign.difficulty,"hard");
- assert.equal(p[0].setReady("normal",true),false);
+ assert.deepEqual(p[0].getState().campaign.trackIds,["first","final"]);
  const play=(scores)=>{
    p.forEach(c=>assert.ok(c.setReady("hard",true)));
    advance(140);assert.equal(p[0].startRound(),true);advance(5200);
@@ -627,7 +627,7 @@ test("procedural finale keeps individual skips optional and stops on a required 
  const state=p[1].getState().campaign;
  assert.deepEqual([state.stage.track,state.stage.rivals,state.difficulty,state.baseDifficulty,state.modifier],["cat-boss-finale",["cat-boss"],"normal","easy","standard"]);
  assert.deepEqual(state.stage.allies,dogRoster.slice(2).map(dog=>dog.id));
- p.forEach(c=>c.setReady("normal",true));advance(140);
+ p.forEach(c=>c.setReady("easy",true));advance(140);
  const before=starts.length;
  assert.ok(p[0].startRound());advance(140);
  p[0].setBossIntroAction("skip");p[0].setBossIntroAction("ended");advance(140);
@@ -637,5 +637,63 @@ test("procedural finale keeps individual skips optional and stops on a required 
  p[0].setBossIntroAction("ready");advance(140);
  p[0].peerState(1,"closed");advance(1200);
  assert.equal(p[0].getState().bossIntro,null); assert.equal(starts.length,before);
+ p.forEach(c=>c.close());
+});
+
+test("Campaign Co-op pairs rival difficulties to personal picks before and after the round",()=>{
+ const simulatedScores=[];
+ const {players:p,starts,results,advance}=seed([0,24,49],{campaignCatalog,
+   rivalScores:(track,difficulty,ids,round,modifier)=>{
+     simulatedScores.push({track,difficulty,ids,round,modifier});
+     return ids.map(id=>({id,finished:true,score:870000,accuracy:90,maxCombo:80}));
+   }});
+ const levels=["hard","easy","expert"];
+ assert.ok(p[0].changeMode("coop"));advance(140);
+ p.forEach((c,i)=>assert.ok(c.setReady(levels[i],false)));advance(140);
+ assert.deepEqual(p[2].getState().members.map(row=>row.difficulty),levels);
+ assert.equal(p[0].setReady("hard",true),false);
+ p.forEach((c,i)=>assert.ok(c.setCampaignAccess([],dogRoster[i].id)));advance(140);
+ assert.ok(p[0].setCampaignCourse("starter"));advance(140);
+ const initial=p[1].getState().campaign.stage;
+ assert.deepEqual(initial.rivalDifficulties,levels);
+ assert.deepEqual(p[1].getState().members.map(row=>row.difficulty),levels);
+ p.forEach((c,i)=>assert.ok(c.setReady(levels[i],true)));advance(140);
+ assert.ok(p[0].startRound());advance(5200);
+ assert.equal(starts.length,3);
+ for(const start of starts){
+   assert.deepEqual(start.roster.map(row=>[row.baseDifficulty,row.difficulty,row.modifier]),levels.map(level=>[level,level,"standard"]));
+   assert.deepEqual(start.rivalRound.stage.rivalDifficulties,levels);
+ }
+ assert.deepEqual(simulatedScores.map(({difficulty,ids})=>[difficulty,ids[0]]),levels.map((level,i)=>[level,initial.rivals[i]]));
+ for(const c of p)assert.ok(c.reportResult({score:890000,accuracy:90,maxCombo:80}));
+ advance(250);
+ assert.ok(results.every(r=>r.campaignResult.won&&r.campaignResult.score===890000&&r.campaignResult.target===870000));
+ assert.equal(p[2].getState().track,"final");
+ assert.deepEqual(p[2].getState().members.map(row=>row.difficulty),levels);
+ assert.ok(p[2].getState().members.every(row=>!row.ready));
+ assert.deepEqual(p[2].getState().campaign.stage.rivalDifficulties,[...levels,"expert"]);
+ p.forEach(c=>c.close());
+});
+
+test("Campaign Co-op boss applies each player's chart increase and timing separately",()=>{
+ const catalog=()=>[{id:"boss-finale",title:"Boss",tracks:["cat-boss-finale"],routes:[]}];
+ const {players:p,starts,advance}=seed([0,31,45],{campaignCatalog:catalog,rivalScores});
+ assert.ok(p[0].changeMode("coop"));advance(140);
+ p.forEach((c,i)=>assert.ok(c.setCampaignAccess([],dogRoster[i].id)));advance(140);
+ assert.ok(p[0].setCampaignCourse("boss-finale","hard"));advance(140);
+ const levels=["easy","hard","expert"];
+ p.forEach((c,i)=>assert.ok(c.setReady(levels[i],true)));advance(140);
+ assert.ok(p[0].startRound());advance(140);
+ p.forEach(c=>assert.ok(c.setBossIntroAction("skip")));advance(140);
+ p.forEach(c=>assert.ok(c.setBossIntroAction("ready")));advance(5200);
+ assert.equal(starts.length,3);
+ for(const start of starts){
+   assert.deepEqual(start.roster.map(row=>[row.baseDifficulty,row.difficulty,row.modifier]),[
+     ["easy","normal","standard"],["hard","expert","standard"],["expert","expert","boss-timing"]
+   ]);
+   assert.deepEqual(start.rivalRound.stage.rivals,["cat-boss"]);
+   assert.deepEqual(start.rivalRound.stage.rivalDifficulties,["expert"]);
+   assert.deepEqual(start.rivalRound.stage.allyDifficulties,Array(5).fill("expert"));
+ }
  p.forEach(c=>c.close());
 });

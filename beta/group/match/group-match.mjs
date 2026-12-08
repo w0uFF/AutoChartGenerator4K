@@ -1,5 +1,5 @@
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs";
-import {BOSS_CHAPTER,BOSS_RIVAL} from "../../../runtime/campaign-route-871.mjs";
+import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
 import {pickPracticeBotDog} from "./practice-bot.mjs?v=850";
 import { PLAYER_PLACES, ROOM_CAPACITY, isRoomPlace, isPlayerPlace, reconcileRoomPlaces, moveRoomMember, swapRoomMembers } from "./room-places.mjs?v=839";
@@ -223,10 +223,31 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   const currentStage=()=>campaignCourse?.stages[campaignRun?.index]??null;
   const stageDifficulty=()=>currentStage()?.difficulty??campaignCourse?.difficulty;
   const stageModifier=()=>currentStage()?.modifier??campaignCourse?.modifier;
+  const selectedCampaignLevel=participant=>players.get(participant.seat)?.difficulty??campaignCourse?.baseDifficulty??campaignCourse?.difficulty??"normal";
+  const highestCampaignLevel=levels=>DIFFICULTIES.reduce((hardest,level)=>levels.includes(level)?level:hardest,DIFFICULTIES[0]);
+  const campaignChart=(level, stage)=>stage?.rivals.includes(BOSS_RIVAL)?bossChallenge(level):{difficulty:level,modifier:"standard"};
+  function campaignStagePlan(){
+    const stage=currentStage();
+    if(!stage)return null;
+    const levels=activeConnected().map(selectedCampaignLevel);
+    const highest=highestCampaignLevel(levels);
+    const isBoss=stage.rivals.includes(BOSS_RIVAL);
+    const rivalDifficulties=stage.rivals.map((_,i)=>isBoss?stage.difficulty:levels[i]??highest);
+    const rivalModifiers=stage.rivals.map(()=>isBoss?stage.modifier:"standard");
+    const plan={...stage,rivalDifficulties,rivalModifiers};
+    if(stage.allies?.length){
+      plan.allyDifficulties=stage.allies.map(()=>stage.difficulty);
+      plan.allyModifiers=stage.allies.map(()=>stage.modifier);
+    }
+    return plan;
+  }
+  function unreadyCampaignPlayers(){
+    for(const [seat,player] of players)players.set(seat,{difficulty:player.difficulty,ready:false,look:null});
+  }
   const coopView=()=>newCampaign()?{
     collections:campaignCatalog().filter(c=>campaignUnlocked(c)).map(c=>({id:c.id,title:c.title,locked:false})),
     ...(campaignCourse&&campaignRun&&{collection:campaignCourse.collection,difficulty:stageDifficulty(),baseDifficulty:campaignCourse.baseDifficulty,modifier:stageModifier(),
-      index:campaignRun.index,length:campaignCourse.stages.length,attempts:campaignRun.attempts,teamChanged:!campaignTeamUnchanged(),stage:currentStage()})
+      index:campaignRun.index,length:campaignCourse.stages.length,attempts:campaignRun.attempts,teamChanged:!campaignTeamUnchanged(),trackIds:campaignCourse.stages.map(stage=>stage.track),stage:campaignStagePlan()})
   }:null;
   const campaignUnlocked=c=>{
     const routes=c.routes??(c.requires?.length?[c.requires]:[]);
@@ -259,10 +280,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(c.procedural)previousRoutes.set(key,tracks);
     campaignCourse={...next,...((c.procedural||collection===BOSS_CHAPTER)&&{baseDifficulty:difficulty})};
     campaignRun={index:0,attempts:0,lastRound:0,wins:[]};
-    revision++;players.clear();selectCampaignTrack();
+    revision++;unreadyCampaignPlayers();selectCampaignTrack();
     return true;
   }
-  function setCampaignCourse(collection,difficulty){
+  function setCampaignCourse(collection,difficulty="normal"){
     if(host)return installCampaignCourse(seat,collection,difficulty);
     if(!view?.campaign||view.phase!=="lobby"||!clientControlsLobby())return false;
     return wire(0,"campaign-course",{collection,difficulty});
@@ -304,7 +325,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(track?.id!==row?.id){
       track=row?(row.import?{id:row.id,levels:row.import.levels}:localTrack(row.id)):null;
       revision++;
-      players.clear();
+      if(newCampaign())unreadyCampaignPlayers();
+      else players.clear();
     }
     publish();
   }
@@ -328,7 +350,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!coop()||!canAct(from)||!Array.isArray(ids)||ids.length>48||!ids.every(id=>mapIdOk(id)&&(newCampaign()?campaignCatalog().some(c=>"collection:"+c.id===id):!id.startsWith("import:")&&localTrack(id))))return false;
     if(newCampaign()&&dogs.some(d=>d.id===dogId))members.find(p=>p.seat===from).dogId=dogId;
     stageAccess.set(from,[...new Set(ids)]);
-    players.delete(from);
+    if(newCampaign()&&players.has(from))players.set(from,{difficulty:players.get(from).difficulty,ready:false,look:null});
+    else players.delete(from);
     publish();
     return true;
   }
@@ -431,9 +454,11 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return host?applyManage(seat,action,target,row.id):wire(0,"manage",{action,target,id:row.id});
   }
   function installReady(from, difficulty, ready, against, look){
-    if (!host || !track || pending || intro || round || revision!==against || !track.levels.includes(difficulty) ||
-      !active().some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean" ||
-      ready&&!canPlay(from)||newCampaign()&&difficulty!==stageDifficulty())return false;
+    if (!host || pending || intro || round || revision!==against || !DIFFICULTIES.includes(difficulty) ||
+      !active().some(p=>p.seat===from) || from!==0&&!channels.has(from) || typeof ready!=="boolean")return false;
+    const campaign=newCampaign();
+    const actual=campaign?campaignChart(difficulty,currentStage()).difficulty:difficulty;
+    if((!campaign||ready)&&!track?.levels.includes(actual)||ready&&!canPlay(from))return false;
     const member=members.find(p=>p.seat===from);
     const chosen=watchView(look);
     const priorDog=member.dogId;
@@ -446,7 +471,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   function setReady(difficulty, ready, look) {
     if(closed || typeof ready!=="boolean")return false;
     if(host)return installReady(seat,difficulty,ready,revision,look);
-    if(!channels.has(0)||view?.phase!=="lobby"||!activeView().some(p=>p.seat===seat)||!localTrack(view.track)?.levels.includes(difficulty))return false;
+    if(!DIFFICULTIES.includes(difficulty)||!channels.has(0)||view?.phase!=="lobby"||!activeView().some(p=>p.seat===seat))return false;
+    const campaign=view.campaign;
+    const actual=campaign?campaignChart(difficulty,campaign.stage).difficulty:difficulty;
+    if((!campaign||ready)&&!localTrack(view.track)?.levels.includes(actual))return false;
     return wire(0,"ready",{revision:view.revision,difficulty,ready,look:watchView(look)});
   }
   function launch(sync){
@@ -455,17 +483,36 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const step=countdownStep(timing);
     const deadline=clock()+Math.max(3500,step*3000+850);
     const assigned=botDogAssignments();
-    const roster=sync.roster.map(p=>p.bot
-      ? {...assigned.get(p.seat),place:places.get(p.id),difficulty:chartForBot(),look:null}
-      : {...p,place:places.get(p.id),difficulty:players.get(p.seat).difficulty,look:players.get(p.seat).look});
-    const rivalRound=newCampaign()?{
-      collection:campaignCourse.collection,difficulty:stageDifficulty(),baseDifficulty:campaignCourse.baseDifficulty,modifier:stageModifier(),index:campaignRun.index,stage:currentStage()
+    const campaign=newCampaign();
+    const roster=sync.roster.map(p=>{
+      if(p.bot)return {...assigned.get(p.seat),place:places.get(p.id),difficulty:chartForBot(),look:null};
+      const {difficulty:baseDifficulty,look}=players.get(p.seat);
+      return {...p,place:places.get(p.id),look,...(campaign?{baseDifficulty,...campaignChart(baseDifficulty,currentStage())}:{difficulty:baseDifficulty})};
+    });
+    const rivalRound=campaign?{
+      collection:campaignCourse.collection,difficulty:stageDifficulty(),baseDifficulty:campaignCourse.baseDifficulty,modifier:stageModifier(),index:campaignRun.index,stage:campaignStagePlan()
     }:null;
     let opponents=null, allies=null;
     if(rivalRound){
       try{
-        opponents=rivalScores(track.id,rivalRound.difficulty,rivalRound.stage.rivals,sync.id,rivalRound.modifier);
-        if(rivalRound.stage.allies?.length)allies=rivalScores(track.id,rivalRound.difficulty,rivalRound.stage.allies,sync.id,rivalRound.modifier);
+        const {stage}=rivalRound;
+        const scoreTeam=(ids,difficulties,modifiers)=>{
+          const groups=new Map();
+          ids.forEach((id,index)=>{
+            const difficulty=difficulties[index],modifier=modifiers[index],key=difficulty+"/"+modifier;
+            if(!groups.has(key))groups.set(key,{difficulty,modifier,ids:[]});
+            groups.get(key).ids.push(id);
+          });
+          const scores=new Map();
+          for(const {difficulty,modifier,ids:groupIds} of groups.values()){
+            const found=rivalScores(track.id,difficulty,groupIds,sync.id,modifier);
+            if(!Array.isArray(found)||found.length!==groupIds.length||!found.every((r,i)=>r?.id===groupIds[i]))return null;
+            for(const result of found)scores.set(result.id,result);
+          }
+          return ids.map(id=>scores.get(id));
+        };
+        opponents=scoreTeam(stage.rivals,stage.rivalDifficulties,stage.rivalModifiers);
+        if(stage.allies?.length)allies=scoreTeam(stage.allies,stage.allyDifficulties,stage.allyModifiers);
       }
       catch{stopSync("The rivals could not load.");return;}
       if(!Array.isArray(opponents)||opponents.length!==rivalRound.stage.rivals.length||!opponents.every((r,i)=>
@@ -577,9 +624,12 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const plan=m.rivalRound;
     if(view.campaign&&(!plan||plan.stage?.track!==m.track||view.campaign.collection!==plan.collection||
       view.campaign.difficulty!==plan.difficulty||view.campaign.modifier!==plan.modifier||view.campaign.index!==plan.index||
-      JSON.stringify(view.campaign.stage?.rivals)!==JSON.stringify(plan.stage.rivals)||
-      JSON.stringify(view.campaign.stage?.allies)!==JSON.stringify(plan.stage.allies)||
-      !m.roster.every(row=>!row.bot&&row.difficulty===plan.difficulty)))return;
+      JSON.stringify(view.campaign.stage)!==JSON.stringify(plan.stage)||
+      !m.roster.every(row=>{
+        const chosen=playing.find(member=>member.seat===row.seat)?.difficulty;
+        const expected=campaignChart(chosen,plan.stage);
+        return !row.bot&&DIFFICULTIES.includes(chosen)&&row.baseDifficulty===chosen&&row.difficulty===expected.difficulty&&row.modifier===expected.modifier;
+      })))return;
     if(!view.campaign&&plan)return;
     guestRound=m.id;
     beginRound(m.id,m.track,m.roster,deadline,m.mode===view.mode&&m.mode==="coop"?"coop":"ffa",validCountdownStep(m.countdownStep),plan);

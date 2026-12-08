@@ -1,3 +1,4 @@
+import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=872";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=872";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
@@ -32778,6 +32779,7 @@ function previewCatalog() {
   return [...tracks, ...custom];
 }
 function previewTrackForBanner(state2 = songPreview.state()) {
+  if(blindCampaignRoute())return null;
   const all = previewCatalog();
   return [state2.track, tab === "free" || tab === "campaign" ? selected : null, lastFreeSelection?.track, initialBannerTrack].find((track) => all.includes(track)) ?? null;
 }
@@ -34547,6 +34549,7 @@ function isUnlocked(t) {
   return campaignStageUnlocked(t, publishedChapters(tracks), cleared);
 }
 var activeChapter = CLASSIC_CHAPTER;
+function blindCampaignRoute(){return tab==="campaign"&&!campaignClassic&&Boolean(routeLength(activeChapter));}
 var currentChapter = () => proceduralCampaignCourses().find(c=>c.id===activeChapter) ?? CAMPAIGN_CHAPTERS.find((chapter) => chapter.id === activeChapter) ?? CAMPAIGN_CHAPTERS[0];
 function available() {
   return tab === "campaign" ? campaignClassic?chapterTracks(tracks,activeChapter):rogueChapterTracks(activeChapter) : [...tracks, ...custom];
@@ -34558,11 +34561,84 @@ chapterPicker.setAttribute("aria-labelledby", "campaignChapterTitle");
 const routePicker=document.createElement("section");
 routePicker.className="campaign-chapter-picker rogue-route-picker";
 routePicker.hidden=true;
-routePicker.innerHTML='<h3 id="campaignRouteLengthTitle">Choose your run</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignRouteLengthTitle"></div><p class="campaign-run-hint">Pick a run length to reveal your songs. Beat the Stage Dogs to reach Purrgath.</p>';
+routePicker.innerHTML='<h3 id="campaignRouteLengthTitle">Choose your run</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignRouteLengthTitle"></div><p class="campaign-run-hint">Choose a length and difficulty, then play. Each song stays a surprise until its stage begins.</p>';
 chapterPicker.innerHTML = '<h3 id="campaignChapterTitle">Choose a collection</h3><div class="campaign-chapter-list" role="group" aria-labelledby="campaignChapterTitle"></div>';
 $("trackList").before(chapterPicker);
+const blindSetup=document.createElement("section");
+blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
+blindSetup.setAttribute("aria-label","Campaign run setup");
+blindSetup.innerHTML='<div class="campaign-blind-settings"><div><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div id="campaignBlindRivalMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button></div>';
+$("rogueCampaignRecords").before(blindSetup);
+const campaignDifficultyHome=document.createComment("Song difficulty position");
+const campaignRivalHome=document.createComment("Song rival preview position");
+$("difficulties").before(campaignDifficultyHome);
+$("campaignRivalPreview").before(campaignRivalHome);
+let blindCampaignLaunching=false;
+function renderBlindCampaignSetup(open){
+  const host=$("difficulties"), rival=$("campaignRivalPreview");
+  blindSetup.hidden=!open;
+  if(!open){
+    if(host.parentNode===$("campaignBlindDifficultyMount"))campaignDifficultyHome.after(host);
+    if(rival.parentNode===$("campaignBlindRivalMount"))campaignRivalHome.after(rival);
+    return;
+  }
+  if(host.parentNode!==$("campaignBlindDifficultyMount"))$("campaignBlindDifficultyMount").append(host);
+  if(rival.parentNode!==$("campaignBlindRivalMount"))$("campaignBlindRivalMount").append(rival);
+  const slot=activeCampaignSave(store), songs=rogueChapterTracks(activeChapter,slot,diff);
+  const course=proceduralCampaignCourses().find(row=>row.id===activeChapter);
+  const index=roguePrefix(slot,activeChapter,diff), done=songs.length>0&&index===songs.length;
+  const length=routeLength(activeChapter), total=length==="all"?(course?.tracks.length??0):Number(length)+1;
+  const locked=Boolean(!course||!slot||busy||rogueLoading||blindCampaignLaunching);
+  const focus=host.contains(document.activeElement)?document.activeElement.dataset.diff:null;
+  host.className="difficulty";host.setAttribute("role","group");
+  host.setAttribute("aria-label","Campaign difficulty");
+  host.replaceChildren(...ROGUE_LEVELS.map(level=>{
+    const button=document.createElement("button");
+    button.type="button";button.dataset.diff=level;button.dataset.uiHover="";
+    button.className=level===diff?"active":"";
+    button.setAttribute("aria-pressed",String(level===diff));
+    button.innerHTML='<span data-wordmark="'+level+'"><span class="word-copy">'+title(level)+'</span></span>';
+    button.disabled=locked;button.onclick=()=>{
+      if(!blindCampaignRoute()||busy||rogueLoading||blindCampaignLaunching||level===diff)return;
+      setRogueDifficulty(level);renderMenu();
+    };
+    return button;
+  }));
+  if(focus)host.querySelector('[data-diff="'+focus+'"]')?.focus({preventScroll:true});
+  const dogs=done?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
+  renderCampaignRivalPreview(rival,dogs,songs[index]?.id===BOSS_TRACK?bossChallenge(diff).difficulty:diff);
+  rival.hidden=false;
+  if(!dogs.length)$("campaignRivalPreviewTitle").textContent="Rival display";
+  const action=$("campaignBlindStart");
+  action.disabled=locked;
+  action.textContent=blindCampaignLaunching||rogueLoading?"Preparing…":done?"Start a new run":
+    songs[index]?.id===BOSS_TRACK?"Play Boss Finale":songs.length?"Play Track "+(index+1):"Start run";
+  set("campaignBlindStatus",!course?"Loading Campaign…":done?"Run complete. Your record is saved.":
+    songs.length?(songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
+    (total-1)+" tracks + Boss Finale. Songs are revealed as you play.");
+}
+async function launchBlindCampaign(){
+  if(!blindCampaignRoute()||game||busy||rogueLoading||blindCampaignLaunching)return;
+  const slot=activeCampaignSave(store), chapter=activeChapter, level=diff;
+  if(!slot)return;
+  let songs=rogueChapterTracks(chapter,slot,level);
+  let index=roguePrefix(slot,chapter,level);
+  if(!songs.length||index>=songs.length){
+    if(!newProceduralCampaign(slot,chapter,level,songs.map(t=>t.id)))return;
+    songs=rogueChapterTracks(chapter,slot,level);index=roguePrefix(slot,chapter,level);
+  }
+  if(!songs[index])return;
+  blindCampaignLaunching=true;
+  renderBlindCampaignSetup(true);
+  try{await startRogueTrack(songs[index],level);}
+  finally{
+    blindCampaignLaunching=false;
+    if(!game&&blindCampaignRoute())renderMenu();
+  }
+}
+$("campaignBlindStart").onclick=()=>void launchBlindCampaign();
 function renderCampaignChapters() {
-  if(!routePicker.isConnected)$("rogueCampaignRecords").before(routePicker);
+  if(!routePicker.isConnected)blindSetup.before(routePicker);
   const slot=activeCampaignSave(store), options=tab==="campaign"&&!campaignClassic&&slot?proceduralCampaignCourses():[];
   routePicker.hidden=!options.length;
   const routeButtons=routePicker.querySelector(".campaign-chapter-list");
@@ -34713,7 +34789,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=861"),
-    import("../beta/group/match/group-match.mjs?v=872"),
+    import("../beta/group/match/group-match.mjs?v=879"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -34799,9 +34875,6 @@ function newProceduralCampaign(slot,chapter,level,previous=[]){
   if(!save())toast("Browser storage unavailable. This change lasts for this session.");
   return true;
 }
-function ensureProceduralCampaign(slot,chapter,level){
-  if(routeLength(chapter)&&!rogueBucket(slot,chapter,level).run)newProceduralCampaign(slot,chapter,level);
-}
 function rogueChapterTracks(chapter=activeChapter,slot=activeCampaignSave(store),level=diff){
   if(!routeLength(chapter))return chapterTracks(tracks,chapter).filter(t=>t.official);
   const course=proceduralCampaignCourses().find(c=>c.id===chapter);
@@ -34866,7 +34939,6 @@ function setRogueDifficulty(level){
   const current=rogueRunState(slot);
   if(level!==current.level){slot.roguelike={...current,level};save();}
   diff=level;
-  ensureProceduralCampaign(slot,activeChapter,level);
 }
 function renderRogueRecords(){
   const shell=$("rogueCampaignRecords"),slot=activeCampaignSave(store);
@@ -34884,7 +34956,7 @@ function renderRogueRecords(){
     row.append(rank,detail);return row;
   }));
   list.hidden=!bucket.records.length;
-  const reset=$("rogueNewRun");reset.hidden=!complete;
+  const reset=$("rogueNewRun");reset.hidden=!complete||blindCampaignRoute();
   reset.onclick=()=>{
     if(game||busy||activeCampaignSave(store)!==slot||activeChapter!==chapter)return;
     const profile=rogueRunState(slot),key=rogueKey(chapter,diff),current=profile.buckets[key];
@@ -34918,7 +34990,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=861"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=872"),
+    import("../beta/group/match/group-match.mjs?v=879"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -35026,15 +35098,14 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
 
 function chooseCampaignChapter(chapter) {
   roguePendingChapter=null;
-  if (busy || game || rogueLoading || (chapter === activeChapter && (!routeLength(chapter)||rogueChapterTracks(chapter).length)) || !routeLength(chapter)&&!chapterTracks(tracks, chapter).length) return;
+  if (busy || game || rogueLoading || blindCampaignLaunching || chapter===activeChapter || !routeLength(chapter)&&!chapterTracks(tracks, chapter).length) return;
   const slot = activeCampaignSave(store);
   if (!slot || !(campaignClassic?chapterUnlocked(chapter,publishedChapters(tracks),slot.cleared):rogueAccess(slot,chapter)))return;
   activeChapter = chapter;
-  ensureProceduralCampaign(slot,chapter,diff);
   slot.lastChapter = chapter;
   save();
   if(campaignClassic){selected=nextCampaignTrack(available(),slot.cleared);diff="normal";}
-  else selected=roguePreferred(slot,chapter,diff);
+  else selected=routeLength(chapter)?null:roguePreferred(slot,chapter,diff);
   tabTo("campaign", { focus: false });
 }
 function syncLandingProfile() {
@@ -35073,9 +35144,9 @@ function enterCampaign(slot, view = "campaign") {
   const last=hasSavedChapter?savedChapter:"route-3";
   const deferred=routeLength(last)?!rogueAccess(slot,last):!rogueChapterTracks(last,slot).length&&CAMPAIGN_CHAPTERS.some(c=>c.id===last);
   roguePendingChapter=deferred&&(view==="campaign"||view==="campaign-modes")?{id:slot.id,chapter:last}:null;
-  activeChapter=rogueAccess(slot,last)?last:CLASSIC_CHAPTER;
+  activeChapter=routeLength(last)||rogueAccess(slot,last)?last:CLASSIC_CHAPTER;
   diff=rogueRunState(slot).level;
-  selected=roguePreferred(slot,activeChapter,diff);
+  selected=routeLength(activeChapter)?null:roguePreferred(slot,activeChapter,diff);
   tabTo(view==="campaign-modes"?"campaign":view);
   if (!persisted) toast("Browser storage is unavailable. This save lasts for this session only.");
 }
@@ -35361,7 +35432,7 @@ var patchNotesRequest = null;
 function openPatchNotes({ focus = true } = {}) {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=875", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=879", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -35567,7 +35638,8 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     selected = lastFreeSelection.track;
     diff = lastFreeSelection.difficulty;
   }
-  if (!available().includes(selected) || !selected) selected = available()[0];
+  if(blindCampaignRoute())selected=null;
+  else if (!available().includes(selected) || !selected) selected = available()[0];
   updateBannerPreview();
   renderMenu();
 }
@@ -35751,8 +35823,8 @@ function renderMenu() {
   $("campaignSavesButton").hidden = !campaign;
   $("campaignChangeMode").hidden = !campaign||!campaignClassic;
   $("campaignChangeMode").textContent="Back to Campaign";
-  const awaitingRoute=campaign&&!campaignClassic&&routeLength(activeChapter)&&!rogueChapterTracks().length;
-  $("libraryView").toggleAttribute("data-awaiting-route",Boolean(awaitingRoute));
+  const blind=blindCampaignRoute();
+  $("libraryView").toggleAttribute("data-awaiting-route",blind);
   renderRogueRecords();
   paintActiveCampaignDog();
   paintFreePlayDog();
@@ -35760,9 +35832,11 @@ function renderMenu() {
   $("import").hidden = campaign;
   if (tab === "free") renderOfficialFilters();
   $("bulkExportMapsButton").hidden = tab !== "free" || !custom.some(canExportMap);
-  set("listTitle", campaign ? activeChapter === CLASSIC_CHAPTER ? "Campaign stages" : currentChapter().title : "Song library");
+  set("listTitle", campaign ? blind?"Campaign run":activeChapter === CLASSIC_CHAPTER ? "Campaign stages" : currentChapter().title : "Song library");
   renderCampaignChapters();
-  renderTrackList();
+  renderBlindCampaignSetup(blind);
+  if(blind){selected=null;$("trackList").replaceChildren();}
+  else renderTrackList();
   renderSelection();
 }
 var freeRankRuns = null;
@@ -36005,7 +36079,7 @@ function renderDifficulties(track) {
 }
 function renderDifficultyRatings() {
   const host = $("difficulties"), hint = $("selectedChartRating");
-  const enabled = (tab === "free" || tab === "campaign") && Boolean(selected);
+  const enabled = (tab === "free" || tab === "campaign") && !blindCampaignRoute() && Boolean(selected);
   const estimates = enabled ? ratings.get(selected)?.ratings ?? [] : [];
   host.classList.toggle("has-chart-stars", enabled);
   hint.hidden = !enabled || !estimates.length;
@@ -36027,7 +36101,7 @@ function syncMobilePlayDock() {
   const action = $("mobilePlayTrack");
   const play = $("play");
   const select = $("mobilePlayDifficulty");
-  const visible4 = (tab==="free"||tab==="campaign"&&!campaignClassic) && Boolean(selected) && $("menu").hasAttribute("data-mobile-device");
+  const visible4 = (tab==="free"||tab==="campaign"&&!campaignClassic&&!blindCampaignRoute()) && Boolean(selected) && $("menu").hasAttribute("data-mobile-device");
   dock.hidden = !visible4;
   if (!visible4) return;
   const levels3 = DIFF.filter((level) => selected.charts[level]?.notes?.length);
@@ -36063,6 +36137,12 @@ function renderPersonalBest(track, difficulty) {
   $("bestRank").hidden = !badge;
 }
 function renderSelection() {
+  if(blindCampaignRoute()){
+    if(songPreview.state().track)songPreview.select(null);
+    else songPreview.showTrack(null);
+    syncMobilePlayDock();
+    return;
+  }
   if ($("soloGameplayModifiers")) {
     $("soloGameplayModifiers").hidden = tab!=="free"&&(tab!=="campaign"||!campaignClassic);
     if (!$("soloGameplayModifiers").hidden) updateSoloModifiers();
@@ -41032,7 +41112,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=874");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=879");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=861");
@@ -41469,14 +41549,24 @@ async function mountFourPlayerBeta() {
           {JudgeEngine,snapshot:opponentSnapshot,scoring:{holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
         return {seat:row.seat,run};
       }):[];
-      const rivalRows=round.rivalRound?.stage.rivals.map((dogId,i)=>({
-        seat:4+i,dogId,name:rivalTitle(dogId),coopRivalNumber:i+1,bot:true,strength:difficulty,difficulty
-      }))??[];
-      const allyRows=round.rivalRound?.stage.allies?.map((dogId,i)=>({
-        seat:32+i,dogId,name:rivalTitle(dogId),bot:true,ally:true,difficulty
+      const rivalStage=round.rivalRound?.stage;
+      const defaultRivalLevel=round.rivalRound?.difficulty??difficulty;
+      const defaultRivalModifier=round.rivalRound?.modifier??"standard";
+      const rivalRows=rivalStage?.rivals.map((dogId,i)=>{
+        const level=rivalStage.rivalDifficulties?.[i]??defaultRivalLevel;
+        return {seat:4+i,dogId,name:rivalTitle(dogId),coopRivalNumber:i+1,bot:true,strength:level,difficulty:level,
+          modifier:rivalStage.rivalModifiers?.[i]??defaultRivalModifier};
+      })??[];
+      const allyRows=rivalStage?.allies?.map((dogId,i)=>({
+        seat:32+i,dogId,name:rivalTitle(dogId),bot:true,ally:true,
+        difficulty:rivalStage.allyDifficulties?.[i]??defaultRivalLevel,modifier:rivalStage.allyModifiers?.[i]??defaultRivalModifier
       }))??[];
       const rivalLanes=campaignRivalTracks&&rivalRows.length>0&&round.roster.length<=2;
-      for(const bot of [...rivalRows,...allyRows])botRuns.push({seat:bot.seat,run:coopBotRun(track.charts[difficulty],difficulty,bot.dogId,track.id,round.id,round.rivalRound.modifier)});
+      for(const bot of [...rivalRows,...allyRows]){
+        const chart=track.charts[bot.difficulty];
+        if(!chart?.notes?.length)throw Error("A chart for one of the Campaign rivals is unavailable.");
+        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier)});
+      }
       const coopHud=rivalRows.length?mountCoopRivalHud([...rivalRows,...allyRows],!rivalLanes,networkRound.roster.map(row=>row.seat)):null;
       const drawRound=rivalLanes?{...round,allowFive:true,roster:[...round.roster,...rivalRows]}:round;
       const botProgress=round.rivalRound?(seat,packet)=>{
@@ -41486,7 +41576,7 @@ async function mountFourPlayerBeta() {
       const practiceDog=!round.spectating&&round.rivalRound?profileSnapshot(callbacks.campaignProfile?.id)?.dogId:
         !round.spectating&&practice?local.look?.dogId:null;
       if(tab!=="multiplayer")tabTo("multiplayer");
-      await start({track,difficulty,group:{...callbacks,...round,wireSeat:networkRound.seat,practice,practiceDog,botRuns,botProgress,bossChallenge:round.rivalRound?.modifier?{modifier:round.rivalRound.modifier}:null,
+      await start({track,difficulty,group:{...callbacks,...round,wireSeat:networkRound.seat,practice,practiceDog,botRuns,botProgress,bossChallenge:rivalStage?{modifier:local.modifier??defaultRivalModifier}:null,
         botFinish:round.rivalRound?null:callbacks.botFinish,wireToPlace,
         replayCapture:networkRound.spectating?null:createGroupReplayCapture(round.roster,round.seat),mount:g=>{
           const board=makeGameGroupBoard(g,drawRound,mountGroupBoard,groupParticipantLabel);
@@ -41524,7 +41614,8 @@ async function mountFourPlayerBeta() {
       const isCoop=g.group.mode==="coop";
       const legacyTeam=isCoop?campaignTeamResults(rows):null;
       const team=teamCampaign?{...legacyTeam,...teamCampaign,passed:teamCampaign.won}:legacyTeam;
-      const scoreboard=team??roundScoreboard(rows);
+      const passed=team?.passed===true;
+      const scoreboard=teamCampaign?coopHumanAwards(rows,roundScoreboard,passed):team??roundScoreboard(rows);
       sampleResultTimeline(g,g.clock.now(),true);
       const resultDetails=scoreboard.players.map(row=>({...row,
         difficultyLabel:difficultyName(g.track,row.difficulty),
@@ -41541,12 +41632,11 @@ async function mountFourPlayerBeta() {
         if(!g.group.practice)void saveGroupRoundReplay(g,saved.run.id,g.group.replayCapture.snapshot());
         onlineGrades=null;
       }
-      const passed=team?.passed===true;
       let progressSaved=false;
       if(passed&&!g.group.progressSaved){
         const record=g.group.campaignResult, slot=campaignSaveForGame(g);
         if(slot&&record&&(teamCampaign||campaignPartyAccess(g.track,slot))){
-          if(teamCampaign?.done)completeCoopCollection(slot,teamCampaign.collection,g.group.rivalRound?.difficulty??g.diff);
+          if(teamCampaign?.done)completeCoopCollection(slot,teamCampaign.collection,g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff);
           commitCampaignRun(slot,g.track.id,g.diff,g.chart,record,{teamCleared:true});
           recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
           updateCampaignRewards(store,tracks);
@@ -41563,9 +41653,9 @@ async function mountFourPlayerBeta() {
           <div><small>Your team</small><strong>${team.complete?number.format(team.score):"—"}</strong></div>
           ${teamCampaign?'<div><small>Rival team</small><strong>'+(teamCampaign.complete?number.format(teamCampaign.target):"—")+'</strong></div>':""}
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
-        </div>${teamCampaign?'<ul class="coop-course-rivals" id="coopResultRivals" aria-label="Rival team"></ul>':""}<p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
+        </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
         `:""}
-        ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>')}
+        ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}
         <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
         <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
@@ -41583,19 +41673,17 @@ async function mountFourPlayerBeta() {
         }
         $("coopResultRivals").after(pack);
       }
-      if(teamCampaign)for(const rival of teamCampaign.rivals){
-        const li=document.createElement("li"), art=document.createElement("span"), copy=document.createElement("span");
-        const name=document.createElement("strong"), stats=document.createElement("small");
-        art.className="campaign-dog-art";art.dataset.companionArt=rival.id;art.setAttribute("aria-hidden","true");
-        name.textContent=rivalTitle(rival.id);
-        stats.textContent=number.format(rival.score)+" · "+rival.maxCombo+"× · "+rival.accuracy.toFixed(1)+"% · "+songRank(rival.accuracy);
-        copy.append(name,stats);li.append(art,copy);$("coopResultRivals").append(li);
-      }
+      if(teamCampaign)renderCoopRivalResults($("coopResultRivals"),teamCampaign.rivals,{
+        passed,rivalTitle,bossId:BOSS_RIVAL,
+        frameFor:(dog,defeated)=>defeated?seatedResultDogFrame(dog):recordedStageDogFrame(dog,"idle:"+dog+":0",false),
+        frameUrl:frame=>new URL("../assets/side-stage/"+frame.stem+".webp?v="+frame.version,import.meta.url).href
+      });
       const dogMotion=liveGroupDogMotion(g.group.showDogs), remote=g.group.latest?.();
       const placeToWire=new Map([...(g.group.wireToPlace??[])].map(([wire,place])=>[place,wire]));
       for(const row of scoreboard.players){
-        const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):(row.bot?row.dogId:remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog)):null;
-        appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion,roundDefeat(scoreboard,row,team,g.group.practice));
+        const id=dogMotion!=="off"?(row.seat===myPlace?stageDogForGame(g):(row.bot?row.dogId:(remote?.get(placeToWire.get(row.seat)??row.seat)?.stageDog??g.group.roster.find(p=>p.seat===row.seat)?.dogId))):null;
+        if(teamCampaign)appendCoopResultPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion,passed,appendRoundPlayer);
+        else appendRoundPlayer($("groupResultsRows"),row,myPlace,g.track,number,id,dogMotion,roundDefeat(scoreboard,row,team,g.group.practice));
       }
       mountResultLab($("resultLab"),resultDetails.map(row=>({
         seat:row.seat,name:row.name,you:row.seat===myPlace,difficulty:row.difficultyLabel,result:row.result

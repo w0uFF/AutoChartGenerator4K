@@ -1,0 +1,30 @@
+#modal .round-player .round-player-svp {
+  color:#ffe4a8;border-color:#bf9b588c;background:#3e3020;
+}
+#modal #coopResultRivals.coop-result-rivals {
+  display:flex;justify-content:safe center;gap:.45rem;
+  margin:.85rem 0 0;padding:.58rem 0 .25rem;
+  list-style:none;overflow-x:auto;border-top:1px solid var(--chrome-line,#735546);
+}
+#modal #coopResultRivals.coop-result-rivals[hidden] {display:none;}
+#modal #coopResultRivals.coop-result-rivals li {
+  display:grid;place-items:center;gap:.24rem;flex:0 0 clamp(3rem,13%,5.5rem);min-width:0;
+  padding:.15rem .1rem;border:0;text-align:center;
+}
+#modal .coop-result-rival-art {
+  display:grid;place-items:end center;
+  inline-size:100%;block-size:clamp(2.4rem,8vw,3.8rem);min-width:0;
+}
+#modal .coop-result-rival-art :is(canvas,.campaign-dog-art,.coop-result-rival-boss) {
+  max-inline-size:100%;max-block-size:100%;object-fit:contain;object-position:center bottom;
+}
+#modal .coop-result-rival-art canvas {inline-size:auto;block-size:100%;}
+#modal .coop-result-rival-art .campaign-dog-art {--companion-art-width:2.55rem;}
+#modal .coop-result-rival-boss {inline-size:100%;block-size:100%;background-position:center bottom;}
+#modal #coopResultRivals [data-outcome="defeated"] .coop-result-rival-boss {
+  block-size:72%;opacity:.78;
+}
+#modal #coopResultRivals strong {
+  display:block;max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:.73rem;line-height:1.15;
+}

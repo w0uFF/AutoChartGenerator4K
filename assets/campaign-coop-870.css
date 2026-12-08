@@ -14,8 +14,6 @@
 }
 .coop-course-controls:not([hidden]) {display:grid;grid-template-columns:1fr;gap:.45rem;min-width:0;}
 .coop-course-controls select {max-width:100%;width:100%;}
-.coop-course-controls .difficulty {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem;}
-.coop-course-controls .difficulty > button {min-width:0;min-height:44px;}
 .coop-course-preview:not([hidden]) {padding:.56rem .66rem;border:1px solid var(--chrome-line,#735546);border-radius:.5rem;}
 .coop-course-rivals {display:flex;flex-wrap:wrap;gap:.4rem .8rem;list-style:none;padding:0;margin:0;}
 .coop-course-rivals li {display:flex;align-items:center;gap:.32rem;font-size:.81rem;}
@@ -40,4 +38,19 @@
 }
 #libraryView #trackList .track.locked:disabled .trackstate {
   color: var(--chrome-muted,#d3bbab);
+}
+
+#multiplayerView .group-live .coop-lobby-media {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  align-items:start;gap:.45rem .7rem;
+}
+#multiplayerView .group-live .coop-lobby-media #groupLobbyAudio:not([hidden]) {inline-size:100%;}
+#multiplayerView .group-live .coop-course-preview h3 {margin:0;}
+#multiplayerView .group-live .coop-course-rivals li > span:last-child {display:grid;min-width:0;overflow-wrap:anywhere;}
+#multiplayerView .group-live .coop-course-rivals small {color:var(--chrome-muted,#d3bbab);}
+#multiplayerView .group-live #groupSelectedArtwork[data-campaign-art] {
+  display:grid;place-items:center;color:var(--chrome-accent,#ebc190);
+}
+#multiplayerView .group-live #groupSelectedArtwork[data-campaign-art] svg {
+  display:block;width:clamp(24px,6vw,48px);height:auto;
 }

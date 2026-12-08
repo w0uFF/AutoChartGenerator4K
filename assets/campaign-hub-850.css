@@ -163,12 +163,15 @@
 #campaignWizard .campaign-save-transfer button { background:transparent; color:var(--chrome-text); }
 :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile { position:relative; display:flex; flex-direction:column; }
 :is(#campaignWizard,#roomCampaignProfilePicker) .campaign-profile-tile .campaign-profile-card { flex:1; padding-inline:1.55rem; }
-#campaignWizard .campaign-card-delete {
-  position:absolute; inset:.25rem .26rem auto auto; width:1.8rem; height:1.8rem;
-  display:grid; place-items:center; padding:0; border-color:transparent; background:transparent;
-  border-radius:6px; font-size:1.12rem; line-height:1; z-index:1;
+#menu #campaignWizard button.campaign-card-delete {
+  position:absolute; inset:.25rem .26rem auto auto; width:2rem; height:2rem; min-width:0; min-height:0;
+  display:grid; place-items:center; padding:0; border:0; background:transparent;
+  border-radius:6px; color:var(--chrome-text,#fff0db);font-size:1.42rem;line-height:1;z-index:1;
 }
-#campaignWizard .campaign-card-delete:hover { color:#ffc8bd; border-color:#c8796e; background:#6b302d55; }
+#menu #campaignWizard button.campaign-card-delete:is(:hover,:active) {
+  color:#ffc8bd;background:transparent;box-shadow:none;
+}
+#menu #campaignWizard button.campaign-card-delete:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
 #campaignWizard .campaign-card-quick-actions { display:flex; gap:.15rem; justify-content:center; flex-wrap:wrap; margin-top:.15rem; }
 #campaignWizard .campaign-card-quick-actions button { background:transparent; border-color:transparent; font-size:.67rem; }
 #campaignWizard .campaign-card-quick-actions button:hover { border-color:var(--chrome-line); }

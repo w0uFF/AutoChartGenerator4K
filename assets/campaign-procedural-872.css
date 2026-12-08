@@ -11,3 +11,13 @@
 @media (max-width:440px) {
   .rogue-route-picker .campaign-chapter-list {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+#libraryView[data-awaiting-route] > .library {grid-column:1 / -1;min-width:0;}
+#libraryView[data-awaiting-route] > .selection {display:none!important;}
+#campaignBlindSetup[hidden] {display:none;}
+.campaign-blind-settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.8rem;margin-block:.6rem .8rem;}
+.campaign-blind-settings h3 {margin:0 0 .45rem;font-size:.88rem;}
+#campaignBlindRivalMount .campaign-rival-preview:not([hidden]) {margin:0;}
+.campaign-blind-action {display:grid;gap:.4rem;margin-bottom:.75rem;}
+.campaign-blind-action p {margin:0;color:var(--chrome-muted,#d3bbab);font-size:.82rem;}
+.campaign-blind-action button {min-block-size:3rem;}
+@media (max-width:680px) {.campaign-blind-settings {grid-template-columns:minmax(0,1fr);}}

@@ -389,10 +389,10 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
 <link rel="stylesheet" href="assets/history-results-856.css?v=856">
 <link rel="stylesheet" href="assets/round-scoreboard-850.css?v=857">
 <link rel="stylesheet" href="assets/result-timeline-851.css?v=851">
-<link rel="stylesheet" href="assets/campaign-hub-850.css?v=875">
+<link rel="stylesheet" href="assets/campaign-hub-850.css?v=879">
 <link rel="stylesheet" href="assets/campaign-rival-preview.css?v=873">
-<link rel="stylesheet" href="assets/campaign-route-871.css"><link rel="stylesheet" href="assets/campaign-procedural-872.css?v=872">
-<link rel="stylesheet" href="assets/campaign-coop-870.css?v=871">
+<link rel="stylesheet" href="assets/campaign-route-871.css"><link rel="stylesheet" href="assets/campaign-procedural-872.css?v=879">
+<link rel="stylesheet" href="assets/campaign-coop-870.css?v=879"><link rel="stylesheet" href="assets/coop-results-879.css?v=879">
 <style id="wuff-hud-profile-editor">
 #game .hud-live-panel [hidden],#game .hud-live-row[hidden],#game .hud-preview-group-stats[hidden]{display:none!important}
 #game .hud-preview-group-stats{position:absolute;left:50%;top:5%;translate:-50% 0;z-index:7;color:#e3fcf4}
@@ -549,8 +549,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
               <div><label for="groupCampaignStage">Choose a stage</label><select id="groupCampaignStage" data-native-select></select></div>
               <div id="coopCourseControls" class="coop-course-controls" hidden>
                 <label for="coopCourseCollection">Campaign run</label><select id="coopCourseCollection" data-native-select></select>
-                <strong id="coopCourseDifficultyLabel">Team difficulty</strong><div id="coopCourseDifficulty" class="difficulty" role="group" aria-labelledby="coopCourseDifficultyLabel"></div>
-                <button id="coopCourseStart" type="button" class="primary">Start collection</button>
+                <button id="coopCourseStart" type="button" class="secondary" hidden>Reset current run</button>
               </div>
               <section id="coopCoursePreview" class="campaign-rival-preview coop-course-preview" aria-label="Rival team" hidden><div class="campaign-rival-heading"><h3 id="coopCourseStage"></h3><label class="campaign-track-switch" id="coopCourseTrackControl"><span>Show rival tracks</span><input id="coopCourseTrack" type="checkbox" role="switch" checked><span class="campaign-switch-rail" aria-hidden="true"></span><span class="campaign-switch-state" aria-hidden="true"></span></label></div><ul id="coopCourseRivals" class="coop-course-rivals"></ul></section>
               <p id="groupCampaignHelp" role="status"></p>
@@ -808,8 +807,8 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     <p>Take on the Stage Dogs, then get the pack together to face Purrgath.</p>
     <ol>
       <li><strong>Choose a profile.</strong> Pick a saved profile, or use <strong>New profile</strong> to name it and choose a Stage Dog.</li>
-      <li><strong>Choose your run.</strong> Pick 3, 5, 7, or all built-in tracks. The track list appears when you choose a run length. Every route ends with Boss Finale.</li>
-      <li><strong>Win to advance.</strong> Choose a difficulty and beat the rivals to unlock the next song. Ties don’t count as wins.</li>
+      <li><strong>Choose your run.</strong> Pick 3, 5, 7, or all built-in tracks. Pick a difficulty and start from the same panel. Songs are revealed as you play, and every route ends with Boss Finale.</li>
+      <li><strong>Win to advance.</strong> Beat the rivals to unlock the next stage. Ties don’t count as wins.</li>
     </ol>
     <details><summary>Routes, rewards and Co-op</summary>
       <div class="guide-score-detail">
@@ -818,7 +817,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
         <h3>Medals and personal records</h3>
         <p>You can earn optional medals even if a rival beats you. Finishing a run saves its overall score and grade in <strong>Run records</strong>, separate from your song scores.</p>
         <h3>Play as a team</h3>
-        <p>In Multiplayer, choose <strong>Campaign Co-op</strong>. Each player picks their own profile, then the team plays one route and difficulty. Beat the rivals’ average score. In the finale, the unpicked Stage Dogs join your team. Everyone watches or votes to skip the intro, then selects <strong>Ready</strong>.</p>
+        <p>In Multiplayer, choose <strong>Campaign Co-op</strong>. Each player picks their own profile, then choose your own difficulty. Everyone plays the same songs, and the rival team mirrors your difficulty picks. Beat the rivals’ average score. In the finale, the unpicked Stage Dogs join your team. Everyone watches or votes to skip the intro, then selects <strong>Ready</strong>.</p>
         <p><strong>Show rival tracks</strong> changes only your view. In Co-op with three or four players, rival tracks are always hidden but their scores stay visible.</p>
       </div>
     </details>
@@ -858,7 +857,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
                 <dt>Co-host permissions</dt>
                 <dd>Open a player’s <strong>⋯</strong> menu to grant or revoke co-host permissions. Co-hosts can choose the mode, manage songs and stages, and start when everyone is ready. You keep the host role and the invite link.</dd>
                 <dt>Campaign Co-op</dt>
-                <dd>Pick a saved Campaign profile or the New profile card, then choose a run length or collection and one difficulty. Beat the rivals’ average score to advance. In the Purrgath finale, the unpicked Stage Dogs join your team. Everyone must vote to skip the intro, or finish watching, then choose Ready before the shared countdown.</dd>
+                <dd>Pick a saved Campaign profile or the New profile card, then choose your own difficulty. The host chooses the run length or collection. Beat the rivals’ average score to advance. In the Purrgath finale, the unpicked Stage Dogs join your team. Everyone must vote to skip the intro, or finish watching, then choose Ready before the shared countdown.</dd>
                 <dt>Playfield &amp; audio</dt>
                 <dd>Your track stays larger than the other tracks. Their headers show score, combo, and accuracy; recent judgments appear on their lanes. Your playfield, Stage Dogs, and lobby music settings affect only your screen or audio. Dogs dance on good hits by default unless reduced motion is enabled.</dd>
                 <dt>Replays &amp; export</dt>
@@ -896,7 +895,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
     </div>
   </section>
 </section>
-<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.78 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
+<section id="patchNotesView" class="patch-shell patch-in-game" aria-label="Patch Notes" hidden><p id="patchNotesStatus" role="status">Loading patch notes…</p><div id="patchNotesContent"></div></section><div id="message" class="pf-menu-status" role="status"></div><footer id="menuFooter"><span class="pf-footer-brand">WUFFBEAT · BUILT FOR THE BEAT <small class="muted pf-release">v8.79 Beta</small></span><div class="pf-footer-project"><span>Free to play · <a href="https://github.com/w0uFF/AutoChartGenerator4K">Source code on GitHub</a></span><small>Public access to WuffBeat’s code does not grant resale rights.</small></div><a class="pf-patch-notes" id="patchNotesLink" href="./?view=patch-notes">Patch Notes</a><span class="pf-footer-privacy">Audio stays on your device.</span></footer><div id="mobilePlayDock" class="mobile-play-dock" role="group" aria-label="Quick play" hidden>
  <div class="mobile-play-selection"><strong id="mobilePlayTitle"></strong>
  <select id="mobilePlayDifficulty" data-native-select aria-label="Difficulty"></select></div>
  <button id="mobilePlayTrack" class="primary" type="button" aria-describedby="mobilePlayTitle">Play Track</button>
@@ -921,7 +920,7 @@ html:has(#playerGuideView:not([hidden])){overflow-anchor:none;scrollbar-gutter:s
   <div class="room-download-actions"><button type="button" class="secondary" id="roomDeclineTrack" autofocus>Not now</button><button type="button" class="primary" id="roomAcceptTrack">Accept &amp; download</button></div>
   <button type="button" class="secondary room-download-close" id="roomDownloadDismiss" aria-label="Close and decline download">×</button>
  </div>
-</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=2b53f49865ceaa0c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
+</dialog><dialog id="modal"><div id="modalContent"></div><button id="modalDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close dialog" title="Close dialog"><span aria-hidden="true">×</span></button></dialog><dialog id="settingsModal"><div id="settingsModalContent"></div><button id="settingsDismiss" class="modal-dismiss wuff-close" type="button" aria-label="Close settings" title="Close settings"><span aria-hidden="true">×</span></button></dialog><div id="toast" role="status"></div><script defer src="assets/player-guide-defaults-704.js?v=823"></script><script type="module" src="runtime/game-exp6-81.js?content=78fa0ef1f4fb175c"></script><script type="module" src="runtime/menu-dogs-6061.js"></script><script type="module" src="assets/guide-scroll-770.mjs"></script><div id="songFileDropHint" aria-hidden="true">Drop audio or a map to import</div><style>
 #playerGuideView .guide-multiplayer-steps{margin:.25rem .9rem .65rem;padding-inline-start:1.15rem}
 #playerGuideView .guide-multiplayer-steps li+li{margin-block-start:.16rem}
 #playerGuideView .guide-multiplayer-extra{border:0!important;background:none!important;box-shadow:none!important;margin:0 .9rem .35rem;padding:0!important}
