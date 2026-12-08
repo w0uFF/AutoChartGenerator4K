@@ -48,7 +48,7 @@ test("Only the selected companion shows account progress and purchase eligibilit
   });
   const sprites = host.select(el=>el.getAttribute("data-companion-art"));
   assert.deepEqual(sprites.map(el=>el.getAttribute("data-companion-art")),["beauceron","staffie"]);
-  const milestones = () => host.select(el=>el.tagName==="li").map(el=>el.getAttribute("data-available"));
+  const milestones = () => host.select(el=>el.className==="medal-mastery-step").map(el=>el.getAttribute("data-available"));
   assert.deepEqual(milestones(),["true","false","false","false"]);
   const buttons = host.select(el=>el.tagName==="button");
   assert.equal(buttons[0].getAttribute("aria-pressed"),"true");

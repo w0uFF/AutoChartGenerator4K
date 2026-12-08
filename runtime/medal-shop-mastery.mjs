@@ -13,8 +13,18 @@ export function mountMedalShopMastery(host, {dogs = [], selected, status, onSele
   const heading = node("h3", "medal-mastery-heading", "Companion mastery");
   heading.id = "medal-mastery-title-" + suffix;
   root.setAttribute("aria-labelledby", heading.id);
-  const intro = node("p", "medal-mastery-intro",
-    "Complete Campaign objectives, or reach a new rank from A to SSS on an official Free Play track with your companion. Only higher rank milestones count in Free Play; Campaign and Free Play mastery on the same song do not stack.");
+  const intro = node("div", "medal-mastery-intro");
+  const lead = node("p", "", "Play with a companion to earn Mastery for that dog.");
+  const methods = node("ul", "medal-mastery-methods");
+  for (const [label,copy] of [
+    ["Campaign","Complete track objectives."],
+    ["Free Play","Reach a new rank (A, S, SS or SSS) on an official track."],
+  ]) {
+    const row = node("li");
+    row.append(node("strong","",label+": "),node("span","",copy));
+    methods.append(row);
+  }
+  intro.append(lead,methods,node("p","medal-mastery-rule","Only a higher rank earns more Mastery in Free Play. If you play the same track in both modes, only the higher Mastery award counts."));
   const picker = node("div", "medal-mastery-picker");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", "Choose a companion to view");

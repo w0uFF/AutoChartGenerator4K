@@ -12,12 +12,18 @@
 .medal-mastery-heading,
 .medal-mastery-intro {margin:0}
 .medal-mastery-heading {font-size:clamp(1.04rem,3vw,1.28rem);line-height:1.15}
-.medal-mastery-intro {max-inline-size:68ch;color:#ddc5b0;font-size:.86rem;line-height:1.45}
+.medal-mastery-intro {max-inline-size:68ch;color:#ddc5b0;font-size:.86rem;line-height:1.45;display:grid;gap:.22rem}
+.medal-mastery-intro > p {margin:0;}
+.medal-mastery-methods {margin:0;padding:0;list-style:none;}
+.medal-mastery-methods strong {color:#f9e9dc;}
+.medal-mastery-rule {color:#d5b79e;}
+
 .medal-mastery-picker {
   display:flex;
   flex-wrap:wrap;
   justify-content:center;
   justify-self:center;
+  margin-block-start:.46rem;
   gap:12px;
   inline-size:100%;
 }
