@@ -1,6 +1,7 @@
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {bossChallenge} from "./campaign-route-871.mjs";
-import {applyRivalOffer,perkOffers,rivalOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=907";
+import {campaignRivalTeam} from "./campaign-rival-variety.mjs?v=910";
+import {perkOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=907";
 import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=905";
 import {mountGroupBoard,groupParticipantLabel} from "../beta/group/integration/group-board.mjs?v=865";
 
@@ -14,7 +15,7 @@ const title=value=>value[0].toUpperCase()+value.slice(1);
 
 export function createCampaignDevRun({course,difficulty,dogs,companion,mode,botCount,seed}){
   if(!course||!LEVELS.includes(difficulty)||!["solo","coop"].includes(mode)||!Number.isInteger(botCount)||botCount<1||botCount>3)return null;
-  let order=selectCampaignRoute({...course,length:routeLength(course.id),difficulty,seed});
+  const order=selectCampaignRoute({...course,length:routeLength(course.id),difficulty,seed});
   if(!order.length)return null;
   const roster=[...new Map(dogs.map(row=>[row.id,{id:row.id,name:row.name}])).values()];
   const own=roster.find(row=>row.id===companion)??roster[0];
@@ -24,19 +25,21 @@ export function createCampaignDevRun({course,difficulty,dogs,companion,mode,botC
   const shuffled=pool.map(dog=>({dog,key:random()})).sort((a,b)=>a.key-b.key).map(row=>row.dog);
   const teammates=mode==="coop"?shuffled.slice(0,botCount):[];
   if(mode==="coop"&&teammates.length!==botCount)return null;
-  const available=shuffled.filter(row=>!teammates.includes(row));
-  let index=0,phase="track",lead=null,perk=null,previousHadNeutral,lastResult=null;
+  const history=[], rivalRoster=roster.map(dog=>dog.id), avoidDogs=[own.id,...teammates.map(dog=>dog.id),"cat-boss"];
+  const dogsById=new Map(roster.map(dog=>[dog.id,dog]));
+  for(const [stageIndex,trackId] of order.entries()){
+    if(trackId===BOSS_TRACK){history.push(["cat-boss"]);continue;}
+    const count=mode==="coop"?teammates.length+1:order[stageIndex+1]===BOSS_TRACK?2:1;
+    history.push(campaignRivalTeam({roster:rivalRoster,avoidDogs,history,count,seed:seed+":"+stageIndex+":"+trackId}));
+  }
+  let index=0,phase="track",perk=null,previousHadNeutral,lastResult=null;
   function choices(){
-    if(phase==="rival")return rivalOffers({seed,index,order,pool:course.tracks,trackInfo:course.trackInfo,difficulty,
-      dogs:available.map(row=>row.id),avoidDogs:lead?[lead]:[]});
-    if(phase==="perk")return perkOffers({seed,index,boss:order[index]===BOSS_TRACK,previousHadNeutral});
-    return [];
+    return phase==="perk"?perkOffers({seed,index,boss:order[index]===BOSS_TRACK,previousHadNeutral}):[];
   }
   function stage(){
     if(phase==="complete")return null;
     const trackId=order[index],boss=trackId===BOSS_TRACK;
-    const rivals=boss?[{id:"cat-boss",name:"Purrgath"}]:
-      [...available].sort((a,b)=>Number(b.id===lead)-Number(a.id===lead)).slice(0,mode==="coop"?teammates.length+1:1);
+    const rivals=boss?[{id:"cat-boss",name:"Purrgath"}]:history[index].map(id=>({...dogsById.get(id)}));
     const allies=boss?shuffled:[...teammates];
     return {seed,course:course.id,index,length:order.length,trackId,baseDifficulty:difficulty,
       difficulty:boss?bossChallenge(difficulty).difficulty:difficulty,boss,mode,own,teammates:[...teammates],allies,rivals,perk};
@@ -45,21 +48,15 @@ export function createCampaignDevRun({course,difficulty,dogs,companion,mode,botC
   function choose(id){
     const offers=choices(),chosen=offers.find(card=>card.id===id);
     if(!chosen)return false;
-    if(phase==="rival"){
-      order=applyRivalOffer(order,index,chosen)??order;lead=chosen.dog;phase="perk";
-    }else{
-      previousHadNeutral=offers.some(card=>card.kind==="neutral");perk=chosen.id;phase="track";
-    }
+    previousHadNeutral=offers.some(card=>card.kind==="neutral");perk=chosen.id;phase="track";
     return true;
   }
   function finish({won,simulated=false}){
     if(phase!=="track"||typeof won!=="boolean")return false;
     lastResult={won,simulated,index,trackId:order[index]};
     if(!won)return true;
-    index++;lead=null;perk=null;
-    if(index>=order.length){phase="complete";return true;}
-    phase=order[index]===BOSS_TRACK?"perk":"rival";
-    if(phase==="rival"&&!choices().length)phase="perk";
+    index++;perk=null;
+    phase=index>=order.length?"complete":"perk";
     return true;
   }
   return {state,choose,finish};
@@ -187,10 +184,10 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
         const track=getTrack(stage.trackId);
         body.append(node("h3",stage.boss?"Boss finale":`Stage ${stage.index+1} of ${stage.length}`),
           node("p",stage.mode==="coop"?`Co-op · ${stage.teammates.map(dog=>dog.name).join(", ")}`:"Solo"));
-        if(state.phase==="rival"||state.phase==="perk"){
-          body.append(node("strong",state.phase==="rival"?"Choose a test rival":"Choose a one-track perk"));
+        if(state.phase==="perk"){
+          body.append(node("strong","Choose a one-track perk"));
           const options=node("div",null,"campaign-dev-actions");
-          for(const row of state.choices)options.append(button(row.label??getDogs().find(dog=>dog.id===row.dog)?.name??row.id,()=>{
+          for(const row of state.choices)options.append(button(row.label,()=>{
             if(allowed()&&run.choose(row.id)){info="";render();}
           }));
           body.append(options);
@@ -264,7 +261,8 @@ export async function launchCampaignDevGameplay({stage,track,done,onExit,start,g
       if(getGame()?.group!==group)return;
       const ownMean=(scoreOf(result)+team.reduce((total,row)=>total+scoreOf(scores.get(row.seat)),0))/(team.length+1);
       const enemyMean=rivals.reduce((total,row)=>total+scoreOf(scores.get(row.seat)),0)/rivals.length;
-      leave();done(ownMean>enemyMean);
+      const won=stage.mode==="solo"&&!stage.boss?rivals.length>0&&rivals.every(row=>scores.has(row.seat)&&scoreOf(result)>scoreOf(scores.get(row.seat))):ownMean>enemyMean;
+      leave();done(won);
     },
     leave(){if(leave())onExit();},
     mount(game){

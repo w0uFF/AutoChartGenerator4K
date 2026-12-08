@@ -15,13 +15,25 @@ test("scratch co-op fills unique teammate slots and won drafts progress to the b
   assert.equal(new Set([a.own,...a.teammates,...a.rivals].map(dog=>dog.id)).size,8);
   assert.equal(run.finish({won:false}),true);
   assert.equal(run.state().stage.index,0);
-  let priorNeutral;
+  let priorNeutral,previousTeam;
   for(let i=0;i<4;i++){
     assert.equal(run.state().stage.index,i);
-    if(i===3){assert.equal(run.state().stage.boss,true);assert.equal(run.state().stage.difficulty,"hard");}
+    const {stage}=run.state();
+    const team=stage.rivals.map(row=>row.id);
+    assert.ok(team.every(id=>id!==a.own.id&&!a.teammates.some(row=>row.id===id)));
+    if(i===3){
+      assert.deepEqual(team,["cat-boss"]);
+      assert.equal(stage.boss,true);
+      assert.equal(stage.difficulty,"hard");
+    }else{
+      assert.equal(team.length,4);
+      assert.notDeepEqual(team,previousTeam);
+      previousTeam=team;
+    }
     assert.equal(run.finish({won:true,simulated:true}),true);
     if(i===3)break;
-    if(run.state().phase==="rival")assert.ok(run.choose(run.state().choices[0].id));
+    assert.equal(run.state().phase,"perk");
+    assert.equal(run.choose("rival-"+(i+1)+"-1"),false);
     const {choices}=run.state();
     const kinds=choices.map(card=>card.kind);
     assert.ok(kinds.includes("upgrade")&&kinds.includes("risk"));
@@ -32,6 +44,28 @@ test("scratch co-op fills unique teammate slots and won drafts progress to the b
   assert.equal(run.state().phase,"complete");
   assert.equal(run.finish({won:true,simulated:true}),false);
   assert.equal(createCampaignDevRun(setup).state().stage.index,0);
+});
+test("scratch solo keeps its seeded route, avoids itself, and adds a second rival just before the boss",()=>{
+  function play(seed){
+    const run=createCampaignDevRun({...setup,mode:"solo",seed});
+    const result=[];
+    while(run.state().phase!=="complete"){
+      assert.equal(run.state().phase,"track");
+      const {stage}=run.state();
+      result.push({track:stage.trackId,rivals:stage.rivals.map(row=>row.id)});
+      assert.ok(run.finish({won:true}));
+      if(run.state().phase==="perk")assert.ok(run.choose(run.state().choices[0].id));
+    }
+    return result;
+  }
+  const route=play("scratch");
+  assert.deepEqual(route,play("scratch"));
+  assert.equal(new Set(route.map(stage=>stage.track)).size,4);
+  assert.deepEqual(route.map(stage=>stage.rivals.length),[1,1,2,1]);
+  const normal=route.slice(0,3).flatMap(stage=>stage.rivals);
+  assert.equal(new Set(normal).size,4);
+  assert.ok(!normal.includes(setup.companion));
+  assert.deepEqual(route.at(-1),{track:"cat-boss-finale",rivals:["cat-boss"]});
 });
 test("private key matching is digest-only, ignores edited text and disposes cleanly",async()=>{
   const phrase="privatealt";

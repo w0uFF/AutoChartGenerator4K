@@ -86,18 +86,18 @@ function room(stores, initial=[0,1], chargeLoadout=quote, loadoutOptions={}){
     return results.filter(row=>row.seat===0).at(-1).campaignResult;
   }
   function resolve({splitVote=false}={}){
-    let rival=null, perk=null;
+    let perk=null;
     for(let d=states[0].campaign.decision;d;d=states[0].campaign.decision){
+      assert.equal(d.kind,"perk");
       const opts=d.options;
       for(const {seat} of active){
         const id=opts[splitVote&&seat!==0&&opts.length>1?1:0].id;
         assert.ok(clients.get(seat).voteCoop(d.index,d.kind,id));
       }
-      if(d.kind==="rival")rival=opts[0].dog;
-      else perk=opts[0].id;
+      perk=opts[0].id;
       advance(250);
     }
-    return {rival,perk};
+    return {perk};
   }
   return {control, clients,states,access,advance,starts,results,stage,resolve,add,remove,close:()=>{for(const c of clients.values())c.close();}};
 }
@@ -128,11 +128,20 @@ test("both founders save exact offers, swap host to resume, and a fourth dog nev
   r.advance(250);
   assert.deepEqual(r.states[0].campaign.decision,offered);
   const selected=r.resolve({splitVote:true});
-  assert.equal(r.states[0].campaign.stage.rivals[0],selected.rival);
+  const assigned=r.states[0].campaign.stage.rivals;
+  assert.equal(assigned.length,2);
+  assert.ok(assigned.every(dog=>!cached.rivalHistory[0].includes(dog)));
+  assert.ok(assigned.every(dog=>!["beauceron","staffie"].includes(dog)));
+  r.close();
+  r=room(stores);
+  assert.ok(r.control.resumeCoop(cached.id));
+  r.advance(250);
+  assert.deepEqual(r.states[0].campaign.stage.rivals,assigned);
   assert.equal(r.states[0].campaign.stage.perk,selected.perk);
   r.add(2);
   r.add(3);
   assert.equal(r.states[0].campaign.stage.rivals.length,4);
+  assert.ok(r.states[0].campaign.stage.rivals.every(dog=>!["beauceron","staffie","collie","husky"].includes(dog)));
   assert.equal(r.states[0].campaign.index,1);
   assert.equal(r.states[0].campaign.teamChanged,false);
   r.stage({levels:["easy","hard","expert","normal"]});
@@ -661,5 +670,38 @@ for(const humans of [2,4])test(`Co-op rival rotation survives resume with ${huma
   assert.notEqual(third[0],second[0]);
   assert.ok(r.stage().won);
   assert.deepEqual(readCoopCheckpoint(ids.slice(0,2),stores[0]).rivalHistory,[first,second,third]);
+  r.close();
+});
+
+test("resume skips an old uncast rival ballot but keeps a previously chosen rival and track",()=>{
+  const stores=[memory(),memory()];
+  let r=room(stores);
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));
+  r.advance(125);
+  assert.equal(r.stage().won,true);
+  const cached=readCoopCheckpoint(ids.slice(0,2),stores[0]);
+  const originalOrder=[...cached.order];
+  const lead="corgi";
+  const oldChoice={kind:"rival",index:cached.index,options:[{id:"old-rival",track:"eight",dog:lead,pattern:"Fast sections"}]};
+  r.close();
+  const write=snapshot=>stores.forEach((store,i)=>assert.ok(saveCoopCheckpoint(snapshot,ids[i],store)));
+  write({...cached,version:cached.version+1,choice:oldChoice,lead:null});
+  r=room(stores);
+  assert.ok(r.control.resumeCoop(cached.id));
+  r.advance(250);
+  const decision=r.states[0].campaign.decision;
+  assert.equal(decision.kind,"perk");
+  assert.equal(r.control.voteCoop(decision.index,"rival","old-rival"),false);
+  assert.deepEqual(readCoopCheckpoint(ids.slice(0,2),stores[0]).order,originalOrder);
+  r.close();
+
+  const pending=readCoopCheckpoint(ids.slice(0,2),stores[0]);
+  const oldChosen={...pending,version:pending.version+1,lead};
+  write(oldChosen);
+  r=room(stores);
+  assert.ok(r.control.resumeCoop(cached.id));r.advance(250);
+  r.resolve();
+  assert.equal(r.states[0].campaign.stage.rivals[0],lead);
+  assert.deepEqual(readCoopCheckpoint(ids.slice(0,2),stores[0]).order,originalOrder);
   r.close();
 });

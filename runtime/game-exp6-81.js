@@ -4,7 +4,7 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=900";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=909";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=901";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=907";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=909";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
@@ -14,8 +14,8 @@ import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
-import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs?v=905";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
+import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
+import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -35149,7 +35149,7 @@ function renderBlindCampaignSetup(open){
   }));
   if(focus)host.querySelector('[data-diff="'+focus+'"]')?.focus({preventScroll:true});
   const waiting=paintSoloIntermission({slot,run,chapter:activeChapter,level:diff,index,done,lost,locked,total});
-  const dogs=done||lost||waiting?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
+  const dogs=done||lost?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
   renderCampaignRivalPreview(rival,dogs,songs[index]?.id===BOSS_TRACK?bossChallenge(diff).difficulty:diff);
   rival.hidden=false;
   if(!dogs.length)$("campaignRivalPreviewTitle").textContent="Rival display";
@@ -35159,20 +35159,20 @@ function renderBlindCampaignSetup(open){
   action.textContent=blindCampaignLaunching||rogueLoading?"Preparing…":done?"New route":lost?"Start a new run":
     songs[index]?.id===BOSS_TRACK?"Play Boss Finale":songs.length?"Play Track "+(index+1):"Start run";
   set("campaignBlindStatus",!course?"Loading Campaign…":done?"Run complete. Choose New route for a fresh draw, or Revenge to face the same rivals.":lost?"Run lost. Your earned medals are kept.":
-    songs.length?(waiting?"Checkpoint saved. Make your next choices before playing.":songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
+    songs.length?(waiting?"Checkpoint saved. Choose a perk before playing.":songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
     (total-1)+" tracks + Boss Finale. Songs are revealed as you play.");
 }
 function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,total}){
   const panel=$("rogueSoloIntermission"), cards=$("rogueSoloChoices");
   const checkpoint=run?.expedition?.stages.find(stage=>stage.index===index);
-  const gate=checkpoint&&!checkpoint.perk?(checkpoint.rivals.length&&!checkpoint.rival?"rival":"perk"):null;
+  const gate=checkpoint&&!checkpoint.perk;
   const setup=!run||done||lost;
   const scope=slot?.id+"/"+chapter+"/"+level;
   if(scope!==soloUpfrontScope){soloUpfrontChoice="none";soloUpfrontScope=scope;}
   panel.hidden=!slot||!setup&&!gate;
   cards.replaceChildren();
   if(panel.hidden)return false;
-  const choice=(name,detail,{dog,perk,kind,stock,selected=false,disabled=false,onClick}={})=>{
+  const choice=(name,detail,{perk,kind,stock,selected=false,disabled=false,onClick}={})=>{
     const button=document.createElement("button"),label=document.createElement("strong"),sub=document.createElement("small");
     button.type="button";button.className="secondary rogue-choice-card";button.disabled=locked||disabled;
     if(perk)button.dataset.perk=perk;
@@ -35181,10 +35181,6 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
       const badge=document.createElement("span");badge.className="rogue-perk-kind";badge.textContent=title(kind);button.append(badge);
     }
     if(setup)button.setAttribute("aria-pressed",String(selected));
-    if(dog){
-      const art=document.createElement("span");art.className="campaign-dog-art";
-      art.dataset.companionArt=dog;art.setAttribute("aria-hidden","true");button.append(art);
-    }
     label.textContent=name;sub.textContent=detail;
     button.append(label,sub);button.onclick=onClick;
     if(setup){
@@ -35220,21 +35216,13 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
     if(!$("rogueSoloIntermission").hidden)$("rogueSoloChoiceTitle").focus({preventScroll:true});
     else $("campaignBlindStart").focus({preventScroll:true});
   };
-  if(gate==="rival"){
-    set("rogueSoloChoiceTitle","Choose the next rival");
-    set("rogueSoloChoiceCopy","Pick a pattern to play against. The song stays a surprise.");
-    for(const offer of checkpoint.rivals)choice(rivalTitle(offer.dog),offer.pattern,{dog:offer.dog,onClick:()=>{
-      if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,"rival",offer.id))focusNext();
+  set("rogueSoloChoiceTitle",run.tracks[index]===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track");
+  set("rogueSoloChoiceCopy","Lasts one duel. Upgrades help you win, Neutral cards offer a bonus objective, and Risks trade a tougher rival for more points.");
+  for(const id of checkpoint.perks){
+    const perk=roguePerk(id);
+    if(perk)choice(perk.label,roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
+      if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,id))focusNext();
     }});
-  }else{
-    set("rogueSoloChoiceTitle",run.tracks[index]===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track");
-    set("rogueSoloChoiceCopy","Lasts one duel. Upgrades help you win, Neutral cards offer a bonus objective, and Risks trade a tougher rival for more points.");
-    for(const id of checkpoint.perks){
-      const perk=roguePerk(id);
-      if(perk)choice(perk.label,roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
-        if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,"perk",id))focusNext();
-      }});
-    }
   }
   return true;
 }
@@ -35415,7 +35403,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=865"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
-    import("../beta/group/match/group-match.mjs?v=907"),
+    import("../beta/group/match/group-match.mjs?v=910"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -35498,9 +35486,9 @@ function newProceduralCampaign(slot,chapter,level,previous=[],modifier="none",re
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),previousBucket=progress.buckets[key]??emptyRogueBucket();
   const order=revenge?previousBucket.run?.tracks??[]:selectCampaignRoute({...course,length:routeLength(chapter),difficulty:level,seed,previous});
   if(!order.length)return false;
-  const baseRun=createRogueRun(seed,order), opener=rogueLineup(order.slice(0,-1),roguePlayerDog(slot,chapter),STAGE_DOGS.map(([id])=>id),chapter,seed)[0];
+  const baseRun=createRogueRun(seed,order), lineup=soloProceduralRivals(order,null,STAGE_DOGS.map(([id])=>id),roguePlayerDog(slot,chapter),seed);
   const before=slot.roguelike,run=revenge?createSoloRevenge(seed,previousBucket.run,rogueLineupFor(slot,chapter,level),modifier):
-    baseRun?{...baseRun,expedition:{...newSoloExpedition(modifier),...(opener?.length?{opener}:{})}}:null;
+    baseRun?{...baseRun,expedition:{...newSoloExpedition(modifier),lineup}}:null;
   if(!run)return false;
   slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:{...previousBucket,seed,run}}};
   if(modifier!=="none"){
@@ -35521,11 +35509,7 @@ function createSoloCheckpoint(run,slot,chapter,level,course){
   const boss=run.tracks[index]===BOSS_TRACK;
   const perks=current&&validPerkDraft(current.perks,{boss})?replaceRetiredRisk(current.perks,run.id,index):
     perkOffers({seed:run.id,index,boss,previousHadNeutral:previous?.perks.some(id=>roguePerk(id)?.kind==="neutral")}).map(row=>row.id);
-  const roster=STAGE_DOGS.map(([id])=>id), own=roguePlayerDog(slot,chapter);
-  const history=soloProceduralRivals(run.tracks,expedition,roster,own,run.id).slice(0,index);
-  const available=campaignRivalCandidates({roster,avoidDogs:[own],history});
-  const rivals=current?.rival||current?.rivals.length&&current.rivals.every(row=>available.includes(row.dog))?current.rivals:
-    expedition.lineup?[]:rivalOffers({seed:run.id,index,order:run.tracks,pool:course.tracks,trackInfo:course.trackInfo,difficulty:level,dogs:available});
+  const rivals=current?.rival?current.rivals:current?.rivals.length?[]:current?.rivals??[];
   if(current){
     if(perks===current.perks&&rivals===current.rivals)return run;
     return {...run,expedition:{...expedition,stages:expedition.stages.map(stage=>stage===current?{...stage,perks,rivals}:stage)}};
@@ -35543,24 +35527,15 @@ function ensureSoloCheckpoint(slot,chapter,level,course){
   }
   return run;
 }
-function chooseSoloCheckpoint(slot,chapter,level,runId,index,type,id){
+function chooseSoloCheckpoint(slot,chapter,level,runId,index,id){
   if(game||busy||!blindCampaignRoute()||chapter!==activeChapter||level!==diff||activeCampaignSave(store)!==slot)return false;
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key],run=bucket?.run;
   if(!run||run.id!==runId||run.wins.length!==index||!run.expedition||run.expedition.lost)return false;
   const stage=run.expedition.stages.find(row=>row.index===index);
-  if(!stage)return false;
-  let next, order=run.tracks;
-  if(type==="rival"&&!stage.rival){
-    const offer=stage.rivals.find(row=>row.id===id);
-    if(!offer)return false;
-    order=applyRivalOffer(run.tracks,index,offer);
-    if(!order)return false;
-    next={...stage,rival:id};
-  }else if(type==="perk"&&(!stage.rivals.length||stage.rival)&&!stage.perk&&stage.perks.includes(id)){
-    next={...stage,perk:id};
-  }else return false;
+  if(!stage||stage.perk||!stage.perks.includes(id))return false;
+  const next={...stage,perk:id,...(!stage.rival&&{rivals:[]})};
   const expedition={...run.expedition,stages:run.expedition.stages.map(row=>row.index===index?next:row)};
-  slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{...run,tracks:order,expedition}}}};
+  slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{...run,expedition}}}};
   if(!save())toast("Browser storage unavailable. This choice lasts for this session.");
   return true;
 }
@@ -35617,24 +35592,14 @@ function roguePlayerDog(slot,chapter){
   const n=[chapter,slot?.createdAt??slot?.nickname].join(":").split("").reduce((k,c)=>Math.imul(k,31)+c.charCodeAt(0),0)>>>0;
   return ids[n%ids.length]??"beauceron";
 }
-function soloProceduralRivals(tracks,expedition,roster,own,seed){
-  const history=[];
-  for(const [index,track] of tracks.entries()){
-    if(track===BOSS_TRACK){history.push([BOSS_RIVAL]);continue;}
-    const size=index===tracks.length-2?2:1, saved=expedition?.lineup?.[index];
-    const decision=expedition?.stages.find(stage=>stage.index===index);
-    const chosen=saved?.[0]??(index===0?expedition?.opener?.[0]:undefined)??decision?.rivals.find(offer=>offer.id===decision.rival)?.dog;
-    history.push(saved?.length===size?saved:campaignRivalTeam({
-      roster,avoidDogs:[own,BOSS_RIVAL],history,count:size,seed:seed+":"+index+":"+track,lead:chosen
-    }));
-  }
-  return history;
+function soloProceduralRivals(tracks,expedition,roster,own,seed,played=0){
+  return soloCampaignLineup({tracks,bossTrack:BOSS_TRACK,bossRival:BOSS_RIVAL,expedition,roster,own,seed,played});
 }
 
 function rogueLineupFor(slot,chapter,level=diff){
   const songs=rogueChapterTracks(chapter,slot,level), bucket=rogueBucket(slot,chapter,level);
   const own=roguePlayerDog(slot,chapter), roster=STAGE_DOGS.map(row=>row[0]), trackIds=songs.map(row=>row.id);
-  if(routeLength(chapter))return soloProceduralRivals(trackIds,bucket.run?.expedition,roster,own,bucket.run?.id??bucket.seed);
+  if(routeLength(chapter))return soloProceduralRivals(trackIds,bucket.run?.expedition,roster,own,bucket.run?.id??bucket.seed,bucket.run?.wins.length??0);
   const lineup=rogueLineup(trackIds.filter(id=>id!==BOSS_TRACK),own,roster,chapter,bucket.seed);
   return trackIds.map((id,index)=>id===BOSS_TRACK?[BOSS_RIVAL]:lineup[index]);
 }
@@ -35699,7 +35664,7 @@ async function startRogueTrack(track,level){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=907"),
+    import("../beta/group/match/group-match.mjs?v=910"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -42046,7 +42011,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=909");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=910");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

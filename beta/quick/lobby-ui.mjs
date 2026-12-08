@@ -12,7 +12,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=907";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=910";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -857,8 +857,8 @@ export function mountGroupBeta(bridge){
       choicePanel.replaceChildren();
       if(decision){
         const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
-        heading.textContent=decision.kind==="rival"?"Choose the next rival":bossDraft?"Choose a perk for the boss":"Choose a one-track perk";
-        desc.textContent=canVote?(decision.kind==="perk"?"One vote each. Rewards shown for your difficulty. The host breaks a tie.":"One vote each. The host breaks a tie."):"Waiting for the players to confirm their Campaign profiles.";
+        heading.textContent=bossDraft?"Choose a perk for the boss":"Choose a one-track perk";
+        desc.textContent=canVote?"One vote each. Rewards shown for your difficulty. The host breaks a tie.":"Waiting for the players to confirm their Campaign profiles.";
         cards.className="rogue-choice-list";
         for(const row of decision.options){
           const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small"), count=document.createElement("small");
@@ -866,14 +866,8 @@ export function mountGroupBeta(bridge){
           const votes=decision.votes.filter(vote=>vote.id===row.id);
           button.setAttribute("aria-pressed",String(votes.some(vote=>vote.seat===seat)));
           count.textContent=votes.length===1?"1 vote":votes.length+" votes";
-          if(decision.kind==="rival"){
-            const portrait=document.createElement("span");portrait.dataset.companionArt=row.dog;portrait.className="campaign-dog-art";
-            portrait.setAttribute("aria-hidden","true");button.append(portrait);
-            name.textContent=bridge.dogRoster.find(dog=>dog.id===row.dog)?.name??row.dog;copy.textContent=row.pattern;
-          }else{
-            const perk=roguePerk(row.id);if(!perk)continue;
-            button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel,bossDraft?c?.baseDifficulty??perkLevel:perkLevel);
-          }
+          const perk=roguePerk(row.id);if(!perk)continue;
+          button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel,bossDraft?c?.baseDifficulty??perkLevel:perkLevel);
           button.append(name,copy,count);cards.append(button);
           button.onclick=()=>{if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");};
         }
@@ -1031,19 +1025,20 @@ export function mountGroupBeta(bridge){
     coopStart.textContent=c.teamChanged&&!c.runId?"Reset for this team":c.stage||c.runStatus==="active"?"Reset current run":"Set up a new run";
     coopStart.className="secondary";
     coopStart.onclick=()=>void install(c.collection);
-    coopPreview.hidden=!c.stage;
+    const previewRivals=c.stage?.rivals??c.rivalPreview??[];
+    coopPreview.hidden=!previewRivals.length;
     const rivalTrackControl=el("coopCourseTrackControl");
     if(rivalTrackControl)rivalTrackControl.hidden=available.length>2;
-    const previewKey=JSON.stringify([c.index,c.stage]);
+    const previewKey=JSON.stringify([c.index,c.stage,previewRivals]);
     if(coopPreview.dataset.key!==previewKey){
       coopPreview.dataset.key=previewKey;
-      el("coopCourseStage").textContent=c.stage?(c.stage.rivals.includes(BOSS_RIVAL)?"Boss Finale":"Rival Team · Track "+(c.index+1)+" of "+c.length):"";
-      el("coopCourseRivals").replaceChildren(...(c.stage?.rivals??[]).map((id,index)=>{
+      el("coopCourseStage").textContent=previewRivals.length?(previewRivals.includes(BOSS_RIVAL)?"Boss Finale":"Rival Team · Track "+(c.index+1)+" of "+c.length):"";
+      el("coopCourseRivals").replaceChildren(...previewRivals.map((id,index)=>{
         const row=document.createElement("li"), art=document.createElement("span"), text=document.createElement("span"), name=document.createElement("strong");
         art.className="campaign-dog-art";art.dataset.companionArt=id;art.setAttribute("aria-hidden","true");
         name.textContent=id===BOSS_RIVAL?BOSS_NAME:bridge.dogRoster.find(d=>d.id===id)?.name??id;
         text.append(name);
-        const level=c.stage.rivalDifficulties?.[index];
+        const level=c.stage?.rivalDifficulties?.[index];
         if(level){
           const badge=document.createElement("small");
           badge.textContent=botLevelLabel(level)+(c.stage.rivalModifiers?.[index]==="boss-timing"?" · Tighter timing":"");
@@ -1054,7 +1049,7 @@ export function mountGroupBeta(bridge){
     }
     el("groupCampaignHelp").textContent=c.loadoutNeedsSponsor?"The winning perk’s sponsor must be here and confirm their offer. Resume with them or choose another run.":
       c.loadoutBallot?"Vote for one run loadout each. Confirming the run locks the result.":c.teamChanged?c.runId?"Waiting for both original players to resume this run.":"The team changed. Restart the run with this lineup.":
-      c.decision?"Vote on the next duel before readying up.":c.runStatus==="failed"?"Run lost. Choose a new run when you’re ready.":c.stage?"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
+      c.decision?"Vote for a perk before readying up.":c.runStatus==="failed"?"Run lost. Choose a new run when you’re ready.":c.stage?"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
       "Run complete. Choose your next campaign.":!listsReady?"Every player chooses a Campaign profile first.":
       !routeReady?"Procedural runs need two players with Campaign profiles.":controls?"Choose a run to get started.":"Waiting for the host to choose a campaign run.";
   }

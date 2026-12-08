@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {campaignRivalCandidates,campaignRivalTeam} from "./campaign-rival-variety.mjs";
+import {campaignRivalCandidates,campaignRivalTeam,soloCampaignLineup} from "./campaign-rival-variety.mjs";
 
 const roster=["bloom","siouda","brahtan","billie","biscuit","torro","gamine","cat"];
 const avoidDogs=["brahtan","cat"];
@@ -54,4 +54,29 @@ test("one-dog fallback tolerates a rematch without duplicating a rival within th
   assert.deepEqual(campaignRivalCandidates(config),["bloom"]);
   assert.deepEqual(campaignRivalTeam({...config,count:2}),["bloom"]);
   assert.deepEqual(campaignRivalTeam({...config,avoidDogs:["bloom","cat"],count:2}),[]);
+});
+
+test("3, 5 and 7 song solo campaigns do not repeat with nine dogs",()=>{
+  const roster=["brahtan","bloom","siouda","billie","biscuit","torro","gamine","bleiz","spike"];
+  const opts={roster,own:"brahtan",bossTrack:"boss",bossRival:"cat"};
+  for(const length of [3,5,7]){
+    const tracks=[...Array.from({length},(_,i)=>"song-"+i),"boss"];
+    for(let i=0;i<40;i++){
+      const config={...opts,tracks,seed:"run-"+i}, draw=soloCampaignLineup(config);
+      assert.equal(draw.at(-2).length,2);
+      assert.deepEqual(draw.at(-1),["cat"]);
+      assert.equal(new Set(draw.slice(0,-1).flat()).size,length+1);
+      assert.ok(!draw.flat().includes("brahtan"));
+      assert.deepEqual(soloCampaignLineup({...config,expedition:{lineup:draw}}),draw);
+    }
+  }
+});
+
+test("saved battles remain stable when changing companions, but future casts cannot mirror the player",()=>{
+  const lineup=[["bloom"],["gamine"],["torro","biscuit"],["cat"]];
+  const draw=soloCampaignLineup({roster,own:"gamine",played:1,expedition:{lineup},seed:"same",
+    tracks:["song-one","song-two","song-three","boss"],bossTrack:"boss",bossRival:"cat"});
+  assert.deepEqual(draw[0],["bloom"]);
+  assert.ok(!draw.slice(1).flat().includes("gamine"));
+  assert.deepEqual(draw.at(-1),["cat"]);
 });

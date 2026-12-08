@@ -50,3 +50,18 @@ export function campaignRivalTeam({roster,avoidDogs,history=[],count=1,seed="",l
   }
   return chosen;
 }
+
+export function soloCampaignLineup({tracks,bossTrack,bossRival,expedition,roster,own,seed,played=0}){
+  const history=[];
+  for(const [index,track] of tracks.entries()){
+    if(track===bossTrack){history.push([bossRival]);continue;}
+    const size=tracks[index+1]===bossTrack?2:1, saved=expedition?.lineup?.[index];
+    const decision=expedition?.stages?.find(stage=>stage.index===index);
+    const lead=saved?.find(dog=>dog!==own)??(index===0?expedition?.opener?.[0]:undefined)??decision?.rivals.find(offer=>offer.id===decision.rival)?.dog;
+    const keep=saved?.length===size&&saved.every(dog=>roster.includes(dog))&&(index<played||!saved.includes(own));
+    history.push(keep?[...saved]:campaignRivalTeam({
+      roster,avoidDogs:[own,bossRival],history,count:size,seed:seed+":"+index+":"+track,lead
+    }));
+  }
+  return history;
+}

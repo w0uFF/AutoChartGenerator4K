@@ -1,6 +1,7 @@
+import {campaignRivalTeam} from "../../../runtime/campaign-rival-variety.mjs?v=910";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD} from "../../../runtime/scroll-speed.mjs?v=905";
 import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=905";
-import {rivalOffers,applyRivalOffer,perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePlayerModifier} from "../../../runtime/rogue-intermission.mjs?v=907";
+import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePlayerModifier} from "../../../runtime/rogue-intermission.mjs?v=907";
 import {selectCampaignRoute} from "../../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_CHAPTER,BOSS_RIVAL,bossChallenge} from "../../../runtime/campaign-route-871.mjs";
 import {coopCampaignCourse, coopCampaignAdvance} from "../../../runtime/coop-campaign.mjs?v=872";
@@ -302,7 +303,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   function availableRivals(playing){
     const teammates=new Set(playing.map(row=>row.dogId));
-    return dogs.map(dog=>dog.id).filter(id=>!teammates.has(id));
+    return dogs.map(dog=>dog.id).filter(id=>id!==BOSS_RIVAL&&!teammates.has(id));
   }
   function rankCoopRivals(available,preferred=[]){
     const lastSeen=new Map();
@@ -310,8 +311,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       for(const dog of lineup??[])lastSeen.set(dog,index);
     const order=[...new Set([...preferred,...available])].filter(dog=>available.includes(dog));
     const ranked=order.sort((a,b)=>(lastSeen.get(a)??-1)-(lastSeen.get(b)??-1));
-    const preceding=checkpoint.rivalHistory?.[checkpoint.index-1]??[];
-    return {ranked,lastSeen,preceding};
+    return ranked;
   }
   function refreshStrategicCourse(){
     if(!checkpoint||pending||intro||round)return;
@@ -330,9 +330,15 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(activeStage){
       const available=availableRivals(playing);
       if(!activeStage.rivals.includes(BOSS_RIVAL)){
-        const {ranked,preceding}=rankCoopRivals(available,activeStage.rivals);
-        const lead=available.includes(checkpoint.lead)?checkpoint.lead:ranked.find(id=>id!==preceding[0])??ranked[0];
-        activeStage.rivals=[lead,...ranked.filter(id=>id!==lead)].slice(0,activeStage.rivals.length);
+        const count=activeStage.rivals.length;
+        const lead=available.includes(checkpoint.lead)?checkpoint.lead:null;
+        if(lead){
+          const ranked=rankCoopRivals(available,activeStage.rivals);
+          activeStage.rivals=[lead,...ranked.filter(id=>id!==lead)].slice(0,count);
+        }else{
+          activeStage.rivals=campaignRivalTeam({roster:available,count,history:checkpoint.rivalHistory??[],
+            seed:checkpoint.seed+":"+checkpoint.index+":"+activeStage.track});
+        }
       }
       if(checkpoint.perk)activeStage.perk=checkpoint.perk;
       if(checkpoint.loadout.kind==="high-stakes"&&checkpoint.index>=Math.floor((checkpoint.order.length-1)/2))activeStage.stake="high-stakes";
@@ -358,7 +364,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!saved)return false;
     checkpoint=structuredClone(saved);sponsoredRun=null;resetLoadoutBallot();votes.clear();voteKey="";lineupKey="";
     roundSerial=Math.max(roundSerial,checkpoint.lastRound);
-    if(checkpoint.choice?.kind==="perk"){
+    if(checkpoint.choice?.kind==="rival"){
+      checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
+    }else if(checkpoint.choice?.kind==="perk"){
       const boss=checkpoint.order[checkpoint.index]==="cat-boss-finale";
       if(!validPerkDraft(checkpoint.choice.options,{boss}))checkpoint.choice=buildCoopPerkDraft(boss);
       else checkpoint.choice.options=replaceRetiredRisk(checkpoint.choice.options,checkpoint.seed,checkpoint.index);
@@ -379,21 +387,11 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const c=campaignCatalog().find(row=>row.id===checkpoint?.collection);
     if(!c||checkpoint.index===checkpoint.order.length)return;
     checkpoint.lead=null;checkpoint.perk=null;votes.clear();
-    const boss=checkpoint.order[checkpoint.index]==="cat-boss-finale";
-    const {ranked,lastSeen,preceding}=rankCoopRivals(availableRivals(activeConnected()));
-    const unseen=ranked.filter(dog=>!lastSeen.has(dog));
-    const rested=ranked.filter(dog=>!preceding.includes(dog));
-    const alternateLead=ranked.filter(dog=>dog!==preceding[0]);
-    const leadPool=unseen.length?unseen:rested.length?rested:alternateLead.length?alternateLead:ranked;
-    const options=boss?[]:rivalOffers({seed:checkpoint.seed,index:checkpoint.index,order:checkpoint.order,
-      pool:c.procedural?c.tracks:[checkpoint.order[checkpoint.index]],trackInfo:c.trackInfo,difficulty:checkpoint.difficulty,
-      dogs:leadPool});
-    checkpoint.choice=options.length?{kind:"rival",index:checkpoint.index,options}:
-      buildCoopPerkDraft(boss);
+    checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
   }
   function installCoopVote(from,index,kind,id){
     if(!strategic()||!canAct(from)||!foundersPresent()||checkpoint?.status!=="active"||checkpoint.choice?.index!==index||
-       checkpoint.choice.kind!==kind||!checkpoint.choice.options.some(option=>option.id===id))return false;
+       kind!=="perk"||checkpoint.choice.kind!==kind||!checkpoint.choice.options.some(option=>option.id===id))return false;
     const voters=activeConnected(), player=voters.find(row=>row.seat===from);
     if(!player||!profileKey(player)||!voters.every(profileKey))return false;
     votes.set(profileKey(player),id);
@@ -404,7 +402,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!checkpoint?.choice||!foundersPresent())return false;
     const voters=activeConnected();
     if(!voters.every(row=>profileKey(row)&&votes.has(profileKey(row))))return false;
-    const {index,kind,options}=checkpoint.choice, counts=new Map();
+    const {options}=checkpoint.choice, counts=new Map();
     for(const row of voters){
       const vote=votes.get(profileKey(row));
       counts.set(vote,(counts.get(vote)??0)+1);
@@ -412,13 +410,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const hostChoice=votes.get(profileKey(voters.find(row=>row.seat===hostSeat)));
     const winner=options.map(option=>({...option,count:counts.get(option.id)??0}))
       .sort((a,b)=>b.count-a.count||Number(b.id===hostChoice)-Number(a.id===hostChoice))[0];
-    if(kind==="rival"){
-      checkpoint.order=applyRivalOffer(checkpoint.order,index,winner)??checkpoint.order;
-      checkpoint.lead=winner.dog;
-      checkpoint.choice=buildCoopPerkDraft(false);
-    }else{
-      checkpoint.perk=winner.id;checkpoint.choice=null;
-    }
+    checkpoint.perk=winner.id;checkpoint.choice=null;
     votes.clear();revision++;unreadyCampaignPlayers();storeCheckpoint();
     return true;
   }
@@ -678,10 +670,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       ...(checkpoint?{runId:checkpoint.id,runStatus:checkpoint.status,lineupChanged:checkpoint.teamChanged,loadout:{...checkpoint.loadout},loadoutNeedsOriginalHost:loadoutNeedsOriginalHost(),loadoutNeedsSponsor:checkpoint.loadout.funded===false&&checkpoint.loadout.personal===true&&!loadoutSponsor(),
         loadoutAuthorized:loadoutAuthorized(),founderKeys:checkpoint.founders.map(row=>row.key),
         decision:checkpoint.choice&&{kind:checkpoint.choice.kind,index:checkpoint.choice.index,
-          options:checkpoint.choice.options.map(row=>checkpoint.choice.kind==="rival"?
-            {id:row.id,dog:row.dog,pattern:row.pattern}:{id:row.id}),
+          options:checkpoint.choice.options.map(row=>({id:row.id})),
           votes:activeConnected().flatMap(player=>votes.has(profileKey(player))?[{seat:player.seat,id:votes.get(profileKey(player))}]:[])}}:
         {trackIds:campaignCourse.stages.map(stage=>stage.track)}),
+      ...(checkpoint?.choice&&foundersPresent()&&currentStage()&&{rivalPreview:currentStage().rivals}),
       stage:checkpoint?.choice||checkpoint&&!foundersPresent()?null:campaignStagePlan()})
   }:null;
   const campaignUnlocked=c=>{
