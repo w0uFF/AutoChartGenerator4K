@@ -151,3 +151,18 @@ if (root) {
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["hidden"] });
   if (new URLSearchParams(location.search).get("view") === "guide") show(location.hash.slice(1));
 }
+
+if (root) {
+  const shortcut = document.getElementById("navGuide");
+  const landing = document.getElementById("landingGuide");
+  if (shortcut && landing) {
+    shortcut.hidden = false;
+    shortcut.addEventListener("click", () => landing.click());
+    const setCurrent = () => {
+      if (root.hidden) shortcut.removeAttribute("aria-current");
+      else shortcut.setAttribute("aria-current", "page");
+    };
+    new MutationObserver(setCurrent).observe(root, { attributes: true, attributeFilter: ["hidden"] });
+    setCurrent();
+  }
+}

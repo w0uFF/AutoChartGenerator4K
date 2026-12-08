@@ -1,0 +1,5 @@
+body>header #nav #navGuide {display:none;}
+@media (min-width:1400px) {
+ body>header:not([hidden]):has(#navGuide:not([hidden])) {padding-inline:max(10px,calc((100vw - 1404px)/2));}
+ body>header #nav #navGuide:not([hidden]) {display:grid;}
+}
