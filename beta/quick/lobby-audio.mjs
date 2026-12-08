@@ -1,4 +1,4 @@
-export function createLobbyAudio({root, button, status, volumeInput, volumeValue, preferences}){
+export function createLobbyAudio({root, button, status, volumeInput, volumeMirror, volumeValue, preferences}){
   const audio=new Audio();
   audio.preload="none";audio.loop=true;
   const key="wuffbeat-lobby-music-muted";
@@ -16,16 +16,16 @@ export function createLobbyAudio({root, button, status, volumeInput, volumeValue
     const percent=Math.round(clampVolume(value)*100);
     volume=percent/100;
     audio.volume=volume;
-    if(volumeInput){
-      volumeInput.value=String(percent);
-      volumeInput.setAttribute("aria-valuetext",percent+"%");
+    for(const input of [volumeInput,volumeMirror])if(input){
+      input.value=String(percent);
+      input.setAttribute("aria-valuetext",percent+"%");
     }
     if(volumeValue)volumeValue.textContent=percent+"%";
   }
   applyVolume(volume);
-  if(volumeInput)volumeInput.addEventListener("input",()=>{
-    if(!Number.isFinite(volumeInput.valueAsNumber))return;
-    applyVolume(volumeInput.valueAsNumber/100);
+  for(const input of [volumeInput,volumeMirror])if(input)input.addEventListener("input",()=>{
+    if(!Number.isFinite(input.valueAsNumber))return;
+    applyVolume(input.valueAsNumber/100);
     try{localStorage.setItem(volumeKey,String(volume));}catch{}
   });
   const label=()=>{

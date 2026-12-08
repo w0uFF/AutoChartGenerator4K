@@ -66,3 +66,44 @@ test("multi-packet inventories intersect completely; FFA clears the choice",()=>
   assert.deepEqual(r.tick(),[owned,owned]);
   assert.deepEqual(r.tick({...r.view,mode:"ffa"}),[null,null]);
 });
+
+test("only the co-op lobby host can shuffle and all peers receive the new shared track",()=>{
+  const r=room(3);
+  const other="official:encore";
+  r.music.forEach((player,i)=>library(player,i===0?[builtIn,other,owned,privateTrack]:[builtIn,other,owned]));
+  assert.deepEqual(r.tick(),[owned,owned,owned]);
+  assert.equal(r.music[1].canShuffle(),false);
+  assert.equal(r.music[1].shuffle(),false);
+  assert.equal(r.music[0].canShuffle(),true);
+  assert.equal(r.music[0].shuffle(),true);
+  assert.deepEqual(r.tick(),[other,other,other]);
+  assert.deepEqual(r.tick({...r.view,track:"campaign-stage",campaign:{collection:"route-all",index:3}}),[other,other,other]);
+  r.tick({...r.view,phase:"playing"});
+  assert.equal(r.music[0].shuffle(),false);
+  r.tick({...r.view,mode:"ffa"});
+  assert.equal(r.music[0].shuffle(),false);
+});
+
+test("manual shuffle sticks when peer libraries finish syncing",()=>{
+  const r=room(2);
+  const other="official:encore";
+  library(r.music[0],[builtIn,other,owned]);
+  library(r.music[1],[builtIn,other,owned],false);
+  r.advance(3000);
+  r.tick();
+  r.advance(3000);
+  assert.deepEqual(r.tick(),[other,other]);
+  assert.equal(r.music[0].shuffle(),true);
+  assert.deepEqual(r.tick(),[builtIn,builtIn]);
+  library(r.music[1],[builtIn,other,owned]);
+  assert.deepEqual(r.tick(),[builtIn,builtIn]);
+});
+
+test("shuffle disabled if there is no distinct shared track",()=>{
+  const r=room(2);
+  library(r.music[0],[builtIn,privateTrack]);
+  library(r.music[1],[builtIn]);
+  assert.deepEqual(r.tick(),[builtIn,builtIn]);
+  assert.equal(r.music[0].canShuffle(),false);
+  assert.equal(r.music[0].shuffle(),false);
+});

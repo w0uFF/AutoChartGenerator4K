@@ -1,7 +1,8 @@
 import {HIGH_STAKES_BONUS_PERCENT} from "../../runtime/campaign-economy.mjs?v=909";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
-import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=907";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=944";
+import {mountCampaignActiveEffects} from "../../runtime/campaign-active-effects.mjs?v=944";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=916";
@@ -18,8 +19,8 @@ import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
 import {mountPlaylistDrag} from "./lobby-drag.mjs?v=814";
 import {currentNextTrack,previewSource,previewVolume} from "./results-next.mjs?v=841";
-import {createLobbyAudio} from "./lobby-audio.mjs?v=903";
-import {createCoopLobbyMusic} from "./coop-lobby-music.mjs?v=886";
+import {createLobbyAudio} from "./lobby-audio.mjs?v=944";
+import {createCoopLobbyMusic} from "./coop-lobby-music.mjs?v=944";
 
 const el=id=>document.getElementById(id);
 const CONNECT_WAIT=12_000;
@@ -86,8 +87,8 @@ export function mountGroupBeta(bridge){
     });
     decisionDialog.addEventListener("close",()=>{if(!decisionDialog.open)finishDecision(false);});
   }
-  const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset");
-  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.15}):null;
+  const audioPanel=el("groupLobbyAudio"), audioTitle=el("groupLobbyAudioTitle"), audioOffer=el("groupLobbyAudioOffer"), audioLoad=el("groupLobbyAudioLoad"), audioReset=el("groupLobbyAudioReset"), audioShuffle=el("groupLobbyAudioShuffle"), headerLobbyTrack=el("headerLobbyTrack");
+  const lobbyAudio=audioPanel?createLobbyAudio({root:audioPanel,button:el("groupLobbyAudioMute"),status:el("groupLobbyAudioBlocked"),volumeInput:el("groupLobbyVolume"),volumeMirror:el("headerLobbyVolume"),volumeValue:el("groupLobbyVolumeValue"),preferences:()=>bridge.roomVolume?.()??.15}):null;
   const groupCode=/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,4}$/;
   let shared="", sharedCodes="", confirmNickname=null, retryInvite=false, nicknameAccepted=false, autoStartRevision=null, priorSongPermission=null, priorCoHost=null;
   const entryNotice=el("groupExitStatus"), inviteInput=el("groupInviteInput");
@@ -402,6 +403,14 @@ export function mountGroupBeta(bridge){
     else lobbyAudio.stop();
     const text=campaign?(track?.title??"Choosing shared lobby music…"):preview?"Preview: "+preview.title:row?.title??track?.title??"Waiting for a song";
     if(audioTitle.textContent!==text)audioTitle.textContent=text;
+    if(headerLobbyTrack&&headerLobbyTrack.textContent!==text){
+      headerLobbyTrack.textContent=text;
+      headerLobbyTrack.title=text;
+    }
+    if(audioShuffle){
+      audioShuffle.hidden=!(visible&&campaign&&seat===0);
+      audioShuffle.disabled=!coopMusic.canShuffle();
+    }
     audioReset.hidden=!preview||!own?.canPickSong||view.mode==="coop";
     audioReset.disabled=!visible;
     const missing=Boolean(preview?.import&&!track);
@@ -419,6 +428,10 @@ export function mountGroupBeta(bridge){
       }).catch(()=>{for(const peer of peers)previewOffered.delete(peer.id);});
     }
   }
+  if(audioShuffle)audioShuffle.onclick=()=>{
+    if(lastView?.mode!=="coop"||lastView.phase!=="lobby"||seat!==0||!coopMusic.shuffle())return;
+    paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
+  };
   if(audioReset)audioReset.onclick=()=>coordinator?.choosePreview?.(null);
   if(audioLoad)audioLoad.onclick=()=>{
     const row=overrideSong();if(!row?.import||previewRequested)return;
@@ -884,7 +897,8 @@ export function mountGroupBeta(bridge){
     choicePanel.hidden=!decision;
   }
 
-  const lobbyCast=document.createElement("section"), lobbyRight=document.createElement("div");
+  const lobbyCast=document.createElement("section"), lobbyRight=document.createElement("div"), lobbyEffects=document.createElement("section");
+  const coopActiveEffects=mountCampaignActiveEffects(lobbyEffects,{id:"coopActiveEffectsTitle"});
   lobbyCast.className="campaign-companion-stage";
   lobbyRight.className="coop-lobby-right";
   const lobbyCompanions=bridge.campaignCompanions?.(lobbyCast,()=>({...lobbyAudio?.visualState(),track:companionMusicTrack}));
@@ -962,7 +976,7 @@ export function mountGroupBeta(bridge){
     if(active&&!lobbyMedia.isConnected&&audioPanel&&coopPreview){
       audioPanel.before(lobbyMedia);
       mapSummary?.after(profilePanel);
-      lobbyRight.append(coopPreview,lobbyCast);
+      lobbyRight.append(coopPreview,lobbyCast,lobbyEffects);
       lobbyMedia.append(audioPanel,lobbyRight);
     }else if(!active&&lobbyMedia.isConnected){
       lobbyMedia.before(audioPanel);
@@ -975,6 +989,15 @@ export function mountGroupBeta(bridge){
   function paintRivalCourse(view, controls){
     const c=view.campaign, active=view.phase==="lobby", ready=c.stage&&!c.teamChanged&&view.members.some(row=>row.ready);
     paintCoopDecisions(view,controls);
+    const myLevel=view.members.find(row=>row.seat===seat)?.difficulty??c.baseDifficulty??"normal";
+    const boss=c.stage?.rivals?.includes(BOSS_RIVAL)||Boolean(c.rivalPreview?.includes(BOSS_RIVAL));
+    const loadout=c.loadout;
+    coopActiveEffects(active&&c.strategic&&c.runStatus==="active"&&c.collection&&!c.teamChanged?{
+      coop:true,level:myLevel,perkId:c.stage?.perk,pending:Boolean(c.decision),
+      rivalLevels:roguePerk(c.stage?.perk)?.bossOnly?c.baseDifficulty:c.stage?.rivalDifficulties??myLevel,
+      loadout:loadout?.kind,retryUsed:loadout?.used,stakeActive:c.stage?.stake==="high-stakes",
+      bossWindow:boss?bossChallenge(myLevel)?.window:1
+    }:null);
     stagePicker.parentElement.hidden=true;
     coopControls.hidden=!controls;
     const available=view.members.filter(row=>row.connected&&isPlayerPlace(row.place));

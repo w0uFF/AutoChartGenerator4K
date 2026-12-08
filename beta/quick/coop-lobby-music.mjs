@@ -60,6 +60,19 @@ export function createCoopLobbyMusic({send, random = Math.random, now = Date.now
       if (list.parts.size === total) list.keys = new Set([...list.parts.values()].flat());
     }
   }
+  const peers = () => members.filter(player => player.seat !== 0);
+  const eligible = key => local.has(key) && (builtIn.test(key) ||
+    peers().every(player => player.connected && manifests.get(player.seat)?.keys?.has(key)));
+  const alternatives = () => [...local.keys()].filter(key => key !== hostChoice && eligible(key));
+  const pick = options => options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+  const canShuffle = () => active && seat === 0 && own()?.connected === true && alternatives().length > 0;
+  function shuffle() {
+    if (!canShuffle()) return false;
+    hostChoice = pick(alternatives());
+    draw = "manual";
+    tick();
+    return true;
+  }
   function tick() {
     if (!active || !own()?.connected) return;
     if (seat !== 0) {
@@ -71,25 +84,23 @@ export function createCoopLobbyMusic({send, random = Math.random, now = Date.now
       })) ++sent;
       return;
     }
-    const peers = members.filter(player => player.seat !== 0);
-    const known = ready && peers.every(player => player.connected && manifests.get(player.seat)?.keys);
-    const eligible = key => local.has(key) && (builtIn.test(key) ||
-      peers.every(player => player.connected && manifests.get(player.seat)?.keys?.has(key)));
-    if (hostChoice && !eligible(hostChoice)) hostChoice = null;
+    const roomPeers = peers();
+    const known = ready && roomPeers.every(player => player.connected && manifests.get(player.seat)?.keys);
+    if (hostChoice && !eligible(hostChoice)) { hostChoice = null; draw = ""; }
     const pass = known ? "complete" : now() >= settle ? "fallback" : "";
-    if (pass && pass !== draw) {
+    if (pass && pass !== draw && draw !== "manual") {
       const options = [...local.keys()].filter(eligible);
       if (options.length) {
-        const picked = options[Math.min(options.length - 1, Math.floor(random() * options.length))];
+        const picked = pick(options);
         if (!(draw === "fallback" && hostChoice && builtIn.test(picked))) hostChoice = picked;
         draw = pass;
       }
     }
-    for (const player of peers) {
+    for (const player of roomPeers) {
       if (player.connected && announced.get(player.id) !== hostChoice &&
           wire(player.seat, "coop-music-choice", {key:hostChoice})) announced.set(player.id, hostChoice);
     }
   }
   const key = () => seat === 0 ? hostChoice : guestChoice;
-  return {update,setLibrary,receive,tick,reset,key,track:()=>local.get(key())??null};
+  return {update,setLibrary,receive,tick,reset,key,canShuffle,shuffle,track:()=>local.get(key())??null};
 }

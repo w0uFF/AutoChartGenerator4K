@@ -22,6 +22,9 @@ const PERKS = Object.freeze([
   ?perk.description+" for "+perk.points+" extra medal points."
   :perk.description})));
 
+const PLAYER_WINDOW_FACTOR=Object.freeze({"tight-window":.88,"wide-window":1.12});
+export const rogueTimingWindowScale=(base,perk)=>base*(Object.hasOwn(PLAYER_WINDOW_FACTOR,perk)?PLAYER_WINDOW_FACTOR[perk]:1);
+
 export function roguePlayerModifier(base,perk){
   const suffix=perk==="tight-window"?"tight":perk==="wide-window"?"wide":null;
   return suffix?(typeof base==="string"&&base.startsWith("boss-")?"boss-":"")+"perk-"+suffix:base;
@@ -82,7 +85,11 @@ export function roguePerkPoints(id,level) {
 export function roguePerkDescription(id,level,scoreLevel=level) {
   const perk=roguePerk(id),points=roguePerkPoints(id,level);
   if(!perk)return "";
-  const description=perk.description.replace("{bonus}",rivalScoreLimit(id,scoreLevel).toLocaleString("en-US"));
+  const limits=(Array.isArray(scoreLevel)&&scoreLevel.length?scoreLevel:[scoreLevel]).map(value=>rivalScoreLimit(id,value));
+  const min=Math.min(...limits),max=Math.max(...limits);
+  const amount=min===max?min.toLocaleString("en-US"):
+    min.toLocaleString("en-US")+"–"+max.toLocaleString("en-US");
+  const description=perk.description.replace("{bonus}",amount);
   return points?description.replace(/\d+(?= extra medal points\.$)/,String(points)):description;
 }
 

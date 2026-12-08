@@ -21,7 +21,8 @@ import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
 import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
-import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=907";
+import {mountCampaignActiveEffects,soloHighStakesActive} from "./campaign-active-effects.mjs?v=944";
+import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,rogueTimingWindowScale,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=944";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -1061,9 +1062,9 @@ var GAMEPLAY_MODIFIERS = Object.freeze({...Object.fromEntries([null, ...TIMING_C
     scorePercent: active.reduce((sum, card) => sum + card.scorePercent, 0), timing: timing?.id ?? "", hold: hold?.id ?? "" })];
 }))),"boss-timing":Object.freeze({id:"boss-timing",label:"Boss Timing",windowScale:EXPERT_BOSS_WINDOW,
  releaseGrace:.075,scorePercent:0,timing:"",hold:""}),
- ...Object.fromEntries([false,true].flatMap(boss=>[["tight","Needle Eye",.88],["wide","Breathing Room",1.12]].map(([type,label,factor])=>{
+ ...Object.fromEntries([false,true].flatMap(boss=>[["tight","Needle Eye","tight-window"],["wide","Breathing Room","wide-window"]].map(([type,label,perk])=>{
    const id=(boss?"boss-":"")+"perk-"+type;
-   return [id,Object.freeze({id,label,windowScale:(boss?EXPERT_BOSS_WINDOW:1)*factor,releaseGrace:.075,scorePercent:0,timing:"",hold:""})];
+   return [id,Object.freeze({id,label,windowScale:rogueTimingWindowScale(boss?EXPERT_BOSS_WINDOW:1,perk),releaseGrace:.075,scorePercent:0,timing:"",hold:""})];
  })))
 });
 function chartHasHolds(chart) {
@@ -33420,6 +33421,7 @@ if(!rendererToken){
   document.addEventListener("visibilitychange",()=>{if(document.hidden)saveLastMenuTrack();});
 }
 releasePointerVolumeFocus($("groupLobbyVolume"));
+releasePointerVolumeFocus($("headerLobbyVolume"));
 var bannerPreview = makeBannerPreview({
   onToggle: toggleBannerPreview,
   onPrevious: () => jumpBannerPreview(-1),
@@ -35397,8 +35399,9 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div id="rogueSoloRewardMount"></div>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div class="campaign-blind-reward-row"><div id="rogueSoloRewardMount"></div><section id="rogueSoloEffects" hidden></section></div>';
 $("rogueCampaignRecords").before(blindSetup);
+const soloActiveEffects=mountCampaignActiveEffects($("rogueSoloEffects"),{id:"rogueSoloEffectsTitle"});
 const campaignRivalMount=document.createElement("div");
 campaignRivalMount.id="campaignBlindRivalMount";campaignRivalMount.hidden=true;
 $("libraryView").querySelector(".library > .sectionhead").append(campaignRivalMount);
@@ -35451,6 +35454,13 @@ function renderBlindCampaignSetup(open){
   }));
   if(focus)host.querySelector('[data-diff="'+focus+'"]')?.focus({preventScroll:true});
   const waiting=paintSoloIntermission({slot,run,chapter:activeChapter,level:diff,index,done,lost,locked,total});
+  const expedition=run?.expedition, perkId=expedition?.stages.find(stage=>stage.index===index)?.perk;
+  const finale=songs[index]?.id===BOSS_TRACK?bossChallenge(diff):null;
+  const paidGear=expedition?.modifier==="high-stakes"?campaignSlotEconomy(slot).runs[run.id]?.loadout:null;
+  soloActiveEffects(expedition&&!done&&!lost?{perkId,level:diff,rivalLevels:finale?.difficulty??diff,
+    pending:waiting,loadout:expedition.modifier,retryUsed:expedition.secondChanceUsed,
+    stakeActive:soloHighStakesActive(expedition,index,run.tracks.length),stakePercent:paidGear?paidGear.stake?.bonusPercent??null:undefined,
+    bossWindow:finale?.window}:null);
   const dogs=done||lost?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
   renderCampaignRivalPreview(rival,dogs,songs[index]?.id===BOSS_TRACK?bossChallenge(diff).difficulty:diff);
   rival.hidden=false;
@@ -35985,7 +35995,7 @@ async function startRogueTrack(track,level){
   const attempt=isExpedition?Math.floor(rogueRandom(run.id+":"+index+":"+run.attempts)()*4294967296)+1:
     crypto.getRandomValues(new Uint32Array(1))[0]+1;
   const allyRows=challenge?STAGE_DOGS.filter(([id])=>id!==roguePlayerDog(slot,chapter)).map(([dogId,name],i)=>({seat:32+i,dogId,name,ally:true,bot:true,difficulty:chartLevel})):[];
-  const risk=run?.expedition?.modifier==="high-stakes"&&index>=Math.ceil((ids.length-1)/2) ? .82 : 1;
+  const risk=soloHighStakesActive(run?.expedition,index,ids.length) ? .82 : 1;
   const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
   const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:bot.createPracticeBotRun(chart,
@@ -36619,8 +36629,8 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
   (list.querySelector("button:not(:disabled)")??$("roomProfileLater")).focus({preventScroll:true});
   return true;
 }
-var patchNotesRequest = null;
-function openPatchNotes({ focus = true } = {}) {
+var patchNotesRequest = null, menuNavigationRevision = 0;
+function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
     patchNotesRequest = fetch(new URL("patch-notes.html?recap=892", location.href), { cache: "no-cache" }).then((response) => {
@@ -36640,14 +36650,21 @@ function openPatchNotes({ focus = true } = {}) {
       $("patchNotesStatus").replaceChildren("Could not load Patch Notes. ", link);
     });
   }
-  void patchNotesRequest.then(() => {
+  return patchNotesRequest;
+}
+function openPatchNotes({ focus = true, scrollTop = null } = {}) {
+  void loadPatchNotes().then(() => {
     if (tab !== "patch-notes") return;
+    const content = $("patchNotesContent");
     const heading = content.querySelector("h1");
     if (focus && heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
-    mountPatchNotesPagination(content)?.sync({scroll:true});
+    const explicitPosition = /^#v[0-9]+(?:-[0-9]+)+$/.test(location.hash)
+      || new URLSearchParams(location.search).has("patchPage");
+    mountPatchNotesPagination(content)?.sync({ scroll: explicitPosition });
+    if (!explicitPosition && scrollTop !== null) restoreMenuScroll(scrollTop);
   });
 }
 const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
@@ -36689,7 +36706,21 @@ window.addEventListener("pageshow", ({ persisted }) => {
   rememberMenuScreen("home");
   location.reload();
 });
+function restoreMenuScroll(top) {
+  const scroller = document.scrollingElement;
+  if (!scroller) return;
+  const target = Math.min(top, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
+  if (Math.abs(window.scrollY - target) >= 1) window.scrollTo({ top: target, behavior: "instant" });
+}
 function tabTo(t, { focus = true, restoreFree = false } = {}) {
+  const previous = tab;
+  if (previous !== t) menuNavigationRevision++;
+  const scrollTop = focus && previous !== t && !(isCampaignWizardStep(previous) && isCampaignWizardStep(t))
+    ? window.scrollY : null;
+  renderMenuTab(t, { focus, restoreFree, scrollTop });
+  if (tab === t && previous !== t && t !== "patch-notes" && scrollTop !== null) restoreMenuScroll(scrollTop);
+}
+function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   if (t === "multiplayer" && !multiplayerDraft) return;
   if (game || busy && t !== "home") return;
   if (campaignViews.has(t) && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id)) {
@@ -36757,7 +36788,6 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   $("freeLibraryToolbar").hidden = t !== "free";
   $("libraryView").hidden = !library;
   $("scoreView").hidden = t !== "scores";
-  if (focus && pageChanged && !sameWizard) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   if (focus && pageChanged && !sameWizard && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     for (const panel2 of document.querySelectorAll("#landingView,#sectionIntro,#freeLibraryToolbar,#studioView,#libraryView,#scoreView,#campaignWizard,#multiplayerView")) {
       panel2.getAnimations().filter((animation) => animation.id === "menu-fade").forEach((animation) => animation.cancel());
@@ -36776,16 +36806,16 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
   campaignProfilePage.hide();
   if (t === "campaign-modes") {
     set("campaignModeProfile", playerName(activeCampaignSave(store).nickname));
-    if (focus) $("campaignModeTitle").focus();
+    if (focus) $("campaignModeTitle").focus({ preventScroll: true });
     return;
   }
   if (t === "campaign-rivals-difficulty") {
-    if (focus) $("campaignRivalsDifficultyTitle").focus();
+    if (focus) $("campaignRivalsDifficultyTitle").focus({ preventScroll: true });
     void showRivalsDifficulties();
     return;
   }
   if (t === "campaign-rivals") {
-    if (focus) $("campaignRivalsTitle").focus();
+    if (focus) $("campaignRivalsTitle").focus({ preventScroll: true });
     void openRivalsCampaign();
     return;
   }
@@ -36795,7 +36825,7 @@ function tabTo(t, { focus = true, restoreFree = false } = {}) {
     return;
   }
   if (t === "patch-notes") {
-    openPatchNotes({ focus });
+    openPatchNotes({ focus, scrollTop });
     return;
   }
   if (t === "studio") {
@@ -42188,12 +42218,19 @@ $("patchNotesLink")?.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   if (tab === "patch-notes" || busy || game) return;
-  tabBeforePatchNotes = tab;
-  const url2 = new URL(location.href);
-  url2.searchParams.set("view", "patch-notes");
-  url2.hash = "";
-  history.pushState(history.state, "", url2);
-  tabTo("patch-notes");
+  const revision = ++menuNavigationRevision;
+  const navigate = () => {
+    if (revision !== menuNavigationRevision || tab === "patch-notes" || busy || game ||
+        settingsModal.open || modal.open) return;
+    tabBeforePatchNotes = tab;
+    const url2 = new URL(location.href);
+    url2.searchParams.set("view", "patch-notes");
+    url2.hash = "";
+    history.pushState(history.state, "", url2);
+    tabTo("patch-notes");
+  };
+  if ($("patchNotesContent").childElementCount) navigate();
+  else void loadPatchNotes().then(navigate);
 });
 window.addEventListener("popstate", () => {
   if (wantsPatchNotes() && tab !== "patch-notes") tabTo("patch-notes", { focus: false });
@@ -42564,7 +42601,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=933");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=944");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

@@ -123,3 +123,48 @@
 [data-perk="boss-signal-jam"] {--perk-art:url("rogue-cards/pressure.webp");}
 [data-perk="boss-clean-signal"] {--perk-art:url("rogue-cards/clean.webp");}
 [data-perk="boss-kibble-boost"] {--perk-art:url("rogue-cards/closer.webp");}
+
+.campaign-blind-reward-row {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:.8rem;
+}
+.campaign-blind-reward-row #rogueSoloRewardMount {grid-column:auto;}
+.campaign-blind-reward-row:has(> .campaign-active-effects[hidden]) {grid-template-columns:minmax(0,1fr);}
+.campaign-active-effects {
+  container-type:inline-size;
+  min-inline-size:0;
+  padding:.48rem .62rem;
+  border:1px solid var(--chrome-border,#6c5245);
+  border-radius:.6rem;
+  background:var(--shared-panel,#2f2420);
+}
+.campaign-active-effects[hidden],
+.campaign-active-effects > [hidden] {display:none;}
+.campaign-active-effects h3 {margin:0;font-size:.81rem;line-height:1.28;}
+.campaign-effect-summary {margin:.19rem 0 0;color:var(--chrome-muted,#d3bbab);font-size:.75rem;line-height:1.38;}
+.campaign-active-effects ul {display:grid;gap:.31rem;margin:.31rem 0 0;padding:0;list-style:none;}
+.campaign-active-effects li {
+  --effect-color:#e0c3a9;
+  display:grid;grid-template-columns:minmax(0,7.15rem) minmax(0,1fr);align-items:start;
+  gap:.28rem .47rem;padding:.27rem .37rem;border-radius:.35rem;
+  border-inline-start:2px solid color-mix(in srgb,var(--effect-color) 72%,transparent);
+  background:color-mix(in srgb,var(--effect-color) 7%,transparent);
+}
+.campaign-active-effects li[data-effect-kind=upgrade] {--effect-color:#a8ddbc;}
+.campaign-active-effects li[data-effect-kind=neutral] {--effect-color:#eed19b;}
+.campaign-active-effects li[data-effect-kind=risk] {--effect-color:#ffb1a3;}
+.campaign-effect-kind {color:var(--effect-color);font-size:.69rem;font-weight:650;line-height:1.35;}
+.campaign-active-effects li strong,.campaign-active-effects li small {display:block;line-height:1.35;overflow-wrap:anywhere;}
+.campaign-active-effects li strong {font-size:.76rem;}
+.campaign-active-effects li small {color:var(--chrome-muted,#d3bbab);font-size:max(12px,.72rem);}
+.campaign-active-effects li[data-effect-used] .campaign-effect-kind {color:var(--chrome-muted,#d3bbab);}
+@media (max-width:680px) {
+  .campaign-blind-reward-row {grid-template-columns:minmax(0,1fr);gap:.4rem;}
+  .campaign-blind-reward-row .campaign-active-effects {grid-row:1;}
+}
+@container (max-width:280px) {
+  .campaign-active-effects li {grid-template-columns:minmax(0,1fr);}
+}

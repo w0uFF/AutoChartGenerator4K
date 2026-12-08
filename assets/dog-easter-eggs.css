@@ -45,6 +45,9 @@ body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
  #menu button.menu-dog:focus-visible {outline-color:Highlight;}
 }
 
+body[data-background-dog-ready]:has(#game[hidden]):has(#landingView:not([hidden]))::before {
+ background-position:center,var(--home-scene-x,50%) var(--home-scene-y,0px);
+}
 body:has(#landingView:not([hidden])) #menu button.menu-dog--background {
  position:fixed;inset:auto;left:var(--home-dog-x,0px);top:var(--home-dog-y,0px);
  transform:translate(-50%,-100%);align-items:end;z-index:1;

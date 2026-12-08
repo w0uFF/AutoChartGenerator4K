@@ -79,19 +79,30 @@ function anchorHomeDog(button){
  const landing=document.getElementById('landingView');
  const tools=landing?.querySelector('.pf-utility-grid');
  if(!tools)return;
+ const blocks=[tools,landing.querySelector('.pf-landing-grid'),landing.querySelector('.arcade-essentials')].filter(Boolean);
  // Paw positions on the three left terraces in the 1672 × 941 continuation artwork.
  const platforms=[[151,883,149],[65,805,88],[34,758,49]];
  function place(){
   if(landing.hidden)return;
   const width=document.documentElement.clientWidth,height=document.documentElement.clientHeight;
   const scale=Math.max(width/1672,height/941);
-  const crop=(width-1672*scale)/2;
-  const edge=tools.getBoundingClientRect().left;
+  const edge=Math.min(...blocks.map(block=>block.getBoundingClientRect().left));
+  const size=Math.round(Math.min(90,Math.max(64,height/11)));
+  const half=size/2;
+  const [terraceX,terraceY,terraceSpan]=platforms[0];
+  const centered=(width-1672*scale)/2;
+  const missingSpace=size+4-(centered+(terraceX+terraceSpan/2)*scale);
+  const shift=Math.min(24,Math.max(0,missingSpace))*Math.min(1,Math.max(0,(edge-size)/12));
+  const crop=Math.min(0,centered+shift);
+  const cropY=Math.max(height-941*scale,Math.min(0,height-8-terraceY*scale));
+  document.body.style.setProperty('--home-scene-x',crop+'px');
+  document.body.style.setProperty('--home-scene-y',cropY+'px');
   for(const [x,y,span] of platforms){
-   const pawX=crop+x*scale,pawY=y*scale;
-   const available=2*Math.min(pawX-4,edge-8-pawX);
-   const size=Math.floor(Math.min(90,span*scale,available));
-   if(available<44||size<36||pawY>height-4||pawY-Math.max(44,size/1.12)<0)continue;
+   const center=crop+x*scale,pawY=cropY+y*scale;
+   const min=Math.max(4,center-span*scale/2)+half;
+   const max=Math.min(edge-8,center+span*scale/2)-half;
+   if(min>max||pawY>height-4||pawY-size/1.12<0)continue;
+   const pawX=Math.min(max,Math.max(min,center));
    button.style.setProperty('--home-dog-x',pawX+'px');
    button.style.setProperty('--home-dog-y',pawY+'px');
    button.style.setProperty('--home-dog-size',size+'px');
@@ -101,7 +112,8 @@ function anchorHomeDog(button){
   delete button.dataset.homePlatform;
  }
  window.addEventListener('resize',place,{passive:true});
- new ResizeObserver(place).observe(tools);
+ const observer=new ResizeObserver(place);
+ for(const block of blocks)observer.observe(block);
  place();
 }
 const footer=document.getElementById('menuFooter');

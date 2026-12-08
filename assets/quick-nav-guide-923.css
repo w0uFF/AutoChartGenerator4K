@@ -18,7 +18,7 @@
  body>header:not([hidden]):has(#navMore:not([hidden])) {
   flex-wrap:wrap;height:auto;justify-content:center;padding:4px 8px;gap:2px 10px;
  }
- body>header #quickPreviewHost {order:1;}
+ body>header :is(#quickPreviewHost,#headerLobbyPlayer) {order:1;}
  body>header #nav:has(#navMore:not([hidden])) {
   display:flex;order:2;flex:0 0 100%;width:100%;height:auto;justify-content:center;flex-wrap:wrap;gap:1px 5px;
  }
@@ -43,15 +43,9 @@
 }
 
 
-body>header #nav #navMore{display:flex;justify-content:center;align-items:center;gap:3px}
-#navMore .nav-more-wordmark{white-space:nowrap;line-height:1;font-style:italic;font-weight:900;text-transform:uppercase;color:#f8d7a4}
-.more-lockup{display:inline-flex;align-items:center;gap:0;filter:saturate(.57) brightness(1.06)}
-body>header #nav #navMore .more-lockup img{opacity:1;transform:none}
-body>header #nav #navMore .more-lockup{opacity:.86}
-body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-lockup{opacity:1}
-.nav-more-chevron{width:clamp(9px,.96vw,13px);height:auto;flex:none;margin-inline-start:-.8px;fill:#fbd48d}
-.more-arrow-open,[aria-expanded=true] .more-arrow-closed{display:none}
-[aria-expanded=true] .more-arrow-open{display:inline}
+:is(#navMore,.shop-more-trigger) .nav-more-wordmark{white-space:nowrap;line-height:1;font-style:italic;font-weight:900;text-transform:uppercase;color:#f8d7a4}
+:is(#navMore,.shop-more-trigger) img{filter:saturate(.57) brightness(1.06)}
+body>header #nav #navMore[aria-expanded=true] img{opacity:1}
 #navMore[aria-expanded=true]{background:#d0935a23;color:#fff4e0}
 .quick-more-panel:not([hidden]){
  display:grid;gap:2px;position:fixed;z-index:1450;width:min(12rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);
@@ -59,20 +53,19 @@ body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-l
  border-radius:8px;box-shadow:0 10px 24px #130a08a6;color:#f9eee2;
 }
 .quick-more-panel button{
- display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.45rem;text-align:left;width:100%;
+ display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:.42rem;text-align:left;width:100%;
  min-height:36px;padding:0 .55rem;margin:0;background:transparent;border:1px solid transparent;
  border-radius:5px;color:inherit;box-shadow:none;font-size:.79rem;line-height:1.2;font-weight:720;
 }
 .quick-more-panel button:hover,.quick-more-panel button:focus-visible{
  outline:none;border-color:#ffc78ba8;background:#b2764630;
 }
+.quick-more-icon{display:block;width:22px;height:22px;object-fit:contain;pointer-events:none}
 .quick-more-arrow{font-size:.98rem;color:#f0d7b6}
 @media (pointer:coarse){.quick-more-panel button{min-height:44px}}
 @media (forced-colors:active){
  .quick-more-panel button:focus-visible{outline:2px solid Highlight}
- #navMore .nav-more-wordmark{color:ButtonText;text-shadow:none}
- .nav-more-chevron{fill:ButtonText}
- .more-lockup{filter:none}
+ :is(#navMore,.shop-more-trigger) .nav-more-wordmark{color:ButtonText;text-shadow:none}
 }
 
 #campaignMedalDialog .medal-game-navigation{
@@ -139,3 +132,13 @@ body>header #nav #navMore:is(:hover,:focus-visible,[aria-expanded=true]) .more-l
  #campaignMedalDialog .medal-game-navigation .brand:has(.brand-wordmark:not([hidden])) .brand-fallback,
  #campaignMedalDialog .medal-quick-nav .nav-tile:has(img:not([hidden])) .nav-label{display:inline}
 }
+
+
+#headerLobbyPlayer {display:none;flex:none;inline-size:160px;min-inline-size:0;color:#ead8cb;text-align:center;}
+body:has(#multiplayerView[data-group-room-active]:not([hidden])) > header #headerLobbyPlayer {display:grid;justify-items:center;gap:3px;}
+#headerLobbyTrack {display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.72rem;font-weight:650;}
+.header-lobby-controls {display:flex;align-items:center;justify-content:center;gap:8px;min-height:26px;}
+.header-lobby-transport {display:grid;place-items:center;opacity:.42;pointer-events:none;}
+#headerLobbyVolume {inline-size:68px;block-size:26px;min-block-size:26px;margin:0;padding:0;accent-color:#edbd91;cursor:pointer;}
+#headerLobbyVolume:focus-visible {outline:2px solid #fecc9f;outline-offset:1px;}
+@media (max-width:575px) {#headerLobbyPlayer {inline-size:152px;}}
