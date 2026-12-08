@@ -33001,14 +33001,15 @@ function stageDogChoice(value) {
 function pickRandomStageDog() {
   return STAGE_DOGS[Math.floor(Math.random() * STAGE_DOGS.length)][0];
 }
-function campaignDogChoices(selected, {allowRandom = true, showLegend = false} = {}) {
+function campaignDogChoices(selected, {allowRandom = true, showLegend = false, instant = false} = {}) {
   const choices = allowRandom ? STAGE_DOG_CHOICES : STAGE_DOGS;
   return `<fieldset class="campaign-dog-picker"><legend class="${showLegend ? "campaign-create-legend" : "sr-only"}">${showLegend ? "Choose your companion" : "Stage Dog"}</legend>
-    ${choices.map(([id, name, breed]) => `<label class="campaign-dog-card">
-      <input type="radio" name="companion" value="${id}" required ${id === selected ? "checked" : ""}>
-      <span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true">${id === "random" ? stageDogShuffleIcon : ""}</span>
-      <span class="campaign-dog-copy"><strong>${name}</strong><small>${breed}</small></span>
-    </label>`).join("")}</fieldset>`;
+    ${choices.map(([id, name, breed]) => {
+      const art=`<span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true">${id === "random" ? stageDogShuffleIcon : ""}</span>
+      <span class="campaign-dog-copy"><strong>${name}</strong><small>${breed}</small></span>`;
+      return instant ? `<button type="button" class="campaign-dog-card" data-companion-choice="${id}" aria-pressed="${id===selected}">${art}</button>`
+        : `<label class="campaign-dog-card"><input type="radio" name="companion" value="${id}" required ${id===selected ? "checked" : ""}>${art}</label>`;
+    }).join("")}</fieldset>`;
 }
 function campaignDogId(slot) {
   return stageDogChoice(slot?.companion ?? store.settings.stageDog);
@@ -33067,20 +33068,20 @@ function openCampaignCompanion(slot, done) {
   };
   modalOpen(`<span class="eyebrow">${slot ? "CAMPAIGN PROFILE" : "FREE PLAY"}</span><h2>Change your companion</h2>
     <p id="campaignCompanionProfile"></p>
-    <form id="campaignCompanionForm">${campaignDogChoices(prev, {allowRandom: !slot})}
-      <div class="modal-actions"><button type="submit" class="primary">Save companion</button><button type="button" class="secondary" id="cancelCampaignCompanion">Cancel</button></div>
+    <form id="campaignCompanionForm">${campaignDogChoices(prev, {allowRandom: !slot, instant: Boolean(slot)})}
+      <div class="modal-actions">${slot ? "" : '<button type="submit" class="primary">Save companion</button>'}<button type="button" class="secondary" id="cancelCampaignCompanion">Cancel</button></div>
       <p id="campaignCompanionStatus" role="status"></p>
     </form>`, { cancelCampaignCompanion: () => close() });
   set("campaignCompanionProfile", slot ? playerName(slot.nickname) + " · Your Campaign progress stays the same." : "This changes your default Stage Dog. Campaign profiles with their own companion keep their choice.");
   const form = $("campaignCompanionForm");
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    const next = new FormData(form).get("companion"), before = target[choiceKey];
+  function chooseCompanion(next) {
+    const before = target[choiceKey];
     if (!(slot ? validCampaignCompanion(next) : validCampaignCompanionChoice(next))) return;
     if (slot && !(store.campaignSaves?.slots ?? []).includes(slot)) {
       set("campaignCompanionStatus", "This profile no longer exists.");
       return;
     }
+    if(slot&&next===prev){close();return;}
     target[choiceKey] = stageDogChoice(next);
     if (!save()) {
       if (before === undefined) delete target[choiceKey];
@@ -33093,8 +33094,13 @@ function openCampaignCompanion(slot, done) {
     paintFreePlayDog();
     close(true);
     toast("Companion saved.");
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    if(!slot)chooseCompanion(new FormData(form).get("companion"));
   };
-  form.querySelector('input:checked')?.focus({ preventScroll: true });
+  if(slot)for(const card of form.querySelectorAll("[data-companion-choice]"))card.onclick=()=>chooseCompanion(card.dataset.companionChoice);
+  form.querySelector(slot?'[aria-pressed="true"]':'input:checked')?.focus({preventScroll:true});
   dismissButton.setAttribute("aria-label", "Cancel companion selection");
   dismissButton.title = "Cancel companion selection";
 }

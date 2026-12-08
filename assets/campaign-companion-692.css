@@ -29,3 +29,8 @@ button.campaign-dog-chip[hidden]{display:none!important}
 .campaign-dog-art[data-companion-art="aussie"]{background-image:url("side-stage/idle/aussie.webp?v=4")}
 .campaign-dog-art[data-companion-art="malinois"]{background-image:url("side-stage/idle/malinois.webp?v=4")}
 .campaign-dog-art[data-companion-art="staffie"]{background-image:url("side-stage/idle/staffie.webp?v=4")}
+#modal button.campaign-dog-card {background:linear-gradient(145deg,#32241e,#21191b);border-color:#8e654cb5;white-space:normal;}
+#modal button.campaign-dog-card:hover {background:#402b22;border-color:#ad805f;}
+#modal button.campaign-dog-card[aria-pressed="true"] {border-color:#f6bf80;background:linear-gradient(145deg,#5b391f,#32211b);box-shadow:inset 0 0 0 1px #e4a97088;}
+#modal button.campaign-dog-card[aria-pressed="true"]::after {content:"✓";position:absolute;inset-block-start:.4rem;inset-inline-end:.48rem;color:#ffd9a8;font-size:.81rem;line-height:1;}
+#modal button.campaign-dog-card:focus-visible {outline:2px solid #ffd7a8;outline-offset:3px;}
