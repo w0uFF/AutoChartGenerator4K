@@ -28746,7 +28746,14 @@ function mountImportManager({ host, onRequestRemove }) {
     return el;
   };
   const toolbar = node("div", "import-manager-bar");
-  const toggle = button("Remove imported songs");
+  const toggle = button("", "secondary import-manager-toggle");
+  const selectWord=node("span","import-manager-toggle-label");
+  selectWord.dataset.wordmark="select-imports";
+  const selectCopy=node("span","word-copy","Select imports");
+  selectWord.append(selectCopy);
+  const doneCopy=node("span","import-manager-close-label","Done selecting");
+  toggle.title="Select imported songs to remove";
+  toggle.append(selectWord,doneCopy);
   const caption = node("span", "muted");
   const panel2 = node("section", "import-manager-panel");
   const id = (host.id || "importManager") + "-panel";
@@ -28766,15 +28773,24 @@ function mountImportManager({ host, onRequestRemove }) {
   count2.setAttribute("role", "status");
   const remove = button("Remove selected", "secondary import-manager-remove");
   footer.append(count2, remove);
-  panel2.append(controls, list2, empty, footer);
+  const helper=node("p","muted","Choose imported songs to remove. Nothing is deleted until you confirm.");
+  panel2.append(helper, controls, list2, empty, footer);
   host.classList.add("import-manager");
   host.replaceChildren(toolbar, panel2);
+  const exportButton=doc.getElementById("bulkExportMapsButton");
+  if(exportButton){
+    exportButton.after(toggle);
+    toolbar.remove();
+    panel2.insertBefore(caption,controls);
+  }
   const rows = /* @__PURE__ */ new Map(), selected2 = /* @__PURE__ */ new Set();
   let imports = [], open2 = false, enabled = false, busy2 = false;
   const updateState = () => {
-    host.hidden = !enabled;
+    host.hidden = !enabled || Boolean(exportButton && !open2);
     panel2.hidden = !enabled || !open2;
-    toggle.textContent = open2 ? "Done selecting" : "Remove imported songs";
+    toggle.hidden = !enabled;
+    selectWord.hidden=!enabled||open2;
+    doneCopy.hidden=!enabled||!open2;
     toggle.setAttribute("aria-expanded", String(open2 && enabled));
     toggle.disabled = busy2;
     caption.textContent = imports.length === 1 ? "1 imported song" : `${imports.length} imported songs`;
@@ -32043,7 +32059,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
 </section>`;
 function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSongFolder, onSongTools, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onOpponentZoomPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
-  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false } = {}) => {
+  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false, returnPosition = null } = {}) => {
     const s2 = store2.settings;
     const settingsDialog = modal2;
     const html = `<div class="settings-shell">
@@ -32054,7 +32070,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph("M6 4h12v16H6Zm5 13h2")}<span>THIS DEVICE</span></span>
    </div>
    <div class="settings-layout">
-    <div class="settings-tabs" role="tablist" aria-label="Settings categories">${sections.map(([name, , path], i) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
+    <div class="settings-tabs" role="tablist" aria-label="Settings categories">${[0,7,1,2,3,4,5,6].map(i=>[i,sections[i]]).map(([i,[name, , path]]) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
     <div class="settings-scroll" id="settingsScroll">
      ${settingsPane(0, `
       <div class="settings-group">
@@ -32765,7 +32781,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       update: (speed) => { el("optSpeed").value = String(speed); }
     });
     const tablist = modal2.querySelector(".settings-tabs");
-    const tabs = [...tablist.querySelectorAll("[data-settings-section]")], panes = [...modal2.querySelectorAll("[data-settings-pane]")];
+    const visualTabs=[...tablist.querySelectorAll("[data-settings-section]")];
+    const tabs=visualTabs.slice().sort((a,b)=>Number(a.dataset.settingsSection)-Number(b.dataset.settingsSection));
+    const panes=[...modal2.querySelectorAll("[data-settings-pane]")];
     const compact = matchMedia("(max-width: 660px)");
     const orientation = () => tablist.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
     orientation();
@@ -32958,16 +32976,16 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     el("openSoundVolumes").onclick = () => activate(1, true);
     for (const [i, tab2] of tabs.entries()) tab2.onclick = () => activate(i);
     tablist.addEventListener("keydown", (e) => {
-      const i = tabs.indexOf(e.target);
+      const i = visualTabs.indexOf(e.target);
       if (i < 0) return;
       const move = compact.matches ? { ArrowRight: 1, ArrowLeft: -1 } : { ArrowDown: 1, ArrowUp: -1 };
       let next;
       if (e.key === "Home") next = 0;
-      else if (e.key === "End") next = tabs.length - 1;
-      else if (Object.hasOwn(move, e.key)) next = (i + move[e.key] + tabs.length) % tabs.length;
+      else if (e.key === "End") next = visualTabs.length - 1;
+      else if (Object.hasOwn(move, e.key)) next = (i + move[e.key] + visualTabs.length) % visualTabs.length;
       else return;
       e.preventDefault();
-      activate(next, true);
+      activate(Number(visualTabs[next].dataset.settingsSection), true);
     });
     values2(s2);
     for (const id of zoomControls) el(id).addEventListener("input", () => {
@@ -33020,7 +33038,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (id === "optPreviewVolume") previewVolumeChanged = true;
       onAudioMusicPreview(musicDraft());
     };
-    return { back({ closeWindow = false } = {}) {
+    if(returnPosition&&!returnToHud)el("settingsScroll").scrollTop=returnPosition.top;
+    return {
+      position:()=>({section:active,customization:activeCustomization,top:el("settingsScroll").scrollTop}),
+      back({ closeWindow = false } = {}) {
       if (perspectiveDialog.open) {
         finishPerspective(false);
         return true;
@@ -34950,7 +34971,22 @@ var settings = makeSettings({
   }
 });
 let settingsTrackReturn = null;
+const settingsPositionKey="wuffbeat-settings-position-v1:"+location.pathname.replace(/index\.html$/i,"");
+let lastSettingsPosition=null;
+try{
+  const snapshot=JSON.parse(localStorage.getItem(settingsPositionKey));
+  if(Number.isInteger(snapshot?.section)&&snapshot.section>=0&&snapshot.section<sections.length&&
+      Number.isInteger(snapshot.customization)&&snapshot.customization>=0&&snapshot.customization<=4&&
+      Number.isFinite(snapshot.top)&&snapshot.top>=0)lastSettingsPosition=snapshot;
+}catch{}
+function rememberSettingsPosition(){
+  if(!settingsModal.open||typeof settingsNav?.position!=="function")return;
+  lastSettingsPosition=settingsNav.position();
+  try{localStorage.setItem(settingsPositionKey,JSON.stringify(lastSettingsPosition));}catch{}
+}
+window.addEventListener("pagehide",rememberSettingsPosition);
 function closeSettings({ retainTrackContext = false } = {}) {
+  rememberSettingsPosition();
   const trackReturn = retainTrackContext ? null : settingsTrackReturn;
   if (!retainTrackContext) settingsTrackReturn = null;
   const g = pauseSettingsGame;
@@ -35004,8 +35040,11 @@ settingsModal.addEventListener("cancel", (e) => {
   e.preventDefault();
   settingsBack();
 });
-function openSettings({ section = 0, customization = null, returnToHud = null, returnToTrack = null } = {}) {
+function openSettings({ section = null, customization = null, returnToHud = null, returnToTrack = null } = {}) {
   if (settingsModal.open || game?.videoFormat) return;
+  const returnPosition=section===null&&!returnToHud?lastSettingsPosition:null;
+  section=section??returnPosition?.section??0;
+  customization=customization??returnPosition?.customization??null;
   if (!returnToHud) settingsTrackReturn = returnToTrack;
   if (!returnToHud && !game && tab === "home" && !modal.open) saveLandingProfile();
   const activeGame = game;
@@ -35019,7 +35058,7 @@ function openSettings({ section = 0, customization = null, returnToHud = null, r
   const label2 = onlineMatch ? "Back to match menu" : fromPause ? "Back to pause" : "Close settings";
   settingsDismiss.setAttribute("aria-label", label2);
   settingsDismiss.title = label2;
-  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, directSection: Boolean(settingsTrackReturn), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
+  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, returnPosition, directSection: Boolean(settingsTrackReturn||returnPosition), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
   const backTop=settingsModal.querySelector("#settingsBackTop");
   if(backTop)backTop.onclick=settingsBack;
   const songLabel=settingsModal.querySelector('[data-wordmark="song"]');
@@ -39064,10 +39103,34 @@ function openFolderGenerationSetup(files){
   const cover=$("folderCoverFile");
   cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
 }
+function openGeneratedFolderTrack(id) {
+  if(game||busy)return false;
+  const track=custom.find(song=>song.id===id);
+  if(!track){toast("This song is no longer in your library.");return false;}
+  tabTo("free");
+  if(tab!=="free")return false;
+  selected=track;
+  diff=studioDifficulty(track,diff);
+  lastFreeSelection={track,difficulty:diff};
+  renderTrackList();
+  const findSongRow=()=>$("trackList").querySelector('[data-track="'+CSS.escape(id)+'"]');
+  if(!findSongRow())clearLibraryQuery(true);
+  renderSelection();
+  startupPreviewHandled=true;
+  songPreview.playTrack(track);
+  const row=findSongRow();
+  if(row){
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block:"center",behavior:"instant"});
+  }
+  return true;
+}
 async function generateSongFolder(files,{engine,prefix,artworkOverride}){
   const job=folderGeneration={stop:false};
-  const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose");
+  const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose"), open=$("folderGenerationOpen");
   dock.hidden=false;stop.hidden=false;stop.disabled=false;close.hidden=true;
+  open.hidden=true;open.title="";open.onclick=null;
+  let firstGenerated=null;
   const details=$("folderGenerationIssues");details.hidden=true;details.open=false;
   const errors=$("folderGenerationErrors");errors.replaceChildren();
   stop.onclick=()=>{job.stop=true;stop.disabled=true;set("folderGenerationStep","Finishing the current song…");};
@@ -39087,7 +39150,10 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride}){
           step:value=>{if(!job.stop)set("folderGenerationStep",(stepLabel[value]||"Preparing song")+"…");}
         });
         if(result?.duplicate)duplicates++;
-        else if(result?.track){added++;sessionOnly+=Number(result.unsaved);refreshFolderLibrary();}
+        else if(result?.track){
+          firstGenerated??=result.track;
+          added++;sessionOnly+=Number(result.unsaved);refreshFolderLibrary();
+        }
         else throw Error("No playable chart was found.");
       }catch(error){
         failed++;
@@ -39103,6 +39169,12 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride}){
     stop.hidden=true;close.hidden=false;details.hidden=!failed;
     status.title="";
     status.textContent=job.stop&&processed<files.length?"Generation stopped":"Generation complete";
+    if(firstGenerated){
+      const {id,title}=firstGenerated;
+      open.title="Open "+title+" in Free Play";
+      open.hidden=false;
+      open.onclick=()=>{if(openGeneratedFolderTrack(id))dock.hidden=true;};
+    }
     set("folderGenerationStep",[`${added} added`,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<files.length?`${files.length-processed} not processed`:""].filter(Boolean).join(" · "));
   }
 }

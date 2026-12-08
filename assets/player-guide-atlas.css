@@ -39,7 +39,6 @@ html:has(#playerGuideView:not([hidden])) {scroll-padding-block-start:var(--quick
 .guide-atlas-layout {
  display:grid;grid-template-columns:minmax(155px,188px) minmax(0,1fr);
  gap:clamp(12px,2vw,24px);align-items:start;
- min-block-size:max(220px,calc(100dvh - var(--guide-rail-top)));
 }
 .guide-atlas-nav {
  display:grid;gap:3px;padding:.42rem;background:var(--atlas-bg);border:1px solid var(--atlas-line);border-radius:13px;

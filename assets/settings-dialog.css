@@ -286,3 +286,9 @@ body:has(#exportJobStatus:not([hidden])) #folderGenerationDock{bottom:max(7rem,c
 #folderGenerationBar{width:100%;height:.3rem;accent-color:#ffc37e}
 #folderGenerationStop,#folderGenerationClose{grid-column:2;grid-row:1/3;min-height:1.75rem;padding:.15rem .4rem;font-size:.73rem}
 #folderGenerationIssues ul{max-height:24vh;overflow:auto;padding-inline-start:1.15rem;overflow-wrap:anywhere}
+
+#folderGenerationOpen:not([hidden]) {
+ grid-column:1/-1;justify-self:start;min-height:36px;margin-block:.28rem .12rem;
+ padding:.28rem .55rem;font-size:.77rem;
+}
+body:has(#game:not([hidden])) #folderGenerationOpen {display:none;}

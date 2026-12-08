@@ -16,3 +16,9 @@
 .import-manager-panel p{margin:0}
 .import-manager-footer{justify-content:space-between}
 .import-manager .import-manager-remove:not(:disabled){background:#2b1d26;border-color:#80536a;color:#ffc2cb}
+
+#libraryView .import-manager-toggle[hidden],#libraryView .import-manager-toggle > [hidden]{display:none}
+#libraryView .import-manager-toggle [data-wordmark="select-imports"] {
+ --word-image:url("wuffbeat/nav-wordmarks/select-imports-955.webp");--word-ratio:8.52;
+}
+#libraryView .import-manager-close-label {font-weight:850;font-style:italic;text-transform:uppercase;font-size:.81rem;}

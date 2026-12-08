@@ -1,0 +1,19 @@
+html:has(.image-preview[open]) {overflow:hidden;scrollbar-gutter:stable;}
+.image-preview[open] {
+ position:fixed;inset:0;display:grid;place-items:center;
+ box-sizing:border-box;inline-size:100%;block-size:100%;max-inline-size:none;max-block-size:none;
+ margin:0;padding:clamp(16px,5vw,56px);border:0;border-radius:0;background:transparent;
+}
+.image-preview::backdrop {background:#100c0ad9;}
+.image-preview > img {
+ display:block;max-inline-size:100%;max-block-size:calc(100dvh - 112px);object-fit:contain;
+ border-radius:8px;box-shadow:0 12px 48px #0009;
+}
+.image-preview > button {
+ position:absolute;inset-block-start:12px;inset-inline-end:12px;
+ display:grid;place-items:center;inline-size:44px;min-block-size:44px;padding:0;
+ background:#251b16;color:#fff4e8;border:1px solid #977454;border-radius:9px;font-size:1.55rem;line-height:1;
+}
+@media (max-height:420px) {
+ .image-preview > img {max-inline-size:calc(100vw - 120px);max-block-size:calc(100dvh - 32px);}
+}
