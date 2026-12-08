@@ -35359,7 +35359,7 @@ async function startRogueTrack(track,level){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=897");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=899");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
@@ -41512,7 +41512,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=898");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=899");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=865");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=898");

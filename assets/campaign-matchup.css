@@ -327,9 +327,6 @@ html:has(dialog.campaign-theater[open]),body:has(dialog.campaign-theater[open]) 
   .duel-matchup[data-boss] .duel-matchup-action {justify-items:end}
 }
 
-@media (min-aspect-ratio:4/3) {
-  .duel-matchup:not([data-boss]) .duel-matchup-art {object-position:center top}
-}
 @media (min-width:741px) {
   .duel-matchup:not([data-boss]) .duel-matchup-panel {
     width:100%;grid-template-columns:minmax(0,min(47rem,66%)) minmax(0,1fr);
@@ -348,3 +345,104 @@ html:has(dialog.campaign-theater[open]),body:has(dialog.campaign-theater[open]) 
 }
 @keyframes duel-ink-sound {from {opacity:0;transform:rotate(-9deg) scale(.72);} to {opacity:1;transform:rotate(-9deg) scale(1);}}
 @media (prefers-reduced-motion:reduce) {.duel-ink-impact {animation:none;}}
+/* Each pack occupies its own side instead of using a single companion wallpaper. */
+.duel-matchup-lineup {
+  position:absolute;inset:0;z-index:-2;isolation:isolate;overflow:hidden;
+  background:linear-gradient(to bottom,#160f08 1%,transparent 23% 68%,#180e0b 96%),
+    url("./campaign-matchup/arena.webp") center center/cover no-repeat #291a12;
+}
+.duel-lineup-side {position:absolute;inset:0 auto 0 0;width:56%;overflow:hidden}
+.duel-lineup-side[data-side=rival] {inset:0 0 0 auto}
+.duel-matchup-lineup[data-layout=duel] .duel-lineup-side[data-side=companion] {
+  clip-path:polygon(0 0,100% 0,78.5714% 100%,0 100%);
+}
+.duel-matchup-lineup[data-layout=duel] .duel-lineup-side[data-side=rival] {
+  clip-path:polygon(21.4286% 0,100% 0,100% 100%,0 100%);
+}
+.duel-matchup-lineup[data-layout=duel]::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(180deg,#c7793b00,#efe4bbaf 34%,#ffb56a78 53%,transparent 87%);
+  clip-path:polygon(55.91% 0,56.09% 0,44.09% 100%,43.91% 100%);
+}
+.duel-lineup-dog {position:relative;min-width:0;min-height:0}
+.duel-matchup-lineup[data-layout=duel] .duel-lineup-dog {width:100%;height:100%}
+.duel-lineup-pose {
+  position:absolute;display:block;bottom:0;left:50%;width:100%;transform:translateX(-50%);
+  aspect-ratio:336/424;
+  background:0 0/400% calc(100% * var(--pose-rows,3)) no-repeat;
+  filter:drop-shadow(0 6px 6px #180e0cc9);
+}
+.duel-lineup-dog[data-illustrated] .duel-lineup-pose {display:none}
+.duel-lineup-portrait {
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;
+}
+.duel-lineup-side[data-side=rival] .duel-lineup-portrait {transform:scaleX(-1)}
+.duel-matchup-lineup[data-layout=duel] .duel-lineup-dog:not([data-illustrated]) {
+  background:radial-gradient(ellipse at 42% 42%,#c97e4877,transparent 58%),
+    linear-gradient(0deg,#150c09b0,#2b170f11);
+}
+.duel-matchup-lineup[data-layout=duel] .duel-lineup-dog:not([data-illustrated]) .duel-lineup-pose {
+  width:min(90%,57dvh,660px);bottom:17%;
+}
+.duel-lineup-side[data-side=rival] .duel-lineup-pose {transform:translateX(-50%) scaleX(-1)}
+.duel-lineup-versus {
+  display:grid;place-items:center;position:absolute;z-index:3;top:48%;left:50%;
+  width:clamp(2rem,4.7vw,4.8rem);aspect-ratio:1;
+  transform:translate(-50%,-50%) rotate(45deg);
+  border:1px solid #e8ad73;
+  background:linear-gradient(135deg,#3d261a,#1e120c);box-shadow:0 0 11px #241008aa, inset 0 0 0 2px #1c100da8;
+  color:#ffe5bd;text-shadow:0 2px 3px #160e0a;
+}
+.duel-lineup-versus b {transform:rotate(-45deg);font-size:clamp(.65rem,1.35vw,1.2rem);font-weight:950;letter-spacing:.1em}
+.duel-matchup-lineup[data-layout=pack] {
+  background-position:center,center 62%;background-size:cover;
+}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-side {
+  inset:16% auto auto 2.8%;width:44%;height:57%;overflow:visible;
+  display:grid;grid-template-columns:repeat(var(--lineup-count),minmax(0,1fr));align-content:end;align-items:end;column-gap:clamp(.06rem,.26vw,.4rem);
+}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-side=rival] {inset:16% 2.8% auto auto}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-dog {aspect-ratio:336/424}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-dog:nth-child(odd) {transform:translateY(-5%)}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-count="1"] {justify-items:center}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-count="1"] .duel-lineup-dog {width:min(100%,36dvh)}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-count="2"] .duel-lineup-dog {width:min(100%,38dvh);justify-self:center}
+.duel-matchup-lineup[data-layout=pack] .duel-lineup-versus {top:59%}
+@media (orientation:portrait) {
+  .duel-matchup-lineup {height:69dvh;mask-image:linear-gradient(#000 84%,transparent 100%)}
+  .duel-matchup-lineup[data-layout=duel] .duel-lineup-side {width:52%}
+  .duel-matchup-lineup[data-layout=duel] .duel-lineup-side[data-side=companion] {clip-path:polygon(0 0,100% 0,92.3077% 100%,0 100%)}
+  .duel-matchup-lineup[data-layout=duel] .duel-lineup-side[data-side=rival] {clip-path:polygon(7.6923% 0,100% 0,100% 100%,0 100%)}
+  .duel-matchup-lineup[data-layout=duel]::after {clip-path:polygon(51.83% 0,52.17% 0,48.17% 100%,47.83% 100%)}
+  .duel-lineup-portrait {object-position:center top}
+  .duel-matchup-lineup[data-layout=duel] .duel-lineup-dog:not([data-illustrated]) .duel-lineup-pose {width:118%;bottom:18%}
+  .duel-matchup-lineup[data-layout=pack] {background-position:center,center 52%}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side {
+    inset:9% auto auto 2.8%;height:77%;justify-content:center;
+  }
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-side=rival] {inset:9% 2.8% auto auto}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side:is([data-count="3"],[data-count="4"]) {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:.1rem}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-dog:nth-child(odd) {transform:none}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-count="1"] .duel-lineup-dog {width:100%}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-count="3"] .duel-lineup-dog:last-child {
+    grid-column:1/-1;width:50%;justify-self:center;
+  }
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-versus {top:60%}
+}
+.duel-matchup:not([data-boss])::after {
+  background:radial-gradient(ellipse at 7% 97%,#160d0ba9,transparent 44%),
+    linear-gradient(0deg,#100b09f3 0%,#110c09b1 18%,#100c0930 39%,transparent 62%);
+}
+@media (orientation:landscape) {
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-side[data-side] {inset-block-start:9%;height:54%}
+  .duel-matchup-lineup[data-layout=pack] .duel-lineup-versus {top:51%}
+}
+@media (orientation:portrait) {
+  .duel-matchup-lineup[data-layout=pack] {height:61dvh}
+  .duel-matchup:not([data-boss])::after {
+    background:linear-gradient(0deg,#130d0afa 0%,#130d0acb 25%,#170e0930 52%,transparent 76%);
+  }
+}
+@media (orientation:portrait) and (max-width:380px) {
+  .duel-matchup-lineup[data-layout=pack] {height:52dvh}
+}

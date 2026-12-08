@@ -380,6 +380,55 @@ function teamLabel(title, rows) {
   return group;
 }
 
+function matchupPose(row) {
+  const visual = element("span","duel-lineup-pose");
+  if (row.id) {
+    visual.style.backgroundImage = `url("${asset(`side-stage/stance/${row.id}.webp?v=1`)}")`;
+    visual.style.setProperty("--pose-rows", STANCE_SINGLE_ROW.has(row.id) ? 1 : 3);
+  }
+  return visual;
+}
+
+function matchupLineup(team, rivals) {
+  const lineup = element("div","duel-matchup-lineup");
+  lineup.setAttribute("aria-hidden","true");
+  const duel = team.length === 1 && rivals.length === 1;
+  lineup.dataset.layout = duel ? "duel" : "pack";
+  for (const [side, rows] of [["companion",team],["rival",rivals]]) {
+    const group = element("div","duel-lineup-side");
+    group.dataset.side = side;
+    group.dataset.count = rows.length;
+    group.style.setProperty("--lineup-count", Math.max(1,rows.length));
+    for (const row of rows) {
+      const dog = element("div","duel-lineup-dog");
+      dog.dataset.dog = row.id ?? "";
+      const pose = matchupPose(row);
+      // Gamine's current stage sprite has the right Australian Shepherd design.
+      if (duel && row.id && row.id !== "husky") {
+        const portrait = element("img","duel-lineup-portrait");
+        portrait.alt = "";
+        portrait.draggable = false;
+        portrait.src = matchupArt(row.id);
+        dog.dataset.illustrated = "";
+        portrait.addEventListener("error",()=>{
+          portrait.remove();
+          delete dog.dataset.illustrated;
+        },{once:true});
+        dog.append(portrait);
+      }
+      dog.append(pose);
+      group.append(dog);
+    }
+    lineup.append(group);
+  }
+  if (team.length && rivals.length) {
+    const center = element("span","duel-lineup-versus");
+    center.append(element("b",null,"VS"));
+    lineup.append(center);
+  }
+  return lineup;
+}
+
 function keyCanReady(event) {
   if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
       /^(?:Escape|Tab|Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock|ContextMenu|Dead|Unidentified|F[0-9]+)$/.test(event.key))
@@ -394,14 +443,17 @@ export function showCampaignMatchup(options = {}) {
   const rivals = cast(options.rivals,options.rival,"Rival");
   const dialog = element("dialog","campaign-theater duel-matchup");
   dialog.setAttribute("aria-label", "Next track");
-  if (options.boss) dialog.dataset.boss = "";
-  const hero = element("img","duel-matchup-art");
-  hero.alt = "";
-  const primary = options.boss ? "boss" : cast(undefined,options.companion,"Companion")[0]?.id || team[0]?.id;
-  if (primary) {
-    hero.src = matchupArt(primary);
-    hero.addEventListener("error",()=>{hero.hidden = true;},{once:true});
-  } else hero.hidden = true;
+  let visual;
+  if (options.boss) {
+    dialog.dataset.boss = "";
+    visual = element("img","duel-matchup-art");
+    visual.alt = "";
+    visual.draggable = false;
+    visual.src = matchupArt("boss");
+    visual.addEventListener("error",()=>{visual.hidden = true;},{once:true});
+  } else {
+    visual = matchupLineup(team,rivals);
+  }
   const panel = element("div","duel-matchup-panel");
   panel.tabIndex = -1;
   const eyebrow = element("p","duel-matchup-eyebrow",options.boss ? "CAMPAIGN / WORLD BOSS" : "CAMPAIGN / NEXT TRACK");
@@ -410,6 +462,7 @@ export function showCampaignMatchup(options = {}) {
   if (cover) {
     const sleeve = element("img","duel-matchup-cover");
     sleeve.alt = "";
+    sleeve.draggable = false;
     sleeve.src = cover;
     sleeve.addEventListener("error",()=>sleeve.remove(),{once:true});
     track.append(sleeve);
@@ -443,7 +496,7 @@ export function showCampaignMatchup(options = {}) {
     back.addEventListener("click",()=>options.onCancel?.());
     dialog.append(back);
   }
-  dialog.append(hero,panel);
+  dialog.append(visual,panel);
 
   let active = true;
   let confirmed = false;
@@ -485,7 +538,21 @@ export function showCampaignMatchup(options = {}) {
     if (dialog.open) dialog.close();
     dialog.remove();
   }
+  let pointerOrigin = null;
   ready.addEventListener("click",confirm);
+  dialog.addEventListener("pointerdown",event=>{
+    pointerOrigin = event.pointerType === "mouse" && event.button === 0 ? [event.clientX,event.clientY] : null;
+  });
+  dialog.addEventListener("click",event=>{
+    const origin = pointerOrigin;
+    pointerOrigin = null;
+    if (!origin || event.button !== 0 || !event.detail || !(event.target instanceof Element) ||
+        event.target.closest("button, a, input, [role=button]") ||
+        Math.hypot(event.clientX-origin[0],event.clientY-origin[1]) > 7) return;
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed && dialog.contains(selection.anchorNode)) return;
+    confirm();
+  });
   dialog.addEventListener("cancel",event=>event.preventDefault());
   dialog.addEventListener("close",close);
   if (!showModal(dialog)) { close(); return {close,updateWaiting}; }
