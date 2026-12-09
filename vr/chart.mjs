@@ -1,0 +1,42 @@
+const columns = [-.54,-.18,.18,.54];
+export const hitDepth = -.9;
+export const timingWindow = .23;
+export function sliceChart(chart,{difficulty='normal'}={}){
+  if(!Array.isArray(chart?.notes))throw new Error('No WuffBeat chart is available.');
+  const gap = {easy:.55,normal:.34,hard:.19,expert:.16}[difficulty]??.34;
+  const oppositeGap = {easy:.23,normal:.095}[difficulty]??0;
+  const last = [-Infinity,-Infinity], repeat=[0,0], notes=[];
+  const source=chart.notes.filter(n=>Number.isFinite(n?.t)&&n.t>=0&&n.t<chart.duration&&
+    Number.isInteger(n.lane)&&n.lane>=0&&n.lane<4).sort((a,b)=>a.t-b.t||a.lane-b.lane);
+  for(const n of source){
+    const hand=n.lane<2?0:1;
+    if(n.t-last[hand]<gap||n.t-last[1-hand]<oppositeGap)continue;
+    last[hand]=n.t;
+    const up=repeat[hand]++%2===1;
+    notes.push({t:n.t,hand,x:columns[n.lane],y:up?-.49:-.21,dy:up?1:-1});
+  }
+  return notes;
+}
+export function noteDepth(t,now){return hitDepth+(now-t)*2.65;}
+export function intersectsBox(a,b,center,radius=.13){
+  let near=0,far=1;
+  for(let i=0;i<3;i++){
+    const d=b[i]-a[i], delta=a[i]-center[i];
+    if(Math.abs(d)<1e-8){if(Math.abs(delta)>radius)return false;continue;}
+    const v=(-radius-delta)/d,w=(radius-delta)/d;
+    near=Math.max(near,Math.min(v,w));far=Math.min(far,Math.max(v,w));
+    if(near>far)return false;
+  }
+  return true;
+}
+export function validCut(note,hand,now,previous,position,dt){
+  if(note.hand!==hand||Math.abs(now-note.t)>timingWindow||dt<=0||dt>.10||!previous||!position)return false;
+  const center=[note.x,note.y,noteDepth(note.t,now)];
+  for(let i=1;i<=5;i++){
+    const f=i/5, a=previous[0].map((n,j)=>n+(previous[1][j]-n)*f),
+      b=position[0].map((n,j)=>n+(position[1][j]-n)*f);
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],dist=Math.hypot(dx,dy,dz);
+    if(dist/dt>=.7&&dist<=.45&&dy*note.dy>=.55*dist&&intersectsBox(a,b,center))return true;
+  }
+  return false;
+}
