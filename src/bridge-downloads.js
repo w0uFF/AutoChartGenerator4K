@@ -1,4 +1,4 @@
-const windows='downloads/WuffBeat-Local-Bridge-975.exe';
+const windows='downloads/WuffBeat-Local-Bridge-976.exe';
 const linux='downloads/WuffBeat-Local-Bridge-x86_64.flatpak';
 const arm64='downloads/WuffBeat-Local-Bridge-aarch64.flatpak';
 const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
@@ -10,8 +10,8 @@ export function steamFrameBridgeHelpMarkup(){
  return `<p>${steamFrameBridgeInstall}</p><details class="bridge-frame-fallback"><summary>If Discover does not open</summary><p>${steamFrameFallback}</p><code>flatpak install --user ~/Downloads/WuffBeat-Local-Bridge-aarch64.flatpak</code><p>No administrator access is needed. Verify the checksum before installing. The installer can download a runtime; installation has not been tested on Steam Frame hardware.</p></details>`;
 }
 export const bridgeDownloads=Object.freeze({
- windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-975-source.zip',
-  instructions:'Open the EXE. When setup finishes, close the Ready window to keep WuffBridge near the Windows clock.'}),
+ windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-976-source.zip',
+  instructions:'Open the EXE. Use Minimize to tray to leave WuffBridge running near the Windows clock.'}),
  linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64 / amd64 · Steam Deck',file:linux,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
   instructions:linuxBridgeInstall}),
  'linux-arm64':Object.freeze({name:'Linux ARM64',platform:'Linux · ARM64 / aarch64 · Steam Frame',file:arm64,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-6081-linux-arm64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-6081-linux-source.zip',
