@@ -39072,6 +39072,7 @@ function showOsuFolderMaps(result) {
 }
 const songFolderNoticeKey="wuffbeat-bulk-generation-notice:"+location.pathname.replace(/index\.html$/i,"");
 let folderGeneration=null, folderLibraryRefresh=0;
+let songLibraryReady;
 function refreshFolderLibrary(){
   if(folderLibraryRefresh)return;
   folderLibraryRefresh=setTimeout(function refresh(){
@@ -39094,6 +39095,7 @@ function openFolderGenerationSetup(files){
       <button id="folderChooseCover" type="button" class="secondary">Choose shared cover</button>
       <span id="folderCoverName">Optional · same cover for every song</span></div>
     ${hideWarning?"":'<div class="folder-generation-note"><p><strong>Large folders can take a while.</strong> You can keep playing, but generation may affect performance. Keep this tab open until it finishes.</p><label><input id="folderGenerationUnderstood" type="checkbox"> I understand. Don’t show this again.</label></div>'}
+    <p id="folderSetupStatus" hidden role="status"></p>
     <p id="folderSetupError" hidden role="alert"></p>
     <div class="modal-actions"><button type="button" id="queueFolderGeneration" class="primary">Generate</button><button type="button" id="cancelFolderSetup" class="secondary">Back</button></div>
   </section>`,{
@@ -39108,6 +39110,10 @@ function openFolderGenerationSetup(files){
       let artworkOverride;
       try{if(image)artworkOverride=await normalizeTrackArtwork(image);}
       catch(e){if(error.isConnected){error.hidden=false;error.textContent=e.message;submit.disabled=false;}return;}
+      if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
+      const status=$("folderSetupStatus");
+      status.hidden=false;status.textContent="Waiting for your song library…";
+      await songLibraryReady;
       if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
       if(remember)try{localStorage.setItem(songFolderNoticeKey,"1");}catch{}
       closeModal();
@@ -42599,7 +42605,7 @@ async function addAlbumChapters(customLibraryReady) {
 }
 void loadThree();
 if (!rendererToken) void loadRunSummaryArchive();
-if (!rendererToken) (async () => {
+if (!rendererToken) songLibraryReady = (async () => {
   try {
     tracks = await loadStarterChapter();
     selected ??= tracks[0];
@@ -42610,7 +42616,13 @@ if (!rendererToken) (async () => {
     const customLibraryReady=(async()=>{
       try {
         const saved = await readLibrary();
-        for (const entry of saved) if (!custom.some((t) => t.id === entry.id)) custom.push(entry);
+        const current = new Map(custom.map(track => [track.id, track]));
+        const ordered = saved.map(entry => {
+          const existing = current.get(entry.id);
+          current.delete(entry.id);
+          return existing ?? entry;
+        });
+        custom = ordered.concat([...current.values()]);
         void scanExistingCovers(saved);
         if (!busy && !game && tab === "free") renderMenu();
         else if (tab === "scores") renderScores();
@@ -42620,6 +42632,7 @@ if (!rendererToken) (async () => {
       }
     })();
     void addAlbumChapters(customLibraryReady);
+    await customLibraryReady;
   } catch (e) {
     message("Failed to load tracks: " + e.message);
     toast("Use the local HTTP launcher instead of opening index.html directly.");
