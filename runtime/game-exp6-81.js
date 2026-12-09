@@ -1,3 +1,4 @@
+import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=938";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
@@ -2207,7 +2208,6 @@ var BOSS_MANIFEST = "assets/tracks-campaign-boss.json";
 var DOG_MANIFEST = "assets/tracks-dog-campaign.json";
 var MAMAN_COLLECTION = "maman-est-en-haut";
 var MAMAN_MANIFEST = "assets/tracks-maman-est-en-haut.json";
-var LIBRARY_COLLECTIONS = Object.freeze([{ id: MAMAN_COLLECTION, title: "Maman est en haut" }]);
 var STARTER_TRACK_IDS = Object.freeze(["mon-petit", "quel-luxe-original", "quel-luxe-final"]);
 var EMPIRE_TRACK_IDS = Object.freeze(Array.from({ length: 14 }, (_, index) => "empire-gaming-" + String(index + 1).padStart(2, "0")));
 var DOG_TRACK_IDS = Object.freeze(["dog-doggo-eye-joe", "dog-good-dog", "dog-force", "dog-sweet-home-dogabama", "the-funeral", "dog-goofy-dog", "dog-a-la-meute"]);
@@ -2226,14 +2226,14 @@ var CAMPAIGN_CHAPTERS = Object.freeze([
   Object.freeze({ id: DOG_CHAPTER, title: "Dog Campaign", cover: "assets/albums/dog-campaign.webp", label: "Dog Campaign", trackCover: true, unlockAfter: [[CLASSIC_CHAPTER]], description: "Seven playful tracks for the pack, with a few parody twists. " + SEQUENTIAL_CHAPTER_COPY }),
   Object.freeze({ id: EMPIRE_FIRST, title: "L’Empire du Gaming · Part I", cover: "assets/albums/empire-gaming.webp", trackCover: true, notice: "Explicit lyrics", unlockAfter: [[DOG_CHAPTER]], description: "From the first queue to the price of playing." }),
   Object.freeze({ id: EMPIRE_SECOND, title: "L’Empire du Gaming · Part II", cover: "assets/albums/empire-gaming.webp", trackCover: true, notice: "Explicit lyrics", unlockAfter: [[DOG_CHAPTER]], description: "The other side of the screen: ego, balance, and family." }),
+  Object.freeze({ id: MAMAN_COLLECTION, title: "Maman est en haut", cover: "assets/albums/maman-est-en-haut/maman-est-en-haut-06.webp", trackCover: true, description: "Six songs across six ages. " + SEQUENTIAL_CHAPTER_COPY }),
   Object.freeze({ id: BOSS_CHAPTER, title: "Boss Finale", trackCover: true, unlockAfter: [[EMPIRE_FIRST],[EMPIRE_SECOND]], description: "One last duel. Purrgath awaits." })
 ]);
 function chapterTracks(tracks2, chapter) {
   return tracks2.filter((track) => (track.chapter ?? CLASSIC_CHAPTER) === chapter);
 }
-function publishedChapters(tracks2, includeLibraryOnly = false) {
-  const definitions = includeLibraryOnly ? [...CAMPAIGN_CHAPTERS, ...LIBRARY_COLLECTIONS] : CAMPAIGN_CHAPTERS;
-  return definitions.map((chapter) => ({ ...chapter, tracks: chapterTracks(tracks2, chapter.id) })).filter((chapter) => chapter.tracks.length);
+function publishedChapters(tracks2) {
+  return CAMPAIGN_CHAPTERS.map((chapter) => ({ ...chapter, tracks: chapterTracks(tracks2, chapter.id) })).filter((chapter) => chapter.tracks.length);
 }
 function chapterClears(tracks2, cleared) {
   const completed = new Set(cleared);
@@ -2255,7 +2255,7 @@ function chapterLockHint(chapter, chapters) {
   return paths?.length ? "Clear " + paths.map((route) => route.join(" + ")).join(" or ") + " to unlock." : "Chapter locked.";
 }
 function campaignStageUnlocked(track, chapters, cleared) {
-  if (!track?.official || track.libraryOnly) return false;
+  if (!track?.official) return false;
   const chapter = track.chapter ?? CLASSIC_CHAPTER;
   return chapterUnlocked(chapter, chapters, cleared) && (chapter !== DOG_CHAPTER && cleared.includes(track.id) || (track.requires ?? []).every((id) => cleared.includes(id)));
 }
@@ -2337,7 +2337,7 @@ function normalizeMamanCollection(manifest) {
     if (!validTrack(track) || track.id !== id || track.title !== "Maman est en haut ("+ages[i]+" ans)" ||
         track.cover !== "assets/albums/" + MAMAN_COLLECTION + "/" + id + ".webp")
       throw Error("Invalid Maman est en haut track " + (i + 1) + ".");
-    return { ...track, chapter: MAMAN_COLLECTION, libraryOnly: true, requires: [] };
+    return { ...track, chapter: MAMAN_COLLECTION, collectionOnly: true, requires: ages.slice(0,i).map(age => MAMAN_COLLECTION + "-" + String(age).padStart(2, "0")), route: `Track ${i+1} / ${ages.length}` };
   });
 }
 var loadMamanCollection = (fetcher = fetch) => loadChapter(MAMAN_MANIFEST, normalizeMamanCollection, fetcher, true);
@@ -5549,7 +5549,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     };
     find("[data-medal-balance]").textContent=wallet.readable?wallet.balance.toLocaleString():"—";
     const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
-    const length=route==="all"?Math.max(4,tracks.filter(track=>track.official&&!track.libraryOnly).length):route?Number(route)+1:6;
+    const length=route==="all"?Math.max(4,tracks.filter(track=>track.official&&!track.collectionOnly).length):route?Number(route)+1:6;
     const gearIntro=doc.createElement("p");
     gearIntro.textContent="Gear is optional. Buy it with earned Medal Points, then equip up to one item before a run.";
     const gearLevel=doc.createElement("small");gearLevel.className="medal-store-gear-level";gearLevel.textContent=title(level)+" gear · usable at this difficulty or below.";
@@ -33129,7 +33129,7 @@ function filterPersonalPlaylist(rows, playlist) {
 }
 
 // src/personal-playlists.js
-function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tracks2, onChange, beforeSelect = () => {
+function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tracks2, coverFor, makePreview, onChange, beforeSelect = () => {
 }, refresh = () => {
 }, storage }) {
   const doc = root.ownerDocument, win = doc.defaultView;
@@ -33173,16 +33173,17 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
     let initial = playlists.find((item) => item.id === initialId);
     let picked = new Set(initial?.trackIds ?? []);
     let deleting = false;
+    let staged = null, pickerSongs = [], resultLimit = 60;
     show(`<section class="library-modal personal-playlist-modal">
-   <span class="eyebrow">FREE PLAY \xB7 LOCAL LIBRARY</span><h2>Personal playlists</h2>
+   <div class="playlist-editor-view" id="playlistEditorView"><span class="eyebrow">FREE PLAY \xB7 LOCAL LIBRARY</span><h2 id="playlistEditorTitle">Personal playlists</h2>
    <p>Group built-in songs with your own imports. Playlists stay in this browser.</p>
    <div class="playlist-modal-top"><label for="playlistEditing">Playlist<select id="playlistEditing" data-native-select></select></label>
     <button id="playlistNew" type="button" class="secondary">New playlist</button></div>
    <form id="playlistForm">
     <label for="playlistName">Playlist name</label><input id="playlistName" type="text" maxlength="${PLAYLIST_NAME_LIMIT}" placeholder="e.g. Warm-up" required autocomplete="off">
     <fieldset class="playlist-track-editor"><legend>Songs in this playlist</legend>
-     <label class="playlist-song-search" for="playlistSongSearch"><span>Find a song</span><input id="playlistSongSearch" type="search" autocomplete="off" placeholder="Search your song library"></label>
-     <div id="playlistSongChoices"></div><p id="playlistSongEmpty" class="muted" hidden></p>
+     <div class="playlist-track-editor-bar"><p id="playlistPickedSummary"></p><button id="playlistAddSongs" class="secondary" type="button">＋ Add songs</button></div>
+     <ul id="playlistPickedNames" hidden></ul>
     </fieldset>
     <p id="playlistStatus" role="status" aria-live="polite"></p>
     <div class="playlist-modal-actions">
@@ -33190,8 +33191,15 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
      <button id="playlistDelete" type="button" class="secondary">Delete playlist</button>
      <button id="playlistClose" type="button" class="secondary">Cancel</button>
     </div>
-   </form>
-  </section>`, { playlistNew: () => switchTarget(""), playlistClose: close, playlistDelete: deleteCurrent });
+   </form></div>
+   <div class="playlist-song-picker" id="playlistSongPicker" hidden>
+    <div><span class="eyebrow">FREE PLAY · SONG LIBRARY</span><h2 id="playlistPickerTitle">Add songs to playlist</h2><p class="muted">Choose any built-in or imported songs. Press play to preview.</p></div>
+    <label class="playlist-song-search" for="playlistSongSearch"><span>Find a song</span><input id="playlistSongSearch" type="search" autocomplete="off" placeholder="Search your song library"></label>
+    <div class="playlist-picker-scroll" id="playlistPickerScroll"><div id="playlistSongChoices"></div><p id="playlistSongEmpty" class="muted" hidden></p><button id="playlistShowMore" type="button" class="secondary" hidden>Show more songs</button></div>
+    <p id="playlistPreviewStatus" role="status" hidden></p>
+    <div class="playlist-modal-actions playlist-picker-actions"><p id="playlistPickerCount" role="status"></p><button id="playlistPickerBack" class="secondary" type="button">Back</button><button id="playlistPickerConfirm" class="primary" type="button">Confirm songs</button></div>
+   </div>
+  </section>`, { playlistNew: () => switchTarget(""), playlistClose: close, playlistDelete: deleteCurrent, playlistAddSongs: showPicker, playlistPickerBack: () => hidePicker(false), playlistPickerConfirm: () => hidePicker(true), playlistShowMore: () => {resultLimit += 60; renderChoices();} });
     const get = (id) => modal2.querySelector("#" + id);
     const target = get("playlistEditing"), name = get("playlistName"), query4 = get("playlistSongSearch");
     const choices = get("playlistSongChoices"), empty = get("playlistSongEmpty"), status = get("playlistStatus");
@@ -33200,34 +33208,143 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
     const say = (value) => {
       status.textContent = value;
     };
-    let rows = [];
-    function renderChoices() {
-      const local = songs();
-      choices.replaceChildren();
-      rows = local.map((track) => {
-        const row = doc.createElement("label"), check = doc.createElement("input"), label2 = doc.createElement("span");
-        check.type = "checkbox";
-        check.checked = picked.has(track.id);
-        label2.textContent = track.title;
-        check.onchange = () => {
-          if (check.checked) picked.add(track.id);
-          else picked.delete(track.id);
-        };
-        row.append(check, label2);
-        choices.append(row);
-        return { row, title: track.title.toLowerCase() };
-      });
-      filterChoices();
-    }
-    function filterChoices() {
-      const term = query4.value.trim().toLowerCase();
-      let count2 = 0;
-      for (const { row, title: title2 } of rows) {
-        row.hidden = !title2.includes(term);
-        if (!row.hidden) count2++;
+    const editor = get("playlistEditorView"), picker = get("playlistSongPicker");
+    const add = get("playlistAddSongs"), scroller = get("playlistPickerScroll");
+    const count = get("playlistPickerCount"), previewStatus = get("playlistPreviewStatus");
+    const normalizeSearch = (text) => String(text ?? "").normalize("NFKD").replace(/\p{Mark}+/gu,"").toLowerCase();
+    let previewId = null, previewButton = null;
+    const preview = makePreview(() => resetPreviewButton());
+    function resetPreviewButton() {
+      if (previewButton) {
+        previewButton.textContent = "▶";
+        previewButton.dataset.playing = "false";
+        previewButton.setAttribute("aria-label", previewButton.dataset.playLabel);
       }
-      empty.hidden = count2 > 0;
-      empty.textContent = rows.length ? "No songs match that search." : "No songs are available yet.";
+      previewId = previewButton = null;
+    }
+    function stopPreview(restore = false) {
+      preview.stop(restore);
+      resetPreviewButton();
+    }
+    const backdropEvents = new AbortController();
+    const outsideDialog = event => {
+      if (event.target !== modal2 || !editor.isConnected || !modal2.open) return false;
+      const rect = modal2.getBoundingClientRect();
+      return event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom;
+    };
+    let backdropPressed = false;
+    modal2.addEventListener("pointerdown", event => {
+      backdropPressed = event.button === 0 && outsideDialog(event);
+    }, { signal: backdropEvents.signal });
+    modal2.addEventListener("click", event => {
+      const dismiss = backdropPressed && outsideDialog(event);
+      backdropPressed = false;
+      if (!dismiss) return;
+      if (picker.hidden) close();
+      else hidePicker(false);
+    }, { signal: backdropEvents.signal });
+    modal2.addEventListener("close", () => {backdropEvents.abort();stopPreview(true);}, { once: true });
+    function updateSummary() {
+      const byId = new Map(songs().map(track => [track.id, track]));
+      const selected2 = [...picked].map(id => byId.get(id)).filter(Boolean);
+      get("playlistPickedSummary").textContent = selected2.length ? `${selected2.length} ${selected2.length === 1 ? "song" : "songs"} selected` : "No songs yet.";
+      const list2 = get("playlistPickedNames");
+      list2.replaceChildren();
+      for (const track of selected2.slice(0,4)) {
+        const name = doc.createElement("li"); name.textContent = track.title; list2.append(name);
+      }
+      if (selected2.length > 4) {
+        const more = doc.createElement("li"); more.textContent = `+${selected2.length-4} more`; list2.append(more);
+      }
+      list2.hidden = !selected2.length;
+    }
+    function renderChoices() {
+      const terms = normalizeSearch(query4.value).trim().split(/\s+/u).filter(Boolean);
+      const matching = pickerSongs.filter(({search}) => terms.every(term => search.includes(term)));
+      const scroll = scroller.scrollTop;
+      choices.replaceChildren();
+      for (const {track} of matching.slice(0,resultLimit)) {
+        const row = doc.createElement("div"), label = doc.createElement("label"), check = doc.createElement("input"), art = doc.createElement("span"), detail = doc.createElement("span"), title2 = doc.createElement("strong"), subtitle = doc.createElement("small"), play = doc.createElement("button");
+        row.className = "playlist-picker-row";
+        check.type = "checkbox";
+        check.checked = staged.has(track.id);
+        check.onchange = () => {
+          if (check.checked) staged.add(track.id);
+          else staged.delete(track.id);
+          count.textContent = `${staged.size} selected`;
+        };
+        art.className = "playlist-picker-art";
+        art.setAttribute("aria-hidden","true");
+        art.textContent = "♪";
+        const cover = coverFor(track);
+        if (cover) {
+          const image = doc.createElement("img");
+          image.src = cover; image.alt = ""; image.loading = "lazy";
+          art.append(image);
+        }
+        title2.textContent = track.title;
+        subtitle.textContent = track.subtitle || (track.official ? "Default song" : "My song");
+        detail.append(title2,subtitle);
+        label.append(check,art,detail);
+        play.type = "button";
+        play.className = "secondary playlist-picker-play";
+        play.dataset.playLabel = "Preview " + track.title;
+        play.title = play.dataset.playLabel;
+        play.disabled = Boolean(track.previewUnavailable);
+        play.dataset.playing = String(track.id === previewId);
+        play.textContent = track.id === previewId ? "Ⅱ" : "▶";
+        play.setAttribute("aria-label",(track.id === previewId ? "Stop preview of " : "Preview ") + track.title);
+        if (track.id === previewId) previewButton = play;
+        play.onclick = async () => {
+          if (previewId === track.id) {stopPreview(true);return;}
+          stopPreview();
+          previewStatus.hidden = true;
+          previewId = track.id; previewButton = play;
+          play.textContent = "Ⅱ";
+          play.dataset.playing = "true";
+          play.setAttribute("aria-label","Stop preview of " + track.title);
+          try {await preview.play(track);}
+          catch {
+            if (previewId !== track.id || picker.hidden || !picker.isConnected) return;
+            stopPreview(true);
+            previewStatus.hidden = false;
+            previewStatus.textContent = "Preview unavailable.";
+          }
+        };
+        row.append(label,play);
+        choices.append(row);
+      }
+      empty.hidden = matching.length > 0;
+      empty.textContent = pickerSongs.length ? "No songs match that search." : "No songs are available yet.";
+      get("playlistShowMore").hidden = matching.length <= resultLimit;
+      count.textContent = `${staged.size} selected`;
+      scroller.scrollTop = scroll;
+    }
+    function showPicker() {
+      if (staged) return;
+      pickerSongs = songs().map(track => ({track,search:normalizeSearch(track.title + " " + (track.subtitle ?? ""))}));
+      const allowed=new Set(pickerSongs.map(({track})=>track.id));
+      staged = new Set([...picked].filter(id=>allowed.has(id)));
+      query4.value = "";
+      resultLimit = 60;
+      previewStatus.hidden = true;
+      picker.hidden = false;
+      editor.hidden = true;
+      modal2.setAttribute("aria-labelledby","playlistPickerTitle");
+      scroller.scrollTop = 0;
+      renderChoices();
+      query4.focus({ preventScroll: true });
+    }
+    function hidePicker(confirm) {
+      if (!staged) return;
+      if (confirm) picked = staged;
+      staged = null;
+      stopPreview(true);
+      picker.hidden=true;
+      editor.hidden=false;
+      modal2.setAttribute("aria-labelledby","playlistEditorTitle");
+      updateSummary();
+      add.focus({ preventScroll: true });
     }
     function switchTarget(id) {
       initial = playlists.find((item) => item.id === id);
@@ -33240,7 +33357,7 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
       remove.hidden = !initial;
       remove.textContent = "Delete playlist";
       newButton.disabled = !initial;
-      renderChoices();
+      updateSummary();
       name.focus({ preventScroll: true });
     }
     function deleteCurrent() {
@@ -33263,7 +33380,7 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
     }
     target.replaceChildren(new win.Option("New playlist", ""), ...playlists.map((item) => new win.Option(item.name, item.id)));
     target.onchange = () => switchTarget(target.value);
-    query4.oninput = filterChoices;
+    query4.oninput = () => {resultLimit = 60; scroller.scrollTop = 0; renderChoices();};
     get("playlistForm").onsubmit = (event) => {
       event.preventDefault();
       const allowed = new Set(songs().map((track) => track.id));
@@ -33420,6 +33537,7 @@ function compatibleNotes(id, direction) {
 }
 function dismissModal() {
   if (!modal.open) return;
+  if ($("playlistSongPicker")?.hidden === false) return $("playlistPickerBack").click();
   if(busy&&$("songFolderScan"))return $("cancelSongFolderScan")?.click();
   if(busy&&$("batchImportStatus")?.hasAttribute("data-folder-batch"))return $("stopBatchImport")?.click();
   if ($("cancelCampaignCompanion")) return $("cancelCampaignCompanion").click();
@@ -35919,7 +36037,7 @@ const campaignChartInfo=new WeakMap();
 let campaignRouteCache=null;
 function proceduralCampaignCourses(){
   if(campaignRouteCache?.source===tracks&&campaignRouteCache?.count===tracks.length)return campaignRouteCache.courses;
-  const catalog=tracks.filter(t=>t.official&&!t.libraryOnly&&ROGUE_LEVELS.every(level=>t.charts[level]?.notes?.length));
+  const catalog=tracks.filter(t=>t.official&&!t.collectionOnly&&ROGUE_LEVELS.every(level=>t.charts[level]?.notes?.length));
   const boss=catalog.find(t=>t.id===BOSS_TRACK), ordinary=catalog.filter(t=>t!==boss);
   const trackInfo=Object.fromEntries(catalog.map(t=>{
     if(!campaignChartInfo.has(t))campaignChartInfo.set(t,{chapter:t.chapter,levels:Object.fromEntries(ROGUE_LEVELS.map(level=>[level,describeCampaignChart(t.charts[level])]))});
@@ -36718,7 +36836,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
   };
   function renderProfileCards(){
     const {slots,activeId}=campaignSlots();
-    const total=tracks.filter(track=>track.official&&!track.libraryOnly).length;
+    const total=tracks.filter(track=>track.official).length;
     list.replaceChildren();
     for(const slot of slots){
       const item=document.createElement("li"),remove=document.createElement("button");
@@ -37040,7 +37158,7 @@ function artworkURL(t) {
   const blob = t.artworkOverride ?? t.sourceArtwork ?? t.embeddedArtwork;
   if (!blob) {
     dropArtwork(t);
-    return t.official && t.libraryOnly ? t.cover || "" : "";
+    return t.official ? t.cover || "" : "";
   }
   const old = artworkUrls.get(t);
   if (old?.blob === blob) return old.url;
@@ -37099,6 +37217,35 @@ var personalPlaylists = createPersonalPlaylists({
   show: modalOpen,
   close: closeModal,
   tracks: previewCatalog,
+  coverFor: track=>artworkURL(track)||track.cover||(track.official&&CAMPAIGN_CHAPTERS.find(chapter=>chapter.trackCover&&chapter.id===track.chapter)?.cover)||"",
+  makePreview(onEnd) {
+    let previous=null, clip=null, timer=0, revision=0;
+    function stop(restore=false) {
+      revision++;
+      clearTimeout(timer);
+      clip?.dispose(); clip=null;
+      if (restore&&previous) {
+        const track=previous;
+        previous=null;
+        if(!game&&tab==="free"&&songPreview.state().track===track)songPreview.playTrack(track);
+      }
+    }
+    return {
+      stop,
+      async play(track) {
+        const rev=++revision, state=songPreview.state();
+        if(state.playing||state.pending){previous=state.track;songPreview.pause();}
+        let buffer;
+        try {buffer=await decode(track);}
+        catch(error){if(rev===revision)throw error;return;}
+        if(rev!==revision)return;
+        const preferences=musicMonitorSettings();
+        clip=new AudioClock(ctx,buffer,preferences.previewMuted?0:preferences.previewVolume);
+        clip.start(0);
+        timer=setTimeout(()=>{stop(true);onEnd();},Math.min(20,buffer.duration)*1e3);
+      }
+    };
+  },
   beforeSelect: saveFreeScroll,
   onChange: ({ switched } = {}) => {
     if (tab === "free" && !game) {
@@ -37189,7 +37336,7 @@ sourceFilters.addEventListener("click", (event) => {
   renderFreeFilterChange();
 });
 function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList") {
-  const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks,true);
+  const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks);
   const current = Array.from(filterBar.querySelectorAll("[data-official-chapter]"));
   if (chapters.length === current.length && chapters.every((chapter, i) => current[i].dataset.officialChapter === chapter.id)) return;
   current.forEach((button) => button.remove());
@@ -39097,7 +39244,7 @@ function refreshFolderLibrary(){
     if(tab==="free"||tab==="studio")renderAfterMapImport();
   },300);
 }
-function openFolderGenerationSetup(files){
+function openFolderGenerationSetup(files,{returnToSettings=true}={}){
   if(folderGeneration){toast("A folder is already generating.");return;}
   let hideWarning=false;
   try{hideWarning=localStorage.getItem(songFolderNoticeKey)==="1";}catch{}
@@ -39116,7 +39263,7 @@ function openFolderGenerationSetup(files){
     <div class="modal-actions"><button type="button" id="queueFolderGeneration" class="primary">Generate</button><button type="button" id="cancelFolderSetup" class="secondary">Back</button></div>
   </section>`,{
     folderChooseCover:()=>$("folderCoverFile").click(),
-    cancelFolderSetup:()=>{closeModal();openSettings({section:7});},
+    cancelFolderSetup:()=>{closeModal();if(returnToSettings)openSettings({section:7});},
     queueFolderGeneration:async()=>{
       if(folderGeneration||game||busy)return;
       const submit=$("queueFolderGeneration"),error=$("folderSetupError"),image=$("folderCoverFile").files[0];
@@ -42138,6 +42285,25 @@ const blockedSongDropDialog = () => [...document.querySelectorAll("dialog[open]"
   dialog !== modal || inSongDropRoom() || !modalContent.querySelector("#importTitle"));
 let pendingMenuSongDrop = null;
 const clearSongDrag = () => delete document.documentElement.dataset.songFileDrag;
+let droppedSongFolderScan=null;
+async function openDroppedSongFolder(directory) {
+  if(inSongDropRoom()){toast("Folder generation is available outside multiplayer rooms.");return;}
+  if(folderGeneration||droppedSongFolderScan){toast("A folder is already being prepared or generated.");return;}
+  const anotherDialog=()=>[...document.querySelectorAll("dialog[open]")].some(dialog=>dialog!==settingsModal);
+  if(anotherDialog()){toast("Close the current window before dropping a music folder.");return;}
+  const revision=menuNavigationRevision, fromTab=tab, fromSettings=settingsModal.open;
+  const stillActive=()=>!game&&!busy&&tab===fromTab&&menuNavigationRevision===revision&&settingsModal.open===fromSettings&&!anotherDialog()&&!inSongDropRoom();
+  try{
+    droppedSongFolderScan=directory;
+    toast("Scanning your music folder…");
+    const audio=await collectDroppedSongFiles(directory,isDroppedAudio,stillActive);
+    if(!stillActive())return;
+    if(!audio.length){toast("No supported audio files in that folder.");return;}
+    openFolderGenerationSetup(audio,{returnToSettings:fromSettings});
+  }catch{
+    if(stillActive())toast("Could not read the dropped music folder. Try choosing it in Options → Song.");
+  }finally{droppedSongFolderScan=null;}
+}
 function openDroppedSongs({ files, maps, audio, paired }) {
   if (game || busy) return;
   if (inSongDropRoom()) {
@@ -42160,7 +42326,7 @@ document.addEventListener("dragover", event => {
   event.dataTransfer.dropEffect = allowed ? "copy" : "none";
   if (allowed) {
     document.documentElement.dataset.songFileDrag = room ? "multiplayer" : "local";
-    const hint = $("songFileDropHint"), copy = room ? "Drop to import and add to the playlist" : "Drop audio or a map to import";
+    const hint = $("songFileDropHint"), copy = room ? "Drop to import and add to the playlist" : "Drop audio, a music folder, or a map to import";
     if (hint.textContent !== copy) hint.textContent = copy;
   } else clearSongDrag();
 });
@@ -42182,6 +42348,12 @@ document.addEventListener("drop", event => {
   event.preventDefault();
   clearSongDrag();
   if (game || busy) { toast("Finish or exit the current activity before importing a song."); return; }
+  const folder=pickDroppedSongDirectory(event.dataTransfer.items);
+  if(folder){
+    if(folder.mixed){toast("Drop one music folder at a time, without other files.");return;}
+    void openDroppedSongFolder(folder.directory);
+    return;
+  }
   const files = Array.from(event.dataTransfer.files);
   const maps = files.filter(isDroppedMap), audio = files.filter(isDroppedAudio);
   if (!files.length || maps.length + audio.length !== files.length) {
@@ -42275,6 +42447,10 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Escape") {
     e.preventDefault();
     if (e.repeat) return;
+    if (modal.open && $("playlistSongPicker")?.hidden === false) {
+      $("playlistPickerBack").click();
+      return;
+    }
     if (settingsModal.open) {
       settingsBack();
       return;
@@ -43217,7 +43393,7 @@ async function mountFourPlayerBeta() {
     coopGearQuick:(id,kind,level,refresh)=>chooseCampaignGearQuick(coopProfile(id),kind,level,refresh),
     coopLoadoutBuy:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length),
     coopConsumeOwnedLoadout:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length,{requireStock:true}),
-    listStages:()=>tracks.filter(t=>t.official&&!t.libraryOnly&&canPickRoomTrack(t)),
+    listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
     profileSnapshot,
     chooseProfile:options=>openRoomCampaignProfile({...options,snapshot:(slot,draft)=>({
       ...profileSnapshotForSlot(slot),...(draft?{draft:crypto.randomUUID()}:{})
@@ -43242,7 +43418,7 @@ async function mountFourPlayerBeta() {
     },
     closeProfile(){if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-coop"))closeModal();},
     listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
-    songScopes:()=>publishedChapters(tracks,true).map(chapter=>["chapter:"+chapter.id,chapter.title]),
+    songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
     sortSongs(catalog,query,scope,sort){
       const rows=searchLibrary(catalog,{query,scope}), byStars=isDifficultySort(sort);
       if(byStars)for(const {track} of rows)ratings.ensure(track);
