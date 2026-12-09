@@ -38,3 +38,50 @@ export function planHands(notes,{difficulty,bpm}){
     return {...n,hand,x:Math.abs(n.x)*(hand===0?-1:1),y:up?-.49:-.21,dy:up?1:-1};
   });
 }
+
+export function placeNormalCrossovers(notes,{difficulty,bpm}){
+  if(difficulty!=='normal'||notes.length<3)return notes;
+  const beat=60/(bpm>=50&&bpm<=250?bpm:120);
+  const recovery=Math.max(.82,Math.min(1.02,1.5*beat));
+  const isolation=Math.max(.56,Math.min(.76,beat));
+  const nextSame=new Array(notes.length);
+  const next=[null,null], previous=[null,null];
+  for(let i=notes.length-1;i>=0;i--){
+    nextSame[i]=next[notes[i].hand];
+    next[notes[i].hand]=notes[i];
+  }
+  let last=-Infinity,lastHand=-1;
+  return notes.map((n,i)=>{
+    const prior=previous[n.hand], following=nextSame[i];
+    previous[n.hand]=n;
+    if(!prior||!following||n.t-notes[0].t<Math.max(4,8*beat)||
+      n.t-last<Math.max(8,16*beat)||(lastHand===n.hand&&n.t-last<Math.max(16,32*beat))||
+      Math.abs(n.x)>.20||n.t-prior.t<recovery||following.t-n.t<recovery||
+      Math.abs(prior.x)>.20||Math.abs(following.x)>.20||
+      n.t-notes[i-1].t<isolation||notes[i+1].t-n.t<isolation)return n;
+    last=n.t;lastHand=n.hand;
+    return {...n,x:n.hand===0?.09:-.09,crossover:true};
+  });
+}
+
+const crossoverTiers={hard:[.62,10],expert:[.53,7],insane:[.46,5.5]};
+export function placeAdvancedCrossovers(notes,{difficulty,bpm}){
+  const level=crossoverTiers[difficulty];
+  if(!level||notes.length<3)return notes;
+  const [reset,spacing]=level, beat=60/(bpm>=50&&bpm<=250?bpm:120);
+  const rest=Math.max(reset,beat*.88);
+  const previous=[null,null], following=[null,null], nextSame=[];
+  for(let i=notes.length-1;i>=0;i--){
+    nextSame[i]=following[notes[i].hand];
+    following[notes[i].hand]=notes[i];
+  }
+  let last=-Infinity,lastHand=-1;
+  return notes.map((n,i)=>{
+    const prior=previous[n.hand], next=nextSame[i];previous[n.hand]=n;
+    if(!prior||!next||n.t-notes[0].t<Math.max(3,6*beat)||n.t-last<spacing||
+      (lastHand===n.hand&&n.t-last<2*spacing)||Math.abs(n.x)>.20||
+      n.t-prior.t<rest||next.t-n.t<rest||n.t-notes[i-1].t<.36||notes[i+1].t-n.t<.36)return n;
+    last=n.t;lastHand=n.hand;
+    return {...n,x:n.hand===0?.17:-.17,crossover:true};
+  });
+}

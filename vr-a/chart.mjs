@@ -1,5 +1,5 @@
-import {planHands} from './movement.mjs';
-import {phraseFlow} from './flow.mjs';
+import {planHands,placeNormalCrossovers,placeAdvancedCrossovers} from './movement.mjs?v=2';
+import {phraseFlow} from './flow.mjs?v=2';
 const columns = [-.54,-.18,.18,.54];
 import {hitDepth} from './paw-fit.mjs';
 export {hitDepth};
@@ -21,7 +21,10 @@ export function sliceChart(chart,{difficulty='normal'}={}){
     const up=repeat[hand]++%2===1;
     notes.push({t:n.t,hand,x:columns[n.lane],y:up?-.49:-.21,dy:up?1:-1});
   }
-  return phraseFlow(planHands(notes,{difficulty,bpm}),{difficulty,bpm});
+  const settings={difficulty,bpm};
+  const planned=planHands(notes,settings);
+  const positioned=difficulty==='normal'?placeNormalCrossovers(planned,settings):placeAdvancedCrossovers(planned,settings);
+  return phraseFlow(positioned,settings);
 }
 export function noteDepth(t,now,plane=hitDepth,speed=1){return plane+(now-t)*2.65*speed;}
 export function intersectsBox(a,b,center,radius=.13){

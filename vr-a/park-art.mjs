@@ -124,33 +124,52 @@ export function kibbleModel(T,colors){
  shape.bezierCurveTo(.032,.145,.093,.092,.121,.043);
  shape.bezierCurveTo(.151,-.016,.134,-.079,.070,-.104);
  shape.bezierCurveTo(.016,-.126,-.094,-.119,-.128,-.030);
- const grit=artTexture(T,160,160,ctx=>{
-  const random=seeded(26);
-  ctx.fillStyle='#bba078';ctx.fillRect(0,0,160,160);
-  for(let i=0;i<2300;i++){
-   const y=random()*160,x=random()*160,r=.5+random()*2.5;
-   ctx.fillStyle=i%4===0?'rgba(246,200,130,.45)':i%4===1?'rgba(65,32,14,.62)':'rgba(126,79,43,.54)';
+ shape.closePath();
+ const biscuitSquare=new T.Shape();
+ biscuitSquare.moveTo(-.061,.119);
+ biscuitSquare.bezierCurveTo(-.015,.113,.043,.126,.073,.116);
+ biscuitSquare.bezierCurveTo(.118,.107,.128,.081,.127,.039);
+ biscuitSquare.bezierCurveTo(.127,-.009,.143,-.059,.110,-.089);
+ biscuitSquare.bezierCurveTo(.083,-.123,.042,-.106,.010,-.113);
+ biscuitSquare.bezierCurveTo(-.038,-.121,-.102,-.115,-.119,-.075);
+ biscuitSquare.bezierCurveTo(-.132,-.037,-.126,.012,-.129,.048);
+ biscuitSquare.bezierCurveTo(-.127,.100,-.105,.123,-.061,.119);
+ biscuitSquare.closePath();
+ const biscuitTextures=['#a97444','#935b36'].map((dough,hand)=>artTexture(T,160,160,ctx=>{
+  const random=seeded(26+hand*31);
+  ctx.fillStyle=dough;ctx.fillRect(0,0,160,160);
+  for(let i=0;i<1950;i++){
+   const y=random()*160,x=random()*160,r=.45+random()*1.7;
+   ctx.fillStyle=i%4===0?'rgba(246,204,144,.29)':i%4===1?'rgba(61,33,19,.44)':'rgba(119,74,45,.28)';
    ctx.beginPath();ctx.ellipse(x,y,r,r*(.5+random()*.55),random()*4,0,Math.PI*2);ctx.fill();
   }
+  ctx.fillStyle='rgba(236,185,120,.62)';pawPrint(ctx,82,112,17);
+  ctx.fillStyle='rgba(69,38,23,.66)';pawPrint(ctx,82,110,17);
+ }));
+ const geometries=[shape,biscuitSquare].map(profile=>{
+  const body=new T.ExtrudeGeometry(profile,{depth:.067,steps:1,bevelEnabled:true,bevelThickness:.023,bevelSize:.014,bevelSegments:3,curveSegments:8});
+  body.translate(0,0,-.0335);
+  const uv=body.attributes.uv,vertices=body.attributes.position;
+  for(let k=0;k<uv.count;k++)uv.setXY(k,vertices.getX(k)*2.65+.5,vertices.getY(k)*2.65+.5);
+  const rim=new T.ExtrudeGeometry(profile,{depth:.012,steps:1,bevelEnabled:true,bevelThickness:.011,bevelSize:.008,bevelSegments:2,curveSegments:8});
+  rim.scale(1.19,1.19,1);rim.translate(0,0,-.025);
+  return {body,rim};
  });
- const body=new T.ExtrudeGeometry(shape,{depth:.067,steps:1,bevelEnabled:true,bevelThickness:.023,bevelSize:.014,bevelSegments:3,curveSegments:8});
- body.translate(0,0,-.0335);
- const uv=body.attributes.uv,vertices=body.attributes.position;
- for(let k=0;k<uv.count;k++)uv.setXY(k,vertices.getX(k)*2.65+.5,vertices.getY(k)*2.65+.5);
- const rimGeometry=new T.ExtrudeGeometry(shape,{depth:.012,steps:1,bevelEnabled:true,bevelThickness:.011,bevelSize:.008,bevelSegments:2,curveSegments:8});
- rimGeometry.scale(1.105,1.105,1);
- rimGeometry.translate(0,0,-.025);
  const arrow=new T.Shape();
- arrow.moveTo(-.067,.005);arrow.lineTo(0,.077);arrow.lineTo(.067,.005);arrow.lineTo(.044,-.016);
- arrow.lineTo(.018,.014);arrow.lineTo(.018,-.064);arrow.lineTo(-.018,-.064);
- arrow.lineTo(-.018,.014);arrow.lineTo(-.044,-.016);arrow.closePath();
+ arrow.moveTo(-.040,-.004);arrow.quadraticCurveTo(-.047,-.013,-.039,-.021);
+ arrow.quadraticCurveTo(-.033,-.027,-.024,-.020);arrow.lineTo(0,.003);
+ arrow.lineTo(.024,-.020);arrow.quadraticCurveTo(.033,-.027,.039,-.021);
+ arrow.quadraticCurveTo(.047,-.013,.040,-.004);arrow.lineTo(.009,.026);
+ arrow.quadraticCurveTo(0,.036,-.009,.026);arrow.closePath();
  const iconGeo=new T.ShapeGeometry(arrow);
  const iconMat=new T.MeshBasicMaterial({color:0xfff9ec});
  const arrowShadow=new T.MeshBasicMaterial({color:0x37221c});
- const bakedFace=new T.MeshPhongMaterial({color:0xaf783e,map:grit,bumpMap:grit,bumpScale:.012,emissive:0x553017,emissiveIntensity:.31,specular:0x4b3324,shininess:8});
- const rims=colors.map(color=>new T.MeshBasicMaterial({color,transparent:false}));
+ const bakedFaces=biscuitTextures.map(map=>
+  new T.MeshPhongMaterial({color:0xb5aa9a,map,bumpMap:map,bumpScale:.006,
+   emissive:0x422612,emissiveIntensity:.13,specular:0x18120e,shininess:3}));
+ const rims=colors.map(color=>new T.MeshLambertMaterial({color,emissive:color,emissiveIntensity:.28}));
  return hand=>{
-  const root=new T.Group(),biscuit=new T.Mesh(body,bakedFace),rim=new T.Mesh(rimGeometry,rims[hand]);
+  const root=new T.Group(),biscuit=new T.Mesh(geometries[hand].body,bakedFaces[hand]),rim=new T.Mesh(geometries[hand].rim,rims[hand]);
   root.scale.setScalar(1.38);
   root.add(rim,biscuit);
   const icon=new T.Group();
@@ -158,5 +177,37 @@ export function kibbleModel(T,colors){
   const white=new T.Mesh(iconGeo,iconMat);white.position.z=.062;
   icon.add(outline,white);root.add(icon);
   return {root,icon};
+ };
+}
+
+export function foamHurdleModel(T,{inner,outer,bottom,top,depth}){
+ const w=outer-inner,h=top-bottom,r=.065;
+ const shape=new T.Shape();
+ shape.moveTo(-w/2+r,-h/2);shape.lineTo(w/2-r,-h/2);
+ shape.quadraticCurveTo(w/2,-h/2,w/2,-h/2+r);shape.lineTo(w/2,h/2-r);
+ shape.quadraticCurveTo(w/2,h/2,w/2-r,h/2);shape.lineTo(-w/2+r,h/2);
+ shape.quadraticCurveTo(-w/2,h/2,-w/2,h/2-r);shape.lineTo(-w/2,-h/2+r);
+ shape.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2);
+ const foam=new T.ExtrudeGeometry(shape,{depth:depth-.024,steps:1,bevelEnabled:true,bevelSegments:3,bevelSize:.012,bevelThickness:.012});
+ foam.translate(0,0,-(depth-.024)/2);
+ const teal=new T.MeshLambertMaterial({color:0x527b71});
+ const canvas=artTexture(T,256,256,ctx=>{
+  ctx.fillStyle='#386456';ctx.fillRect(0,0,256,256);
+  ctx.strokeStyle='#e7c68b';ctx.lineWidth=5;ctx.setLineDash([8,7]);ctx.strokeRect(13,13,230,230);
+  ctx.fillStyle='#eed2a0';pawPrint(ctx,128,108,66);
+  ctx.fillRect(77,205,102,5);
+ });
+ const front=new T.MeshBasicMaterial({map:canvas});
+ const face=new T.PlaneGeometry(w-.09,h-.13);
+ const feet=new T.BoxGeometry(.115,.12,.19);
+ const rubber=new T.MeshLambertMaterial({color:0x453e34});
+ return ()=>{
+  const root=new T.Group();
+  const panel=new T.Mesh(foam,teal);panel.position.y=(bottom+top)/2;root.add(panel);
+  const badge=new T.Mesh(face,front);badge.position.set(0,panel.position.y,depth/2+.001);root.add(badge);
+  for(const sign of [-1,1]){
+   const foot=new T.Mesh(feet,rubber);foot.position.set(sign*(w/2-.078),bottom,.005);root.add(foot);
+  }
+  return root;
  };
 }

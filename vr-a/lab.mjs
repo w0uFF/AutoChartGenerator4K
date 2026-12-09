@@ -1,10 +1,10 @@
 import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
-import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=9';
+import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=10';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
 import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs';
-import {parkDetails,pawModel,kibbleModel} from './park-art.mjs';
-import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead} from './agility.mjs';
+import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=3';
+import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,hurdleBounds} from './agility.mjs?v=2';
 import {rumble,contactPulse} from './haptics.mjs';
 import {createSessionMenu} from './session-menu.mjs?v=2';
 import {createFitPanel} from './fit-panel.mjs';
@@ -62,10 +62,16 @@ parkDetails(T,stage);
 const sky=new T.Mesh(new T.SphereGeometry(28,32,20),new T.MeshBasicMaterial({side:T.BackSide,fog:false}));
 sky.rotation.y=-Math.PI*.78;sky.visible=false;stage.add(sky);
 const skyLoader=new T.TextureLoader();
-skyLoader.load(new URL('./art/moonlit-park.webp',import.meta.url).href,texture=>{
- texture.encoding=T.sRGBEncoding;sky.material.map=texture;sky.material.needsUpdate=true;sky.visible=true;
- moon.visible=true;
-},undefined,()=>{});
+function loadParkSky(filename,fallback){
+ skyLoader.load(new URL('./art/'+filename,import.meta.url).href,texture=>{
+  texture.encoding=T.sRGBEncoding;
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  sky.material.map=texture;sky.material.needsUpdate=true;sky.visible=true;
+ },undefined,fallback);
+}
+const loadOriginalSky=()=>loadParkSky('moonlit-park.webp',()=>{});
+if(renderer.capabilities.maxTextureSize>=2048)loadParkSky('moonlit-park-hd.webp',loadOriginalSky);
+else loadOriginalSky();
 const moon=new T.Mesh(new T.SphereGeometry(.48,16,10),mat(0xffdfaa));
 moon.position.set(2.5,2.85,-10);stage.add(moon);
 const canvas=document.createElement('canvas');canvas.width=768;canvas.height=144;
@@ -123,21 +129,12 @@ function animateFlights(){
  }
 }
 const gatePool=[],viewGates=[];
-const gatePart=new T.BoxGeometry(1,1,1);
-const gatePad=new T.MeshLambertMaterial({color:0x956dc0});
-const gateTape=new T.MeshBasicMaterial({color:0xe9c9f8});
+const makeHurdle=foamHurdleModel(T,hurdleBounds);
 function gateView(side){
- const mesh=gatePool.pop()??new T.Group();
- if(!mesh.children.length){
-  for(const [x,y,w,h,material] of [[-.27,-.32,.08,1.12,gatePad],
-    [.27,-.32,.08,1.12,gatePad],[0,.24,.63,.12,gatePad],[0,-.24,.60,.16,gatePad],
-    [-.15,-.24,.065,.16,gateTape],[.14,-.24,.065,.16,gateTape]]){
-   const part=new T.Mesh(gatePart,material);
-   part.position.set(x,y,0);part.scale.set(w,h,.09);mesh.add(part);
-  }
-  stage.add(mesh);
- }
- mesh.visible=true;mesh.position.x=side*.19;return mesh;
+ const mesh=gatePool.pop()??makeHurdle();
+ if(!mesh.parent)stage.add(mesh);
+ mesh.visible=true;mesh.position.x=side*(hurdleBounds.inner+hurdleBounds.outer)/2;
+ return mesh;
 }
 function releaseGate(view){view.mesh.visible=false;gatePool.push(view.mesh);}
 function drawGates(run,now,frame){
@@ -150,7 +147,7 @@ function drawGates(run,now,frame){
  for(let i=viewGates.length-1;i>=0;i--){
   const item=viewGates[i],{gate,mesh}=item;
   mesh.position.z=gateDepth(gate,now);
-  if(!item.hit&&head&&gateTouchesHead(gate,now,head.x,head.z)){
+  if(!item.hit&&head&&gateTouchesHead(gate,now,head.x,head.z,head.y)){
    item.hit=true;run.gateMisses++;
   }
   if(mesh.position.z>1.3){releaseGate(item);viewGates.splice(i,1);}

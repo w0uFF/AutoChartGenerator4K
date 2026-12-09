@@ -15,7 +15,7 @@ function options(note,anchor,beat,angle,recentGap){
   const accent=grooveBeat-phase*2<1.10;
   const sway=phase%2===0?-1:1;
   const rad=angle*Math.PI/180;
-  const shifts=angle&&accent&&recentGap>=.255?[0,sway,-sway]:[0];
+  const shifts=!note.crossover&&angle&&accent&&recentGap>=.255?[0,sway,-sway]:[0];
   return shifts.map(side=>{
     const dx=Math.sin(rad)*side;
     const dy=note.dy*(side?Math.cos(rad):1);
