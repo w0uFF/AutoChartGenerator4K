@@ -43,7 +43,11 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
         button.type="button";button.className="secondary";button.dataset.page=String(number);
         button.textContent=caption;button.setAttribute("aria-label",label);button.setAttribute("aria-controls","trackList");
         button.disabled=disabled;
-        if(label===`Page ${page}`)button.setAttribute("aria-current","page");
+        if(label.startsWith("Page ")) {
+          button.dataset.numberedPage="";
+          if(number===1||number===count)button.dataset.pageEdge="";
+          if(number===page)button.setAttribute("aria-current","page");
+        }
         button.onclick=()=>onPage(number);
         controls.append(button);
       };
