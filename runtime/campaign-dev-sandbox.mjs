@@ -170,34 +170,47 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     const stop=()=>{if(document.hidden)task.abort();};
     document.addEventListener("visibilitychange",stop);
     try{
-      const {runRendererBenchmark}=await import("./dev-render-benchmark.mjs?v=1");
+      const {runRendererBenchmark}=await import("./dev-render-benchmark.mjs?v=2");
       benchmarkReport=await runRendererBenchmark({
         screen:{width:window.innerWidth,height:window.innerHeight,pixelRatio:window.devicePixelRatio},
         load:benchmarkLoad,signal:task.signal,
-        runPass:capture=>new Promise((resolve,reject)=>{
+        runPass:capture=>new Promise(resolve=>{
           let handle=null,settled=false,stopPending=false;
           const original=capture.frame;
-          const cleanup=()=>{window.clearTimeout(watchdog);task.signal.removeEventListener("abort",cancel);};
-          const settle=(error,shouldLeave=true)=>{
+          const recordFailure=capture.fail;
+          const startedAt=performance.now();
+          let lastDraw=null;
+          const cleanup=()=>{window.clearInterval(watchdog);task.signal.removeEventListener("abort",cancel);};
+          const settle=(failure,shouldLeave=true)=>{
             if(settled)return;
             settled=true;cleanup();
+            if(failure)recordFailure(failure);
             if(shouldLeave){if(handle)handle.leave();else stopPending=true;}
-            error?reject(error):resolve();
+            resolve();
           };
-          const cancel=()=>settle(Error("Benchmark stopped. Keep this tab visible and retry."));
-          const watchdog=window.setTimeout(()=>settle(Error("The benchmark track did not finish loading.")),60000);
+          const cancel=()=>settle(null);
+          const watchdog=window.setInterval(()=>{
+            const now=performance.now();
+            if(lastDraw===null&&now-startedAt>35000)settle("no-frame");
+            else if(lastDraw!==null&&now-lastDraw>8000)settle("frame-stall");
+            else if(now-startedAt>60000)settle("pass-timeout");
+          },500);
           task.signal.addEventListener("abort",cancel,{once:true});
           capture.active=()=>!settled&&!task.signal.aborted;
+          capture.fail=reason=>window.queueMicrotask(()=>settle(reason));
           capture.frame=(...args)=>{
+            lastDraw=performance.now();
             if(original(...args))window.queueMicrotask(()=>settle(null));
           };
-          launch({stage,track,rendererBenchmark:capture,done:()=>settle(Error("The track ended before sampling completed."),false),
-            onExit:()=>settle(Error("Benchmark stopped."),false)})
-            .then(value=>{handle=value;if(stopPending)handle?.leave();if(!value&&!settled)settle(Error("Could not start the test track."));})
-            .catch(error=>settle(error));
+          launch({stage,track,rendererBenchmark:capture,done:()=>settle("ended-early",false),
+            onExit:()=>settle("ended-early",false)})
+            .then(value=>{handle=value;if(stopPending)handle?.leave();if(!value&&!settled)settle("start-failed");})
+            .catch(()=>settle("start-failed"));
         })
       });
-      info="Benchmark complete. Download the local JSON to share it.";
+      const failed=benchmarkReport.passes.filter(row=>!row.complete).length;
+      info=failed? `${failed} renderer pass${failed===1?" did":"es did"} not finish. Download JSON to share the partial results.`
+        :"Benchmark complete. Download the local JSON to share it.";
     }catch(error){info=error.message||"Benchmark stopped.";}
     finally{
       document.removeEventListener("visibilitychange",stop);
@@ -228,7 +241,11 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     benchmarkBox.append(configRow("GPU load",[["baseline","Baseline"],["gpu-load","Local AI running"],["software-browser","Browser software mode"]],benchmarkLoad,value=>{benchmarkLoad=value;render();}));
     const runBench=button("Run renderer benchmark",()=>void compareRenderers());runBench.disabled=Boolean(playing);benchmarkBox.append(runBench);
     if(benchmarkReport){
-      for(const row of benchmarkReport.passes)benchmarkBox.append(node("p",`${row.label}: ${row.actualRenderer||"Unknown"} · ${row.steady.fps} FPS · p95 ${row.steady.p95Ms} ms · ${row.steady.over50Ms} frames over 50 ms`));
+      for(const row of benchmarkReport.passes){
+        const failure={"no-frame":"No frames drawn","frame-stall":"Frames stopped","frame-error":"Error while drawing","context-lost":"WebGL context lost","ended-early":"Track ended early","start-failed":"Could not start","pass-timeout":"Timed out","no-samples":"No timing samples"}[row.failure];
+        const stats=row.steady.frames?`${row.steady.fps} FPS · p95 ${row.steady.p95Ms} ms`:"No steady frames measured";
+        benchmarkBox.append(node("p",`${row.label}: ${row.actualRenderer||"Unknown"} · ${failure||stats}`));
+      }
       benchmarkBox.append(button("Download JSON",exportBenchmark));
     }
     if(benchmarkActivated)body.append(benchmarkBox);

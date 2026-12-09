@@ -13,7 +13,7 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-1";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-2";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
@@ -40989,15 +40989,23 @@ function benchmarkWebglBacking(stage) {
   }catch{return "unknown-webgl";}
 }
 function frame() {
+  const g=game;
+  const capture=g?.group?.rendererBenchmark;
+  if(!capture||!isCampaignDevGroup(g.group))return drawGameFrame();
+  try{
+    if(g.stage.gl?.isContextLost?.()||g.stage.r?.getContext?.()?.isContextLost?.()){
+      capture.fail("context-lost");return;
+    }
+    drawGameFrame(capture);
+  }catch{capture.fail("frame-error");}
+}
+function drawGameFrame(capture) {
   const g = game;
   if (!g || g.paused || g.ended) return;
   const background = Boolean(g.group && document.hidden);
   if (!background && !g.offlineRender) g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
   const elapsed = g.clock.now();
   const now = g.failedReplayEnd == null ? elapsed : Math.min(elapsed,g.failedReplayEnd);
-  if(g.group?.rendererBenchmark&&isCampaignDevGroup(g.group)){
-    g.group.rendererBenchmark.frame(now,performance.now(),g.stage.kind,!document.hidden,g.rendererBenchmarkBacking??=benchmarkWebglBacking(g.stage));
-  }
   const t = now + g.prefs.offset / 1e3;
   const replayIntro = Boolean(g.replay && now < 0);
   if (g.queue) {
@@ -41112,6 +41120,7 @@ function frame() {
       stopAutoVideo(g, e.message);
     }
   }
+  if(capture)capture.frame(now,performance.now(),g.stage.kind,!document.hidden,g.rendererBenchmarkBacking??=benchmarkWebglBacking(g.stage));
   if(g.offlineRender)return;
   if (elapsed >= (g.failedReplayEnd ?? (g.playEnd ?? g.clock.buffer.duration) + .2)) {
     if (g.editorPreview) {
