@@ -97,11 +97,19 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
       link.addEventListener("click", (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         event.preventDefault();
+        const { scrollX: left, scrollY: top } = win;
+        const hadFocus = doc.activeElement === link;
+        win.cancelAnimationFrame(scrollFrame);
         if (targetPage !== page || win.location.hash) {
           win.history.pushState(win.history.state, "", link.href);
         }
         render(targetPage);
-        scrollToEntry(entries[(page - 1) * perPage], true);
+        if (hadFocus) {
+          const replacement = Array.from(container.children).find(control => control.hasAttribute("href") &&
+            control.getAttribute("aria-label") === label) ?? container.querySelector('[aria-current="page"]');
+          replacement?.focus({ preventScroll: true });
+        }
+        win.scrollTo({ left, top, behavior: "instant" });
       });
     }
     container.append(link);

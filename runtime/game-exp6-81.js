@@ -1,5 +1,5 @@
 import {mountQuickMore} from "./quick-more.mjs?v=938";
-import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=943";
+import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=962";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
