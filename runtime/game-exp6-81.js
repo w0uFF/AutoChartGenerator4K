@@ -21783,6 +21783,32 @@ function youtubeVideoURL(input) {
   if (!videoId.test(id)) throw Error("Use a single YouTube watch, Shorts or youtu.be link.");
   return "https://www.youtube.com/watch?v=" + id;
 }
+const genericImportLinkError = "Use one public YouTube, SoundCloud, Bandcamp, Vimeo or Dailymotion track or video URL.";
+function importLinkGuidance(input, allowPlaylists = true, fallback = genericImportLinkError) {
+  const raw = String(input ?? "").trim();
+  let host = "";
+  try {
+    host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw).hostname;
+  } catch {}
+  if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(host))
+    return allowPlaylists ? "Paste the HTTPS link to a public YouTube video, Short, or playlist." : "Paste the HTTPS link to a single public YouTube video or Short.";
+  if (["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"].includes(host))
+    return allowPlaylists ? "Paste the full HTTPS link to a public SoundCloud track, album, or playlist. Open short share links first." : "Paste the full HTTPS link to a single public SoundCloud track. Open short share links first.";
+  if (host === "bandcamp.com" || host.endsWith(".bandcamp.com"))
+    return "Bandcamp links can't be imported directly. Download the audio with permission and choose the file in WuffBeat.";
+  if (["vimeo.com", "www.vimeo.com", "player.vimeo.com"].includes(host))
+    return "Vimeo links can't be imported directly. Use a local audio file you have permission to use.";
+  if (["dailymotion.com", "www.dailymotion.com", "dai.ly"].includes(host))
+    return "Dailymotion links can't be imported directly. Use a local audio file you have permission to use.";
+  return fallback;
+}
+function importLinkProblem(error, input, allowPlaylists) {
+  const message = error?.message || "The import did not complete.";
+  return message === genericImportLinkError ||
+    /^(?:Use (?:one |a single |an HTTPS )|Paste (?:a |an )).*(?:URL|link)\.$/.test(message)
+    ? importLinkGuidance(input, allowPlaylists) : message;
+}
+
 function mediaLink(input) {
   const raw = String(input).trim();
   let url2;
@@ -22201,9 +22227,9 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
         onPlaylist(listing, { code, covers }, () => retry(state2));
         return;
       }
-      const link = mediaLink(state2.url);
-      if (link.platform === "bandcamp") throw Error("Download the file from your Bandcamp purchase or free release, then choose the file in WuffBeat.");
-      if (link.platform !== "youtube" && link.platform !== "soundcloud") throw Error("Direct import currently offers YouTube and SoundCloud. Choose an audio file for other sources.");
+      let link;
+      try { link = mediaLink(state2.url); } catch { throw Error(importLinkGuidance(state2.url, Boolean(onPlaylist))); }
+      if (link.platform !== "youtube" && link.platform !== "soundcloud") throw Error(importLinkGuidance(state2.url, Boolean(onPlaylist)));
       if (!readyPlatforms.includes(link.platform)) throw Error("This connection does not accept " + platforms2[link.platform] + " links. You can import the audio as a local file instead.");
       const options2 = { url: link.url, code: pairedCode, authorized: state2.authorized };
       const isYouTube = link.platform === "youtube";
@@ -22233,7 +22259,7 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
       close();
       await importFile2(audio, thumbnail, isYouTube ? "youtube" : "link", () => retry(state2), needsCoverBridge ? "update-bridge" : void 0);
     } catch (e) {
-      if (status.isConnected && e.name !== "AbortError") issue = e.message || "The import did not complete.";
+      if (status.isConnected && e.name !== "AbortError") issue = importLinkProblem(e, state2.url, Boolean(onPlaylist));
     } finally {
       pending = false;
       if (status.isConnected) {
@@ -43375,7 +43401,7 @@ async function mountFourPlayerBeta() {
           const link=mediaLink(draftLink);
           if(!["youtube","soundcloud"].includes(link.platform))throw Error();
         }catch{
-          showError("Paste a public YouTube or SoundCloud track link.");
+          showError(importLinkGuidance(draftLink,false,"Paste a public YouTube or SoundCloud track link."));
           url.focus({preventScroll:true});
           return;
         }

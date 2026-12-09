@@ -25,6 +25,32 @@ export function youtubeVideoURL(input){
  return 'https://www.youtube.com/watch?v='+id;
 }
 
+const genericImportLinkError = "Use one public YouTube, SoundCloud, Bandcamp, Vimeo or Dailymotion track or video URL.";
+export function importLinkGuidance(input, allowPlaylists = true, fallback = genericImportLinkError) {
+  const raw = String(input ?? "").trim();
+  let host = "";
+  try {
+    host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw).hostname;
+  } catch {}
+  if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(host))
+    return allowPlaylists ? "Paste the HTTPS link to a public YouTube video, Short, or playlist." : "Paste the HTTPS link to a single public YouTube video or Short.";
+  if (["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"].includes(host))
+    return allowPlaylists ? "Paste the full HTTPS link to a public SoundCloud track, album, or playlist. Open short share links first." : "Paste the full HTTPS link to a single public SoundCloud track. Open short share links first.";
+  if (host === "bandcamp.com" || host.endsWith(".bandcamp.com"))
+    return "Bandcamp links can't be imported directly. Download the audio with permission and choose the file in WuffBeat.";
+  if (["vimeo.com", "www.vimeo.com", "player.vimeo.com"].includes(host))
+    return "Vimeo links can't be imported directly. Use a local audio file you have permission to use.";
+  if (["dailymotion.com", "www.dailymotion.com", "dai.ly"].includes(host))
+    return "Dailymotion links can't be imported directly. Use a local audio file you have permission to use.";
+  return fallback;
+}
+export function importLinkProblem(error, input, allowPlaylists) {
+  const message = error?.message || "The import did not complete.";
+  return message === genericImportLinkError ||
+    /^(?:Use (?:one |a single |an HTTPS )|Paste (?:a |an )).*(?:URL|link)\.$/.test(message)
+    ? importLinkGuidance(input, allowPlaylists) : message;
+}
+
 export function mediaLink(input){
  const raw=String(input).trim();
  let url;
@@ -351,9 +377,9 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
      onPlaylist(listing,{code,covers},()=>retry(state));
      return;
     }
-    const link=mediaLink(state.url);
-    if(link.platform==='bandcamp')throw Error('Download the file from your Bandcamp purchase or free release, then choose the file in WuffBeat.');
-    if(link.platform!=='youtube'&&link.platform!=='soundcloud')throw Error('Direct import currently offers YouTube and SoundCloud. Choose an audio file for other sources.');
+    let link;
+    try{link=mediaLink(state.url);}catch{throw Error(importLinkGuidance(state.url,Boolean(onPlaylist)));}
+    if(link.platform!=='youtube'&&link.platform!=='soundcloud')throw Error(importLinkGuidance(state.url,Boolean(onPlaylist)));
     if(!readyPlatforms.includes(link.platform))throw Error('This connection does not accept '+platforms[link.platform]+' links. You can import the audio as a local file instead.');
     const options={url:link.url,code:pairedCode,authorized:state.authorized};
     const isYouTube=link.platform==='youtube';
@@ -375,7 +401,7 @@ export function openYouTubeImport({modal,show,close,importFile,onBack,initialSta
     showSongWorkOutcome(progress,'thumbnail',thumbnail?'done':'unavailable',thumbnail?'Cover image received':needsCoverBridge?'Update WuffBridge for SoundCloud covers':'Cover image unavailable');
     remember();destroy();close();
     await importFile(audio,thumbnail,isYouTube?'youtube':'link',()=>retry(state),needsCoverBridge?'update-bridge':undefined);
-   }catch(e){if(status.isConnected&&e.name!=='AbortError')issue=e.message||'The import did not complete.';}
+   }catch(e){if(status.isConnected&&e.name!=='AbortError')issue=importLinkProblem(e,state.url,Boolean(onPlaylist));}
    finally{
     pending=false;
     if(status.isConnected){
