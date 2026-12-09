@@ -42430,7 +42430,7 @@ if (!rendererToken) mountGamepadMenu({
 if (!rendererToken) initializePageBannerImages(document);
 var tabBeforePatchNotes = "home";
 var wantsPatchNotes = () => new URLSearchParams(location.search).get("view") === "patch-notes";
-$("patchNotesLink")?.addEventListener("click", (event) => {
+function openPatchNotesFromLink(event) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   if (tab === "patch-notes" || busy || game) return;
@@ -42447,7 +42447,9 @@ $("patchNotesLink")?.addEventListener("click", (event) => {
   };
   if ($("patchNotesContent").childElementCount) navigate();
   else void loadPatchNotes().then(navigate);
-});
+}
+$("patchNotesLink")?.addEventListener("click", openPatchNotesFromLink);
+$("footerPatchNotesLink")?.addEventListener("click", openPatchNotesFromLink);
 window.addEventListener("popstate", () => {
   if (wantsPatchNotes() && tab !== "patch-notes") tabTo("patch-notes", { focus: false });
   else if (!wantsPatchNotes() && tab === "patch-notes") tabTo(tabBeforePatchNotes, { restoreFree: true });
