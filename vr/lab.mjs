@@ -13,12 +13,20 @@ scene.fog=new T.Fog(0x0d1b20,5,16);
 const stage=new T.Group();scene.add(stage);
 const camera=new T.PerspectiveCamera(54,1,.03,30);
 camera.position.set(0,.27,1.42);camera.lookAt(0,-.35,-3);
+const compat=new URLSearchParams(location.search).has('c');
 let renderer;
-try{renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
+try{
+ const Renderer=compat?T.WebGL1Renderer:T.WebGLRenderer;
+ renderer=new Renderer({antialias:!compat,powerPreference:'high-performance'});
+}
 catch(error){say('WebGL is unavailable. Try another browser or enable hardware acceleration.');throw error;}
 renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local');
-renderer.xr.setFramebufferScaleFactor(.85);
+renderer.xr.setFramebufferScaleFactor(compat?1:.85);
+if(compat){
+ renderer.xr.setFoveation(0);
+ $('render-mode').hidden=false;
+}
 $('stage').append(renderer.domElement);
 const size=()=>{if(renderer.xr.isPresenting)return;const {clientWidth:w,clientHeight:h}=$('stage');if(!w||!h)return;
 renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};

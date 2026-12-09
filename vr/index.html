@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WuffBeat | VR Slice Lab</title><link rel="stylesheet" href="style.css">
 <main>
-<header><a href="../" class="back">← Back to WuffBeat</a><span>WUFFBEAT / EXPERIMENTAL MODE</span><h1>VR Slice Lab</h1><p>One beat. Two hands.</p></header>
+<header><a href="../" class="back">← Back to WuffBeat</a><span>WUFFBEAT / EXPERIMENTAL MODE</span><h1>VR Slice Lab</h1><p>One beat. Two hands.</p><p id="render-mode" hidden>Compatibility renderer</p></header>
 <div id="stage" aria-label="Preview of the VR playfield"></div>
 <section aria-label="VR track setup">
 <div class="track"><label class="track-picker">Track <select id="song" disabled><option>Loading the WuffBeat library…</option></select></label><label>Difficulty <select id="difficulty"><option value="easy" selected>Easy</option><option value="normal">Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="insane">Insane</option></select></label></div>
@@ -10,5 +10,5 @@
 <p role="status" id="status">Checking WebXR…</p>
 <p class="hint"><b>Blue: left hand. Gold: right hand.</b> Swing in the direction of the arrow. The view stays still; only the notes move. Clear space around you before playing. Local files stay on this device.</p>
 </section>
-</main><script type="module" src="lab.mjs?v=2"></script>
+</main><script type="module" src="lab.mjs?v=3"></script>
 </html>
