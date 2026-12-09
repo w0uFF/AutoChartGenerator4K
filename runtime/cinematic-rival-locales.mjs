@@ -1,444 +1,304 @@
 const lines = value => value.trim().split("\n");
 const english = lines(`
-I brought a drum.
-That’s your food bowl.
-I polished my lucky paws.
-Then why are they so sticky?
-One song. Winner gets a snack.
-Can we call it a tie and eat now?
-Found the beat. It was under my ear.
-Look under the other one for the bass.
-My paws are set to turbo.
-Oops. One’s set to tap dance.
-That’s my lucky bandana.
-It’s on backwards. Extra luck!
-They call this the quiet part.
-Not if you drop the snack tin.
-I’m never dropping the beat.
-Good. You already dropped your pick.
-Four paws each. One beat together.
-Does the tail count? Mine’s ready too.
-Pack, count us in.
-Not on the snack tin again!
-Everyone ready? Stay on the beat.
-Even the dog with two left paws?
-We’ve got each other’s backs.
-Good. Someone’s got my bandana.
-Winner leads the band!
-Deal. Loser packs the cables.
-I call lead guitar!
-You said that about the last sandwich.
-Winner gets the front mic.
-Great. Mine always smells like dog.
-Did the lights just clap back?
-Even the bulbs have rhythm now.
-Did you hear that rumble?
-Wasn’t my belly this time.
-Why’s the treat bowl humming?
-Finally. A snack with good timing.
-Something’s off. Will you play beside me?
-Any time. Even if I lose.
-Whatever that sound is, we face it together.
-Same band, remember? Count us in.
-If the lights go, follow my count.
-I’ve got you. One, two…
+One song for the band’s lead spot?
+You’re on. We can split the snacks after.
+Let’s play for the front mic.
+Deal. Whoever wins has to count us in.
+You take the first verse. I’ll take the chorus.
+Then we’ll see who gets to lead the band.
+Did you finish the kibble backstage?
+No. I was saving mine for after the song.
+My bowl’s empty. Yours too?
+Yep. I was hoping you’d brought extra.
+I looked all over for the snack bag.
+I found the bag. It’s the snacks that are missing.
+Even the spare bowls are empty.
+Ours too. Wait… do you hear that beat?
+All that kibble, and not one crumb left.
+I heard a low beat before it went quiet.
+The cupboard was full before rehearsal.
+Then that low beat started. Did you hear it too?
+That beat is getting louder.
+Let’s finish this song, then find where it’s coming from.
+That sound wasn’t part of our song.
+No. It came from outside. We should look together.
+Someone’s taking our kibble. One last round?
+Deal. Then we follow that sound together.
+One more song as rivals?
+One more. After that, we find the kibble together.
+One last duel. Then we find the missing kibble.
+Together. I’ve got a good nose. You’ve got good ears.
 `);
 const subtitles = {
 fr: lines(`
-J’ai apporté un tambour.
-C’est ta gamelle.
-J’ai lustré mes pattes porte-bonheur.
-Alors pourquoi elles collent ?
-Un morceau. Le gagnant a une friandise.
-On peut faire match nul et manger ?
-J’ai trouvé le rythme. Sous mon oreille.
-Cherche la basse sous l’autre.
-Mes pattes sont en mode turbo.
-Oups. Y en a une en mode claquettes.
-C’est mon bandana porte-bonheur.
-Il est à l’envers. Double dose de chance !
-C’est le passage calme.
-Sauf si tu fais tomber la boîte à friandises.
-Je vais pas lâcher le rythme.
-Tant mieux. T’as déjà lâché ton médiator.
-Quatre pattes chacun. Un seul rythme.
-La queue compte ? La mienne est prête aussi.
-La meute, donnez le départ.
-Pas sur la boîte à friandises, encore !
-Tout le monde est prêt ? Gardez le rythme.
-Même le chien aux deux pattes gauches ?
-On veille les uns sur les autres.
-Tant mieux. Quelqu’un veille sur mon bandana ?
-Le gagnant mène le groupe !
-Marché conclu. Le perdant range les câbles.
-Je prends la guitare solo !
-T’as dit pareil pour le dernier sandwich.
-Le gagnant a le micro de devant.
-Super. Le mien sent toujours le chien.
-Les lumières viennent de battre la mesure ?
-Même les ampoules ont le rythme, maintenant.
-T’as entendu ce grondement ?
-Cette fois, c’était pas mon ventre.
-Pourquoi la gamelle à friandises vibre ?
-Enfin une friandise qui tombe pile au bon moment.
-Y a un truc qui cloche. Tu joues à côté de moi ?
-Quand tu veux. Même si je perds.
-Quel que soit ce bruit, on l’affronte ensemble.
-On est du même groupe, non ? Donne le départ.
-Si ça s’éteint, suis mon tempo.
-Je suis là. Un, deux…
+Un morceau pour savoir qui mène le groupe ?
+Ça marche. On partage les friandises après.
+On joue pour le micro de devant ?
+Marché conclu. Le gagnant donnera le départ.
+Prends le premier couplet. Je prends le refrain.
+On verra ensuite qui mène le groupe.
+T’as fini les croquettes en coulisses ?
+Non. Je gardais ma part pour après le morceau.
+Ma gamelle est vide. La tienne aussi ?
+Ouais. J’espérais que t’en avais apporté en plus.
+J’ai cherché le sac de friandises partout.
+J’ai trouvé le sac. C’est les friandises qui manquent.
+Même les gamelles de réserve sont vides.
+Les nôtres aussi. Attends… t’entends ce rythme ?
+Toutes ces croquettes, et pas une miette.
+J’ai entendu un rythme sourd avant que ça se taise.
+Le placard était plein avant la répétition.
+Puis ce rythme sourd a commencé. Tu l’as entendu aussi ?
+Ce rythme est de plus en plus fort.
+On finit le morceau, puis on cherche d’où ça vient.
+Ce bruit ne faisait pas partie de notre morceau.
+Non. Ça venait de dehors. On devrait regarder ensemble.
+On nous pique nos croquettes. Une dernière manche ?
+Marché conclu. Après, on suit ce bruit ensemble.
+Encore un morceau en rivaux ?
+Un dernier. Après, on cherche les croquettes ensemble.
+Un dernier duel. Après, on retrouve les croquettes.
+Ensemble. J’ai du flair, toi tu as l’ouïe fine.
 `),
 es: lines(`
-He traído un tambor.
-Ese es tu cuenco.
-Me he lustrado las patas de la suerte.
-¿Y por qué están tan pegajosas?
-Una canción. Quien gane se lleva un premio.
-¿Podemos empatar y comer ya?
-Encontré el ritmo. Debajo de mi oreja.
-Busca el bajo debajo de la otra.
-Tengo las patas en modo turbo.
-Uy. Una está en modo claqué.
-Ese es mi pañuelo de la suerte.
-Lo llevas al revés. ¡El doble de suerte!
-Esta es la parte tranquila.
-No si se te cae la lata de premios.
-No pienso perder el ritmo.
-Bien. Ya se te cayó la púa.
-Cuatro patas cada uno. Un solo ritmo.
-¿Cuenta la cola? La mía también está lista.
-Manada, marcad la entrada.
-¡Otra vez con la lata de premios, no!
-¿Todo el mundo listo? Seguid el ritmo.
-¿Hasta el perro con dos patas izquierdas?
-Nos cubrimos las espaldas.
-Bien. Que alguien me cubra el pañuelo.
-¡Quien gane dirige la banda!
-Trato hecho. Quien pierda recoge los cables.
-¡Me pido la guitarra solista!
-Eso dijiste del último bocadillo.
-Quien gane se queda el micro de delante.
-Genial. El mío siempre huele a perro.
-¿Las luces acaban de marcar el ritmo?
-Hasta las bombillas llevan el compás.
-¿Has oído ese estruendo?
-Esta vez no era mi barriga.
-¿Por qué zumba el cuenco de premios?
-Por fin, un premio que llega a tiempo.
-Algo no cuadra. ¿Tocas a mi lado?
-Cuando quieras. Aunque pierda.
-Sea lo que sea ese ruido, vamos juntos.
-Somos de la misma banda, ¿no? Marca la entrada.
-Si se apagan las luces, sigue mi cuenta.
-Estoy contigo. Uno, dos…
+¿Una canción para ver quién lidera la banda?
+Vale. Luego nos repartimos los premios.
+¿Tocamos por el micro de delante?
+Trato hecho. Quien gane nos da la entrada.
+Tú toca la primera estrofa. Yo me encargo del estribillo.
+Luego veremos quién lidera la banda.
+¿Te acabaste las croquetas de detrás del escenario?
+No. Me guardaba las mías para después de la canción.
+Mi cuenco está vacío. ¿El tuyo también?
+Sí. Esperaba que hubieras traído más.
+He buscado la bolsa de premios por todas partes.
+Yo encontré la bolsa. Lo que falta son los premios.
+Hasta los cuencos de reserva están vacíos.
+Los nuestros también. Espera… ¿oyes ese ritmo?
+Tantas croquetas y no queda ni una miga.
+Oí un ritmo grave justo antes de que todo se callara.
+El armario estaba lleno antes del ensayo.
+Luego empezó ese ritmo grave. ¿Tú también lo oíste?
+Ese ritmo suena cada vez más fuerte.
+Acabemos la canción y luego busquemos de dónde viene.
+Ese ruido no era parte de nuestra canción.
+No. Venía de fuera. Vamos a mirar juntos.
+Alguien se lleva nuestras croquetas. ¿Una última ronda?
+Trato hecho. Luego seguimos ese ruido juntos.
+¿Una canción más como rivales?
+Una más. Luego buscamos juntos las croquetas.
+Un último duelo. Luego buscamos las croquetas.
+Juntos. Yo tengo buen olfato. Tú tienes buen oído.
 `),
 de: lines(`
-Ich hab eine Trommel mitgebracht.
-Das ist dein Futternapf.
-Ich hab meine Glückspfoten poliert.
-Warum kleben sie dann so?
-Ein Song. Wer gewinnt, kriegt ein Leckerli.
-Können wir uns einigen und gleich essen?
-Hab den Beat gefunden. Unterm Ohr.
-Unter dem anderen ist bestimmt der Bass.
-Meine Pfoten sind im Turbomodus.
-Ups. Eine steht auf Stepptanz.
-Das ist mein Glückshalstuch.
-Es ist falsch herum. Doppelt Glück!
-Das hier ist die leise Stelle.
-Nicht, wenn dir die Leckerlidose runterfällt.
-Ich verliere nie den Takt.
-Gut. Dein Plektrum hast du schon verloren.
-Vier Pfoten pro Hund. Ein Beat für alle.
-Zählt der Schwanz? Meiner ist auch bereit.
-Rudel, zählt uns ein.
-Nicht schon wieder auf der Leckerlidose!
-Alle bereit? Bleibt im Takt.
-Auch der Hund mit zwei linken Pfoten?
-Wir passen aufeinander auf.
-Gut. Passt auch wer auf mein Halstuch auf?
-Wer gewinnt, führt die Band an!
-Abgemacht. Wer verliert, räumt die Kabel auf.
-Ich spiele Leadgitarre!
-Das hast du beim letzten Sandwich auch gesagt.
-Wer gewinnt, kriegt das Mikro vorn.
-Super. Meins riecht immer nach Hund.
-Haben die Lichter gerade mitgeklatscht?
-Jetzt haben sogar die Glühbirnen Taktgefühl.
-Hast du das Grollen gehört?
-Mein Bauch war’s diesmal nicht.
-Warum summt der Leckerlinapf?
-Endlich kommt ein Leckerli im richtigen Takt.
-Hier stimmt was nicht. Spielst du neben mir?
-Jederzeit. Auch wenn ich verliere.
-Was das auch war, wir stellen uns dem zusammen.
-Eine Band, schon vergessen? Zähl uns ein.
-Geht das Licht aus, hör auf mein Zählen.
-Ich bin da. Eins, zwei …
+Ein Song um den Platz vorne in der Band?
+Abgemacht. Danach teilen wir die Leckerlis.
+Spielen wir um das Mikro vorne?
+Abgemacht. Wer gewinnt, zählt uns ein.
+Du spielst die erste Strophe. Ich nehme den Refrain.
+Dann sehen wir, wer die Band anführt.
+Hast du das Trockenfutter hinter der Bühne aufgefressen?
+Nein. Ich wollte meins erst nach dem Lied fressen.
+Mein Napf ist leer. Deiner auch?
+Ja. Ich hatte gehofft, du hättest noch was dabei.
+Ich hab überall nach der Leckerlitüte gesucht.
+Die Tüte hab ich gefunden. Die Leckerlis fehlen.
+Sogar die Ersatznäpfe sind leer.
+Unsere auch. Warte … hörst du den Beat?
+Das ganze Futter ist weg. Kein Krümel übrig.
+Ich hab einen dumpfen Beat gehört, bevor es still wurde.
+Vor der Probe war der Schrank noch voll.
+Dann kam dieser dumpfe Beat. Hast du ihn auch gehört?
+Der Beat wird immer lauter.
+Wir spielen zu Ende und schauen dann, woher er kommt.
+Das Geräusch gehörte nicht zu unserem Lied.
+Nein. Es kam von draußen. Gehen wir zusammen nachsehen.
+Jemand klaut unser Futter. Noch eine letzte Runde?
+Abgemacht. Danach folgen wir zusammen dem Geräusch.
+Noch ein Lied als Rivalen?
+Ein letztes. Danach suchen wir zusammen das Futter.
+Ein letztes Duell. Dann suchen wir das Futter.
+Zusammen. Ich habe eine gute Nase. Du hast gute Ohren.
 `),
 it: lines(`
-Ho portato un tamburo.
-È la tua ciotola.
-Ho lucidato le zampe portafortuna.
-Allora perché appiccicano?
-Un pezzo. Chi vince si prende un premietto.
-Facciamo pari e mangiamo subito?
-Ho trovato il ritmo. Era sotto l’orecchio.
-Cerca il basso sotto l’altro.
-Zampe in modalità turbo.
-Ops. Una è in modalità tip tap.
-È la mia bandana portafortuna.
-È al contrario. Fortuna doppia!
-Questa è la parte tranquilla.
-Non se ti cade la scatola dei premietti.
-Io il ritmo non lo perdo mai.
-Bene. Hai già perso il plettro.
-Quattro zampe a testa. Un ritmo solo.
-La coda conta? La mia è pronta.
-Branco, dateci il tempo.
-Non con la scatola dei premietti, di nuovo!
-Tutti pronti? Tenete il ritmo.
-Anche il cane con due zampe sinistre?
-Ci guardiamo le spalle.
-Bene. Qualcuno mi guarda anche la bandana?
-Chi vince guida la band!
-Affare fatto. Chi perde sistema i cavi.
-Io voglio la chitarra solista!
-L’hai detto anche per l’ultimo panino.
-Chi vince si prende il microfono davanti.
-Ottimo. Il mio sa sempre di cane.
-Le luci hanno appena battuto il tempo?
-Ora anche le lampadine hanno ritmo.
-Hai sentito quel brontolio?
-Stavolta non era la mia pancia.
-Perché ronza la ciotola dei premietti?
-Finalmente un premietto che arriva a tempo.
-C’è qualcosa che non va. Suoni al mio fianco?
-Quando vuoi. Anche se perdo.
-Qualunque cosa sia quel rumore, la affrontiamo insieme.
-Siamo nella stessa band, ricordi? Dacci il tempo.
-Se si spengono le luci, segui il mio conto.
-Ci sono. Uno, due…
+Un pezzo per decidere chi guida la band?
+Ci sto. Dopo ci dividiamo i premietti.
+Suoniamo per il microfono davanti?
+Affare fatto. Chi vince dà il via.
+Prendi la prima strofa. Io faccio il ritornello.
+Poi vediamo chi guiderà la band.
+Hai finito le crocchette dietro le quinte?
+No. Tenevo le mie per dopo il pezzo.
+La mia ciotola è vuota. Anche la tua?
+Sì. Speravo che ne avessi portate altre.
+Ho cercato dappertutto il sacchetto dei premietti.
+Il sacchetto l’ho trovato. Sono i premietti che mancano.
+Anche le ciotole di scorta sono vuote.
+Anche le nostre. Aspetta… senti quel ritmo?
+Tutte quelle crocchette, e neanche una briciola.
+Ho sentito un ritmo cupo prima che tornasse il silenzio.
+L’armadietto era pieno prima delle prove.
+Poi è partito quel ritmo cupo. L’hai sentito anche tu?
+Quel ritmo si sente sempre più forte.
+Finiamo il pezzo, poi cerchiamo da dove viene.
+Quel rumore non faceva parte del nostro pezzo.
+No. Veniva da fuori. Andiamo a vedere insieme.
+Qualcuno ci ruba le crocchette. Un ultimo round?
+Affare fatto. Poi seguiamo quel rumore insieme.
+Un altro pezzo da rivali?
+L’ultimo. Poi cerchiamo insieme le crocchette.
+Un ultimo duello. Poi cerchiamo le crocchette.
+Insieme. Io ho un buon naso. Tu hai un buon orecchio.
 `),
 pt: lines(`
-Trouxe um tambor.
-Isso é sua tigela.
-Lustrei minhas patas da sorte.
-Então por que estão pegajosas?
-Uma música. Quem ganhar leva um petisco.
-Dá pra empatar e comer logo?
-Achei o ritmo. Tava debaixo da minha orelha.
-Procura o baixo debaixo da outra.
-Minhas patas estão no modo turbo.
-Ops. Uma tá no modo sapateado.
-Essa é minha bandana da sorte.
-Tá ao contrário. Sorte em dobro!
-Essa é a parte mais quieta.
-Não se você derrubar a lata de petiscos.
-Eu nunca perco o ritmo.
-Ainda bem. Você já perdeu a palheta.
-Quatro patas pra cada um. Um ritmo só.
-O rabo conta? O meu tá pronto também.
-Matilha, dá a contagem.
-Na lata de petiscos de novo, não!
-Todo mundo pronto? Não saiam do ritmo.
-Até o cão com duas patas esquerdas?
-A gente cuida um do outro.
-Ótimo. Alguém cuida da minha bandana?
-Quem ganhar lidera a banda!
-Fechado. Quem perder guarda os cabos.
-Eu quero a guitarra solo!
-Você disse isso do último sanduíche.
-Quem ganhar fica com o microfone da frente.
-Boa. O meu sempre cheira a cachorro.
-As luzes acabaram de bater no ritmo?
-Até as lâmpadas têm ritmo agora.
-Você ouviu esse estrondo?
-Dessa vez não foi minha barriga.
-Por que a tigela de petiscos tá zumbindo?
-Finalmente um petisco que chega no ritmo.
-Tem algo errado. Toca do meu lado?
-Quando quiser. Mesmo se eu perder.
-Seja lá que barulho foi esse, vamos encarar juntos.
-Somos da mesma banda, lembra? Dá a contagem.
-Se a luz apagar, segue minha contagem.
-Tô com você. Um, dois…
+Uma música pra decidir quem lidera a banda?
+Fechado. Depois a gente divide os petiscos.
+Vamos tocar pelo microfone da frente?
+Combinado. Quem ganhar dá a contagem.
+Você toca a primeira estrofe. Eu pego o refrão.
+Aí a gente vê quem vai liderar a banda.
+Você comeu toda a ração nos bastidores?
+Não. Guardei a minha pra depois da música.
+Meu pote tá vazio. O seu também?
+Tá. Eu tava torcendo pra você ter trazido mais.
+Procurei o saco de petiscos por todo lado.
+Eu achei o saco. O que sumiu foram os petiscos.
+Até os potes de reserva estão vazios.
+Os nossos também. Pera… tá ouvindo essa batida?
+Tinha tanta ração, e agora não tem nem farelo.
+Ouvi uma batida grave antes de tudo ficar quieto.
+O armário tava cheio antes do ensaio.
+Aí começou aquela batida grave. Você ouviu também?
+A batida tá ficando mais alta.
+Vamos terminar a música e depois ver de onde ela vem.
+Esse barulho não fazia parte da nossa música.
+Não. Veio lá de fora. Vamos olhar juntos.
+Alguém tá levando a nossa ração. Uma última rodada?
+Fechado. Depois a gente segue esse barulho junto.
+Mais uma música como rivais?
+Só mais uma. Depois a gente procura a ração junto.
+Um último duelo. Depois a gente procura a ração.
+Juntos. Eu tenho um bom faro. Você tem um bom ouvido.
 `),
 zh: lines(`
-我带了面鼓。
-那是你的饭碗。
-我把幸运爪擦亮了。
-那怎么还黏糊糊的？
-比一首。赢的有零食。
-能不能算平手，现在就吃？
-找到节拍了！藏在耳朵底下。
-看看另一只耳朵下面有没有贝斯。
-我的爪子开了涡轮。
-哎呀，有一只开成踢踏舞了。
-那是我的幸运头巾。
-戴反了。好运翻倍！
-这段叫安静段。
-你别把零食罐摔了就行。
-我绝不会丢拍。
-很好，你已经丢了拨片。
-每只狗四个爪，全队一个拍。
-尾巴算吗？我的也准备好了。
-伙伴们，给我们打个拍子。
-别又敲零食罐！
-都准备好了吗？跟上节拍。
-那只顺拐的狗也算吗？
-咱们互相照应。
-好啊，那谁照应一下我的头巾？
-谁赢谁当队长！
-成交。输的收线。
-我要弹主音吉他！
-最后一个三明治你也是这么抢的。
-赢的用最前面的麦克风。
-太好了。我的总有股狗味。
-刚才灯光是在跟着打拍子吗？
-现在连灯泡都有节奏感了。
-你听见轰隆声了吗？
-这回不是我肚子响。
-零食碗怎么在嗡嗡响？
-终于有个踩准节拍的零食了。
-有点不对劲。你能在我旁边演奏吗？
-随时都行，输了也行。
-不管那声音是什么，我们一起面对。
-咱们是一支乐队，记得吧？数拍吧。
-要是灯灭了，就跟着我数。
-有我在。一、二……
+比一首，看看谁来领队？
+好啊，演完我们平分零食。
+比一场，赢的用前面的麦克风？
+说定了。赢的人数拍开场。
+你来第一段，我来副歌。
+然后再看看谁来带乐队。
+后台的狗粮是你吃完的吗？
+没有，我那份还想留到演完呢。
+我的碗空了。你的也是？
+是啊，还指望你多带了点呢。
+我到处找那袋零食。
+袋子我找到了。是里面的零食不见了。
+连备用的碗都空了。
+我们的也是。等等……你听见那个节拍了吗？
+那么多狗粮，连一点渣都没剩。
+安静下来之前，我听到一阵低低的节拍。
+排练前，柜子明明还是满的。
+后来那低低的节拍就响了。你也听见了？
+那个节拍越来越响了。
+先把这首演完，再去看看声音从哪儿来。
+刚才那个声音可不在我们这首歌里。
+对，是外面传来的。一起去看看吧。
+有人在偷我们的狗粮。再比最后一轮？
+说定了。然后我们一起顺着声音找过去。
+再当一首歌的对手？
+最后一首。然后一起找狗粮。
+最后比一场。然后我们去找丢掉的狗粮。
+一起去。我鼻子灵，你耳朵尖。
 `),
 ja: lines(`
-ドラム持ってきたよ。
-それ、ごはんのお皿だよ。
-ラッキーな肉球を磨いたよ。
-じゃあ、なんでベタベタなの？
-一曲勝負。勝ったらおやつ。
-引き分けってことにして、今食べない？
-ビート見つけた。耳の下にあったよ。
-もう片方の下にベースもあるかも。
-足はターボモードだよ。
-あれ、一本だけタップダンスだ。
-それ、ぼくのラッキーバンダナ。
-逆さまだよ。ラッキー２倍だね！
-ここは静かなパートだよ。
-おやつの缶を落とさなければね。
-絶対にリズムは落とさないぞ。
-いいね。ピックはもう落としたけど。
-一匹に四つの足。みんなで一つのビート。
-しっぽも数える？ ぼくのも準備できてるよ。
-みんな、カウントお願い。
-またおやつの缶でやるのはナシね！
-準備いい？ ビートから外れないで。
-足がもつれる子も？
-みんなで支え合おう。
-じゃあ、ぼくのバンダナも頼むよ。
-勝った方がバンドのリーダー！
-決まり。負けた方がケーブルを片付ける。
-リードギターはもらった！
-最後のサンドイッチの時もそう言ってたね。
-勝った方が前のマイクね。
-やった。ぼくのはいつも犬くさいんだ。
-今、照明がリズムに合わせて光った？
-ついに電球までノリノリだね。
-今のゴロゴロ、聞こえた？
-今回はぼくのお腹じゃないよ。
-おやつのお皿がブーンって鳴ってる。
-やっといいタイミングでおやつが来たね。
-何か変だよ。隣で演奏してくれる？
-いつでも。負けたっていいよ。
-どんな音だろうと、みんなで立ち向かおう。
-同じバンドだもんね。カウントお願い。
-明かりが消えたら、ぼくのカウントを聞いて。
-任せて。いち、に……
+一曲勝負で、バンドのリーダーを決めない？
+いいよ。終わったらおやつは半分こね。
+勝った方が前のマイクを使うってどう？
+決まり。勝った方がカウントを取るんだよ。
+最初の節は任せたよ。サビはぼくがやる。
+それから誰がバンドを引っ張るか決めよう。
+舞台裏のドッグフード、食べちゃった？
+ううん。演奏のあとに食べるつもりだったよ。
+ぼくの皿、空っぽだ。そっちも？
+うん。予備を持ってきてくれたかと思った。
+おやつの袋をあちこち探したよ。
+袋なら見つけたよ。中のおやつだけないんだ。
+予備のお皿まで空っぽだ。
+こっちも。待って……あのビート、聞こえる？
+あんなにあったのに、かけらも残ってない。
+静かになる前に、低いビートが聞こえたよ。
+練習前は戸棚にぎっしり入ってたのに。
+そのあと低いビートが鳴ったよね。そっちも聞いた？
+あのビート、だんだん大きくなってる。
+この曲が終わったら、どこから聞こえるか探そう。
+今の音、ぼくらの曲には入ってなかったね。
+うん、外から聞こえた。一緒に見に行こう。
+誰かがぼくらのごはんを取ってる。最後にもう一勝負？
+決まり。それから一緒にあの音を追おう。
+ライバルとして、あと一曲だけ？
+最後の一曲ね。そのあとは一緒にごはんを探そう。
+最後に一勝負。それから消えたごはんを探そう。
+一緒にね。ぼくは鼻が利く。きみは耳がいい。
 `),
 ko: lines(`
-북 가져왔어.
-그거 네 밥그릇이잖아.
-행운의 발을 반짝반짝 닦았어.
-그런데 왜 이렇게 끈적해?
-한 곡 승부야. 이긴 쪽이 간식 먹기.
-비긴 걸로 하고 지금 먹으면 안 돼?
-박자 찾았어. 내 귀 밑에 있더라.
-반대쪽 귀 밑엔 베이스가 있겠다.
-내 발에 터보를 켰어.
-앗, 한쪽 발은 탭댄스 모드네.
-그거 내 행운의 반다나야.
-거꾸로 썼어. 행운도 두 배!
-여긴 조용한 부분이야.
-간식 통 떨어뜨리면 아니고.
-난 절대 박자를 놓치지 않아.
-좋아. 기타 피크는 벌써 놓쳤더라.
-발은 네 개씩, 박자는 하나로.
-꼬리도 쳐 줘? 내 꼬리도 준비됐어.
-얘들아, 시작 박자 세어 줘.
-또 간식 통으로 치진 마!
-다들 준비됐어? 박자 놓치지 마.
-발이 자꾸 꼬이는 강아지도?
-우린 서로 지켜 주는 거야.
-좋아. 내 반다나도 누가 좀 지켜 줘.
-이긴 쪽이 밴드 리더야!
-좋아. 진 쪽이 케이블 정리하기.
-리드 기타는 내 거!
-마지막 샌드위치 때도 그랬잖아.
-이긴 쪽이 앞 마이크 쓰기.
-좋아. 내 건 맨날 개 냄새가 나.
-방금 조명이 박자를 맞춘 거야?
-이젠 전구도 리듬을 타네.
-방금 그 우르릉 소리 들었어?
-이번엔 내 배에서 난 소리 아니야.
-간식 그릇이 왜 윙윙거리지?
-드디어 박자 맞춰 오는 간식이네.
-뭔가 이상해. 내 옆에서 연주해 줄래?
-언제든지. 내가 져도 괜찮아.
-무슨 소리든 같이 맞서자.
-우리 같은 밴드잖아. 박자 세어 줘.
-불이 꺼지면 내가 세는 박자를 따라와.
-내가 있잖아. 하나, 둘…
+한 곡으로 누가 밴드를 이끌지 정할까?
+좋아. 끝나면 간식은 나눠 먹자.
+앞 마이크를 걸고 한 곡 할래?
+좋아. 이긴 쪽이 시작 박자 세기다.
+첫 소절은 네가 해. 후렴은 내가 맡을게.
+그리고 누가 밴드를 이끌지 보자.
+무대 뒤에 있던 사료를 네가 다 먹었어?
+아니. 내 건 연주 끝나고 먹으려고 뒀어.
+내 밥그릇이 비었어. 네 것도?
+응. 네가 더 가져왔으면 했는데.
+간식 봉지를 사방으로 찾아봤어.
+봉지는 내가 찾았어. 안에 든 간식만 없어.
+여분의 밥그릇도 전부 비었어.
+우리 것도 그래. 잠깐… 저 박자 들려?
+그 많던 사료가 한 알도 안 남았어.
+조용해지기 전에 낮은 박자 소리가 들렸어.
+연습 전엔 찬장이 꽉 차 있었는데.
+그러고 낮은 박자가 들렸어. 너도 들었어?
+저 박자 소리가 점점 커지고 있어.
+이 곡 끝내고 어디서 나는 소린지 찾아보자.
+저 소리는 우리 곡에 없었는데.
+응, 밖에서 났어. 같이 가 보자.
+누가 우리 사료를 가져가고 있어. 마지막 한 판?
+좋아. 그다음엔 같이 저 소리를 따라가자.
+라이벌로 딱 한 곡 더 할까?
+마지막 한 곡. 그리고 같이 사료를 찾자.
+마지막 한 판. 그다음엔 사라진 사료를 찾자.
+같이 가자. 난 코가 좋고, 넌 귀가 밝잖아.
 `),
 ru: lines(`
-Я принёс барабан.
-Это твоя миска.
-Я начистил лапы на удачу.
-Тогда почему они липкие?
-Одна песня. Победителю — вкусняшка.
-А можно ничью и поесть прямо сейчас?
-Нашёл ритм. Под ухом был.
-Под другим поищи бас.
-Мои лапы в турборежиме.
-Ой. Одна в режиме чечётки.
-Это моя бандана на удачу.
-Она задом наперёд. Вдвое больше удачи!
-Это тихая часть.
-Если не уронишь банку с вкусняшками.
-Я ни за что не собьюсь с ритма.
-Отлично. Медиатор ты уже уронил.
-У каждого четыре лапы. Ритм один на всех.
-А хвост считается? Мой тоже готов.
-Стая, отсчитайте нам вступление.
-Только не стучи опять по банке!
-Все готовы? Не сбивайтесь с ритма.
-Даже пёс с двумя левыми лапами?
-Мы прикрываем друг друга.
-Отлично. Кто-нибудь прикроет мою бандану?
-Кто победит, тот поведёт группу!
-Договорились. Проигравший сматывает провода.
-Соло-гитара моя!
-С последним бутербродом ты так же сказал.
-Кто победит, тому микрофон впереди.
-Отлично. Мой всегда пахнет псиной.
-Это лампы сейчас отбили ритм?
-Теперь даже лампочки в такт мигают.
-Слышал этот грохот?
-В этот раз не мой живот.
-Почему миска с вкусняшками гудит?
-Наконец-то вкусняшка в такт.
-Что-то не так. Сыграешь рядом со мной?
-В любое время. Даже если проиграю.
-Что бы это ни было, встретим вместе.
-Мы же одна группа, помнишь? Дай отсчёт.
-Если свет погаснет, слушай мой отсчёт.
-Я рядом. Раз, два…
+Одна песня решит, кто поведёт группу?
+Давай. После песни поделим вкусняшки.
+Сыграем за микрофон впереди?
+Договорились. Победитель отсчитает вступление.
+Первый куплет твой. Я сыграю припев.
+А потом решим, кто поведёт группу.
+Ты доел корм за сценой?
+Нет. Я оставил свой на после концерта.
+Моя миска пустая. Твоя тоже?
+Ага. Я надеялся, что ты принёс ещё.
+Я везде искал пакет с вкусняшками.
+Пакет я нашёл. А вкусняшек в нём нет.
+Даже запасные миски пустые.
+Наши тоже. Погоди… слышишь этот ритм?
+Столько корма было, и ни крошки не осталось.
+Перед тем как всё стихло, я услышал глухой ритм.
+До репетиции шкаф был полный.
+Потом зазвучал этот глухой ритм. Ты тоже слышал?
+Этот ритм всё громче.
+Доиграем песню, а потом узнаем, откуда он.
+Этого звука не было в нашей песне.
+Нет, он снаружи. Пойдём посмотрим вместе.
+Кто-то таскает наш корм. Последний раунд?
+Договорились. Потом вместе пойдём на звук.
+Ещё одна песня, пока мы соперники?
+Последняя. А потом вместе поищем корм.
+Последний поединок. Потом поищем пропавший корм.
+Вместе. У меня хороший нюх, а у тебя острый слух.
 `)
 };
 

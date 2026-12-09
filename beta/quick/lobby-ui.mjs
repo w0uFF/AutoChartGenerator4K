@@ -939,7 +939,7 @@ export function mountGroupBeta(bridge){
     const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
     const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
-    void import("../../runtime/campaign-duel-comic.mjs?v=916").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    void import("../../runtime/campaign-duel-comic.mjs?v=963").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){

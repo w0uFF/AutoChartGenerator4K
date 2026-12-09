@@ -119,7 +119,6 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
     page = nextPage;
     entries.forEach((entry, i) => { entry.hidden = Math.floor(i / perPage) + 1 !== page; });
     chips.forEach(([chip, chipPage]) => { if (chipPage) chip.hidden = chipPage !== page; });
-    if (recap) recap.hidden = page !== 1;
     for (const { status, links } of pagers) {
       status.textContent = `Page ${page} of ${total}`;
       links.replaceChildren();

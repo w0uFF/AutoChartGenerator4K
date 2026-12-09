@@ -12,6 +12,7 @@
 }
 
 .patch-pagination {
+  height: auto;
   justify-content: space-between;
   column-gap: .9rem;
   row-gap: .45rem;

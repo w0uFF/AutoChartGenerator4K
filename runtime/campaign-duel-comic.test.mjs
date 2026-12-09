@@ -29,11 +29,15 @@ test("a co-op encounter includes up to four participants on each side and select
 
 test("the ordinary story builds toward cooperation without spoiling the finale", () => {
   for (const stageCount of [3,5,7,24]) {
-    const render = stageIndex => duelComicScript({companion:brahtan,rival:siouda,stageIndex,stageCount}).map(panel=>panel.quote).join(" ");
-    assert.match(render(0),/band|lead|mic/i);
-    assert.match(render(Math.floor((stageCount-1)/2)),/lights|rumble|bowl/i);
-    assert.match(render(stageCount-1),/beside me|together|follow my count/i);
-    for (let index=0; index<stageCount; index++) assert.doesNotMatch(render(index),/Purrgath|spaceship|\bcat\b|\bbeam\b/i);
+    for (const runId of ["", "three-friends", "second-try", "all-tracks", "check-5"]) {
+      const render = stageIndex => duelComicScript({companion:brahtan,rival:siouda,stageIndex,stageCount,runId}).map(panel=>panel.quote).join(" ");
+      assert.match(render(0),/band|lead|mic/i);
+      assert.match(render(Math.floor((stageCount-1)/2)),/bowls|kibble|cupboard/i);
+      assert.match(render(Math.floor((stageCount-1)/2)),/beat/i);
+      assert.match(render(stageCount-1),/together/i);
+      assert.match(render(stageCount-1),/kibble/i);
+      for (let index=0; index<stageCount; index++) assert.doesNotMatch(render(index),/Purrgath|spaceship|\bcat\b|\bbeam\b|\bUFO\b/i);
+    }
   }
 });
 

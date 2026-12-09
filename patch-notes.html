@@ -8,7 +8,7 @@
   <title>Patch Notes | WuffBeat Rhythm Lab</title>
   <link rel="icon" href="assets/wuffbeat/dog-mark-664.png" type="image/png">
   <link rel="stylesheet" href="assets/patch-notes-669r2.css">
-  <link rel="stylesheet" href="assets/patch-notes-pagination.css?v=943">
+  <link rel="stylesheet" href="assets/patch-notes-pagination.css?v=963">
   <script>
     if (!new URLSearchParams(location.search).has('plain')) {
       const game = new URL('./?view=patch-notes', location.href);
@@ -49,7 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
-      <a href="#v9-40">9.37–9.62 Beta</a>
+      <a href="#v9-40">9.37–9.63 Beta</a>
       <a href="#v9-36">9.36 Beta</a>
       <a href="#v9-35">9.35 Beta</a>
       <a href="#v9-34">9.34 Beta</a>
@@ -144,7 +144,8 @@
       <span id="v9-60" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-61" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-62" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
-      <div class="patch-meta"><span class="patch-version">9.37–9.62 Beta</span><time datetime="2026-12-08">8 December 2026</time></div>
+      <span id="v9-63" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
+      <div class="patch-meta"><span class="patch-version">9.37–9.63 Beta</span><time datetime="2026-12-08">8 December 2026</time></div>
       <h2 id="patch-9-40-title">Collection playfields, shop navigation, and small-screen play</h2>
       <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
         <li><span class="patch-tag patch-tag-added">Added</span><span>Four collection playfields and quick navigation in the Medal Shop.</span></li>
@@ -162,10 +163,11 @@
         <h3>Cleaner starts and consistent chart estimates</h3><p>Judgment art and companion reactions are prepared before play to reduce hitches on early notes. Free Play always uses the Hard chart for the row’s star estimate, regardless of sorting. Songs without a Hard chart say so. On the results screen, the MVP crown sits above the companion without covering it. Next choices scrolls straight to the cards for the next track.</p>
         <h3>Choose a track, then play without scrolling back</h3><p>The dock follows the selected song and shows the difficulties it has. The list still scrolls past the dock, so the final songs and track options remain reachable. Wide desktop layouts are unchanged.</p>
         <h3>Compact More menu</h3><p>Guide, Medal Shop, Calibration and Patch Notes open from compact, illustrated rows. More uses the same illustrated wordmark style as the rest of the header, without a separate arrow. The full WuffBeat header stays above the Medal Shop as you browse. Back returns to the catalog or to the previous page. Escape opens Options without leaving the shop. On wide screens, search and filters share one row, with the no-real-money notice beside the shop title. Inside a collection, double-click any piece’s preview to enlarge it, even when it’s locked. Click outside the image or press Escape to return.</p>
+        <h3>A mystery across rival encounters</h3><p>Pre-finale dialogue follows the missing kibble from the first duels to the moment the pack decides to work together. The Boss Finale cinematic is unchanged.</p>
         <h3>Campaign run effects</h3><p>Campaign route cards show tracks cleared before the Boss Finale, without revealing the playlist. The Active effects panel under your companions shows the card for this track, run gear and any combined timing changes. In Co-op Campaign, the host can shuffle shared lobby music without changing the run. The top bar mirrors the lobby song and its volume without replacing the lobby player.</p>
         <h3>Smoother navigation and resizing</h3><p>Changing menus keeps your scroll position where the next page has room. The main-menu dog stays on its platform without shrinking as you narrow the window: its paws track one fixed point in the background artwork, and it hides only when that spot is clipped or covered by the menu. The Player Guide now scrolls only as far as the open chapter needs. Its full-size examples open over the page instead of in a separate tab. Nested guide sections sit inside the parent section’s edges, and compact Back buttons sit inside the Guide and History banners.</p>
         <h3>Play a freshly generated folder track</h3><p>After bulk chart generation, Open in Free Play selects and previews the first successfully generated song. Choose a difficulty and press Play Track when you’re ready. Select Imports lets you pick individual imports for bulk removal before confirming. In the default Library order, bulk-generated tracks follow existing tracks right away, without a reload.</p>
-        <h3>Browse older patch notes</h3><p>The recap and latest releases open first. Use the page controls for older releases without jumping to the first note. Every note and its version link are still available.</p>
+        <h3>Browse older patch notes</h3><p>The recap and latest releases open first. Use the page controls for older releases without jumping to the first note. The game recap stays above every page, and every note and version link are still available.</p>
       </div></details>
     </article>
 
@@ -1396,7 +1398,7 @@
     </footer>
   </main>
   <script type="module">
-    import { mountPatchNotesPagination } from "./runtime/patch-notes-pagination.mjs?v=962";
+    import { mountPatchNotesPagination } from "./runtime/patch-notes-pagination.mjs?v=963";
     mountPatchNotesPagination(document.querySelector(".patch-shell"))?.sync({scroll:true});
   </script>
 </body>

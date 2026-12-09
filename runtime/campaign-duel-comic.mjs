@@ -1,4 +1,4 @@
-import {rivalSubtitle} from "./cinematic-rival-locales.mjs?v=916";
+import {rivalSubtitle} from "./cinematic-rival-locales.mjs?v=963";
 export const DUEL_COMIC_MS = 8500;
 export const DUEL_COMIC_ASK_MS = 900;
 export const DUEL_COMIC_REPLY_MS = 4250;
@@ -6,36 +6,29 @@ export const DUEL_COMIC_RETURN_MS = 7650;
 export const DUEL_COMIC_HOLD_MS = 850;
 
 const DOG_IDS = new Set(["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"]);
-const EXCHANGES = [
-  ["I brought a drum.", "That’s your food bowl.", "clink"],
-  ["I polished my lucky paws.", "Then why are they so sticky?", "rustle", "tap"],
-  ["One song. Winner gets a snack.", "Can we call it a tie and eat now?", null, "thud"],
-  ["Found the beat. It was under my ear.", "Look under the other one for the bass.", "tap"],
-  ["My paws are set to turbo.", "Oops. One’s set to tap dance.", null, "tap"],
-  ["That’s my lucky bandana.", "It’s on backwards. Extra luck!", "rustle"],
-  ["They call this the quiet part.", "Not if you drop the snack tin.", null, "clink"],
-  ["I’m never dropping the beat.", "Good. You already dropped your pick.", null, "tap"]
-];
-const PACK_EXCHANGES = [
-  ["Four paws each. One beat together.", "Does the tail count? Mine’s ready too.", "tap"],
-  ["Pack, count us in.", "Not on the snack tin again!", "clink"],
-  ["Everyone ready? Stay on the beat.", "Even the dog with two left paws?", null, "tap"],
-  ["We’ve got each other’s backs.", "Good. Someone’s got my bandana.", null, "rustle"]
-];
 const LEAD_EXCHANGES = [
-  ["Winner leads the band!", "Deal. Loser packs the cables.", "tap", "rustle"],
-  ["I call lead guitar!", "You said that about the last sandwich.", "tap"],
-  ["Winner gets the front mic.", "Great. Mine always smells like dog.", "clink"]
+  ["One song for the band’s lead spot?", "You’re on. We can split the snacks after.", "tap"],
+  ["Let’s play for the front mic.", "Deal. Whoever wins has to count us in.", "clink", "tap"],
+  ["You take the first verse. I’ll take the chorus.", "Then we’ll see who gets to lead the band.", null, "tap"]
+];
+const MISSING_EXCHANGES = [
+  ["Did you finish the kibble backstage?", "No. I was saving mine for after the song.", "rustle"],
+  ["My bowl’s empty. Yours too?", "Yep. I was hoping you’d brought extra.", "clink"],
+  ["I looked all over for the snack bag.", "I found the bag. It’s the snacks that are missing.", null, "rustle"]
 ];
 const SIGNAL_EXCHANGES = [
-  ["Did the lights just clap back?", "Even the bulbs have rhythm now.", "tap"],
-  ["Did you hear that rumble?", "Wasn’t my belly this time.", "thud"],
-  ["Why’s the treat bowl humming?", "Finally. A snack with good timing.", "clink"]
+  ["Even the spare bowls are empty.", "Ours too. Wait… do you hear that beat?", "clink"],
+  ["All that kibble, and not one crumb left.", "I heard a low beat before it went quiet.", "thud"],
+  ["The cupboard was full before rehearsal.", "Then that low beat started. Did you hear it too?", "rustle", "thud"]
+];
+const FOLLOW_EXCHANGES = [
+  ["That beat is getting louder.", "Let’s finish this song, then find where it’s coming from.", "thud", "tap"],
+  ["That sound wasn’t part of our song.", "No. It came from outside. We should look together.", null, "thud"]
 ];
 const TOGETHER_EXCHANGES = [
-  ["Something’s off. Will you play beside me?", "Any time. Even if I lose.", "thud"],
-  ["Whatever that sound is, we face it together.", "Same band, remember? Count us in.", "thud", "tap"],
-  ["If the lights go, follow my count.", "I’ve got you. One, two…", null, "tap"]
+  ["Someone’s taking our kibble. One last round?", "Deal. Then we follow that sound together.", "tap"],
+  ["One more song as rivals?", "One more. After that, we find the kibble together.", null, "tap"],
+  ["One last duel. Then we find the missing kibble.", "Together. I’ve got a good nose. You’ve got good ears.", "clink", "rustle"]
 ];
 const now = () => performance.now();
 const space = event => event.code === "Space" || event.key === " " || event.key === "Spacebar";
@@ -53,13 +46,13 @@ function cast(list, single, fallback) {
 export function duelComicScript({companion, rival, companions, rivals, stageIndex = 0, stageCount, runId = ""} = {}) {
   const players = cast(companions, companion, "Companion"), challengers = cast(rivals, rival, "Rival");
   if (!players.length || !challengers.length) return [];
-  const pack = players.length > 1 || challengers.length > 1;
   let hash = 0;
   for (const char of String(runId).slice(0, 128)) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
   const index = Number.isSafeInteger(stageIndex) && stageIndex >= 0 ? stageIndex : 0;
   const last = Number.isSafeInteger(stageCount) && stageCount >= 3 ? stageCount - 1 : 2;
   const lines = index === 0 ? LEAD_EXCHANGES : index >= last ? TOGETHER_EXCHANGES :
-    index >= Math.max(1, Math.floor(last * .5)) ? SIGNAL_EXCHANGES : pack ? PACK_EXCHANGES : EXCHANGES;
+    index >= Math.ceil(last * .72) ? FOLLOW_EXCHANGES :
+    index >= Math.max(1, Math.floor(last * .5)) ? SIGNAL_EXCHANGES : MISSING_EXCHANGES;
   const exchange = lines[(hash + index) % lines.length];
   return [
     {kind:"companion", cast:players, speaker:(hash + index) % players.length, quote:exchange[0],effect:exchange[2]??null},
