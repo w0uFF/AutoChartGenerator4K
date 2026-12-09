@@ -33137,8 +33137,8 @@ function deletePersonalPlaylist(storage, id) {
 var personalPlaylistTrack = (track) => Boolean(track && validId2(track.id));
 function filterPersonalPlaylist(rows, playlist) {
   if (!playlist) return rows;
-  const ids3 = new Set(playlist.trackIds);
-  return rows.filter(({ track }) => personalPlaylistTrack(track) && ids3.has(track.id));
+  const byId = new Map(rows.map(row => [row.track.id, row]));
+  return playlist.trackIds.map(id => byId.get(id)).filter(Boolean);
 }
 
 // src/personal-playlists.js
@@ -33427,6 +33427,27 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
       return current() ? current().trackIds.some((id) => tracks2().some((t) => t.id === id)) ? "No songs in this playlist match the current filters." : "This playlist is empty. Use Manage playlists to add songs." : "";
     },
     filter: (rows) => filterPersonalPlaylist(rows, current()),
+    createImport(name, tracks) {
+      const trackIds = cleanIds(Array.from(tracks, track => track?.persisted ? track.id : null));
+      if (!trackIds.length) return null;
+      const used = new Set(readPersonalPlaylists(store2()).map(item => foldName(item.name)));
+      const base = cleanName3(name) || "Imported songs";
+      let candidate = base;
+      for (let n = 2; used.has(foldName(candidate)); n++) {
+        const suffix = ` (${n})`;
+        candidate = base.slice(0, PLAYLIST_NAME_LIMIT - suffix.length) + suffix;
+      }
+      const item = savePersonalPlaylist(store2(), { name: candidate, trackIds });
+      sync({ reload: true });
+      return item;
+    },
+    selectImport(id) {
+      if (!playlists.some(item => item.id === id)) return false;
+      currentId = id;
+      select.value = id;
+      refresh(root);
+      return true;
+    },
     reset() {
       if (currentId) {
         currentId = "";
@@ -38994,7 +39015,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     const hash = Array.from(digest2, (x) => x.toString(16).padStart(2, "0")).join("");
     if(batch?.background){
       const existing = custom.find(song=>song.id==="local-"+CHART_MODES[engine].version+"-"+hash);
-      if(existing?.persisted)return {duplicate:true};
+      if(existing?.persisted)return {duplicate:true,track:existing};
     }
     const buf = await ac.decodeAudioData(bytes3);
     if (buf.duration < 0.25 || buf.duration > 1800) throw Error("Choose audio between a quarter second and 30 minutes.");
@@ -39318,14 +39339,26 @@ function refreshFolderLibrary(){
     if(tab==="free"||tab==="studio")renderAfterMapImport();
   },300);
 }
-function openFolderGenerationSetup(files,{returnToSettings=true}={}){
+function importedFolderName(files) {
+  const relative = files.find(file => file.webkitRelativePath)?.webkitRelativePath || "";
+  return relative.includes("/") ? relative.split("/")[0] : "Imported folder";
+}
+function finishImportedPlaylist(name, tracks) {
+  try {
+    const playlist = personalPlaylists.createImport(name, tracks);
+    return { playlist, note: playlist ? `Playlist created: ${playlist.name}` : "" };
+  } catch {
+    return { playlist: null, note: "Songs are in Free Play, but the playlist couldn’t be saved." };
+  }
+}
+function openFolderGenerationSetup(files,{returnToSettings=true,playlistName=importedFolderName(files)}={}){
   if(folderGeneration){toast("A folder is already generating.");return;}
   let hideWarning=false;
   try{hideWarning=localStorage.getItem(songFolderNoticeKey)==="1";}catch{}
   closeSettings();
   modalOpen(`<section class="library-modal folder-generation-setup">
     <span class="eyebrow">FREE PLAY · BULK GENERATION</span><h2>Generate charts from a folder</h2>
-    <p>${files.length} audio ${files.length===1?"file":"files"} ready. Charts are saved to Free Play as they finish.</p>
+    <p>${files.length} audio ${files.length===1?"file":"files"} ready. Charts are saved to Free Play as they finish. Saved songs will also be grouped in a personal playlist.</p>
     <label>Title prefix <small>Optional</small><input type="text" id="folderSongPrefix" maxlength="40" placeholder="e.g. Road Trip"></label>
     <label>Chart mode<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
     <div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
@@ -39354,18 +39387,22 @@ function openFolderGenerationSetup(files,{returnToSettings=true}={}){
       if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
       if(remember)try{localStorage.setItem(songFolderNoticeKey,"1");}catch{}
       closeModal();
-      void generateSongFolder(files,{engine,prefix,artworkOverride});
+      void generateSongFolder(files,{engine,prefix,artworkOverride,playlistName});
     }
   });
   const cover=$("folderCoverFile");
   cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
 }
-function openGeneratedFolderTrack(id) {
+function openGeneratedFolderTrack(id, playlistId) {
   if(game||busy)return false;
   const track=custom.find(song=>song.id===id);
   if(!track){toast("This song is no longer in your library.");return false;}
   tabTo("free");
   if(tab!=="free")return false;
+  if(playlistId){
+    clearLibraryQuery(true);
+    personalPlaylists.selectImport(playlistId);
+  }
   selected=track;
   diff=studioDifficulty(track,diff);
   lastFreeSelection={track,difficulty:diff};
@@ -39382,12 +39419,13 @@ function openGeneratedFolderTrack(id) {
   }
   return true;
 }
-async function generateSongFolder(files,{engine,prefix,artworkOverride}){
+async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistName}){
   const job=folderGeneration={stop:false};
   const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose"), open=$("folderGenerationOpen");
   dock.hidden=false;stop.hidden=false;stop.disabled=false;close.hidden=true;
   open.hidden=true;open.title="";open.onclick=null;
   let firstGenerated=null;
+  const playable = [];
   const details=$("folderGenerationIssues");details.hidden=true;details.open=false;
   const errors=$("folderGenerationErrors");errors.replaceChildren();
   stop.onclick=()=>{job.stop=true;stop.disabled=true;set("folderGenerationStep","Finishing the current song…");};
@@ -39406,6 +39444,7 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride}){
           background:true,
           step:value=>{if(!job.stop)set("folderGenerationStep",(stepLabel[value]||"Preparing song")+"…");}
         });
+        if(result?.track?.persisted)playable.push(result.track);
         if(result?.duplicate)duplicates++;
         else if(result?.track){
           firstGenerated??=result.track;
@@ -39426,13 +39465,15 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride}){
     stop.hidden=true;close.hidden=false;details.hidden=!failed;
     status.title="";
     status.textContent=job.stop&&processed<files.length?"Generation stopped":"Generation complete";
-    if(firstGenerated){
-      const {id,title}=firstGenerated;
-      open.title="Open "+title+" in Free Play";
+    const {playlist,note}=finishImportedPlaylist(playlistName,playable);
+    const first=playlist?playable[0]:firstGenerated;
+    if(first){
+      const {id,title}=first;
+      open.title=playlist?`Open ${playlist.name} in Free Play`:`Open ${title} in Free Play`;
       open.hidden=false;
-      open.onclick=()=>{if(openGeneratedFolderTrack(id))dock.hidden=true;};
+      open.onclick=()=>{if(openGeneratedFolderTrack(id,playlist?.id))dock.hidden=true;};
     }
-    set("folderGenerationStep",[`${added} added`,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<files.length?`${files.length-processed} not processed`:""].filter(Boolean).join(" · "));
+    set("folderGenerationStep",[`${added} added`,note,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<files.length?`${files.length-processed} not processed`:""].filter(Boolean).join(" · "));
   }
 }
 async function startOptionsSongFolder(kind,files){
@@ -39444,7 +39485,7 @@ async function startOptionsSongFolder(kind,files){
     toast(audio?"No supported audio files in that folder.":"No WuffBeat or osu! maps in that folder.");
     return;
   }
-  if(audio){openFolderGenerationSetup(picked);return;}
+  if(audio){openFolderGenerationSetup(picked,{playlistName:importedFolderName(files)});return;}
   closeSettings();
   if(tab!=="free")tabTo("free");
   let jobs=picked.map(file=>({file})), warnings=[], skipped=0, notScanned=0;
@@ -39479,7 +39520,7 @@ async function startOptionsSongFolder(kind,files){
       return;
     }
   }
-  await importBatch(jobs,{folder:true,scanWarnings:warnings,scanSkipped:skipped,scanUnscanned:notScanned});
+  await importBatch(jobs,{folder:true,playlistName:importedFolderName(files),scanWarnings:warnings,scanSkipped:skipped,scanUnscanned:notScanned});
 }
 var batchLimit = 20;
 var stepLabel = { read: "Reading the map pack", decode: "Decoding audio", prepare: "Preparing audio", generate: "Generating charts", cover: "Preparing the cover", save: "Saving to Free Play" };
@@ -39539,7 +39580,8 @@ async function importBatch(picked, options2 = {}) {
   }
   const unprocessed = total - successful - errors.length;
   skipped+=options2.scanSkipped??0;
-  const summary=[`${successful} of ${total} ${options2.folder?"items":"files"} accepted`,errors.length?`${errors.length} failed`:"",
+  const {playlist,note}=options2.folder?finishImportedPlaylist(options2.playlistName,ready):{};
+  const summary=[`${successful} of ${total} ${options2.folder?"items":"files"} accepted`,note,errors.length?`${errors.length} failed`:"",
     skipped?`${skipped} incompatible maps skipped`:"",options2.scanUnscanned?`${options2.scanUnscanned} maps not scanned`:"",
     sessionOnly?`${sessionOnly} session only`:"",unprocessed?`${unprocessed} cancelled`:""].filter(Boolean).join(" · ");
   message(summary);
@@ -39549,9 +39591,11 @@ async function importBatch(picked, options2 = {}) {
   ${generatedTrack ? '<p id="batchGeneratedName"></p>' : ""}
   <div class="modal-actions"><button class="primary" id="finishBatchImport" type="button">${generatedTrack ? "Continue without editing" : "Done"}</button>
   ${generatedTrack ? '<button type="button" class="secondary" id="editBatchGenerated">Edit in Chart Studio</button>' : ""}
+  ${playlist ? '<button type="button" class="secondary" id="openBatchPlaylist">Open playlist in Free Play</button>' : ""}
   ${ready.size ? '<button type="button" class="secondary" id="renameBatchTracks">Rename imported songs</button>' : ""}</div>`,
     {
       finishBatchImport: generatedTrack ? continueWithGenerated : closeModal,
+      ...playlist ? { openBatchPlaylist: () => { closeModal(); openGeneratedFolderTrack(playlist.trackIds[0],playlist.id); } } : {},
       ...generatedTrack ? { editBatchGenerated: () => void prepareStudio(generatedTrack) } : {},
       ...ready.size ? { renameBatchTracks: () => void renameImportedBatch([...ready]) } : {}
     }
@@ -42374,7 +42418,7 @@ async function openDroppedSongFolder(directory) {
     const audio=await collectDroppedSongFiles(directory,isDroppedAudio,stillActive);
     if(!stillActive())return;
     if(!audio.length){toast("No supported audio files in that folder.");return;}
-    openFolderGenerationSetup(audio,{returnToSettings:fromSettings});
+    openFolderGenerationSetup(audio,{returnToSettings:fromSettings,playlistName:directory.name});
   }catch{
     if(stillActive())toast("Could not read the dropped music folder. Try choosing it in Options → Song.");
   }finally{droppedSongFolderScan=null;}
