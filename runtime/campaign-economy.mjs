@@ -19,9 +19,40 @@ const MAX_GEAR_PER_TIER = 9999;
 export const CAMPAIGN_GEAR_QUANTITIES = Object.freeze([1,5,10]);
 const gearCost = (kind,index) => kind === "second-chance" ? SECOND_CHANCE_COST[index] : kind === "high-stakes" ? RISK_COST[index] : 0;
 const gearQuantity = (wallet,kind,level) => wallet?.gear?.[kind]?.[level] ?? 0;
+const secondChanceReserved = (wallet,level) => Object.values(wallet?.runs ?? {}).filter(row => !row.ended &&
+  row.loadout?.retryStatus === "reserved" && row.loadout.inventoryTier === level).length;
+const availableGearQuantity = (wallet,kind,level) => Math.max(0,gearQuantity(wallet,kind,level) -
+  (kind === "second-chance" ? secondChanceReserved(wallet,level) : 0));
+function removeGear(wallet,kind,level){
+  const stock=wallet.gear?.[kind];
+  if(!stock?.[level])return false;
+  if(--stock[level]===0)delete stock[level];
+  if(!Object.keys(stock).length)delete wallet.gear[kind];
+  if(!Object.keys(wallet.gear).length)delete wallet.gear;
+  return true;
+}
 const validLength = length => integer(length, 256) && length>=4;
 const normalizedLength = length => validLength(length) ? length : 6;
 export const HIGH_STAKES_BONUS_PERCENT=30;
+const wornRates=[10,20];
+const wornCount=(wallet,level,rate)=>wallet?.stakeWear?.[level]?.[rate]??0;
+const nextStakeRate=(wallet,level)=>wornRates.find(rate=>wornCount(wallet,level,rate)>0)??HIGH_STAKES_BONUS_PERCENT;
+const stakeReserveCount=(wallet,level)=>Object.values(wallet?.runs??{}).filter(row=>!row.ended&&row.loadout?.stake?.durable&&
+  row.loadout.stake.bonusPercent>10&&(row.loadout.inventoryTier??row.loadout.level)===level).length;
+const gearCapacityUsed=(wallet,kind,level)=>gearQuantity(wallet,kind,level)+(kind==="high-stakes"?stakeReserveCount(wallet,level):0);
+function takeWornStake(wallet,level,rate){
+  const worn=wallet.stakeWear?.[level];
+  if(!worn?.[rate])return;
+  if(--worn[rate]===0)delete worn[rate];
+  if(!Object.keys(worn).length)delete wallet.stakeWear[level];
+  if(!Object.keys(wallet.stakeWear).length)delete wallet.stakeWear;
+}
+function returnWornStake(wallet,level,rate){
+  const stock=((wallet.gear??={})["high-stakes"]??={});
+  const worn=(wallet.stakeWear??={})[level]??={};
+  stock[level]=gearQuantity(wallet,"high-stakes",level)+1;
+  worn[rate]=wornCount(wallet,level,rate)+1;
+}
 const legacyStakeFactor = length => length>=9 ? 3 : length>=8 ? 2.35 : length>=6 ? 2 : 1.25;
 const courseBonus = length => length>=9 ? 8 : length>=8 ? 4 : length>=6 ? 2 : 0;
 function makeRunRoom(wallet) {
@@ -67,6 +98,20 @@ export function readCampaignEconomy(raw, { strict = false } = {}) {
       }
     }
   }
+  const stakeWear={};
+  if(Object.hasOwn(raw,"stakeWear")){
+    if(!raw.stakeWear||typeof raw.stakeWear!=="object"||Array.isArray(raw.stakeWear))return fail();
+    for(const [level,rates] of Object.entries(raw.stakeWear)){
+      if(levelIndex(level)<0||!rates||typeof rates!=="object"||Array.isArray(rates))return fail();
+      let worn=0;
+      for(const [rate,count] of Object.entries(rates)){
+        if(!["10","20"].includes(rate)||!integer(count,MAX_GEAR_PER_TIER))return fail();
+        worn+=count;
+        if(count)(stakeWear[level]??={})[rate]=count;
+      }
+      if(worn>gearQuantity({gear},"high-stakes",level))return fail();
+    }
+  }
   const shopClears = {};
   if (Object.hasOwn(raw,"shopClears")) {
     const source=raw.shopClears;
@@ -83,17 +128,24 @@ export function readCampaignEconomy(raw, { strict = false } = {}) {
     if (loadout && (!kinds.includes(loadout.kind) || levelIndex(loadout.level) < 0 || (loadout.length!=null&&!validLength(loadout.length)))) return fail();
     const inventoryTier = loadout?.inventoryTier;
     if (inventoryTier !== undefined && (!paidKinds.includes(loadout.kind) || levelIndex(inventoryTier) < levelIndex(loadout.level))) return fail();
+    const retryStatus=loadout?.retryStatus;
+    if(retryStatus!==undefined&&(loadout.kind!=="second-chance"||!inventoryTier||!["reserved","used"].includes(retryStatus)))return fail();
     const stake=loadout?.stake;
     if(stake!==undefined&&(!stake||loadout.kind!=="high-stakes"||
-      stake.returnPoints!==gearCost("high-stakes",levelIndex(inventoryTier??loadout.level))||stake.bonusPercent!==HIGH_STAKES_BONUS_PERCENT||
+      (stake.durable===true
+        ?stake.returnPoints!==0||![10,20,HIGH_STAKES_BONUS_PERCENT].includes(stake.bonusPercent)
+        :Object.hasOwn(stake,"durable")||stake.returnPoints!==gearCost("high-stakes",levelIndex(inventoryTier??loadout.level))||
+          stake.bonusPercent!==HIGH_STAKES_BONUS_PERCENT)||
       !integer(stake.eligiblePoints,row.claimed*80)))return fail();
     Object.defineProperty(safeRuns, id, {value:{
       claimed:row.claimed, ended:row.ended,
-      ...(loadout && {loadout:{kind:loadout.kind,level:loadout.level,length:normalizedLength(loadout.length),...(inventoryTier!==undefined&&{inventoryTier}),
-        ...(stake&&{stake:{returnPoints:stake.returnPoints,bonusPercent:stake.bonusPercent,eligiblePoints:stake.eligiblePoints}})}})
+      ...(loadout && {loadout:{kind:loadout.kind,level:loadout.level,length:normalizedLength(loadout.length),...(inventoryTier!==undefined&&{inventoryTier}),...(retryStatus!==undefined&&{retryStatus}),
+        ...(stake&&{stake:{returnPoints:stake.returnPoints,bonusPercent:stake.bonusPercent,eligiblePoints:stake.eligiblePoints,...(stake.durable&&{durable:true})}})}})
     }, enumerable:true, configurable:true, writable:true});
   }
-  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns, ...(Object.keys(gear).length&&{gear}), ...(Object.keys(shopClears).length&&{shopClears})};
+  for(const level of LEVELS)if(secondChanceReserved({runs:safeRuns},level)>gearQuantity({gear},"second-chance",level))return fail();
+  for(const level of LEVELS)if(gearCapacityUsed({gear,runs:safeRuns},"high-stakes",level)>MAX_GEAR_PER_TIER)return fail();
+  return {earned, spent, tier, goals:[...new Set(goals)], runs:safeRuns, ...(Object.keys(gear).length&&{gear}), ...(Object.keys(stakeWear).length&&{stakeWear}), ...(Object.keys(shopClears).length&&{shopClears})};
 }
 
 export function migrateCampaignEconomy(medals = {}, legacyBalance = 0) {
@@ -158,14 +210,14 @@ export function quoteCampaignGear(wallet, kind, level) {
   const cost = gearCost(kind,index);
   const balance = Math.max(0, Number(wallet?.earned ?? 0) - Number(wallet?.spent ?? 0));
   const usableTiers=LEVELS.slice(index);
-  const count=tier=>gearQuantity(wallet,kind,tier);
+  const count=tier=>availableGearQuantity(wallet,kind,tier);
   const owned=usableTiers.reduce((sum,tier)=>sum+count(tier),0);
   const exactOwned=count(level);
   const inventoryTier=usableTiers.find(tier=>count(tier)>0)??null;
-  const maxPurchasable=cost>0?Math.min(Math.floor(balance/cost),MAX_GEAR_PER_TIER-exactOwned):0;
+  const maxPurchasable=cost>0?Math.min(Math.floor(balance/cost),MAX_GEAR_PER_TIER-gearCapacityUsed(wallet,kind,level)):0;
   const allowedQuantities=CAMPAIGN_GEAR_QUANTITIES.filter(quantity=>quantity<=maxPurchasable);
   return {kind,level,cost,balance,allowed:allowedQuantities.length>0,owned,exactOwned,inventoryTier,maxPurchasable,allowedQuantities,
-    chargeOnLaunch:inventoryTier?0:cost};
+    chargeOnLaunch:inventoryTier?0:cost,...(kind==="high-stakes"&&{nextBonusPercent:inventoryTier?nextStakeRate(wallet,inventoryTier):HIGH_STAKES_BONUS_PERCENT})};
 }
 
 export function buyCampaignGear(wallet, kind, level, quantity=1) {
@@ -175,7 +227,7 @@ export function buyCampaignGear(wallet, kind, level, quantity=1) {
   if (!quote.allowedQuantities.includes(quantity))
     return {...quote,quantity,totalCost,ok:false,reason:quote.balance<totalCost?"balance":"limit"};
   const stock=((wallet.gear ??= {})[kind] ??= {});
-  stock[level]=quote.exactOwned+quantity;
+  stock[level]=gearQuantity(wallet,kind,level)+quantity;
   wallet.spent+=totalCost;
   return {...quoteCampaignGear(wallet,kind,level),quantity,totalCost,ok:true};
 }
@@ -184,9 +236,9 @@ export function quoteCampaignLoadout(wallet, kind, level, length) {
   const quote=quoteCampaignGear(wallet,kind,level);
   if (!quote) return null;
   length=normalizedLength(length);
-  const bonusPercent=kind==="high-stakes"?HIGH_STAKES_BONUS_PERCENT:0;
-  const stakeReturn=bonusPercent?RISK_COST[levelIndex(quote.inventoryTier??level)]:0;
-  return {...quote,length,bonusPercent,stakeReturn,allowed:quote.balance>=quote.chargeOnLaunch};
+  const bonusPercent=kind==="high-stakes"?quote.nextBonusPercent:0;
+  const space=kind!=="high-stakes"||quote.inventoryTier||gearCapacityUsed(wallet,kind,level)<MAX_GEAR_PER_TIER;
+  return {...quote,length,bonusPercent,stakeReturn:0,allowed:Boolean(space&&quote.balance>=quote.chargeOnLaunch)};
 }
 
 export function buyCampaignLoadout(wallet, runId, kind, level, length, {requireStock=false}={}) {
@@ -205,22 +257,26 @@ export function buyCampaignLoadout(wallet, runId, kind, level, length, {requireS
   if (!quote.allowed) return {...quote, ok:false, reason:"balance"};
   if(kind==="none")return {...quote,ok:true,unchanged:true};
   if (!previous && !makeRunRoom(wallet)) return {...quote, ok:false, reason:"limit"};
-  if (quote.inventoryTier) {
-    const stock=wallet.gear[kind];
-    if (--stock[quote.inventoryTier]===0) delete stock[quote.inventoryTier];
-    if (!Object.keys(stock).length) delete wallet.gear[kind];
-    if (!Object.keys(wallet.gear).length) delete wallet.gear;
+  const reserveRetry=kind==="second-chance";
+  const inventoryTier=quote.inventoryTier??(reserveRetry?level:null);
+  if(reserveRetry&&!quote.inventoryTier){
+    const stock=((wallet.gear??={})[kind]??={});
+    if(gearQuantity(wallet,kind,level)>=MAX_GEAR_PER_TIER)return {...quote,ok:false,reason:"limit"};
+    stock[level]=gearQuantity(wallet,kind,level)+1;
+  }else if(!reserveRetry&&quote.inventoryTier){
+    removeGear(wallet,kind,quote.inventoryTier);
+    if(kind==="high-stakes")takeWornStake(wallet,quote.inventoryTier,quote.bonusPercent);
   }
   wallet.spent += quote.chargeOnLaunch;
-  wallet.runs[runId] = {claimed:0, ended:false, loadout:{kind,level,length:quote.length,...(quote.inventoryTier&&{inventoryTier:quote.inventoryTier}),
-    ...(quote.bonusPercent&&{stake:{returnPoints:quote.stakeReturn,bonusPercent:quote.bonusPercent,eligiblePoints:0}})}};
+  wallet.runs[runId] = {claimed:0, ended:false, loadout:{kind,level,length:quote.length,...(inventoryTier&&{inventoryTier}),...(reserveRetry&&{retryStatus:"reserved"}),
+    ...(quote.bonusPercent&&{stake:{returnPoints:0,bonusPercent:quote.bonusPercent,eligiblePoints:0,durable:true}})}};
   const remaining=quoteCampaignGear(wallet,kind,level);
-  return {...quote,owned:remaining.owned,exactOwned:remaining.exactOwned,balance:remaining.balance,ok:true};
+  return {...quote,inventoryTier,owned:remaining.owned,exactOwned:remaining.exactOwned,balance:remaining.balance,ok:true};
 }
 
-export function awardCampaignEconomy(wallet, {runId,stageIndex,trackId,level,won,boss,fullRun,earned,perk,ended,length} = {}) {
+export function awardCampaignEconomy(wallet, {runId,stageIndex,trackId,level,won,boss,fullRun,earned,perk,ended,length,retried} = {}) {
   const index = levelIndex(level), newGoals = [];
-  let points = 0, unlockedTier = null, stakePayout = 0, stakeReturn = 0, stakeBonus = 0, legPoints = 0;
+  let points = 0, unlockedTier = null, stakePayout = 0, stakeReturn = 0, stakeBonus = 0, legPoints = 0, secondChanceKept = false, stakeNextPercent = null, stakeBroke = false, stakeLost = false;
   if (index >= 0 && typeof trackId === "string" && KEY.test(trackId)) {
     if (Array.isArray(earned)) for (const goal of new Set(earned)) {
       if (!GOALS.has(goal)) continue;
@@ -255,17 +311,29 @@ export function awardCampaignEconomy(wallet, {runId,stageIndex,trackId,level,won
             stakeReturn=Math.min(room,stake.returnPoints);
             stakeBonus=Math.min(room-stakeReturn,Math.round(stake.eligiblePoints*stake.bonusPercent/100));
             stakePayout=stakeReturn+stakeBonus;
+            if(stake.durable){
+              if(stake.bonusPercent>10){
+                stakeNextPercent=stake.bonusPercent-10;
+                returnWornStake(wallet,leg.loadout.inventoryTier??leg.loadout.level,stakeNextPercent);
+              }else stakeBroke=true;
+            }
           }else{
             stakePayout=Math.min(room,Math.round(gearCost("high-stakes",levelIndex(leg.loadout.level))*legacyStakeFactor(leg.loadout.length)));
           }
           points+=stakePayout;
         }
       }
-      if (eligible && ((won && boss) || ended)) leg.ended = true;
+      if (eligible && retried===true && !won && leg.loadout?.retryStatus==="reserved" &&
+          removeGear(wallet,"second-chance",leg.loadout.inventoryTier)) leg.loadout.retryStatus="used";
+      if (eligible && ((won && boss) || ended)) {
+        leg.ended = true;
+        secondChanceKept = leg.loadout?.retryStatus === "reserved";
+        stakeLost=Boolean(!won&&leg.loadout?.stake?.durable);
+      }
       if (eligible && (won || ended)) wallet.runs[runId] = leg;
     }
   }
   points = Math.min(points, MAX_POINTS - wallet.earned);
   wallet.earned += points;
-  return {points, balance:wallet.earned-wallet.spent, legPoints, newGoals, unlockedTier, stakePayout, stakeReturn, stakeBonus};
+  return {points, balance:wallet.earned-wallet.spent, legPoints, newGoals, unlockedTier, stakePayout, stakeReturn, stakeBonus, stakeNextPercent, stakeBroke, stakeLost, secondChanceKept};
 }

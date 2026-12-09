@@ -1,4 +1,4 @@
-import { HIGH_STAKES_BONUS_PERCENT } from "./campaign-economy.mjs?v=909";
+import { HIGH_STAKES_BONUS_PERCENT } from "./campaign-economy.mjs?v=968";
 import { roguePerk, roguePerkDescription, rogueTimingWindowScale } from "./rogue-intermission.mjs?v=944";
 
 const types={upgrade:"Upgrade",neutral:"Neutral",risk:"Risk",rule:"Boss rule",permanent:"Permanent"};
@@ -10,7 +10,7 @@ export function soloHighStakesActive(expedition,index,total) {
 
 export function campaignActiveEffects({
   perkId, level="normal", rivalLevels=level, loadout="none", retryUsed=false, stakeActive=false,
-  stakePercent=HIGH_STAKES_BONUS_PERCENT, coop=false, pending=false, stageAvailable=true,
+  stakePercent=HIGH_STAKES_BONUS_PERCENT, durableStake=false, coop=false, pending=false, stageAvailable=true,
   bossWindow=1, permanent=[]
 }={}) {
   const effects=[], perk=stageAvailable?roguePerk(perkId):null;
@@ -20,7 +20,9 @@ export function campaignActiveEffects({
       detail:retryUsed?"Retry already used.":coop?"The team can retry one lost duel.":"Retry one lost duel.",inactive:retryUsed});
   }else if(loadout==="high-stakes"){
     const when=stakeActive?"Rivals are tougher on this track.":"Rivals get tougher from halfway through the run.";
-    const payout=stakePercent===null?"The original stake payout applies if you beat the boss.":
+    const payout=durableStake?(coop?"Beat the boss to earn bonus Medal Points for the sponsor. A win wears the item down; a lost run consumes it.":
+      "Beat the boss for +"+stakePercent+"% bonus Medal Points. "+(stakePercent>10?"Keep the item at +"+(stakePercent-10)+"%. ":"The item breaks after this win. ")+"Lose the run and it’s gone."):
+      stakePercent===null?"The original stake payout applies if you beat the boss.":
       coop?"The sponsor gets the stake back plus "+stakePercent+"% on wins and perk rewards if the team beats the boss.":
         "Beat the boss to get the stake back plus "+stakePercent+"% on wins and perk rewards.";
     effects.push({kind:"risk",scope:"Whole run",name:"High Stakes",detail:when+" "+payout});

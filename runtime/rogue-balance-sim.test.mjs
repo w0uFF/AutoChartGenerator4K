@@ -15,6 +15,7 @@ const prizeWallet = () => ({...emptyCampaignEconomy(), earned:base});
  * Exact expectation under an explicit, independent per-attempt win model.
  * Fresh run results flow through the production economy. Excludes one-time
  * objectives, downtime, upgrades, chart length variance and skill changes.
+ * Cash points only: retained gear is not counted as points or a cash refund.
  */
 function simulate({level, length, chances, loadout="none", resetAfter=Infinity, songMinutes=3, bonusPerk=0}) {
   const started = prizeWallet();
@@ -24,6 +25,7 @@ function simulate({level, length, chances, loadout="none", resetAfter=Infinity, 
   function path(wallet, j, attempt, life, probability, minutes) {
     if (probability <= 0) return;
     if (j === resetAfter && j <= length) {
+      awardCampaignEconomy(wallet,{runId,stageIndex:j,trackId:"sim-abandon",level,won:false,ended:true});
       end(wallet, probability, minutes, false);
       return;
     }
@@ -42,7 +44,7 @@ function simulate({level, length, chances, loadout="none", resetAfter=Infinity, 
     } else {
       path(winWallet,j+1,0,life,probability*p,played);
     }
-    awardCampaignEconomy(loseWallet,{...report,won:false,ended:!life});
+    awardCampaignEconomy(loseWallet,{...report,won:false,retried:life,ended:!life});
     if (life) {
       assert.equal(attempt,0);
       out.retry += probability*(1-p);
@@ -81,7 +83,9 @@ test("takes a real stake and pays only on boss victory, not on deliberate first-
       const payout=quote.stakeReturn+expectedBonus;
       const threshold=quote.cost/payout;
       assert.equal(quote.bonusPercent,30);
-      assert.ok(threshold>.15&&threshold<.65);
+      assert.equal(quote.stakeReturn,0,"The item returns worn, not as a points refund");
+      assert.ok(threshold>0);
+      if(length===3)assert.ok(threshold>1,"A single short-run win cannot repay the item's whole purchase price in bonus points alone");
       const chances=scenarios["consistent on Expert"][i];
       const plain=simulate({level,length,chances}), stakes=simulate({level,length,chances,loadout:"high-stakes"});
       const reset=simulate({level,length,chances,resetAfter:1});

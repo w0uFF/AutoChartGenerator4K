@@ -1,8 +1,7 @@
-import {HIGH_STAKES_BONUS_PERCENT} from "../../runtime/campaign-economy.mjs?v=909";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=944";
-import {mountCampaignActiveEffects} from "../../runtime/campaign-active-effects.mjs?v=944";
+import {mountCampaignActiveEffects} from "../../runtime/campaign-active-effects.mjs?v=968";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=903";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=916";
@@ -815,7 +814,7 @@ export function mountGroupBeta(bridge){
       button.disabled=!canVote||!(ballot.allowed??[]).includes(kind);
       labelPerk(button,kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null);
       title.textContent=loadoutName(kind);
-      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry one lost duel as a team.":"Tougher rivals. If you beat the boss, the sponsor gets their stake back plus "+HIGH_STAKES_BONUS_PERCENT+"% on their victories and perk rewards. On defeat, the stake is lost.";
+      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry the first lost duel as a team. If it never triggers, the sponsor keeps it.":"Rivals get tougher halfway. Beat the boss for bonus Medal Points for the sponsor: +30%, then +20%, then +10% before it breaks. A lost run destroys it.";
       const offered=offers.filter(row=>row.kind===kind);
       copy.textContent=explanation+(kind==="none"||!ballot?"":offered.length?" Offered by "+offered.map(row=>name(row.seat)).join(", ")+".":" No perk offered yet.");
       const voters=picks.filter(row=>row.kind===kind);
@@ -995,7 +994,7 @@ export function mountGroupBeta(bridge){
     coopActiveEffects(active&&c.strategic&&c.runStatus==="active"&&c.collection&&!c.teamChanged?{
       coop:true,level:myLevel,perkId:c.stage?.perk,pending:Boolean(c.decision),
       rivalLevels:roguePerk(c.stage?.perk)?.bossOnly?c.baseDifficulty:c.stage?.rivalDifficulties??myLevel,
-      loadout:loadout?.kind,retryUsed:loadout?.used,stakeActive:c.stage?.stake==="high-stakes",
+      loadout:loadout?.kind,retryUsed:loadout?.used,durableStake:true,stakeActive:c.stage?.stake==="high-stakes",
       bossWindow:boss?bossChallenge(myLevel)?.window:1
     }:null);
     stagePicker.parentElement.hidden=true;

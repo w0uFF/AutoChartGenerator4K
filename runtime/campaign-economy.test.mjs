@@ -37,7 +37,7 @@ test("wins pay once per run leg, even after serialization and returning to the r
 test("High Stakes pays 30% of credited victories and perks once, excluding goals and full clear awards", () => {
   const wallet=emptyCampaignEconomy();wallet.earned=100;
   const quote=quoteCampaignLoadout(wallet,"high-stakes","hard",4);
-  assert.equal(quote.cost,23);assert.equal(quote.bonusPercent,30);assert.equal(quote.stakeReturn,23);
+  assert.equal(quote.cost,23);assert.equal(quote.bonusPercent,30);assert.equal(quote.stakeReturn,0);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",4).ok,true);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",4).unchanged,true);
   assert.equal(buyCampaignLoadout(wallet,"route-a","high-stakes","hard",25).reason,"started");
@@ -51,8 +51,9 @@ test("High Stakes pays 30% of credited victories and perks once, excluding goals
   const final={stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:4,level:"hard"};
   const result=play(loaded,final);
   assert.equal(result.stakeBonus,15);
-  assert.equal(result.stakeReturn,23);
-  assert.equal(result.stakePayout,38);
+  assert.equal(result.stakeReturn,0);
+  assert.equal(result.stakePayout,15);
+  assert.equal(result.stakeNextPercent,20);
   assert.equal(play(loaded,final).points,0);
   assert.equal(loaded.tier,"hard");
   assert.equal(campaignTierAllows(loaded,"normal"),true);
@@ -143,10 +144,13 @@ test("higher tier High Stakes token pays at run level, and direct launch still c
   assert.ok(buyCampaignGear(wallet,"high-stakes","expert").ok);
   const launch=buyCampaignLoadout(wallet,"route-a","high-stakes","normal",9);
   assert.equal(launch.inventoryTier,"expert");
-  assert.equal(launch.stakeReturn,26);
+  assert.equal(launch.stakeReturn,0);
   assert.equal(wallet.spent,26);
   assert.equal(wallet.gear,undefined);
-  assert.equal(play(wallet,{stageIndex:8,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:9,level:"hard"}).stakePayout,34);
+  assert.equal(play(wallet,{stageIndex:8,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:9,level:"hard"}).stakePayout,8);
+  const reused=buyCampaignLoadout(wallet,"route-worn","high-stakes","hard",4);
+  assert.equal(reused.bonusPercent,20);
+  play(wallet,{runId:"route-worn",won:false,ended:true});
   const fallback=buyCampaignLoadout(wallet,"route-b","high-stakes","hard",4);
   assert.equal(fallback.inventoryTier,null);
   assert.equal(fallback.chargeOnLaunch,23);
@@ -245,4 +249,86 @@ test("legacy boss tiers remain entitled; unrelated or invalid shop records canno
   assert.equal(recordCampaignShopClear(capped,"new-song","hard"),false);
   assert.equal(recordCampaignShopClear(capped,"song-0","hard"),true);
   assert.throws(()=>readCampaignEconomy({...wallet,shopClears:{...shopClears,extra:"easy"}},{strict:true}));
+});
+
+test("unused Second Chance is reserved while active and unlocked once the run ends",()=>{
+  let wallet=emptyCampaignEconomy();
+  wallet.earned=100;
+  assert.ok(buyCampaignGear(wallet,"second-chance","hard",1).ok);
+  assert.ok(buyCampaignLoadout(wallet,"keep-retry","second-chance","normal",4,{requireStock:true}).ok);
+  assert.equal(quoteCampaignGear(wallet,"second-chance","normal").owned,0);
+  assert.equal(buyCampaignLoadout(wallet,"other-run","second-chance","normal",4,{requireStock:true}).reason,"stock");
+  wallet=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+  const result={runId:"keep-retry",level:"normal",trackId:"cat-boss-finale",stageIndex:3,won:true,boss:true,fullRun:true};
+  assert.equal(awardCampaignEconomy(wallet,result).secondChanceKept,true);
+  assert.equal(awardCampaignEconomy(wallet,result).secondChanceKept,false);
+  assert.equal(quoteCampaignGear(wallet,"second-chance","normal").owned,1);
+});
+
+test("Second Chance bought when a run starts is consumed only when a retry triggers",()=>{
+  let wallet=emptyCampaignEconomy();
+  wallet.earned=100;
+  assert.ok(buyCampaignLoadout(wallet,"use-retry","second-chance","normal",4).ok);
+  assert.equal(wallet.spent,22);
+  const retry={runId:"use-retry",level:"normal",trackId:"starter-track",stageIndex:0,won:false,retried:true};
+  awardCampaignEconomy(wallet,retry);
+  wallet=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+  awardCampaignEconomy(wallet,retry);
+  assert.equal(wallet.runs["use-retry"].loadout.retryStatus,"used");
+  const result={runId:"use-retry",level:"normal",trackId:"cat-boss-finale",stageIndex:3,won:true,boss:true,fullRun:true};
+  assert.equal(awardCampaignEconomy(wallet,result).secondChanceKept,false);
+  assert.equal(quoteCampaignGear(wallet,"second-chance","normal").owned,0);
+  assert.equal(wallet.spent,22);
+});
+
+test("ending a run before a retry returns directly purchased Second Chance to stock",()=>{
+  const wallet=emptyCampaignEconomy();
+  wallet.earned=100;
+  assert.ok(buyCampaignLoadout(wallet,"abandon-run","second-chance","normal",4).ok);
+  const abandon={runId:"abandon-run",level:"normal",trackId:"starter-track",stageIndex:0,won:false,ended:true};
+  assert.equal(awardCampaignEconomy(wallet,abandon).secondChanceKept,true);
+  assert.equal(quoteCampaignGear(wallet,"second-chance","normal").owned,1);
+  assert.equal(wallet.spent,22);
+});
+
+test("High Stakes keeps a worn copy on each of its first two boss wins and breaks after the third",()=>{
+  let wallet=emptyCampaignEconomy();
+  wallet.earned=100;
+  assert.ok(buyCampaignGear(wallet,"high-stakes","normal").ok);
+  for(const [i,rate,bonus] of [[0,30,7],[1,20,4],[2,10,2]]){
+    const runId="wear-"+i;
+    assert.equal(quoteCampaignLoadout(wallet,"high-stakes","normal",4).bonusPercent,rate);
+    assert.equal(buyCampaignLoadout(wallet,runId,"high-stakes","normal",4,{requireStock:true}).bonusPercent,rate);
+    assert.equal(quoteCampaignGear(wallet,"high-stakes","normal").owned,0);
+    wallet=readCampaignEconomy(JSON.parse(JSON.stringify(wallet)),{strict:true});
+    const result={runId,stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true,fullRun:true,length:4,level:"normal"};
+    const reward=awardCampaignEconomy(wallet,result);
+    assert.equal(reward.stakeBonus,bonus);
+    assert.equal(reward.stakeBroke,rate===10);
+    assert.equal(reward.stakeNextPercent,rate>10?rate-10:null);
+    assert.equal(awardCampaignEconomy(wallet,result).stakeBonus,0);
+    assert.equal(quoteCampaignGear(wallet,"high-stakes","normal").owned,rate>10?1:0);
+  }
+  assert.equal(wallet.spent,20);
+});
+
+test("High Stakes loss destroys only the equipped copy; a fresh purchase retains 30%",()=>{
+  const wallet=emptyCampaignEconomy();
+  wallet.earned=100;
+  assert.ok(buyCampaignGear(wallet,"high-stakes","normal").ok);
+  assert.ok(buyCampaignGear(wallet,"high-stakes","normal").ok);
+  buyCampaignLoadout(wallet,"first","high-stakes","normal",4,{requireStock:true});
+  play(wallet,{runId:"first",stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true});
+  assert.equal(buyCampaignLoadout(wallet,"worn","high-stakes","normal",4,{requireStock:true}).bonusPercent,20);
+  assert.equal(play(wallet,{runId:"worn",won:false,ended:true}).stakeLost,true);
+  assert.equal(quoteCampaignGear(wallet,"high-stakes","normal").owned,1);
+  assert.equal(quoteCampaignLoadout(wallet,"high-stakes","normal",4).bonusPercent,30);
+});
+
+test("an already started pre-9.68 percentage stake keeps its original points refund",()=>{
+  const wallet=readCampaignEconomy({earned:100,spent:20,tier:null,goals:[],runs:{"route-a":{claimed:0,ended:false,
+    loadout:{kind:"high-stakes",level:"normal",length:4,stake:{returnPoints:20,bonusPercent:30,eligiblePoints:0}}}}},{strict:true});
+  const result=play(wallet,{stageIndex:3,trackId:"cat-boss-finale",won:true,boss:true,level:"normal"});
+  assert.equal(result.stakeReturn,20);
+  assert.equal(result.stakeNextPercent,null);
 });
