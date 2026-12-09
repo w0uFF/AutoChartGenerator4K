@@ -1,6 +1,8 @@
+import {planHands} from './movement.mjs';
 import {phraseFlow} from './flow.mjs';
 const columns = [-.54,-.18,.18,.54];
-export const hitDepth = -.9;
+import {hitDepth} from './paw-fit.mjs';
+export {hitDepth};
 export const timingWindow = .23;
 export function sliceChart(chart,{difficulty='normal'}={}){
   if(!Array.isArray(chart?.notes))throw new Error('No WuffBeat chart is available.');
@@ -19,9 +21,9 @@ export function sliceChart(chart,{difficulty='normal'}={}){
     const up=repeat[hand]++%2===1;
     notes.push({t:n.t,hand,x:columns[n.lane],y:up?-.49:-.21,dy:up?1:-1});
   }
-  return phraseFlow(notes,{difficulty,bpm});
+  return phraseFlow(planHands(notes,{difficulty,bpm}),{difficulty,bpm});
 }
-export function noteDepth(t,now){return hitDepth+(now-t)*2.65;}
+export function noteDepth(t,now,plane=hitDepth){return plane+(now-t)*2.65;}
 export function intersectsBox(a,b,center,radius=.13){
   let near=0,far=1;
   for(let i=0;i<3;i++){
@@ -35,7 +37,7 @@ export function intersectsBox(a,b,center,radius=.13){
 }
 export function validCut(note,hand,now,previous,position,dt){
   if(note.hand!==hand||Math.abs(now-note.t)>timingWindow||dt<=0||dt>.10||!previous||!position)return false;
-  const center=[note.x,note.y,noteDepth(note.t,now)];
+  const center=[note.x,note.y,noteDepth(note.t,now,note.depth)];
   for(let i=1;i<=5;i++){
     const f=i/5, a=previous[0].map((n,j)=>n+(previous[1][j]-n)*f),
       b=position[0].map((n,j)=>n+(position[1][j]-n)*f);

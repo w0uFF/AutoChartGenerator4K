@@ -1,12 +1,19 @@
 import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
-import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=2';
+import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=8';
 
+import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
+import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs';
+import {parkDetails,pawModel,kibbleModel} from './park-art.mjs';
+import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead} from './agility.mjs';
+import {rumble,contactPulse} from './haptics.mjs';
+import {createSessionMenu} from './session-menu.mjs';
+import {createFitPanel} from './fit-panel.mjs';
 import {dogs,pickDog} from './dogs.mjs';
 import {vrModifiers,previewNotes} from './modifiers.mjs';
 
 const $=id=>document.getElementById(id);
 const say=text=>$('status').textContent=text;
-const colors=[0x71c8ff,0xffcb76];
+const colors=[0x3e9fd6,0xc58a27];
 const audio=new AudioContext(), master=audio.createGain();
 master.gain.value=.65;master.connect(audio.destination);
 const world=$('world');
@@ -14,6 +21,10 @@ if(!window.AFRAME){say('The VR renderer did not load. Reload to try again.');thr
 const T=AFRAME.THREE;
 if(!world.hasLoaded)await new Promise(resolve=>world.addEventListener('loaded',resolve,{once:true}));
 const renderer=world.renderer;
+renderer.domElement.addEventListener('webglcontextlost',()=>{
+ endMessage='The VR renderer lost its graphics context. Restart the browser tab.';
+ if(session)void session.end().catch(()=>{});else halt(endMessage);
+});
 const stage=new T.Group();
 const cameraRig=$('camera-rig');
 function cameraForXR(on){cameraRig.object3D.position.set(0,on?0:.27,on?0:1.42);}
@@ -21,85 +32,74 @@ world.object3D.add(stage);
 world.object3D.fog=new T.Fog(0x162c38,6,20);
 const mat=color=>new T.MeshBasicMaterial({color});
 const shaded=color=>new T.MeshLambertMaterial({color});
-const fill=new T.HemisphereLight(0xb7d4e4,0x645045,1.18);world.object3D.add(fill);
-const rim=new T.DirectionalLight(0xf0c89d,1.2);rim.position.set(-5,5,-2);world.object3D.add(rim);
+const fill=new T.HemisphereLight(0xc5d7e7,0x4d4647,.66);world.object3D.add(fill);
+const rim=new T.DirectionalLight(0xf0c89d,.65);rim.position.set(-5,5,-2);world.object3D.add(rim);
 const rect=new T.BoxGeometry(1,1,1);
 function box(color,x,y,z,w,h,d){
  const mesh=new T.Mesh(rect,mat(color));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);stage.add(mesh);return mesh;
 }
-for(const x of [-.72,-.36,0,.36,.72])box(x===0?0x3e625e:0x274946,x,-.92,-4,.018,.02,8);
-for(let z=-.8;z>-8;z-=.75)box(0x203a40,0,-.925,z,1.44,.012,.016);
-box(0x94bea8,0,-.91,-.9,1.45,.013,.055);
-box(0x584535,0,-.98,-6,2.1,.10,12);
-box(0x233d30,0,-1.05,-9,30,.14,28);
-const moon=new T.Mesh(new T.SphereGeometry(.48,16,10),mat(0xffdfaa));
-moon.position.set(1.9,2.2,-10);stage.add(moon);
-for(let i=0;i<14;i++){
- const side=i%2?-1:1;
- const x=side*(1.9+(i%3)*.65),z=-2.6-i*.86;
- const trunk=new T.Mesh(new T.CylinderGeometry(.075,.12,1,6),shaded(0x4e3a32));
- trunk.position.set(x,-.48,z);stage.add(trunk);
- const canopy=new T.Mesh(new T.ConeGeometry(.52,1.55,7),shaded(i%3?0x2d594d:0x355f50));
- canopy.position.set(x,.49,z);stage.add(canopy);
-}
-const starPositions=[];
-for(let i=0;i<60;i++)starPositions.push(Math.sin(i*3.13)*18,1.95+(i*19%41)*.20,-17);
-const stars=new T.BufferGeometry();
-stars.setAttribute('position',new T.Float32BufferAttribute(starPositions,3));
-stage.add(new T.Points(stars,new T.PointsMaterial({color:0xc2d6d7,size:.033,fog:false})));
-for(const side of [-1,1]){
- for(const depth of [-4,-7.3]){
-  box(0x544237,side*1.35,-.10,depth,.065,1.6,.065);
-  box(0xffcf88,side*1.35,.67,depth,.16,.17,.16);
-  box(0x342b2a,side*1.35,.781,depth,.25,.045,.25);
+const strikeLine=box(0xb8a993,0,-.959,hitDepth,1.30,.004,.021);
+const fitPanel=createFitPanel(T,stage);
+const sessionPanel=createSessionMenu(T,stage);
+function groundTexture(base,colors,repeatX,repeatY){
+ const surface=document.createElement('canvas');surface.width=surface.height=128;
+ const ink=surface.getContext('2d');ink.fillStyle=base;ink.fillRect(0,0,128,128);
+ let seed=29809;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(let i=0;i<1200;i++){
+  ink.globalAlpha=.12+random()*.2;ink.fillStyle=colors[i%colors.length];
+  const size=1+random()*3;ink.fillRect(random()*128,random()*128,size,size);
  }
- const bowlProfile=[[0,0],[.23,0],[.28,.13],[.28,.16],[.24,.16],[.20,.04],[0,.04]];
- const bowl=new T.Mesh(new T.LatheGeometry(bowlProfile.map(([x,y])=>new T.Vector2(x,y)),16),shaded(0xa6a09a));
- bowl.position.set(side*1.12,-.91,-2.25);stage.add(bowl);
+ const texture=new T.CanvasTexture(surface);texture.encoding=T.sRGBEncoding;
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.repeat.set(repeatX,repeatY);
+ return texture;
 }
+function terrain(width,length,z,y,texture){
+ const land=new T.Mesh(new T.PlaneGeometry(width,length),new T.MeshBasicMaterial({map:texture}));
+ land.rotation.x=-Math.PI/2;land.position.set(0,y,z);stage.add(land);
+}
+terrain(22,38,-8,-.98,groundTexture('#233833',['#29483d','#3a5443','#172922'],16,30));
+parkDetails(T,stage);
+const sky=new T.Mesh(new T.SphereGeometry(28,32,20),new T.MeshBasicMaterial({side:T.BackSide,fog:false}));
+sky.rotation.y=-Math.PI*.78;sky.visible=false;stage.add(sky);
+const skyLoader=new T.TextureLoader();
+skyLoader.load(new URL('./art/moonlit-park.webp',import.meta.url).href,texture=>{
+ texture.encoding=T.sRGBEncoding;sky.material.map=texture;sky.material.needsUpdate=true;sky.visible=true;
+ moon.visible=true;
+},undefined,()=>{});
+const moon=new T.Mesh(new T.SphereGeometry(.48,16,10),mat(0xffdfaa));
+moon.position.set(2.5,2.85,-10);stage.add(moon);
 const canvas=document.createElement('canvas');canvas.width=768;canvas.height=144;
 const context=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
-const sign=new T.Mesh(new T.PlaneGeometry(1.18,.221),new T.MeshBasicMaterial({map:texture,transparent:true}));
-sign.position.set(0,.29,-2.16);stage.add(sign);
+const sign=new T.Mesh(new T.PlaneGeometry(.72,.135),new T.MeshBasicMaterial({map:texture,transparent:true}));
+sign.position.set(-.91,.37,-1.96);stage.add(sign);
 let signText='';
 function show(text,sub=''){
  const key=text+'|'+sub;if(signText===key)return;signText=key;
- context.clearRect(0,0,768,144);context.fillStyle='#132323';context.fillRect(0,0,768,144);
+ context.clearRect(0,0,768,144);context.fillStyle='rgba(12,21,24,0.54)';context.fillRect(0,0,768,144);
  context.textAlign='center';context.fillStyle='#c1e0cf';context.font='700 36px system-ui';context.fillText(text,384,62);
  context.fillStyle='#ebcc8d';context.font='24px system-ui';context.fillText(sub,384,108);texture.needsUpdate=true;
 }
 show('KIBBLE RUN','LEFT / BLUE    ·    RIGHT / GOLD');
-const arrow=new T.Shape();
-arrow.moveTo(-.055,-.035);arrow.lineTo(-.021,-.035);arrow.lineTo(-.021,-.084);arrow.lineTo(.021,-.084);
-arrow.lineTo(.021,-.035);arrow.lineTo(.055,-.035);arrow.lineTo(0,.058);arrow.closePath();
-const arrowGeometry=new T.ShapeGeometry(arrow);
-const pool=[[],[]], noteMaterials=colors.map(mat), face=mat(0xfff6df);
-const nugget=new T.IcosahedronGeometry(.14,1);
+const pool=[[],[]], biscuitTarget=kibbleModel(T,colors);
 function makeTarget(hand){
- const root=new T.Group(), block=new T.Mesh(nugget,noteMaterials[hand]);block.scale.set(1,.86,.64);root.add(block);
- const icon=new T.Mesh(arrowGeometry,face);icon.position.z=.101;root.add(icon);
- stage.add(root);return {root,icon};
+ const target=biscuitTarget(hand);stage.add(target.root);return target;
 }
 const pawMaterials=[];
 const blades=colors.map(color=>{
- const blade=new T.Group(), pawGeo=new T.SphereGeometry(1,12,8);
- const coat=shaded(0x302725),toeMaterial=shaded(0xb67844);
- pawMaterials.push({coat,toeMaterial});
- const pad=new T.Mesh(pawGeo,coat);pad.scale.set(.064,.091,.053);blade.add(pad);
- for(let i=0;i<4;i++){const toe=new T.Mesh(pawGeo,toeMaterial);toe.scale.set(.019,.032,.031);toe.position.set((i-1.5)*.032,.065,0);blade.add(toe);}
- const marker=new T.Mesh(pawGeo,mat(color));marker.scale.set(.06,.018,.052);marker.position.y=-.062;blade.add(marker);
- blade.visible=false;stage.add(blade);return blade;
+ const paw=pawModel(T,color);
+ pawMaterials.push(paw);
+ paw.limb.visible=false;stage.add(paw.limb);return paw.limb;
 });
 for(const [id,dog] of Object.entries(dogs))$('dog').append(new Option(dog.name,id));
 $('dog').value='brahtan';
 function applyDog(id){
  const dog=pickDog(id);
- for(const {coat,toeMaterial} of pawMaterials){coat.color.setHex(dog.coat);toeMaterial.color.setHex(dog.toe);}
+ for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe);
 }
 function parkPaws(){
  for(const [i,paw] of blades.entries()){
-  paw.position.set(i===0?-.41:.41,-.49,-.50);
-  paw.quaternion.identity();paw.visible=true;
+  paw.position.set(i===0?-.31:.31,-.18,.87);
+  paw.rotation.set(-1.12,i===0?.16:-.16,i===0?-.20:.20);paw.visible=true;
  }
 }
 parkPaws();
@@ -109,8 +109,8 @@ const looseKibble=new T.IcosahedronGeometry(.043,1);
 const snacks=colors.map(mat);
 function collect(note){
  const mesh=new T.Mesh(looseKibble,snacks[note.hand]);stage.add(mesh);
- const from=new T.Vector3(note.x,note.y,-.92);
- const to=new T.Vector3(note.hand===0?-1.12:1.12,-.78,-2.25);
+ const from=new T.Vector3(note.x,note.y,note.depth??hitDepth);
+ const to=new T.Vector3(note.hand===0?-1.31:1.31,-.63,-1.87);
  mesh.position.copy(from);
  kibbleFlight.push({mesh,from,to,start:audio.currentTime});
 }
@@ -122,22 +122,90 @@ function animateFlights(){
   mesh.position.y+=Math.sin(Math.PI*p)*.30;
  }
 }
+const gatePool=[],viewGates=[];
+const gatePart=new T.BoxGeometry(1,1,1);
+const gatePad=new T.MeshLambertMaterial({color:0x956dc0});
+const gateTape=new T.MeshBasicMaterial({color:0xe9c9f8});
+function gateView(side){
+ const mesh=gatePool.pop()??new T.Group();
+ if(!mesh.children.length){
+  for(const [x,y,w,h,material] of [[-.27,-.32,.08,1.12,gatePad],
+    [.27,-.32,.08,1.12,gatePad],[0,.24,.63,.12,gatePad],[0,-.24,.60,.16,gatePad],
+    [-.15,-.24,.065,.16,gateTape],[.14,-.24,.065,.16,gateTape]]){
+   const part=new T.Mesh(gatePart,material);
+   part.position.set(x,y,0);part.scale.set(w,h,.09);mesh.add(part);
+  }
+  stage.add(mesh);
+ }
+ mesh.visible=true;mesh.position.x=side*.19;return mesh;
+}
+function releaseGate(view){view.mesh.visible=false;gatePool.push(view.mesh);}
+function drawGates(run,now,frame){
+ while(run.gateCursor<run.gates.length&&run.gates[run.gateCursor].t<=now+2.35){
+  const gate=run.gates[run.gateCursor++];viewGates.push({gate,mesh:gateView(gate.side),hit:false});
+ }
+ const space=frame&&renderer.xr.getReferenceSpace();
+ const view=space&&frame.getViewerPose(space)?.transform.position;
+ const head=view&&stage.worldToLocal(fitScratch.set(view.x,view.y,view.z));
+ for(let i=viewGates.length-1;i>=0;i--){
+  const item=viewGates[i],{gate,mesh}=item;
+  mesh.position.z=gateDepth(gate,now);
+  if(!item.hit&&head&&gateTouchesHead(gate,now,head.x,head.z)){
+   item.hit=true;run.gateMisses++;
+  }
+  if(mesh.position.z>1.3){releaseGate(item);viewGates.splice(i,1);}
+ }
+}
 const active=[], tmp=new T.Vector3(), tip=new T.Vector3(), direction=new T.Vector3(), yAxis=new T.Vector3(0,1,0);
 const euler=new T.Euler(0,0,0,'YXZ'), rot=new T.Quaternion(), previousBlade=[null,null];
 const trackOptions = new Map();
+const fitInputs = new Map();
+let calibration;
+try{calibration=normalizeCalibration(JSON.parse(localStorage.getItem(calibrationKey)));}
+catch{calibration=normalizeCalibration(null);}
+function saveFit(next){
+ calibration=normalizeCalibration(next);
+ strikeLine.position.z=-calibration.reach/100;
+ for(const [key,{input,output}] of fitInputs){
+  input.value=calibration[key];
+  output.textContent=calibration[key]+' '+calibrationFields[key].unit;
+ }
+ try{localStorage.setItem(calibrationKey,JSON.stringify(calibration));}catch{}
+}
+for(const [key,{label,min,max,step}] of Object.entries(calibrationFields)){
+ const row=document.createElement('label'),input=document.createElement('input'),output=document.createElement('output');
+ const caption=document.createElement('span');caption.textContent=label;
+ input.type='range';input.min=min;input.max=max;input.step=step;input.id='fit-'+key;output.htmlFor=input.id;
+ input.oninput=()=>saveFit({...calibration,[key]:Number(input.value)});
+ row.append(caption,input,output);$('fit-fields').append(row);fitInputs.set(key,{input,output});
+}
+$('reset-fit').onclick=()=>saveFit(null);
+saveFit(calibration);
+let calibrating=false,autoStart=null,fitSamples=[],fitText='Choose a setting, or run Auto Calibrate.';
+const wristSamples=[null,null],handInputs=[null,null];
+const vibrationKey='wuffbeat.kibble-run.haptics';
+try{$('haptics').checked=localStorage.getItem(vibrationKey)!=='off';}catch{}
+$('haptics').onchange=()=>{try{localStorage.setItem(vibrationKey,$('haptics').checked?'on':'off');}catch{}};
+let menu=null,menuBusy=false,pawContact=null;
+const buttonHeld=new WeakMap();
+
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
 let sessionStartTime=0,endMessage='';
 function refresh(){
  $('xr').disabled=!xr||!selected||importing||starting||Boolean(running||session);
+ $('xr-fit').disabled=!xr||importing||starting||Boolean(running||session);
  $('preview').disabled=!selected||importing||starting||Boolean(running||session);
  $('audio').disabled=importing||starting||Boolean(running||session);$('difficulty').disabled=$('audio').disabled;
  $('song').disabled=!trackOptions.size||$('audio').disabled;
  $('dog').disabled=$('tempo').disabled=$('arrows').disabled=$('audio').disabled;
  $('stop').disabled=!running&&!session;
+ for(const {input} of fitInputs.values())input.disabled=$('audio').disabled;
+ $('reset-fit').disabled=$('gates').disabled=$('audio').disabled;
 }
 function release(view){view.item.root.visible=false;pool[view.note.hand].push(view.item);}
 function wipe(){
  while(active.length)release(active.pop());
+ while(viewGates.length)releaseGate(viewGates.pop());
  previousBlade.fill(null);
  for(const {mesh} of kibbleFlight)stage.remove(mesh);kibbleFlight.length=0;
  parkPaws();
@@ -145,10 +213,14 @@ function wipe(){
 function makeRun(mode){
  const difficulty=$('difficulty').value;
  const modifiers=vrModifiers($('tempo').value,$('arrows').value);
- const notes=previewNotes(sliceChart(selected.charts[sourceDifficulty[difficulty]],{difficulty}),modifiers);
+ const chart=selected.charts[sourceDifficulty[difficulty]];
+ const notes=previewNotes(fitNotes(sliceChart(chart,{difficulty}),calibration),modifiers);
+ const enabled=$('gates').checked;
+ const baseGates=planAgilityGates(notes,{duration:selected.buffer.duration/modifiers.rate,bpm:chart.bpm,rate:modifiers.rate,enabled});
+ const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  applyDog($('dog').value);
- return {mode,notes,modifiers,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
+ return {mode,notes:sequence.notes,modifiers,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
 function play(run){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
@@ -156,6 +228,8 @@ function play(run){
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
+ calibrating=false;autoStart=null;fitPanel.mesh.visible=false;menu=null;sessionPanel.mesh.visible=false;pawContact=null;
+ if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
  say(message??xrHint);refresh();show('KIBBLE RUN','LEFT / BLUE    ·    RIGHT / GOLD');
@@ -167,13 +241,13 @@ $('preview').onclick=async()=>{
  try{await audio.resume(); running=makeRun('preview');play(running);}
  catch(error){halt(error.message);}finally{starting=false;refresh();}
 };
-$('xr').onclick=async()=>{
- if(!xr||starting||running||!selected)return;
+async function openXR(fitOnly){
+ if(!xr||starting||running||session||(!fitOnly&&!selected))return;
  starting=true;refresh();
  try{
   endMessage='';cameraForXR(true);
   const open=world.enterVR(false);
-  void audio.resume().catch(()=>{});
+  if(!fitOnly)void audio.resume().catch(()=>{});
   let timer;
   try{
    await Promise.race([open,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('VR session did not start.')),9000);})]);
@@ -182,14 +256,28 @@ $('xr').onclick=async()=>{
   if(!session)throw Error('The headset did not open an immersive session.');
   const opened=session;
   opened.addEventListener('end',()=>{if(session===opened){session=null;cameraForXR(false);halt(endMessage||'VR session ended.');}},{once:true});
-  await audio.resume();
+  if(fitOnly){
+   calibrating=true;autoStart=null;fitSamples=[];
+   fitText='Choose a setting, or run Auto Calibrate.';
+   running={mode:'fit',centered:false};
+   opened.addEventListener('select',handleFitSelect);
+   opened.addEventListener('end',()=>opened.removeEventListener('select',handleFitSelect),{once:true});
+   say('VR calibration active.');
+   return;
+  }
+  opened.addEventListener('select',handleSessionSelect);
+  opened.addEventListener('end',()=>opened.removeEventListener('select',handleSessionSelect),{once:true});
   running=makeRun('xr');sessionStartTime=performance.now();
+  menu=null;sessionPanel.mesh.visible=false;
   say('Waiting for headset and both controllers…');
+
  }catch(error){
   if(session)await session.end().catch(()=>{});session=null;cameraForXR(false);
   halt('Could not start VR: '+error.message);
  }finally{starting=false;refresh();}
-};
+}
+$('xr').onclick=()=>openXR(false);
+$('xr-fit').onclick=()=>openXR(true);
 async function detectXR(){
  try{xr=Boolean(await navigator.xr?.isSessionSupported('immersive-vr'));}catch{}
  xrHint=xr?'Headset detected. Ready to enter VR.':'No immersive WebXR session available. You can still watch the track preview.';
@@ -202,10 +290,10 @@ function syncSong() {
  }
  picker.value=selected?.id??'';
 }
-async function loadTrack(id) {
+async function loadTrack(id,{fromSession=null}={}) {
  const track=trackOptions.get(id);
- if(!track||importing||starting||session||running)return;
- if(selected?.id===id)return;
+ if(!track||importing||starting||(!fromSession&&(session||running)))return false;
+ if(selected?.id===id)return true;
  importing=true;refresh();say('Loading '+track.title+'…');
  try {
   const [chartResponse,audioResponse]=await Promise.all([fetch(track.chart),fetch(track.audio)]);
@@ -213,9 +301,10 @@ async function loadTrack(id) {
   const charts=await chartResponse.json();
   if(!difficulties.every(d=>sliceChart(charts[sourceDifficulty[d]],{difficulty:d}).length))throw Error('This track has no playable VR chart.');
   const buffer=await audio.decodeAudioData(await audioResponse.arrayBuffer());
+  if(fromSession&&session!==fromSession)return false;
   selected={...track,charts,buffer};
-  say(xrHint);
- }catch(error){say(error.message);}
+  say(xrHint);return true;
+ }catch(error){say(error.message);return false;}
  finally{importing=false;syncSong();refresh();}
 }
 $('song').onchange=()=>void loadTrack($('song').value);
@@ -274,33 +363,177 @@ function center(frame,space){
  rot.set(q.x,q.y,q.z,q.w);euler.setFromQuaternion(rot,'YXZ');
  stage.position.set(x,y,z);stage.rotation.y=euler.y;stage.updateMatrixWorld(true);return true;
 }
+const fitScratch=new T.Vector3(),pitchQ=new T.Quaternion(),xAxis=new T.Vector3(1,0,0);
 function readBlades(frame,space){
- const poses=[null,null];
+ const poses=[null,null];wristSamples.fill(null);handInputs.fill(null);
  for(const input of frame.session.inputSources){
   const hand=input.handedness==='left'?0:input.handedness==='right'?1:-1;
   if(hand<0||input.targetRayMode!=='tracked-pointer')continue;
-  const pose=frame.getPose(input.targetRaySpace,space);
-  if(!pose||pose.emulatedPosition)continue;
+  const pose=chooseHandPose(frame,input,space);
+  if(!pose)continue;
+  handInputs[hand]=input;
   const {position:p,orientation:q}=pose.transform;
-  tmp.set(p.x,p.y,p.z);rot.set(q.x,q.y,q.z,q.w);tip.set(0,0,-.62).applyQuaternion(rot).add(tmp);
+  tmp.set(p.x,p.y,p.z);rot.set(q.x,q.y,q.z,q.w);
+  const prefix=hand===0?'left':'right';
+  wristSamples[hand]=stage.worldToLocal(fitScratch.copy(tmp)).toArray();
+  fitScratch.set(calibration[prefix+'X']/100,calibration[prefix+'Y']/100,-calibration[prefix+'Z']/100).applyQuaternion(rot);
+  tmp.add(fitScratch);
+  rot.multiply(pitchQ.setFromAxisAngle(xAxis,calibration[prefix+'Pitch']*Math.PI/180));
+  tip.set(0,0,-handReach).applyQuaternion(rot).add(tmp);
   stage.worldToLocal(tmp);stage.worldToLocal(tip);
   poses[hand]=[tmp.toArray(),tip.toArray()];
   direction.copy(tip).sub(tmp);
-  blades[hand].position.copy(tip);blades[hand].quaternion.setFromUnitVectors(yAxis,direction.normalize());
+  blades[hand].position.copy(tmp).lerp(tip,.5);blades[hand].quaternion.setFromUnitVectors(yAxis,direction.normalize());
   
  }
  blades.forEach((blade,i)=>blade.visible=Boolean(poses[i]));
  return poses;
 }
+function handleFitSelect(event){
+ if(!calibrating||!running?.centered)return;
+ const space=renderer.xr.getReferenceSpace();
+ const selected=fitPanel.select(event.frame,event.inputSource,space);
+ if(!selected)return;
+ if(selected.type==='done'){endMessage='VR calibration saved.';void session.end().catch(()=>{});}
+ else if(selected.type==='center'){
+  running.centered=false;autoStart=null;fitText='Recentered. Set your fit or run Auto Calibrate.';
+ }else if(selected.type==='auto'){
+  autoStart=performance.now();fitSamples=[];
+  fitText='Hold both paws comfortably in front of you…';
+ }else{
+  autoStart=null;
+  saveFit({...calibration,[selected.name]:calibration[selected.name]+selected.delta});
+  fitText='Adjustments saved on this browser.';
+ }
+}
+function drawFit(run,stamp,frame){
+ const space=frame&&renderer.xr.getReferenceSpace();
+ if(!space)return;
+ if(!run.centered)run.centered=center(frame,space);
+ if(!run.centered)return;
+ readBlades(frame,space);
+ fitPanel.mesh.visible=true;
+ if(autoStart!==null){
+  if(wristSamples.every(Boolean)){
+   const hands=wristSamples.map(([x,y,z])=>[x,y,z-.065]);
+   fitSamples.push({time:stamp,hands});
+   const first=fitSamples[0].time;
+   if(stamp-first>=800){
+    const next=autoCalibration(fitSamples,calibration);
+    if(next){
+     saveFit(next);fitText='Auto fit saved. Adjust it here or press Save & Exit.';
+    }else fitText='Keep both controllers steady and uncrossed, then retry.';
+    autoStart=null;fitSamples=[];
+   }
+  }else fitSamples=[];
+  if(autoStart!==null&&stamp-autoStart>5000){
+   autoStart=null;fitText='Both tracked controllers are needed. Try again.';
+  }
+ }
+ fitPanel.draw(calibration,fitText);
+}
+const pageSize=4;
+function renderMenu(){
+ if(!menu)return;
+ sessionPanel.mesh.visible=true;
+ let rows=[];
+ if(menu.view==='songs'){
+  const tracks=[...trackOptions.values()];
+  rows=tracks.slice(menu.page*pageSize,(menu.page+1)*pageSize).map(track=>({
+   label:track.title,action:{type:'song',id:track.id}
+  }));
+  if(menu.page>0)rows.push({label:'‹ Previous page',action:{type:'page',delta:-1}});
+  if((menu.page+1)*pageSize<tracks.length)rows.push({label:'Next page ›',action:{type:'page',delta:1}});
+  rows.push({label:'Back',action:{type:'back'}});
+ }else{
+  rows=[
+   {label:menu.view==='paused'?'Resume':'Start',primary:true,action:{type:'go'}},
+   {label:'Restart track',action:{type:'restart'}},
+   {label:'Change song',action:{type:'songs'}},
+   {label:'Back to track setup',action:{type:'exit'}}
+  ];
+  if(menu.view==='ready')rows.splice(1,1);
+ }
+ sessionPanel.draw(menu.view==='songs'?'Choose a song':menu.title,menu.hint,menuBusy?[]:rows);
+}
+function reopenSong(){
+ const previous=running;
+ const oldSource=previous?.source;
+ if(oldSource){try{oldSource.stop();}catch{}oldSource.disconnect();}
+ wipe();
+ running=makeRun('xr');
+ running.centered=previous?.centered;
+ sessionStartTime=performance.now();menu=null;sessionPanel.mesh.visible=false;
+}
+async function togglePause(){
+ if(!running||running.mode!=='xr'||!running.source||menuBusy)return;
+ if(menu&&menu.view!=='paused')return;
+ menuBusy=true;
+ try{
+  if(menu?.view==='paused'){
+   await audio.resume();
+   if(running)running.last=0;
+   menu=null;sessionPanel.mesh.visible=false;say('VR session active.');
+  }else{
+   await audio.suspend();
+   if(session&&running){previousBlade.fill(null);menu={view:'paused',page:0,title:'Paused',hint:'Point at a button and press the trigger.'};say('Paused in VR.');}
+  }
+ }finally{menuBusy=false;}
+}
+async function handleSessionSelect(event){
+ if(!menu||menuBusy)return;
+ const space=renderer.xr.getReferenceSpace();
+ const selectedAction=sessionPanel.select(event.frame,event.inputSource,space);
+ if(!selectedAction)return;
+ const {type}=selectedAction;
+ if(type==='exit'){endMessage='Returned to track setup.';await session?.end();return;}
+ if(type==='page'){menu.page+=selectedAction.delta;return;}
+ if(type==='back'){menu.view=menu.returnView;return;}
+ if(type==='songs'){menu.returnView=menu.view;menu.view='songs';menu.page=0;return;}
+ if(type==='go'&&menu.view==='paused'){await togglePause();return;}
+ menuBusy=true;
+ try{
+  if(type==='song'){
+   const activeSession=session;
+   menu.hint='Loading song…';
+   const ok=await loadTrack(selectedAction.id,{fromSession:activeSession});
+   if(!ok||session!==activeSession){if(menu)menu.hint='Could not load that song. Pick another.';return;}
+  }
+  await audio.resume();
+  if(session)reopenSong();
+ }catch(error){
+  if(menu)menu.hint='Could not start the track. Try again.';
+ }finally{menuBusy=false;}
+}
+function pausePressed(frame){
+ for(const input of frame.session.inputSources){
+  const gamepad=input.gamepad;
+  if(!gamepad||gamepad.mapping!=='xr-standard')continue;
+  const down=gamepad.buttons[3]?.pressed===true;
+  const edge=down&&!buttonHeld.get(input);buttonHeld.set(input,down);
+  if(edge)void togglePause().catch(()=>{});
+ }
+}
+function pawFeedback(poses){
+ const distance=poses?.every(Boolean)?Math.hypot(...poses[0][0].map((x,i)=>x-poses[1][0][i])):Infinity;
+ pawContact=contactPulse(pawContact,distance);
+ if(pawContact.pulse&&$('haptics').checked){
+  rumble(handInputs[0],.17,16);rumble(handInputs[1],.17,16);
+ }
+}
 function step(stamp,frame){
  animateFlights();
  const run=running;
+ if(run?.mode==='fit'){drawFit(run,stamp,frame);return;}
  if(run){
   let poses=null;
   if(run.mode==='xr'&&frame){
    const space=renderer.xr.getReferenceSpace();
    if(space&&!run.centered)run.centered=center(frame,space);
    if(run.centered)poses=readBlades(frame,space);
+   pausePressed(frame);
+   pawFeedback(poses);
+   if(menu){if(run.centered)renderMenu();return;}
    if(!run.source){
     if(poses?.every(Boolean))play(run);
     else if(stamp-sessionStartTime>30000){endMessage='Both motion controllers are required.';void session?.end().catch(()=>{});}
@@ -308,7 +541,9 @@ function step(stamp,frame){
    }
   }
   if(run.source){
+   if(menuBusy)return;
    const now=audio.currentTime-run.start,dt=(stamp-run.last)/1000;run.last=stamp;
+   drawGates(run,now,frame);
    while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+2.35){
     const note=run.notes[run.cursor++];
     if(note.t<now-timingWindow){run.combo=0;run.misses++;continue;}
@@ -320,18 +555,19 @@ function step(stamp,frame){
    for(let i=active.length-1;i>=0;i--){
     const entry=active[i],{note,item}=entry;
     if(run.modifiers.arrows==='fade')item.icon.visible=note.t-now>.38;
-    item.root.position.set(note.x,note.y,noteDepth(note.t,now));
+    item.root.position.set(note.x,note.y,noteDepth(note.t,now,note.depth));
     const hit=now>=0&&poses&&validCut(note,note.hand,now,previousBlade[note.hand],poses[note.hand],dt);
     if(hit||now>note.t+timingWindow){release(entry);active.splice(i,1);
-     if(hit){run.hits++;run.combo++;collect(note);}else{run.misses++;run.combo=0;}}
+     if(hit){run.hits++;run.combo++;collect(note);if($('haptics').checked)rumble(handInputs[note.hand],.28,23);}else{run.misses++;run.combo=0;}}
    }
    for(let i=0;i<2;i++)previousBlade[i]=poses?.[i]??null;
    if(now<0)show(String(Math.ceil(-now)),'LEFT / BLUE    ·    RIGHT / GOLD');
    else if(now>=selected.buffer.duration/run.modifiers.rate+.25){
-    const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.`;
-    running=null;wipe();
-    if(session){endMessage=summary;void session.end().catch(()=>halt(summary));}
-    else halt(summary);
+    const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.${run.gates.length?' Gates avoided: '+(run.gates.length-run.gateMisses)+'/'+run.gates.length+'.':''}`;
+    if(session){
+     const old=running.source;old.disconnect();running.source=null;wipe();
+     menu={view:'ready',page:0,title:'Track complete',hint:summary};
+    }else halt(summary);
    }else if(run.mode==='preview')show('TRACK PREVIEW','LEFT / BLUE    ·    RIGHT / GOLD');
    else show(`${run.combo} COMBO`,`${run.hits} HIT   ·   ${run.misses} MISSED`);
   }
