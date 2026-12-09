@@ -1,3 +1,4 @@
+import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
@@ -27972,6 +27973,7 @@ var ThreeStage = class {
     this.r.domElement.remove();
   }
 };
+const desktopAutoRenderer=desktopRendererPolicy();
 function createStage(host, skin, renderer = "auto", direction = "down", { mobile = false, camera } = {}) {
   if (normalizeScrollDirection2(direction) === "perspective") {
     const stage = skin && !skin.native ? createSkinnedStage(host,null,skin,visible2,mobile) : new CanvasStage(host,mobile);
@@ -27982,7 +27984,8 @@ function createStage(host, skin, renderer = "auto", direction = "down", { mobile
     const stage2 = skin && !skin.native ? createSkinnedStage(host, null, skin, visible2, true) : new CanvasStage(host, true);
     return installScrollProjection(stage2, { host, skin, direction: mode, visible: visible2, camera: fallbackCamera });
   }, camera);
-  const available2 = mobile || renderer === "canvas" ? null : three;
+  let autoFallback = desktopAutoRenderer.avoid(renderer);
+  const available2 = mobile || renderer === "canvas" || autoFallback ? null : three;
   let stage;
   if (skin && !skin.native) stage = createSkinnedStage(host, available2, skin, visible2, mobile);
   else if (available2) {
@@ -27992,7 +27995,14 @@ function createStage(host, skin, renderer = "auto", direction = "down", { mobile
       console.warn("WebGL unavailable:", e);
     }
   }
-  return installScrollProjection(stage ?? new CanvasStage(host, mobile), { host, skin, direction, visible: visible2, camera });
+  if(stage&&desktopAutoRenderer.reject(stage,renderer)){
+    stage.dispose();
+    autoFallback=true;
+    stage=skin&&!skin.native?createSkinnedStage(host,null,skin,visible2,mobile):null;
+  }
+  stage??=new CanvasStage(host,mobile);
+  if(autoFallback)stage.kind+=" · Auto fallback";
+  return installScrollProjection(stage, { host, skin, direction, visible: visible2, camera });
 }
 
 // src/gamepad-controls.js
@@ -40978,16 +40988,6 @@ function sampleResultTimeline(g, now, force = false) {
     if(snapshot?.t>=0)timeline.add(g.group.wireToPlace?.get(from)??from,snapshot.t,snapshot.score,snapshot.combo,snapshot.accuracy,force);
   }
 }
-function benchmarkWebglBacking(stage) {
-  if(!/webgl/i.test(stage.kind))return "not-webgl";
-  try{
-    const gl=stage.gl??stage.r?.getContext();
-    const debug=gl?.getExtension("WEBGL_debug_renderer_info");
-    const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
-    if(typeof renderer!=="string"||!renderer)return "unknown-webgl";
-    return /swiftshader|llvmpipe|softpipe|software rendering|microsoft basic render driver/i.test(renderer)?"software-webgl":"other-webgl";
-  }catch{return "unknown-webgl";}
-}
 function frame() {
   const g=game;
   const capture=g?.group?.rendererBenchmark;
@@ -41120,7 +41120,7 @@ function drawGameFrame(capture) {
       stopAutoVideo(g, e.message);
     }
   }
-  if(capture)capture.frame(now,performance.now(),g.stage.kind,!document.hidden,g.rendererBenchmarkBacking??=benchmarkWebglBacking(g.stage));
+  if(capture)capture.frame(now,performance.now(),g.stage.kind,!document.hidden,g.rendererBenchmarkBacking??=webglBacking(g.stage));
   if(g.offlineRender)return;
   if (elapsed >= (g.failedReplayEnd ?? (g.playEnd ?? g.clock.buffer.duration) + .2)) {
     if (g.editorPreview) {
