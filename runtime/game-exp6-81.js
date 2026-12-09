@@ -22275,8 +22275,9 @@ var sourceNames = Object.freeze({
 var disconnected = "This optional desktop tool is only needed for importing from links. Local audio files and beatmap packs work without it.";
 function connectedBridgeDetails(platforms3) {
   const set2 = new Set(Array.isArray(platforms3) ? platforms3 : []);
-  const experimental = Object.entries(sourceNames).filter(([id]) => id !== "youtube" && set2.has(id)).map(([, name]) => name);
-  const sources = set2.has("youtube") ? "Import audio from permitted YouTube links, with cover preview when available." : experimental.length ? "Import audio from supported public links." : "No link import sources reported.";
+  const stable = ["youtube", "soundcloud"].filter(id => set2.has(id)).map(id => sourceNames[id]);
+  const experimental = Object.entries(sourceNames).filter(([id]) => !["youtube", "soundcloud"].includes(id) && set2.has(id)).map(([, name]) => name);
+  const sources = stable.length ? "Import audio from permitted " + stable.join(" and ") + " links, with cover preview when available." : experimental.length ? "Import audio from supported public links." : "No link import sources reported.";
   return sources + (experimental.length ? " Experimental: " + experimental.join(", ") + ". Some links may not work." : "") + " Audio stays on this device.";
 }
 function mountBridgeHome(root, {

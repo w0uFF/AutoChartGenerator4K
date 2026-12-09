@@ -8,8 +8,9 @@ const disconnected='Import music from YouTube or SoundCloud links with this opti
 
 export function connectedBridgeDetails(platforms){
  const set=new Set(Array.isArray(platforms)?platforms:[]);
- const experimental=Object.entries(sourceNames).filter(([id])=>id!=='youtube'&&set.has(id)).map(([,name])=>name);
- const sources=set.has('youtube')?'Import audio from permitted YouTube links, with cover preview when available.':experimental.length?'Import audio from supported public links.':'No link import sources reported.';
+ const stable=['youtube','soundcloud'].filter(id=>set.has(id)).map(id=>sourceNames[id]);
+ const experimental=Object.entries(sourceNames).filter(([id])=>!['youtube','soundcloud'].includes(id)&&set.has(id)).map(([,name])=>name);
+ const sources=stable.length?'Import audio from permitted '+stable.join(' and ')+' links, with cover preview when available.':experimental.length?'Import audio from supported public links.':'No link import sources reported.';
  return sources+(experimental.length?' Experimental: '+experimental.join(', ')+'. Some links may not work.':'')+' Audio stays on this device.';
 }
 
