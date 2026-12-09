@@ -13,7 +13,7 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=910";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-1";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
@@ -40346,7 +40346,8 @@ async function start(options2 = {}) {
     const requestedNotes = dogDraft?.skin.notes ?? online?.look?.noteSkin ?? online?.noteSkin ?? store.settings.skinId;
     const noteDirection = notesRequirePerspective(requestedNotes) && !online?.look?.direction && online?.noteSkin ? "perspective" :
       dogDraft?.controls.optDirection ?? online?.look?.direction ?? store.settings.direction;
-    const liveNotes = compatibleNotes(requestedNotes, noteDirection);
+    const rendererBenchmark=isCampaignDevGroup(group)?group.rendererBenchmark:null;
+    const liveNotes = compatibleNotes(requestedNotes, rendererBenchmark?.direction??noteDirection);
     if (!replay && notesRequirePerspective(requestedNotes) && liveNotes !== requestedNotes && noteDirection !== "perspective")
       toast("Starter Signal now uses Perspective. Select it in Options to switch.");
     const hudChoice = online?.look?.hudSkin ?? store.settings.hudId;
@@ -40367,6 +40368,7 @@ async function start(options2 = {}) {
         ...(dogDraft.controls.optPerspectiveTilt != null && dogDraft.controls.optPerspectiveDepth != null ?
           { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth), width: Number(dogDraft.controls.optPerspectiveWidth) }) } : {}) });
     }
+    if(rendererBenchmark) appearance={...appearance,direction:rendererBenchmark.direction};
     if (group && !replay && !group.spectating) Object.assign(appearance,{groupHighwayZoom:store.settings.multiplayerHighwayZoom,highwayReadAhead:true});
     if (online) appearance.highwayZoom = normalizeHighwayZoom(store.settings.multiplayerHighwayZoom, true);
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
@@ -40399,7 +40401,7 @@ async function start(options2 = {}) {
     applyReplayPreset($("game"), replayPreset);
     applyGameDirection(appearance.direction);
     playfieldPosition.set(appearance.playfieldPosition, { ...appearance, online: Boolean(online || group || groupPlayback || replay?.opponent) });
-    const stageRenderer = group?.spectating || offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer;
+    const stageRenderer = rendererBenchmark?.renderer ?? (group?.spectating || offline || (videoFormat && groupPlayback) || (mobileRender && autoVideo) ? "canvas" : dogDraft?.controls.optRenderer ?? store.settings.renderer);
     const stage = createStage($("renderHost"), skin, stageRenderer, normalizeScrollDirection(appearance.direction), { mobile: mobileRender, camera: appearance.perspectiveCamera });
     if(ghostNotes){
       const draw=stage.draw.bind(stage);
@@ -40976,6 +40978,16 @@ function sampleResultTimeline(g, now, force = false) {
     if(snapshot?.t>=0)timeline.add(g.group.wireToPlace?.get(from)??from,snapshot.t,snapshot.score,snapshot.combo,snapshot.accuracy,force);
   }
 }
+function benchmarkWebglBacking(stage) {
+  if(!/webgl/i.test(stage.kind))return "not-webgl";
+  try{
+    const gl=stage.gl??stage.r?.getContext();
+    const debug=gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+    if(typeof renderer!=="string"||!renderer)return "unknown-webgl";
+    return /swiftshader|llvmpipe|softpipe|software rendering|microsoft basic render driver/i.test(renderer)?"software-webgl":"other-webgl";
+  }catch{return "unknown-webgl";}
+}
 function frame() {
   const g = game;
   if (!g || g.paused || g.ended) return;
@@ -40983,6 +40995,9 @@ function frame() {
   if (!background && !g.offlineRender) g.gamepad?.poll({ receive: !document.hidden && document.hasFocus() });
   const elapsed = g.clock.now();
   const now = g.failedReplayEnd == null ? elapsed : Math.min(elapsed,g.failedReplayEnd);
+  if(g.group?.rendererBenchmark&&isCampaignDevGroup(g.group)){
+    g.group.rendererBenchmark.frame(now,performance.now(),g.stage.kind,!document.hidden,g.rendererBenchmarkBacking??=benchmarkWebglBacking(g.stage));
+  }
   const t = now + g.prefs.offset / 1e3;
   const replayIntro = Boolean(g.replay && now < 0);
   if (g.queue) {

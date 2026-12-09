@@ -104,7 +104,8 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
   dialog.setAttribute("aria-labelledby",name);
   const pill=button("Cheat ON · Sandbox",()=>open());pill.classList.add("campaign-dev-badge");pill.hidden=true;
   const rel=new URL("../assets/campaign-dev-sandbox.css?v=901",import.meta.url);
-  let attached=false,run=null,playing=null,mode="solo",length="3",level="normal",botCount=1,info="";
+  let benchmarkActivated=false;
+  let attached=false,run=null,playing=null,benchmark=null,benchmarkReport=null,benchmarkLoad="baseline",mode="solo",length="3",level="normal",botCount=1,info="";
   function attach(){
     if(attached)return;
     const css=node("link");css.rel="stylesheet";css.href=rel.href;document.head.append(css);
@@ -118,7 +119,7 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     return true;
   }
   function dropSession(){run=null;playing=null;info="";render();}
-  const release=matchCampaignDevShortcut(window,document,open,{canMatch:allowed});
+  const release=matchCampaignDevShortcut(window,document,()=>{benchmarkActivated=true;open();},{canMatch:allowed});
   function configRow(label,values,picked,onPick){
     const wrap=node("div",null,"campaign-dev-field"), labelNode=node("strong",label), choices=node("div",null,"campaign-dev-actions");
     choices.setAttribute("role","group");choices.setAttribute("aria-label",label);
@@ -158,6 +159,59 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     }catch{}
     playing=null;pill.hidden=true;info="Couldn’t load that test track.";open();
   }
+  async function compareRenderers(){
+    if(!benchmarkActivated||!allowed()||benchmark||playing||pill.hidden)return;
+    const course=getCourses().find(value=>value.id==="route-3");
+    const scratch=createCampaignDevRun({course,difficulty:"normal",dogs:getDogs(),companion:getCompanion(),mode:"solo",botCount:1,seed:"renderer-qa-v1"});
+    const stage=scratch?.state().stage,track=getTrack(stage?.trackId);
+    if(!stage||!track?.official){info="The built-in benchmark track is not ready.";render();return;}
+    const task=new AbortController();
+    benchmark=task;benchmarkReport=null;dialog.close();pill.hidden=false;
+    const stop=()=>{if(document.hidden)task.abort();};
+    document.addEventListener("visibilitychange",stop);
+    try{
+      const {runRendererBenchmark}=await import("./dev-render-benchmark.mjs?v=1");
+      benchmarkReport=await runRendererBenchmark({
+        screen:{width:window.innerWidth,height:window.innerHeight,pixelRatio:window.devicePixelRatio},
+        load:benchmarkLoad,signal:task.signal,
+        runPass:capture=>new Promise((resolve,reject)=>{
+          let handle=null,settled=false,stopPending=false;
+          const original=capture.frame;
+          const cleanup=()=>{window.clearTimeout(watchdog);task.signal.removeEventListener("abort",cancel);};
+          const settle=(error,shouldLeave=true)=>{
+            if(settled)return;
+            settled=true;cleanup();
+            if(shouldLeave){if(handle)handle.leave();else stopPending=true;}
+            error?reject(error):resolve();
+          };
+          const cancel=()=>settle(Error("Benchmark stopped. Keep this tab visible and retry."));
+          const watchdog=window.setTimeout(()=>settle(Error("The benchmark track did not finish loading.")),60000);
+          task.signal.addEventListener("abort",cancel,{once:true});
+          capture.active=()=>!settled&&!task.signal.aborted;
+          capture.frame=(...args)=>{
+            if(original(...args))window.queueMicrotask(()=>settle(null));
+          };
+          launch({stage,track,rendererBenchmark:capture,done:()=>settle(Error("The track ended before sampling completed."),false),
+            onExit:()=>settle(Error("Benchmark stopped."),false)})
+            .then(value=>{handle=value;if(stopPending)handle?.leave();if(!value&&!settled)settle(Error("Could not start the test track."));})
+            .catch(error=>settle(error));
+        })
+      });
+      info="Benchmark complete. Download the local JSON to share it.";
+    }catch(error){info=error.message||"Benchmark stopped.";}
+    finally{
+      document.removeEventListener("visibilitychange",stop);
+      if(benchmark===task){benchmark=null;open();}
+    }
+  }
+  function exportBenchmark(){
+    if(!benchmarkActivated||!allowed()||pill.hidden||!benchmarkReport)return;
+    const blob=new Blob([JSON.stringify(benchmarkReport,null,2)],{type:"application/json"});
+    const url=window.URL.createObjectURL(blob);
+    const link=node("a");link.href=url;link.download="wuffbeat-render-benchmark.json";
+    document.body.append(link);link.click();link.remove();
+    window.setTimeout(()=>window.URL.revokeObjectURL(url),30000);
+  }
   function render(){
     const heading=node("h2","Campaign dev sandbox");heading.id=name;
     const header=node("div",null,"campaign-dev-header");
@@ -165,6 +219,19 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     const description=node("p","No medal points, mastery, records or history are saved. Does not connect to multiplayer.");
     const status=node("p",info,"campaign-dev-status");status.setAttribute("role","status");status.hidden=!info;
     const body=node("div",null,"campaign-dev-body");
+    if(benchmark){
+      body.append(button("Stop benchmark",()=>{benchmark.abort();dialog.close();}));
+      dialog.replaceChildren(header,description,status,body);return;
+    }
+    const benchmarkBox=node("div",null,"campaign-dev-field");
+    benchmarkBox.append(node("strong","Renderer benchmark"),node("p","Automatically compares Classic 2D Auto, Classic 2D Canvas, and 3D Perspective. Keep this tab visible."));
+    benchmarkBox.append(configRow("GPU load",[["baseline","Baseline"],["gpu-load","Local AI running"],["software-browser","Browser software mode"]],benchmarkLoad,value=>{benchmarkLoad=value;render();}));
+    const runBench=button("Run renderer benchmark",()=>void compareRenderers());runBench.disabled=Boolean(playing);benchmarkBox.append(runBench);
+    if(benchmarkReport){
+      for(const row of benchmarkReport.passes)benchmarkBox.append(node("p",`${row.label}: ${row.actualRenderer||"Unknown"} · ${row.steady.fps} FPS · p95 ${row.steady.p95Ms} ms · ${row.steady.over50Ms} frames over 50 ms`));
+      benchmarkBox.append(button("Download JSON",exportBenchmark));
+    }
+    if(benchmarkActivated)body.append(benchmarkBox);
     if(!run){
       body.append(configRow("Test mode",[["solo","Solo"],["coop","Co-op with bots"]],mode,value=>mode=value),
         configRow("Route length",CAMPAIGN_LENGTHS.map(value=>[value,routeTitle(value)]),length,value=>length=value),
@@ -210,7 +277,7 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
     }
     const off=button("Turn cheat mode off",()=>{
       if(playing&&!playing.handle?.leave?.())return;
-      run=null;playing=null;info="";pill.hidden=true;dialog.close();
+      benchmarkActivated=false;benchmarkReport=null;run=null;playing=null;info="";pill.hidden=true;dialog.close();
     });
     off.disabled=Boolean(playing&&!playing.handle);
     dialog.replaceChildren(header,description,status,body,off);
@@ -218,18 +285,18 @@ export function installCampaignDevSandbox({document,window,getCourses,getTrack,g
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   dialog.addEventListener("close",()=>{
     if(dialog.open)return;
-    if(playing&&!pill.hidden){pill.focus({preventScroll:true});return;}
-    run=null;info="";pill.hidden=true;
+    if((playing||benchmark)&&!pill.hidden){pill.focus({preventScroll:true});return;}
+    run=null;info="";pill.hidden=true;benchmarkActivated=false;benchmarkReport=null;
   });
   function sync(){
     if(!attached||pill.hidden||allowed())return;
-    run=null;playing=null;info="";pill.hidden=true;
+    benchmark?.abort();benchmarkActivated=false;benchmarkReport=null;run=null;playing=null;info="";pill.hidden=true;
     if(dialog.open)dialog.close();
   }
-  return {open,sync,enabled:()=>!pill.hidden,destroy(){release();playing?.handle?.leave?.();dialog.remove();pill.remove();}};
+  return {open,sync,enabled:()=>!pill.hidden,destroy(){release();benchmark?.abort();playing?.handle?.leave?.();dialog.remove();pill.remove();}};
 }
 
-export async function launchCampaignDevGameplay({stage,track,done,onExit,start,getGame,exit,JudgeEngine,snapshot,scoring,mount,mountRivals,showDogs,countdown}){
+export async function launchCampaignDevGameplay({stage,track,done,onExit,rendererBenchmark,start,getGame,exit,JudgeEngine,snapshot,scoring,mount,mountRivals,showDogs,countdown}){
   if(getGame()||!track?.official||stage.trackId!==track.id||!track.charts[stage.difficulty]?.notes?.length)return null;
   const chart=track.charts[stage.difficulty],scores=new Map(),latest=new Map(),boss=stage.boss?bossChallenge(stage.baseDifficulty):null;
   const rand=rogueRandom(stage.seed+":"+stage.index);
@@ -250,7 +317,7 @@ export async function launchCampaignDevGameplay({stage,track,done,onExit,start,g
     scoreBonus:row.ally?undefined:combo=>rogueRivalScoreBonus(stage.perk,stage.baseDifficulty,chart.notes.length,combo)
   },{JudgeEngine,snapshot,scoring:{...scoring,modifier:boss?.modifier}})}));
   const leave=()=>{if(!isCampaignDevGroup(getGame()?.group)||getGame()?.group!==group)return false;exit();return true;};
-  const group={...round,campaignDevSandbox:true,playerPerk:stage.perk,practice:true,practiceDog:stage.own.id,bossChallenge:boss,botRuns,
+  const group={...round,campaignDevSandbox:true,...(rendererBenchmark?{rendererBenchmark,active:rendererBenchmark.active}:{}),playerPerk:stage.perk,practice:true,practiceDog:stage.own.id,bossChallenge:boss,botRuns,
     latest:()=>latest,progress(){},botProgress(seat,value){
       latest.set(seat,value);
       if(value.stage)getGame()?.group?.board?.update(seat,value.stage);
