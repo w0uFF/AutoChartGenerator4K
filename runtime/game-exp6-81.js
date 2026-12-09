@@ -677,7 +677,7 @@ function paintModelDeck(stage, p, w, h) {
 }
 
 // src/bridge-downloads.js
-var windows = "downloads/WuffBeat-Local-Bridge-973.exe";
+var windows = "downloads/WuffBeat-Local-Bridge-975.exe";
 var linux = "downloads/WuffBeat-Local-Bridge-x86_64.flatpak";
 var arm64 = "downloads/WuffBeat-Local-Bridge-aarch64.flatpak";
 var mac = "downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz";
@@ -693,8 +693,8 @@ var bridgeDownloads = Object.freeze({
     name: "Windows",
     platform: "Windows 10 / 11 \xB7 x64",
     file: windows,
-    source: "downloads/WuffBeat-Local-Bridge-973-source.zip",
-    instructions: "Open the EXE once. While running, the bridge appears near the Windows clock."
+    source: "downloads/WuffBeat-Local-Bridge-975-source.zip",
+    instructions: "Open the EXE. When setup finishes, close the Ready window to keep WuffBridge near the Windows clock."
   }),
   linux: Object.freeze({
     name: "Linux x86-64",

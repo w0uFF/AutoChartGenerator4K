@@ -49,7 +49,7 @@ test('Linux primary download is an architecture-specific Flatpak; tarballs are s
   assert.doesNotMatch(html,/[.]tar[.]gz/);
  }
  assert.match(linuxBridgeInstall,/Flatpak-enabled software center/);
- assert.match(bridgeDownloadMarkup('windows'),/973[.]exe" download/);
+ assert.match(bridgeDownloadMarkup('windows'),/975[.]exe" download/);
  assert.match(bridgeDownloadMarkup('macos'),/universal[.]tar[.]gz" download/);
 });
 

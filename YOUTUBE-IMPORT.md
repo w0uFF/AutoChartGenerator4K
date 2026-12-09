@@ -2,7 +2,7 @@
 
 Open **Import or generate → Generate from audio → Import from YouTube or SoundCloud**. This option uses **WuffBridge** (formerly WuffBeat Local Bridge) on Windows, Linux, and macOS. For first-time setup, expand **About WuffBridge & download** to get the executable, source code, and SHA-256 checksum. The executable is unsigned; do not bypass operating system or antivirus warnings. Setup installs verified dependencies in your Windows user folder and does not require administrator access.
 
-Open WuffBridge and select **Check connection** if needed. If the browser requests local network access, allow it only if you intend to use WuffBridge. The running Bridge appears near the Windows clock, sometimes under hidden icons. It does not start automatically with Windows.
+Open WuffBridge and select **Check connection** if needed. If the browser requests local network access, allow it only if you intend to use WuffBridge. On Windows, a small **WuffBridge is ready** window confirms setup and links to the source code. Close it to leave WuffBridge running. Look for the dog-with-headphones icon near the clock, sometimes under hidden icons, and right-click it for options or to quit. It does not start automatically with Windows.
 
 Paste one public YouTube video or full SoundCloud track URL, confirm you have permission to download it, then select **Import link**. Not every link works; the importer does not support private or sign-in-only links. For Bandcamp or other services, use an audio file downloaded with the artist's permission.
 
