@@ -23,7 +23,7 @@ export function sliceChart(chart,{difficulty='normal'}={}){
   }
   return phraseFlow(planHands(notes,{difficulty,bpm}),{difficulty,bpm});
 }
-export function noteDepth(t,now,plane=hitDepth){return plane+(now-t)*2.65;}
+export function noteDepth(t,now,plane=hitDepth,speed=1){return plane+(now-t)*2.65*speed;}
 export function intersectsBox(a,b,center,radius=.13){
   let near=0,far=1;
   for(let i=0;i<3;i++){
@@ -35,9 +35,9 @@ export function intersectsBox(a,b,center,radius=.13){
   }
   return true;
 }
-export function validCut(note,hand,now,previous,position,dt){
+export function validCut(note,hand,now,previous,position,dt,speed=1){
   if(note.hand!==hand||Math.abs(now-note.t)>timingWindow||dt<=0||dt>.10||!previous||!position)return false;
-  const center=[note.x,note.y,noteDepth(note.t,now,note.depth)];
+  const center=[note.x,note.y,noteDepth(note.t,now,note.depth,speed)];
   for(let i=1;i<=5;i++){
     const f=i/5, a=previous[0].map((n,j)=>n+(previous[1][j]-n)*f),
       b=position[0].map((n,j)=>n+(position[1][j]-n)*f);

@@ -1,15 +1,15 @@
 import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
-import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=8';
+import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=9';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
 import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs';
 import {parkDetails,pawModel,kibbleModel} from './park-art.mjs';
 import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead} from './agility.mjs';
 import {rumble,contactPulse} from './haptics.mjs';
-import {createSessionMenu} from './session-menu.mjs';
+import {createSessionMenu} from './session-menu.mjs?v=2';
 import {createFitPanel} from './fit-panel.mjs';
 import {dogs,pickDog} from './dogs.mjs';
-import {vrModifiers,previewNotes} from './modifiers.mjs';
+import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const say=text=>$('status').textContent=text;
@@ -186,7 +186,17 @@ const wristSamples=[null,null],handInputs=[null,null];
 const vibrationKey='wuffbeat.kibble-run.haptics';
 try{$('haptics').checked=localStorage.getItem(vibrationKey)!=='off';}catch{}
 $('haptics').onchange=()=>{try{localStorage.setItem(vibrationKey,$('haptics').checked?'on':'off');}catch{}};
+const noteSpeedKey='wuffbeat-vr-note-speed-v1';
+function updateNoteSpeed(value,persist=true){
+ const percent=normalizeNoteSpeed(value);
+ $('note-speed').value=percent;$('note-speed-value').value=percent+'%';
+ if(persist)try{localStorage.setItem(noteSpeedKey,String(percent));}catch{}
+ return percent;
+}
+try{updateNoteSpeed(localStorage.getItem(noteSpeedKey),false);}catch{}
+$('note-speed').oninput=event=>updateNoteSpeed(event.target.value);
 let menu=null,menuBusy=false,pawContact=null;
+const triggerHeld=new WeakMap(),fallbackPress=new WeakMap(),nativePress=new WeakMap();
 const buttonHeld=new WeakMap();
 
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
@@ -197,7 +207,7 @@ function refresh(){
  $('preview').disabled=!selected||importing||starting||Boolean(running||session);
  $('audio').disabled=importing||starting||Boolean(running||session);$('difficulty').disabled=$('audio').disabled;
  $('song').disabled=!trackOptions.size||$('audio').disabled;
- $('dog').disabled=$('tempo').disabled=$('arrows').disabled=$('audio').disabled;
+ $('dog').disabled=$('tempo').disabled=$('arrows').disabled=$('note-speed').disabled=$('audio').disabled;
  $('stop').disabled=!running&&!session;
  for(const {input} of fitInputs.values())input.disabled=$('audio').disabled;
  $('reset-fit').disabled=$('gates').disabled=$('audio').disabled;
@@ -220,7 +230,8 @@ function makeRun(mode){
  const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  applyDog($('dog').value);
- return {mode,notes:sequence.notes,modifiers,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
+ const noteSpeed=normalizeNoteSpeed($('note-speed').value)/100;
+ return {mode,notes:sequence.notes,modifiers,noteSpeed,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
 function play(run){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
@@ -228,7 +239,7 @@ function play(run){
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
- calibrating=false;autoStart=null;fitPanel.mesh.visible=false;menu=null;sessionPanel.mesh.visible=false;pawContact=null;
+ calibrating=false;autoStart=null;fitPanel.mesh.visible=false;menu=null;sessionPanel.hide();pawContact=null;
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
@@ -268,7 +279,7 @@ async function openXR(fitOnly){
   opened.addEventListener('select',handleSessionSelect);
   opened.addEventListener('end',()=>opened.removeEventListener('select',handleSessionSelect),{once:true});
   running=makeRun('xr');sessionStartTime=performance.now();
-  menu=null;sessionPanel.mesh.visible=false;
+  menu=null;sessionPanel.hide();
   say('Waiting for headset and both controllers…');
 
  }catch(error){
@@ -433,7 +444,7 @@ function drawFit(run,stamp,frame){
  fitPanel.draw(calibration,fitText);
 }
 const pageSize=4;
-function renderMenu(){
+function renderMenu(frame,space){
  if(!menu)return;
  sessionPanel.mesh.visible=true;
  let rows=[];
@@ -445,16 +456,31 @@ function renderMenu(){
   if(menu.page>0)rows.push({label:'‹ Previous page',action:{type:'page',delta:-1}});
   if((menu.page+1)*pageSize<tracks.length)rows.push({label:'Next page ›',action:{type:'page',delta:1}});
   rows.push({label:'Back',action:{type:'back'}});
+ }else if(menu.view==='options'){
+  const option=(id,label)=>({label,action:{type:'option',id}});
+  const shown=id=>$(id).selectedOptions[0]?.textContent??'';
+  const percent=$('note-speed').value;
+  rows=[
+   option('slower',`−  Note Speed · ${percent}%`),option('faster',`+  Note Speed · ${percent}%`),
+   option('difficulty','Difficulty · '+shown('difficulty')),option('tempo','Song Speed · '+shown('tempo')),
+   option('arrows','Arrows · '+shown('arrows')),option('gates','Agility Gates · '+($('gates').checked?'On':'Off')),
+   option('haptics','Controller Vibration · '+($('haptics').checked?'On':'Off')),
+   {label:'Back',action:{type:'back'}}
+  ];
  }else{
   rows=[
    {label:menu.view==='paused'?'Resume':'Start',primary:true,action:{type:'go'}},
    {label:'Restart track',action:{type:'restart'}},
    {label:'Change song',action:{type:'songs'}},
+   {label:'Options',action:{type:'options'}},
    {label:'Back to track setup',action:{type:'exit'}}
   ];
   if(menu.view==='ready')rows.splice(1,1);
  }
- sessionPanel.draw(menu.view==='songs'?'Choose a song':menu.title,menu.hint,menuBusy?[]:rows);
+ const title=menu.view==='songs'?'Choose a song':menu.view==='options'?'Options':menu.title;
+ const hint=menu.view==='options'?'Speed and chart options apply when you start or restart a track.':menu.hint;
+ sessionPanel.draw(title,hint,menuBusy?[]:rows);
+ if(frame)sessionPanel.update(frame,space);
 }
 function reopenSong(){
  const previous=running;
@@ -463,7 +489,7 @@ function reopenSong(){
  wipe();
  running=makeRun('xr');
  running.centered=previous?.centered;
- sessionStartTime=performance.now();menu=null;sessionPanel.mesh.visible=false;
+ sessionStartTime=performance.now();menu=null;sessionPanel.hide();
 }
 async function togglePause(){
  if(!running||running.mode!=='xr'||!running.source||menuBusy)return;
@@ -473,23 +499,53 @@ async function togglePause(){
   if(menu?.view==='paused'){
    await audio.resume();
    if(running)running.last=0;
-   menu=null;sessionPanel.mesh.visible=false;say('VR session active.');
+   menu=null;sessionPanel.hide();say('VR session active.');
   }else{
    await audio.suspend();
    if(session&&running){previousBlade.fill(null);menu={view:'paused',page:0,title:'Paused',hint:'Point at a button and press the trigger.'};say('Paused in VR.');}
   }
  }finally{menuBusy=false;}
 }
-async function handleSessionSelect(event){
- if(!menu||menuBusy)return;
+function handleSessionSelect(event){
+ const source=event.inputSource;
+ if(!source||fallbackPress.get(source)?.pending||performance.now()-(fallbackPress.get(source)?.released??-Infinity)<100)return;
+ const frame=event.frame??world.frame;
  const space=renderer.xr.getReferenceSpace();
- const selectedAction=sessionPanel.select(event.frame,event.inputSource,space);
- if(!selectedAction)return;
- const {type}=selectedAction;
- if(type==='exit'){endMessage='Returned to track setup.';await session?.end();return;}
+ if(!menu||menuBusy)return;
+ renderMenu();
+ const action=sessionPanel.select(frame,source,space);
+ if(!action)return;
+ nativePress.set(source,performance.now());
+ void runMenuAction(action);
+}
+function updateTriggers(frame,space){
+ for(const source of frame.session.inputSources){
+  const down=source.gamepad?.mapping==='xr-standard'&&source.gamepad.buttons[0]?.pressed===true;
+  const edge=down&&!triggerHeld.get(source);triggerHeld.set(source,down);
+  if(!down&&fallbackPress.get(source)?.pending)fallbackPress.set(source,{released:performance.now()});
+  if(!edge||!menu||menuBusy||performance.now()-(nativePress.get(source)??-Infinity)<100)continue;
+  const action=sessionPanel.select(frame,source,space);
+  if(!action)continue;
+  fallbackPress.set(source,{pending:true});void runMenuAction(action);
+ }
+}
+async function runMenuAction(selectedAction){
+ if(!menu||menuBusy)return;
+ const {type,id}=selectedAction;
+ if(type==='exit'){endMessage='Returned to track setup.';try{await session?.end();}catch{}return;}
  if(type==='page'){menu.page+=selectedAction.delta;return;}
  if(type==='back'){menu.view=menu.returnView;return;}
- if(type==='songs'){menu.returnView=menu.view;menu.view='songs';menu.page=0;return;}
+ if(type==='songs'||type==='options'){menu.returnView=menu.view;menu.view=type;menu.page=0;return;}
+ if(type==='option'){
+  if(id==='slower'||id==='faster')updateNoteSpeed(Number($('note-speed').value)+(id==='slower'?-5:5));
+  else if(id==='gates'||id==='haptics'){
+   $(id).checked=!$(id).checked;$(id).dispatchEvent(new Event('change'));
+  }else if(id==='difficulty'||id==='tempo'||id==='arrows'){
+   const control=$(id);control.selectedIndex=(control.selectedIndex+1)%control.options.length;
+   control.dispatchEvent(new Event('change'));
+  }
+  return;
+ }
  if(type==='go'&&menu.view==='paused'){await togglePause();return;}
  menuBusy=true;
  try{
@@ -533,7 +589,8 @@ function step(stamp,frame){
    if(run.centered)poses=readBlades(frame,space);
    pausePressed(frame);
    pawFeedback(poses);
-   if(menu){if(run.centered)renderMenu();return;}
+   if(menu){if(run.centered)renderMenu(frame,space);updateTriggers(frame,space);return;}
+   updateTriggers(frame,space);
    if(!run.source){
     if(poses?.every(Boolean))play(run);
     else if(stamp-sessionStartTime>30000){endMessage='Both motion controllers are required.';void session?.end().catch(()=>{});}
@@ -544,7 +601,7 @@ function step(stamp,frame){
    if(menuBusy)return;
    const now=audio.currentTime-run.start,dt=(stamp-run.last)/1000;run.last=stamp;
    drawGates(run,now,frame);
-   while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+2.35){
+   while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+2.35/run.noteSpeed){
     const note=run.notes[run.cursor++];
     if(note.t<now-timingWindow){run.combo=0;run.misses++;continue;}
     const item=pool[note.hand].pop()??makeTarget(note.hand);item.root.visible=true;
@@ -555,8 +612,8 @@ function step(stamp,frame){
    for(let i=active.length-1;i>=0;i--){
     const entry=active[i],{note,item}=entry;
     if(run.modifiers.arrows==='fade')item.icon.visible=note.t-now>.38;
-    item.root.position.set(note.x,note.y,noteDepth(note.t,now,note.depth));
-    const hit=now>=0&&poses&&validCut(note,note.hand,now,previousBlade[note.hand],poses[note.hand],dt);
+    item.root.position.set(note.x,note.y,noteDepth(note.t,now,note.depth,run.noteSpeed));
+    const hit=now>=0&&poses&&validCut(note,note.hand,now,previousBlade[note.hand],poses[note.hand],dt,run.noteSpeed);
     if(hit||now>note.t+timingWindow){release(entry);active.splice(i,1);
      if(hit){run.hits++;run.combo++;collect(note);if($('haptics').checked)rumble(handInputs[note.hand],.28,23);}else{run.misses++;run.combo=0;}}
    }
