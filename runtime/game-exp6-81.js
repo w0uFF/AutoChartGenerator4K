@@ -1,3 +1,4 @@
+import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=938";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
@@ -33821,10 +33822,10 @@ function revealPreviewTrack() {
   selected = track;
   diff = studioDifficulty(track, diff);
   lastFreeSelection = { track, difficulty: diff };
-  renderTrackList();
+  renderTrackList(track.id);
   renderSelection();
   const find = () => Array.from($("trackList").children).find((row2) => row2.dataset.track === track.id);
-  if (!find()) clearLibraryQuery(true);
+  if (!find()) {clearLibraryQuery(true);renderTrackList(track.id);}
   const row = find();
   if (!row) return;
   row.focus({ preventScroll: true });
@@ -33848,7 +33849,7 @@ function jumpBannerPreview(direction, { from = previewTrackForBanner(), automati
     if ((tab === "free" || tab === "campaign") && available().includes(track)) {
       selected = track;
       diff = difficulty;
-      renderTrackList();
+      renderTrackList(track.id);
       renderSelection();
     }
   }
@@ -37191,6 +37192,38 @@ function drawArtwork(root, image2, t) {
 }
 var librarySearchState = { query: "", scope: "all", sort: DEFAULT_LIBRARY_SORT };
 var freeScrollMemory = createLibraryScrollMemory();
+let freePage = 1, freePageSize = LIBRARY_PAGE_SIZE;
+const freePageSizeKey="wuffbeat.free-library-page-size.v1";
+try {freePageSize=normalizeLibraryPageSize(localStorage.getItem(freePageSizeKey));}catch{}
+function changeFreePageSize(value) {
+  if (busy || game || tab !== "free") return;
+  const size=normalizeLibraryPageSize(value);
+  if(size===freePageSize)return;
+  const first=$("trackList").querySelector('[data-track]')?.dataset.track;
+  const top=window.scrollY,left=window.scrollX;
+  freePageSize=size;
+  try {localStorage.setItem(freePageSizeKey,String(size));}catch{}
+  renderTrackList(first);
+  window.scrollTo({top,left,behavior:"instant"});
+  saveFreeScroll();
+}
+function changeFreePage(page) {
+  if (busy || game || tab !== "free" || page === freePage) return;
+  freePage = page;
+  renderTrackList();
+  const topPager = freePagerTop.nav;
+  const toolbar = $("freeLibraryToolbar").getBoundingClientRect();
+  const bounds = topPager.getBoundingClientRect(), reserved = Math.max(0, toolbar.bottom);
+  if (bounds.top < reserved || bounds.top >= innerHeight) {
+    window.scrollBy({top:bounds.top-reserved,behavior:"instant"});
+  }
+  topPager.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+  saveFreeScroll();
+}
+const freePagerTop = createLibraryPager(document,"Song library pages (top)",changeFreePage,changeFreePageSize);
+const freePagerBottom = createLibraryPager(document,"Song library pages (bottom)",changeFreePage);
+$("trackList").before(freePagerTop.nav);
+$("trackList").after(freePagerBottom.nav);
 function currentFreeScrollKey() {
   return libraryScrollKey({ ...librarySearchState, playlist: personalPlaylists.currentId });
 }
@@ -37205,24 +37238,31 @@ function visibleFreeScrollAnchor() {
   return null;
 }
 function saveFreeScroll() {
-  if (tab === "free" && !game) freeScrollMemory.save(currentFreeScrollKey(), { top: window.scrollY, anchor: visibleFreeScrollAnchor() });
+  if (tab === "free" && !game) freeScrollMemory.save(currentFreeScrollKey(), { page: freePage, top: window.scrollY, anchor: visibleFreeScrollAnchor() });
 }
 function renderFreeSortChange() {
   const { scrollY: top, scrollX: left } = window;
   renderTrackList();
   if (window.scrollY !== top || window.scrollX !== left) window.scrollTo({ top, left, behavior: "instant" });
 }
-function renderFreeFilterChange() {
-  renderTrackList();
+function renderFreeFilterChange({ preserveScroll = false } = {}) {
   const position = freeScrollMemory.read(currentFreeScrollKey());
+  const top = window.scrollY, left = window.scrollX;
+  freePage = preserveScroll ? 1 : position?.page ?? 1;
+  renderTrackList();
+  if (preserveScroll) {
+    window.scrollTo({top,left,behavior:"instant"});
+    saveFreeScroll();
+    return;
+  }
   if (!position) return;
   window.scrollTo({ top: position.top, left: 0, behavior: "instant" });
   const anchor = position.anchor;
   if (!anchor) return;
   const row = $("trackList").querySelector('[data-track="' + CSS.escape(anchor.id) + '"]');
   if (!row) return;
-  const top = row.getBoundingClientRect().top - $("freeLibraryToolbar").getBoundingClientRect().bottom;
-  if (Math.abs(top - anchor.offset) > 1) window.scrollBy({ top: top - anchor.offset, left: 0, behavior: "instant" });
+  const offset = row.getBoundingClientRect().top - $("freeLibraryToolbar").getBoundingClientRect().bottom;
+  if (Math.abs(offset - anchor.offset) > 1) window.scrollBy({ top: offset - anchor.offset, left: 0, behavior: "instant" });
 }
 var personalPlaylists = createPersonalPlaylists({
   root: $("personalPlaylists"),
@@ -37345,8 +37385,9 @@ sourceFilters.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-library-scope]");
   if (!button || !sourceFilters.contains(button) || busy) return;
   saveFreeScroll();
+  if (librarySearchState.scope === button.dataset.libraryScope) return;
   librarySearchState.scope = button.dataset.libraryScope;
-  renderFreeFilterChange();
+  renderFreeFilterChange({preserveScroll:true});
 });
 function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList") {
   const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks);
@@ -37380,7 +37421,7 @@ function renderMenu() {
   set("listTitle", campaign ? blind?"Campaign run":activeChapter === CLASSIC_CHAPTER ? "Campaign stages" : currentChapter().title : "Song library");
   renderCampaignChapters();
   renderBlindCampaignSetup(blind);
-  if(blind){selected=null;$("trackList").replaceChildren();}
+  if(blind){selected=null;$("trackList").replaceChildren();freePagerTop.nav.hidden=freePagerBottom.nav.hidden=true;}
   else renderTrackList();
   renderSelection();
 }
@@ -37421,19 +37462,25 @@ function fillRankBadge(id, rank, { decorative = false } = {}) {
   const host = $(id), badge = rankBadge(document, rank, { decorative });
   if (host) host.replaceChildren(...badge ? [badge] : []);
 }
-function renderTrackList() {
+function renderTrackList(revealId = null) {
   const campaign = tab === "campaign", free2 = tab === "free", all = available(), list2 = $("trackList");
   const sourceFiltering = free2 && (librarySearchState.query.trim() !== "" || librarySearchState.scope !== "all");
   const filtering = sourceFiltering || free2 && personalPlaylists.active;
   const sort = librarySearchState.sort, starsSort = free2 && isDifficultySort(sort);
   const candidates = free2 ? personalPlaylists.filter(searchLibrary(all, librarySearchState)) : all.map((track, index) => ({ track, index }));
-  if (free2) for (const { track } of candidates) ratings.ensure(track);
+  if (starsSort) for (const { track } of candidates) ratings.ensure(track);
   const pending = starsSort && candidates.some(({ track }) => ratings.get(track)?.pending);
   const results = free2 ? sortLibraryRows(candidates, sort, referenceRating) : candidates;
+  const pageData = free2 ? libraryPage(results,freePage,revealId,freePageSize) : {start:0,rows:results};
   if (free2) {
+    freePage=pageData.page;
+    if(!starsSort)for(const {track} of pageData.rows)ratings.ensure(track);
+    if(selected)ratings.ensure(selected);
+    freePagerTop.update(pageData,results.length,pageData.rows.length,freePageSize);
+    freePagerBottom.update(pageData,results.length,pageData.rows.length,freePageSize);
     freePreviewOrder = results.map((row) => row.track);
     updateBannerPreview();
-  }
+  } else freePagerTop.nav.hidden=freePagerBottom.nav.hidden=true;
   const focused = list2.contains(document.activeElement) ? document.activeElement?.dataset?.track : null;
   $("librarySearch").hidden = !free2;
   $("libraryClearQuery").hidden = !libraryQuery.value;
@@ -37450,7 +37497,7 @@ function renderTrackList() {
   if ($("progressText").textContent !== count2) set("progressText", count2);
   const rankProfile = campaign ? activeCampaignSave(store) : null;
   const rows = document.createDocumentFragment();
-  for (const [rowIndex, { track: t, index }] of results.entries()) {
+  for (const [rowIndex, { track: t, index }] of pageData.rows.entries()) {
     const button = document.createElement("button"), locked = !isUnlocked(t), cleared = campaign && (campaignClassic?campaignProgress().cleared.includes(t.id):rogueTrackStatus(t).cleared);
     button.type = "button";
     button.disabled = campaign && locked;
@@ -37459,7 +37506,7 @@ function renderTrackList() {
     button.dataset.uiHover = "";
     button.setAttribute("aria-pressed", String(t === selected));
     button.innerHTML = '<span class="track-index"></span><span class="miniart"><span class="mini-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><img class="mini-cover-image" alt="" hidden></span><span class="trackname"><b></b><small></small></span><span class="trackstate"></span>';
-    button.querySelector(".track-index").textContent = String((free2 && sort !== DEFAULT_LIBRARY_SORT ? rowIndex : index) + 1).padStart(2, "0");
+    button.querySelector(".track-index").textContent = String((free2 && sort !== DEFAULT_LIBRARY_SORT ? pageData.start + rowIndex : index) + 1).padStart(2, "0");
     button.querySelector(".miniart").style.setProperty("--c", t.color);
     drawArtwork(button.querySelector(".miniart"), button.querySelector(".mini-cover-image"), t);
     button.querySelector("b").textContent = t.title;
@@ -39308,9 +39355,9 @@ function openGeneratedFolderTrack(id) {
   selected=track;
   diff=studioDifficulty(track,diff);
   lastFreeSelection={track,difficulty:diff};
-  renderTrackList();
+  renderTrackList(id);
   const findSongRow=()=>$("trackList").querySelector('[data-track="'+CSS.escape(id)+'"]');
-  if(!findSongRow())clearLibraryQuery(true);
+  if(!findSongRow()){clearLibraryQuery(true);renderTrackList(id);}
   renderSelection();
   startupPreviewHandled=true;
   songPreview.playTrack(track);
