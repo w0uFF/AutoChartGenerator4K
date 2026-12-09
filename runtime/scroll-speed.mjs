@@ -1,7 +1,7 @@
 export const SCROLL_MIN_LEAD = .15;
 export const SCROLL_MAX_LEAD = 3;
-export const SCROLL_DEFAULT_LEAD = 1.55;
 const SCROLL_SCALE = 9.3;
+export const SCROLL_DEFAULT_LEAD = SCROLL_SCALE / 12;
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
 const round = value => Number(value.toFixed(2));
 export const SCROLL_VALUE_MIN = round(SCROLL_SCALE / SCROLL_MAX_LEAD);

@@ -22,7 +22,7 @@ import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
-import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=905";
+import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_DEFAULT_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=974";
 import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
 import {mountCampaignActiveEffects,soloHighStakesActive} from "./campaign-active-effects.mjs?v=968";
 import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,rogueTimingWindowScale,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=944";
@@ -25266,7 +25266,7 @@ function createScrollSpeed(root, { update, commit = () => {} }) {
   const colors = ['#dcb5ff', '#7edfde', '#8daeff', '#ffbc8f'];
   const angles = [-Math.PI / 2, Math.PI, 0, Math.PI / 2];
   const pattern = [[.2,0],[.45,1],[.7,2],[.95,3],[1.45,1,.55],[1.95,3],[2.46,0],[2.71,2],[2.96,1],[3.46,0],[3.46,3],[3.97,2,.48],[4.49,1],[5,0],[5.25,2],[5.5,3]];
-  let seconds = 1.55, phase = 0, last = null, frame = 0, visible = false;
+  let seconds = SCROLL_DEFAULT_LEAD, phase = 0, last = null, frame = 0, visible = false;
   let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   function arrow(i, y, outline) {
     ctx.save();
@@ -25351,7 +25351,7 @@ function createScrollSpeed(root, { update, commit = () => {} }) {
   numeric.onblur = () => reflect(scrollSpeedLabel(seconds));
   numeric.onkeydown = (event) => { if (event.key === 'Enter') { event.preventDefault(); numeric.blur(); } };
   return {
-    set(value) { seconds = clamp(Number(value) || 1.55, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD); reflect(scrollSpeedLabel(seconds)); },
+    set(value) { seconds = clamp(Number(value) || SCROLL_DEFAULT_LEAD, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD); reflect(scrollSpeedLabel(seconds)); },
     destroy() { observer.disconnect(); document.removeEventListener('visibilitychange', refresh); cancelAnimationFrame(frame); }
   };
 }
@@ -28148,7 +28148,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: 1.55, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, cinematicSubtitles: "auto", ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: SCROLL_DEFAULT_LEAD, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, cinematicSubtitles: "auto", ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -31529,7 +31529,7 @@ const CAMERA_DEMO_NOTES = Array.from({ length: 22 }, (_, i) => ({
   lane: [0, 2, 1, 3, 0, 1, 2, 3][i % 8], t: i * .25 + .125, ...(i % 8 === 2 ? { end: i * .25 + .875 } : {})
 }));
 const CAMERA_DEMO_GRID = { segments: [{ t: 0, period: .5, meter: 4 }], duration: 6, estimated: false };
-function paintCameraDemo(canvas2, id, skin, { camera, time = .16, lead = 1.55, guides = true, keys = [] } = {}) {
+function paintCameraDemo(canvas2, id, skin, { camera, time = .16, lead = SCROLL_DEFAULT_LEAD, guides = true, keys = [] } = {}) {
   const w = PERSPECTIVE_PREVIEW_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, ctx2 = canvas2.getContext("2d");
   if (!ctx2) return;
   if (canvas2.width !== w || canvas2.height !== h) { canvas2.width = w; canvas2.height = h; }
@@ -32492,7 +32492,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           nickname: normalizeNickname(el("optNickname").value),
           soundFx: normalizeSoundFx(soundOptions.read()),
           ...musicDraft(),
-          speed: number4("optSpeed", SCROLL_MIN_LEAD, SCROLL_MAX_LEAD, 1.55),
+          speed: number4("optSpeed", SCROLL_MIN_LEAD, SCROLL_MAX_LEAD, SCROLL_DEFAULT_LEAD),
           offset: number4("optOffset", -250, 250, 0),
           visualOffset: number4("optVisualOffset", -250, 250, 0),
           autoRecordRuns: el("optAutoRecord").checked,
@@ -32637,7 +32637,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const cameraPlay = el("perspectiveCameraPlay");
     function cameraView() {
       if (directionInput.value !== "perspective") return null;
-      return { camera: cameraDraft(), time: cameraTime, lead: Number(el("optSpeed").value) || s2.speed || 1.55,
+      return { camera: cameraDraft(), time: cameraTime, lead: Number(el("optSpeed").value) || s2.speed || SCROLL_DEFAULT_LEAD,
         guides: el("optBeatGuides").checked, keys: keys3.map(keyName2) };
     }
     function stopCameraPreview() {

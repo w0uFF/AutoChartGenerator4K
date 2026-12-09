@@ -1,3 +1,4 @@
+import { SCROLL_DEFAULT_LEAD } from "../runtime/scroll-speed.mjs";
 import {normalizeHighwaySkin} from './highway-skin.js';
 import {initialSkinSettings} from './appearance-presets.js';
 import {normalizeBackgroundSkin,normalizeBackgroundOverrides} from './gameplay-background.js';
@@ -8,7 +9,7 @@ import {normalizeNickname} from './player-profile.js';
 import {normalizeHudLayout,normalizeHudVisibility} from './hud-layout.js';
 import {DEFAULT_KEYS,DEFAULT_ALT_KEYS,normalizeKeyBindings} from './bindings.js';
 export {DEFAULT_KEYS,DEFAULT_ALT_KEYS};
-export const DEFAULT_SETTINGS=Object.freeze({nickname:'',speed:1.55,offset:0,volume:.8,previewVolume:.6,previewMuted:false,previewAutoplay:true,...initialSkinSettings(),inputOverlay:false,showFPS:false,autoRecordRuns:false,hallway:'full',direction:'down',playfieldPosition:CENTER_PLAYFIELD,renderer:'auto',countdown:3,menuTheme:'calm',soundFx:DEFAULT_SOUND_FX});
+export const DEFAULT_SETTINGS=Object.freeze({nickname:'',speed:SCROLL_DEFAULT_LEAD,offset:0,volume:.8,previewVolume:.6,previewMuted:false,previewAutoplay:true,...initialSkinSettings(),inputOverlay:false,showFPS:false,autoRecordRuns:false,hallway:'full',direction:'down',playfieldPosition:CENTER_PLAYFIELD,renderer:'auto',countdown:3,menuTheme:'calm',soundFx:DEFAULT_SOUND_FX});
 const KEY='pulse-four-v1';let state={settings:{...DEFAULT_SETTINGS,keys:[...DEFAULT_KEYS]},scores:{},cleared:[], leaderboardExp58:{}, campaignExp58:{cleared:[],medals:{}}};try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved)state={...state,...saved,settings:{...state.settings,...saved.settings,...initialSkinSettings(saved.settings,true)}};}catch{}
 const s=state.settings;
 s.nickname=normalizeNickname(s.nickname);
