@@ -168,3 +168,5 @@
 @container (max-width:280px) {
   .campaign-active-effects li {grid-template-columns:minmax(0,1fr);}
 }
+
+.rogue-choice-card > .rogue-gear-lifespan { color:var(--run-accent); font-weight:750; }

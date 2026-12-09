@@ -1,3 +1,4 @@
+import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=944";
@@ -814,13 +815,20 @@ export function mountGroupBeta(bridge){
       button.disabled=!canVote||!(ballot.allowed??[]).includes(kind);
       labelPerk(button,kind==="high-stakes"?"risk":kind==="second-chance"?"upgrade":null);
       title.textContent=loadoutName(kind);
-      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry the first lost duel as a team. If it never triggers, the sponsor keeps it.":"Rivals get tougher halfway. Beat the boss for bonus Medal Points for the sponsor: +30%, then +20%, then +10% before it breaks. A lost run destroys it.";
+      const explanation=kind==="none"?"A defeat ends the run.":kind==="second-chance"?"Retry the first lost duel as a team. If it never triggers, the sponsor keeps it.":"Beat the boss for bonus Medal Points for the sponsor. A win wears the item down. A loss breaks it immediately. Tougher rivals halfway.";
       const offered=offers.filter(row=>row.kind===kind);
       copy.textContent=explanation+(kind==="none"||!ballot?"":offered.length?" Offered by "+offered.map(row=>name(row.seat)).join(", ")+".":" No perk offered yet.");
       const voters=picks.filter(row=>row.kind===kind);
       votesText.className="coop-loadout-voters";
       votesText.textContent=ballot?(voters.length?voters.map(row=>name(row.seat)).join(", "):"No votes yet"):"";
-      button.append(title,copy,votesText);
+      button.append(title);
+      if(kind==="high-stakes"&&ownQuote?.owned>0){
+        const lifespan=document.createElement("small");
+        lifespan.className="rogue-gear-lifespan";
+        lifespan.textContent=highStakesWearLabel(ownQuote.bonusPercent);
+        button.append(lifespan);
+      }
+      button.append(copy,votesText);
       button.onclick=()=>{if(!coordinator?.voteLoadout(kind))emit("The loadout vote changed. Try again.");};
       const wrapper=document.createElement("div");wrapper.className="rogue-choice-tile";
       const tag=(kind==="none"||ownQuote&&ballot)?gearAvailability(document,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name:loadoutName(kind),

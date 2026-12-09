@@ -24,14 +24,49 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
   nav.setAttribute("aria-label",name);
   nav.hidden = true;
   let previousState="";
+  let closeJump = null;
+  function showJump(opener,page,count){
+    if(opener.getAttribute("aria-expanded")==="true"){closeJump?.(true);return;}
+    closeJump?.();
+    const form=doc.createElement("form"), label=doc.createElement("label"), input=doc.createElement("input"), submit=doc.createElement("button");
+    const docEvents=new AbortController();
+    form.className="free-library-page-jump";
+    label.textContent="Go to page (1–"+count+")";
+    input.type="number";input.inputMode="numeric";input.min="1";input.max=String(count);input.step="1";input.required=true;
+    input.value=String(page);
+    submit.type="submit";submit.className="secondary";submit.textContent="Go";
+    label.append(input);form.append(label,submit);
+    closeJump=(restore=false)=>{
+      docEvents.abort();form.remove();opener.setAttribute("aria-expanded","false");closeJump=null;
+      if(restore)opener.focus({preventScroll:true});
+    };
+    form.addEventListener("submit",event=>{
+      event.preventDefault();
+      const number=input.valueAsNumber;
+      if(!input.reportValidity()||!Number.isInteger(number)||number<1||number>count)return;
+      closeJump(number===page);
+      if(number!==page)onPage(number);
+    });
+    form.addEventListener("keydown",event=>{
+      if(event.key!=="Escape")return;
+      event.preventDefault();event.stopPropagation();closeJump(true);
+    });
+    doc.addEventListener("pointerdown",event=>{
+      if(!form.contains(event.target)&&!opener.contains(event.target))closeJump?.();
+    },{signal:docEvents.signal,capture:true});
+    opener.setAttribute("aria-expanded","true");
+    nav.append(form);
+    input.focus({preventScroll:true});input.select();
+  }
   return {
     nav,
     update({page,count,start}, total, shown, size) {
       nav.hidden = count < 2 && !(onPageSize && total > LIBRARY_PAGE_SIZE);
-      if (nav.hidden) return;
+      if (nav.hidden) {closeJump?.();return;}
       const key = [page,count,start,total,shown,size].join("/");
       if (key===previousState) return;
       previousState=key;
+      closeJump?.();
       const focus = nav.contains(doc.activeElement) ? doc.activeElement.dataset.page : null;
       const sizeFocused=nav.contains(doc.activeElement)&&doc.activeElement.tagName==="SELECT";
       const range = doc.createElement("span"), controls=doc.createElement("div");
@@ -55,7 +90,11 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
       for(const number of libraryPageLabels(page,count)){
         if(number!==null)add(number,`Page ${number}`,String(number));
         else{
-          const dots=doc.createElement("span");dots.textContent="…";dots.setAttribute("aria-hidden","true");controls.append(dots);
+          const dots=doc.createElement("button");
+          dots.type="button";dots.className="secondary";dots.textContent="…";
+          dots.setAttribute("aria-label","Enter page number");dots.setAttribute("aria-expanded","false");
+          dots.onclick=()=>showJump(dots,page,count);
+          controls.append(dots);
         }
       }
       add(page+1,"Next page","›",page===count);

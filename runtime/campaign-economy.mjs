@@ -34,6 +34,11 @@ function removeGear(wallet,kind,level){
 const validLength = length => integer(length, 256) && length>=4;
 const normalizedLength = length => validLength(length) ? length : 6;
 export const HIGH_STAKES_BONUS_PERCENT=30;
+export function highStakesWearLabel(rate=HIGH_STAKES_BONUS_PERCENT){
+  const rates=[30,20,10].filter(baseRate=>baseRate<=rate);
+  if(!rates.length)return "";
+  return rates.length+(rates.length===1?" use":" uses")+" left · "+rates.map(value=>"+"+value+"%").join(" → ")+" → breaks";
+}
 const wornRates=[10,20];
 const wornCount=(wallet,level,rate)=>wallet?.stakeWear?.[level]?.[rate]??0;
 const nextStakeRate=(wallet,level)=>wornRates.find(rate=>wornCount(wallet,level,rate)>0)??HIGH_STAKES_BONUS_PERCENT;
