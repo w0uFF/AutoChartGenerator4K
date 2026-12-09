@@ -156,7 +156,7 @@ function drawGates(run,now,frame){
   if(mesh.position.z>1.3){releaseGate(item);viewGates.splice(i,1);}
  }
 }
-const active=[], tmp=new T.Vector3(), tip=new T.Vector3(), direction=new T.Vector3(), yAxis=new T.Vector3(0,1,0);
+const active=[], tmp=new T.Vector3(), tip=new T.Vector3();
 const euler=new T.Euler(0,0,0,'YXZ'), rot=new T.Quaternion(), previousBlade=[null,null];
 const trackOptions = new Map();
 const fitInputs = new Map();
@@ -375,8 +375,12 @@ function center(frame,space){
  stage.position.set(x,y,z);stage.rotation.y=euler.y;stage.updateMatrixWorld(true);return true;
 }
 const fitScratch=new T.Vector3(),pitchQ=new T.Quaternion(),xAxis=new T.Vector3(1,0,0);
+const stageToLocalQ=new T.Quaternion();
+// The paw mesh points along +Y; controller forward is -Z.
+const pawModelQ=new T.Quaternion().setFromAxisAngle(xAxis,-Math.PI/2);
 function readBlades(frame,space){
  const poses=[null,null];wristSamples.fill(null);handInputs.fill(null);
+ stage.getWorldQuaternion(stageToLocalQ).invert();
  for(const input of frame.session.inputSources){
   const hand=input.handedness==='left'?0:input.handedness==='right'?1:-1;
   if(hand<0||input.targetRayMode!=='tracked-pointer')continue;
@@ -393,8 +397,9 @@ function readBlades(frame,space){
   tip.set(0,0,-handReach).applyQuaternion(rot).add(tmp);
   stage.worldToLocal(tmp);stage.worldToLocal(tip);
   poses[hand]=[tmp.toArray(),tip.toArray()];
-  direction.copy(tip).sub(tmp);
-  blades[hand].position.copy(tmp).lerp(tip,.5);blades[hand].quaternion.setFromUnitVectors(yAxis,direction.normalize());
+  const paw=blades[hand];
+  paw.position.copy(tmp).lerp(tip,.5);
+  paw.quaternion.copy(stageToLocalQ).multiply(rot).multiply(pawModelQ);
   
  }
  blades.forEach((blade,i)=>blade.visible=Boolean(poses[i]));
