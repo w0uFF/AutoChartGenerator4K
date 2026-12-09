@@ -5,7 +5,8 @@ const collections = [
 ];
 const assets = new URL('../assets/', import.meta.url);
 
-export const difficulties = ['easy', 'normal', 'hard', 'expert'];
+export const sourceDifficulty = Object.freeze({easy:'easy',normal:'easy',hard:'normal',expert:'hard',insane:'expert'});
+export const difficulties = Object.keys(sourceDifficulty);
 
 export function assetURL(value, folder, ext) {
   const pattern = new RegExp(`^assets/${folder}/[a-z0-9_-]+(?:/[a-z0-9_-]+)*\\.(?:${ext})$`, 'i');

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
-import {loadCatalog,difficulties} from './catalog.mjs';
-import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs';
+import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
+import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const say=text=>$('status').textContent=text;
@@ -74,7 +74,8 @@ function wipe(){
  previousBlade.fill(null);blades.forEach(x=>x.visible=false);
 }
 function makeRun(mode){
- const notes=sliceChart(selected.charts[$('difficulty').value],{difficulty:$('difficulty').value});
+ const difficulty=$('difficulty').value;
+ const notes=sliceChart(selected.charts[sourceDifficulty[difficulty]],{difficulty});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  return {mode,notes,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
@@ -135,7 +136,7 @@ async function loadTrack(id) {
   const [chartResponse,audioResponse]=await Promise.all([fetch(track.chart),fetch(track.audio)]);
   if(!chartResponse.ok||!audioResponse.ok)throw Error('This track could not load. Try again or pick another track.');
   const charts=await chartResponse.json();
-  if(!difficulties.every(d=>sliceChart(charts[d],{difficulty:d}).length))throw Error('This track has no playable VR chart.');
+  if(!difficulties.every(d=>sliceChart(charts[sourceDifficulty[d]],{difficulty:d}).length))throw Error('This track has no playable VR chart.');
   const buffer=await audio.decodeAudioData(await audioResponse.arrayBuffer());
   selected={...track,charts,buffer};
   say(xrHint);
@@ -187,7 +188,7 @@ $('audio').onchange=async()=>{
   source.buffer=buffer;source.connect(context.destination);source.start();
   say('Generating WuffBeat maps and adapting the notes for VR…');
   const charts=await generate((await context.startRendering()).getChannelData(0));
-  if(!difficulties.every(d=>charts?.[d]?.notes?.length))throw Error('Not enough musical notes detected.');
+  if(!difficulties.every(d=>charts?.[sourceDifficulty[d]]?.notes?.length))throw Error('Not enough musical notes detected.');
   selected={id:'local',title:file.name,charts,buffer};syncSong();
   say('Local chart is ready. '+xrHint);
  }catch(error){say(error.message);}finally{importing=false;$('audio').value='';refresh();}

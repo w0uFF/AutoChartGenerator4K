@@ -3,14 +3,17 @@ export const hitDepth = -.9;
 export const timingWindow = .23;
 export function sliceChart(chart,{difficulty='normal'}={}){
   if(!Array.isArray(chart?.notes))throw new Error('No WuffBeat chart is available.');
-  const gap = {easy:.55,normal:.34,hard:.19,expert:.16}[difficulty]??.34;
-  const oppositeGap = {easy:.23,normal:.095}[difficulty]??0;
+  const gap = {easy:.34,normal:.34,hard:.25,expert:.19,insane:.16}[difficulty]??.34;
+  const bpm=Number(chart.bpm);
+  const easySpacing=difficulty==='easy'?Math.max(.5,Math.min(1.05,90/(bpm>=50&&bpm<=250?bpm:120))):0;
+  let lastEasy=-Infinity;
   const last = [-Infinity,-Infinity], repeat=[0,0], notes=[];
   const source=chart.notes.filter(n=>Number.isFinite(n?.t)&&n.t>=0&&n.t<chart.duration&&
     Number.isInteger(n.lane)&&n.lane>=0&&n.lane<4).sort((a,b)=>a.t-b.t||a.lane-b.lane);
   for(const n of source){
     const hand=n.lane<2?0:1;
-    if(n.t-last[hand]<gap||n.t-last[1-hand]<oppositeGap)continue;
+    if(n.t-last[hand]<gap||n.t-lastEasy<easySpacing)continue;
+    if(easySpacing)lastEasy=n.t;
     last[hand]=n.t;
     const up=repeat[hand]++%2===1;
     notes.push({t:n.t,hand,x:columns[n.lane],y:up?-.49:-.21,dy:up?1:-1});
