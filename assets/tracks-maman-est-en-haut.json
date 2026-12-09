@@ -1,0 +1,56 @@
+[
+  {
+    "id": "maman-est-en-haut-06",
+    "title": "Maman est en haut (6 ans)",
+    "subtitle": "w0uFF",
+    "color": "#d0ab71",
+    "audio": "assets/audio/maman-est-en-haut-06.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-06.webp",
+    "chart": "assets/charts/maman-est-en-haut-06.json"
+  },
+  {
+    "id": "maman-est-en-haut-12",
+    "title": "Maman est en haut (12 ans)",
+    "subtitle": "w0uFF",
+    "color": "#bfaf79",
+    "audio": "assets/audio/maman-est-en-haut-12.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-12.webp",
+    "chart": "assets/charts/maman-est-en-haut-12.json"
+  },
+  {
+    "id": "maman-est-en-haut-16",
+    "title": "Maman est en haut (16 ans)",
+    "subtitle": "w0uFF",
+    "color": "#9dbaac",
+    "audio": "assets/audio/maman-est-en-haut-16.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-16.webp",
+    "chart": "assets/charts/maman-est-en-haut-16.json"
+  },
+  {
+    "id": "maman-est-en-haut-20",
+    "title": "Maman est en haut (20 ans)",
+    "subtitle": "w0uFF",
+    "color": "#d1a26f",
+    "audio": "assets/audio/maman-est-en-haut-20.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-20.webp",
+    "chart": "assets/charts/maman-est-en-haut-20.json"
+  },
+  {
+    "id": "maman-est-en-haut-30",
+    "title": "Maman est en haut (30 ans)",
+    "subtitle": "w0uFF",
+    "color": "#91aba7",
+    "audio": "assets/audio/maman-est-en-haut-30.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-30.webp",
+    "chart": "assets/charts/maman-est-en-haut-30.json"
+  },
+  {
+    "id": "maman-est-en-haut-40",
+    "title": "Maman est en haut (40 ans)",
+    "subtitle": "w0uFF",
+    "color": "#ba9474",
+    "audio": "assets/audio/maman-est-en-haut-40.mp3",
+    "cover": "assets/albums/maman-est-en-haut/maman-est-en-haut-40.webp",
+    "chart": "assets/charts/maman-est-en-haut-40.json"
+  }
+]

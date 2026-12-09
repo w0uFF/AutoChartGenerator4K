@@ -2205,6 +2205,9 @@ var STARTER_MANIFEST = "assets/tracks-starter-673.json";
 var EMPIRE_MANIFEST = "assets/tracks-empire-gaming.json";
 var BOSS_MANIFEST = "assets/tracks-campaign-boss.json";
 var DOG_MANIFEST = "assets/tracks-dog-campaign.json";
+var MAMAN_COLLECTION = "maman-est-en-haut";
+var MAMAN_MANIFEST = "assets/tracks-maman-est-en-haut.json";
+var LIBRARY_COLLECTIONS = Object.freeze([{ id: MAMAN_COLLECTION, title: "Maman est en haut" }]);
 var STARTER_TRACK_IDS = Object.freeze(["mon-petit", "quel-luxe-original", "quel-luxe-final"]);
 var EMPIRE_TRACK_IDS = Object.freeze(Array.from({ length: 14 }, (_, index) => "empire-gaming-" + String(index + 1).padStart(2, "0")));
 var DOG_TRACK_IDS = Object.freeze(["dog-doggo-eye-joe", "dog-good-dog", "dog-force", "dog-sweet-home-dogabama", "the-funeral", "dog-goofy-dog", "dog-a-la-meute"]);
@@ -2228,8 +2231,9 @@ var CAMPAIGN_CHAPTERS = Object.freeze([
 function chapterTracks(tracks2, chapter) {
   return tracks2.filter((track) => (track.chapter ?? CLASSIC_CHAPTER) === chapter);
 }
-function publishedChapters(tracks2) {
-  return CAMPAIGN_CHAPTERS.map((chapter) => ({ ...chapter, tracks: chapterTracks(tracks2, chapter.id) })).filter((chapter) => chapter.tracks.length);
+function publishedChapters(tracks2, includeLibraryOnly = false) {
+  const definitions = includeLibraryOnly ? [...CAMPAIGN_CHAPTERS, ...LIBRARY_COLLECTIONS] : CAMPAIGN_CHAPTERS;
+  return definitions.map((chapter) => ({ ...chapter, tracks: chapterTracks(tracks2, chapter.id) })).filter((chapter) => chapter.tracks.length);
 }
 function chapterClears(tracks2, cleared) {
   const completed = new Set(cleared);
@@ -2251,7 +2255,7 @@ function chapterLockHint(chapter, chapters) {
   return paths?.length ? "Clear " + paths.map((route) => route.join(" + ")).join(" or ") + " to unlock." : "Chapter locked.";
 }
 function campaignStageUnlocked(track, chapters, cleared) {
-  if (!track?.official) return false;
+  if (!track?.official || track.libraryOnly) return false;
   const chapter = track.chapter ?? CLASSIC_CHAPTER;
   return chapterUnlocked(chapter, chapters, cleared) && (chapter !== DOG_CHAPTER && cleared.includes(track.id) || (track.requires ?? []).every((id) => cleared.includes(id)));
 }
@@ -2325,6 +2329,18 @@ async function loadChapter(url2, normalize3, fetcher, optional) {
 var loadStarterChapter = (fetcher = fetch) => loadChapter(STARTER_MANIFEST, normalizeStarterManifest, fetcher, false);
 var loadEmpireChapter = (fetcher = fetch) => loadChapter(EMPIRE_MANIFEST, normalizeEmpireManifest, fetcher, true);
 var loadDogChapter = (fetcher = fetch) => loadChapter(DOG_MANIFEST, normalizeDogManifest, fetcher, true);
+function normalizeMamanCollection(manifest) {
+  const ages = [6, 12, 16, 20, 30, 40];
+  if (!Array.isArray(manifest) || manifest.length !== ages.length) throw Error("Maman est en haut requires six tracks.");
+  return manifest.map((track, i) => {
+    const id = MAMAN_COLLECTION + "-" + String(ages[i]).padStart(2, "0");
+    if (!validTrack(track) || track.id !== id || track.title !== "Maman est en haut ("+ages[i]+" ans)" ||
+        track.cover !== "assets/albums/" + MAMAN_COLLECTION + "/" + id + ".webp")
+      throw Error("Invalid Maman est en haut track " + (i + 1) + ".");
+    return { ...track, chapter: MAMAN_COLLECTION, libraryOnly: true, requires: [] };
+  });
+}
+var loadMamanCollection = (fetcher = fetch) => loadChapter(MAMAN_MANIFEST, normalizeMamanCollection, fetcher, true);
 function normalizeBossManifest(manifest) {
   if(!Array.isArray(manifest)||manifest.length!==1||!validTrack(manifest[0])||manifest[0].id!=="cat-boss-finale")
     throw Error("The boss manifest must contain one finished track.");
@@ -5533,7 +5549,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
     };
     find("[data-medal-balance]").textContent=wallet.readable?wallet.balance.toLocaleString():"—";
     const slot=activeCampaignSave(store2), level=activeDifficulty(), route=routeLength(activeChapter2());
-    const length=route==="all"?Math.max(4,tracks.filter(track=>track.official).length):route?Number(route)+1:6;
+    const length=route==="all"?Math.max(4,tracks.filter(track=>track.official&&!track.libraryOnly).length):route?Number(route)+1:6;
     const gearIntro=doc.createElement("p");
     gearIntro.textContent="Gear is optional. Buy it with earned Medal Points, then equip up to one item before a run.";
     const gearLevel=doc.createElement("small");gearLevel.className="medal-store-gear-level";gearLevel.textContent=title(level)+" gear · usable at this difficulty or below.";
@@ -35903,7 +35919,7 @@ const campaignChartInfo=new WeakMap();
 let campaignRouteCache=null;
 function proceduralCampaignCourses(){
   if(campaignRouteCache?.source===tracks&&campaignRouteCache?.count===tracks.length)return campaignRouteCache.courses;
-  const catalog=tracks.filter(t=>t.official&&ROGUE_LEVELS.every(level=>t.charts[level]?.notes?.length));
+  const catalog=tracks.filter(t=>t.official&&!t.libraryOnly&&ROGUE_LEVELS.every(level=>t.charts[level]?.notes?.length));
   const boss=catalog.find(t=>t.id===BOSS_TRACK), ordinary=catalog.filter(t=>t!==boss);
   const trackInfo=Object.fromEntries(catalog.map(t=>{
     if(!campaignChartInfo.has(t))campaignChartInfo.set(t,{chapter:t.chapter,levels:Object.fromEntries(ROGUE_LEVELS.map(level=>[level,describeCampaignChart(t.charts[level])]))});
@@ -36702,7 +36718,7 @@ function openRoomCampaignProfile({ groupValid, onPicked, roomNickname, freePlay=
   };
   function renderProfileCards(){
     const {slots,activeId}=campaignSlots();
-    const total=tracks.filter(track=>track.official).length;
+    const total=tracks.filter(track=>track.official&&!track.libraryOnly).length;
     list.replaceChildren();
     for(const slot of slots){
       const item=document.createElement("li"),remove=document.createElement("button");
@@ -37024,7 +37040,7 @@ function artworkURL(t) {
   const blob = t.artworkOverride ?? t.sourceArtwork ?? t.embeddedArtwork;
   if (!blob) {
     dropArtwork(t);
-    return "";
+    return t.official && t.libraryOnly ? t.cover || "" : "";
   }
   const old = artworkUrls.get(t);
   if (old?.blob === blob) return old.url;
@@ -37173,7 +37189,7 @@ sourceFilters.addEventListener("click", (event) => {
   renderFreeFilterChange();
 });
 function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList") {
-  const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks);
+  const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks,true);
   const current = Array.from(filterBar.querySelectorAll("[data-official-chapter]"));
   if (chapters.length === current.length && chapters.every((chapter, i) => current[i].dataset.officialChapter === chapter.id)) return;
   current.forEach((button) => button.remove());
@@ -42572,7 +42588,7 @@ for (const stepButton of guideStepButtons) stepButton.onclick = () => {
 if (wantsGuide()) tabTo("guide", { focus: false });
 if (!reloadMenuScreen && tab === "home") rememberMenuScreen("home");
 async function addAlbumChapters(customLibraryReady) {
-  const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter(), loadBossChapter()]);
+  const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter(), loadBossChapter(), loadMamanCollection()]);
   const known = new Set(tracks.map((track) => track.id));
   for (const album of albums) {
     if (album.status === "rejected") {
@@ -43201,7 +43217,7 @@ async function mountFourPlayerBeta() {
     coopGearQuick:(id,kind,level,refresh)=>chooseCampaignGearQuick(coopProfile(id),kind,level,refresh),
     coopLoadoutBuy:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length),
     coopConsumeOwnedLoadout:(id,runId,kind,level,length)=>campaignEconomyBuy(coopProfile(id),runId,kind,level,length,{requireStock:true}),
-    listStages:()=>tracks.filter(t=>t.official&&canPickRoomTrack(t)),
+    listStages:()=>tracks.filter(t=>t.official&&!t.libraryOnly&&canPickRoomTrack(t)),
     profileSnapshot,
     chooseProfile:options=>openRoomCampaignProfile({...options,snapshot:(slot,draft)=>({
       ...profileSnapshotForSlot(slot),...(draft?{draft:crypto.randomUUID()}:{})
@@ -43226,7 +43242,7 @@ async function mountFourPlayerBeta() {
     },
     closeProfile(){if(modal.open&&$("roomCampaignProfilePicker")?.hasAttribute("data-room-coop"))closeModal();},
     listTracks:listGroupTracks,coopMusicImports,loadCoopMusic:studioSourceFile,campaignCompanions:mountCampaignCompanions,
-    songScopes:()=>publishedChapters(tracks).map(chapter=>["chapter:"+chapter.id,chapter.title]),
+    songScopes:()=>publishedChapters(tracks,true).map(chapter=>["chapter:"+chapter.id,chapter.title]),
     sortSongs(catalog,query,scope,sort){
       const rows=searchLibrary(catalog,{query,scope}), byStars=isDifficultySort(sort);
       if(byStars)for(const {track} of rows)ratings.ensure(track);
