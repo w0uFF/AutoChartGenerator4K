@@ -677,7 +677,7 @@ function paintModelDeck(stage, p, w, h) {
 }
 
 // src/bridge-downloads.js
-var windows = "downloads/WuffBeat-Local-Bridge-663.exe";
+var windows = "downloads/WuffBeat-Local-Bridge-973.exe";
 var linux = "downloads/WuffBeat-Local-Bridge-x86_64.flatpak";
 var arm64 = "downloads/WuffBeat-Local-Bridge-aarch64.flatpak";
 var mac = "downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz";
@@ -693,7 +693,7 @@ var bridgeDownloads = Object.freeze({
     name: "Windows",
     platform: "Windows 10 / 11 \xB7 x64",
     file: windows,
-    source: "downloads/WuffBeat-Local-Bridge-663-source.zip",
+    source: "downloads/WuffBeat-Local-Bridge-973-source.zip",
     instructions: "Open the EXE once. While running, the bridge appears near the Windows clock."
   }),
   linux: Object.freeze({
@@ -755,7 +755,7 @@ var architectureHints;
 var browserBridge = () => recommendedBridge(globalThis.navigator, architectureHints);
 var downloadLabel = (item, device) => `Download for ${item === bridgeDownloads["linux-arm64"] && device === "frame" ? "Steam Frame (ARM64)" : item.name}${item.format ? " (" + item.format + ")" : ""}`;
 function bridgeLaunchAvailable(os=browserBridge()){
-  return Boolean(os && Object.hasOwn(bridgeDownloads, os) && new URLSearchParams(location.search).get("preview")==="bridge-launch");
+  return Boolean(os && Object.hasOwn(bridgeDownloads, os) && new URLSearchParams(globalThis.location?.search).get("preview")==="bridge-launch");
 }
 function bridgeLaunchMarkup(os=browserBridge()){
   return bridgeLaunchAvailable(os)?'<a class="primary" data-bridge-launch href="wuffbeat-bridge://launch">Launch WuffBridge</a>':"";
@@ -21826,11 +21826,15 @@ async function fetchLinkedAudio({ canonical, endpoint, platform, code: code2, au
     });
   } catch (e) {
     if (e?.name === "AbortError") throw e;
-    throw Error("Could not reach the local helper. Open it and allow local network access for WuffBeat if prompted.");
+    const error = Error("Could not reach the local helper. Open it and allow local network access for WuffBeat if prompted.");
+    error.bridgeStatus = 503;
+    throw error;
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw Error(typeof payload.error === "string" ? payload.error.slice(0, 250) : "The helper could not retrieve this media.");
+    const error = Error(typeof payload.error === "string" ? payload.error.slice(0, 250) : "The helper could not retrieve this media.");
+    error.bridgeStatus = response.status;
+    throw error;
   }
   const ext = response.headers.get("X-PulseFour-Extension"), type = Object.hasOwn(supportedTypes, ext) ? supportedTypes[ext] : null;
   const length = Number(response.headers.get("Content-Length"));
@@ -21911,7 +21915,7 @@ async function fetchYouTubeSetup({ signal, request: request3 = fetch } = {}) {
   const status = await response.json();
   if (status?.version !== 2 || !["installing", "ready", "error"].includes(status.status)) throw Error("Unexpected local setup response.");
   if (status.status === "ready" && !codePattern.test(status.code)) throw Error("Local setup did not send a valid pairing code.");
-  return { status: status.status, step: status.step, code: status.code, mediaPlatforms: Array.isArray(status.mediaPlatforms) ? status.mediaPlatforms.filter((p) => typeof p === "string" && Object.hasOwn(platforms2, p)) : ["youtube"], coverPlatforms: Array.isArray(status.coverPlatforms) ? status.coverPlatforms.filter((p) => p === "youtube" || p === "soundcloud") : ["youtube"], message: typeof status.message === "string" ? status.message.slice(0, 230) : "" };
+  return {youtubePlaylists:status.youtubePlaylists===true, status: status.status, step: status.step, code: status.code, mediaPlatforms: Array.isArray(status.mediaPlatforms) ? status.mediaPlatforms.filter((p) => typeof p === "string" && Object.hasOwn(platforms2, p)) : ["youtube"], coverPlatforms: Array.isArray(status.coverPlatforms) ? status.coverPlatforms.filter((p) => p === "youtube" || p === "soundcloud") : ["youtube"], message: typeof status.message === "string" ? status.message.slice(0, 230) : "" };
 }
 var companionKey = "pulse-four-youtube-helper-paired:" + new URL("../", import.meta.url).pathname;
 function helperWasPaired(storage) {
@@ -21927,7 +21931,45 @@ function rememberPairedHelper(storage) {
   } catch {
   }
 }
-function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2, onBack, initialState }) {
+function youtubePlaylistURL(input) {
+  const raw = String(input).trim();
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (raw.length > 1024 || url.protocol !== "https:" || url.port || url.username || url.password) return null;
+  const lists = url.searchParams.getAll("list");
+  if (lists.length !== 1 || !/^PL[A-Za-z0-9_-]{9,78}$/.test(lists[0])) return null;
+  const youtube = ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname);
+  const supported = youtube && ["/playlist", "/watch"].includes(url.pathname) ||
+    url.hostname === "youtu.be" && /^\/[A-Za-z0-9_-]{11}$/.test(url.pathname);
+  return supported ? "https://www.youtube.com/playlist?list=" + lists[0] : null;
+}
+async function fetchYouTubePlaylist({ url, code, authorized, signal, request = fetch }) {
+  const canonical = youtubePlaylistURL(url);
+  const key = String(code).trim();
+  if (!canonical) throw Error("Use an HTTPS YouTube playlist link.");
+  if (!codePattern.test(key) || authorized !== true) throw Error("Connect WuffBridge and confirm download permission first.");
+  const response = await request("http://127.0.0.1:8937/v2/playlist", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-PulseFour-Code": key },
+    body: JSON.stringify({ url: canonical, authorized: true }), mode: "cors", credentials: "omit",
+    cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", targetAddressSpace: "loopback", signal
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw Error(typeof result?.error === "string" ? result.error.slice(0, 250) : "The playlist could not be read.");
+  if (!Array.isArray(result?.tracks) || result.tracks.length > 250 ||
+      !Number.isInteger(result.skipped) || result.skipped < 0 || result.skipped > 250 || typeof result.limited !== "boolean")
+    throw Error("Unexpected playlist response from WuffBridge.");
+  const seen = new Set();
+  const tracks = result.tracks.map((entry) => {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(entry?.id ?? "") || typeof entry.title !== "string" || seen.has(entry.id))
+      throw Error("Unexpected playlist entry from WuffBridge.");
+    seen.add(entry.id);
+    return { title: entry.title.trim().slice(0, 100) || "YouTube audio", url: "https://www.youtube.com/watch?v=" + entry.id };
+  });
+  if (!tracks.length) throw Error("No public videos were found in this playlist.");
+  return { tracks, skipped: result.skipped, limited: result.limited, title: typeof result.title === "string" ? result.title.trim().slice(0, 60) : "" };
+}
+
+function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2, onBack, initialState, onPlaylist }) {
   if (!browserBridge()) {
     show(
       `<span class="eyebrow">LOCAL SONG IMPORT</span><h2>Link import unavailable on this device</h2>
@@ -21940,13 +21982,13 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
   const abort = new AbortController();
   const os = browserBridge(), build = bridgeDownloads[os], device = browserSteamBridgeDevice();
   const el = (id) => modal2.querySelector("#" + id);
-  const retry = (initialState2) => openYouTubeImport({ modal: modal2, show, close, importFile: importFile2, onBack, initialState: initialState2 });
+  const retry = (initialState2) => openYouTubeImport({ modal: modal2, show, close, importFile: importFile2, onBack, initialState: initialState2, onPlaylist });
   const clearError = () => {
     const error2 = el("youtubeError");
     error2.hidden = true;
     error2.textContent = "";
   };
-  let pending = false, pairedCode = "", readyPlatforms = [], coverPlatforms = [], poll = null, pollUntil = 0, checking = false, known = helperWasPaired();
+  let pending = false, pairedCode = "", readyPlatforms = [], coverPlatforms = [], playlistsReady = false, poll = null, pollUntil = 0, checking = false, known = helperWasPaired();
   const remember = () => {
     known = true;
     rememberPairedHelper();
@@ -21996,7 +22038,7 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
       if (status.status === "ready") {
         pairedCode = status.code;
         readyPlatforms = status.mediaPlatforms;
-        coverPlatforms = status.coverPlatforms;
+        coverPlatforms = status.coverPlatforms;playlistsReady=status.youtubePlaylists;
         remember();
         endPoll();
         connection7("ready", "Ready on this device");
@@ -22088,10 +22130,10 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
   <p>Paste a public YouTube or SoundCloud link you have permission to download. Not all tracks can be imported.</p>
   <div class="youtube-connection-row"><span id="youtubeConnection" role="status" data-status="waiting">Checking this device\u2026</span><span class="youtube-local-label">On this device</span><button class="secondary youtube-stop" id="youtubeStop" type="button" hidden>Stop helper</button></div>
   <p id="youtubeTrayTip" class="youtube-tray-tip" hidden><span aria-hidden="true">\u2303</span><span>${os === "windows" ? "Connection controls are available near the Windows clock, including under hidden icons." : "Keep WuffBridge running while importing. Use Stop helper to close it."}</span></p>
-  <label class="youtube-field">Track or video link <input id="youtubeUrl" type="url" placeholder="https://\u2026" autocomplete="off"></label>
+  <label class="youtube-field">Track, video${onPlaylist ? " or YouTube playlist" : ""} link <input id="youtubeUrl" type="url" placeholder="https://\u2026" autocomplete="off"></label>
   <div class="pf-media-sources"><a class="pf-media-source" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube <span aria-hidden="true">\u2197</span></a><a class="pf-media-source" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud <span aria-hidden="true">\u2197</span></a></div>
   <p id="soundCloudCoverBridgeHint" class="pf-media-error" hidden>Audio can still import, but the WuffBridge that is running cannot retrieve SoundCloud covers. Stop the current bridge, then ${build ? `<a href="${build.file}" download>download the updated WuffBridge</a>` : `<button type="button" class="secondary" data-bridge-versions>choose a version</button>`}.</p>
-  <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download this track or video.</label>
+  <label class="youtube-consent"><input id="youtubeAuthorized" type="checkbox"> I am allowed to download the audio at this link.</label>
   <p id="youtubeStatus" role="status">Checking which sources are available\u2026</p>
   <div class="youtube-setup" id="youtubeSetup" hidden>
    ${device === "frame" ? "<p>Steam Frame \xB7 ARM64. Install the Flatpak in Desktop Mode. See About WuffBridge below for the Dolphin and Discover steps.</p>" : ""}
@@ -22121,6 +22163,24 @@ function openYouTubeImport({ modal: modal2, show, close, importFile: importFile2
     const progress = el("youtubeWorkProgress");
     showSongWorkStep(progress, "download");
     try {
+      const playlistURL = onPlaylist && youtubePlaylistURL(state2.url);
+      if (playlistURL) {
+        if (!playlistsReady) {
+          if (os === "windows") {
+            el("youtubeAbout").hidden = false;
+            el("youtubeAbout").open = true;
+            throw Error("Download the latest Windows WuffBridge below. Close the older Bridge, open the new one and check the connection.");
+          }
+          throw Error("YouTube playlist import currently needs the latest Windows WuffBridge. Single video links still work on supported systems.");
+        }
+        status.textContent = "Reading this YouTube playlist…";
+        const listing = await fetchYouTubePlaylist({ url: playlistURL, code: pairedCode, authorized: state2.authorized, signal: abort.signal });
+        if (!status.isConnected || abort.signal.aborted) return;
+        const code = pairedCode, covers = coverPlatforms.includes("youtube");
+        remember(); destroy(); close();
+        onPlaylist(listing, { code, covers }, () => retry(state2));
+        return;
+      }
       const link = mediaLink(state2.url);
       if (link.platform === "bandcamp") throw Error("Download the file from your Bandcamp purchase or free release, then choose the file in WuffBeat.");
       if (link.platform !== "youtube" && link.platform !== "soundcloud") throw Error("Direct import currently offers YouTube and SoundCloud. Choose an audio file for other sources.");
@@ -38903,6 +38963,8 @@ var showSongImport = createSongImportMenu({
     show: modalOpen,
     close: closeModal,
     onBack,
+    onPlaylist: options2.manual ? undefined : (listing, bridge, retry) =>
+      openFolderGenerationSetup(listing.tracks, { playlist: { ...listing, ...bridge, retry } }),
     importFile: (file, thumbnail, source2, retryLink, coverHint) => showAudioImportOptions([file], { ...options2, source: source2, thumbnail, retryLink, coverHint }, retryLink)
   })
 });
@@ -39351,29 +39413,32 @@ function finishImportedPlaylist(name, tracks) {
     return { playlist: null, note: "Songs are in Free Play, but the playlist couldn’t be saved." };
   }
 }
-function openFolderGenerationSetup(files,{returnToSettings=true,playlistName=importedFolderName(files)}={}){
+function openFolderGenerationSetup(files,{returnToSettings=true,playlist=null,playlistName=playlist?.title||(playlist?"YouTube playlist":importedFolderName(files))}={}){
   if(folderGeneration){toast("A folder is already generating.");return;}
   let hideWarning=false;
   try{hideWarning=localStorage.getItem(songFolderNoticeKey)==="1";}catch{}
   closeSettings();
   modalOpen(`<section class="library-modal folder-generation-setup">
-    <span class="eyebrow">FREE PLAY · BULK GENERATION</span><h2>Generate charts from a folder</h2>
-    <p>${files.length} audio ${files.length===1?"file":"files"} ready. Charts are saved to Free Play as they finish. Saved songs will also be grouped in a personal playlist.</p>
+    <span class="eyebrow">FREE PLAY · BULK GENERATION</span><h2>Generate charts from ${playlist?"a YouTube playlist":"a folder"}</h2>
+    <p>${files.length} ${playlist?"public playlist candidates are queued in playlist order.":files.length===1?"audio file ready.":"audio files ready."} Charts are saved to Free Play as they finish. Saved songs will also be grouped in a personal playlist.</p>
+    ${playlist?'<p>Keep WuffBridge open. Per-track covers are used when available.</p>':""}
+    ${playlist?.skipped?'<p>'+playlist.skipped+' unavailable or repeated entries were skipped.</p>':""}
+    ${playlist?.limited?'<p>Only the first 250 entries are included.</p>':""}
     <label>Title prefix <small>Optional</small><input type="text" id="folderSongPrefix" maxlength="40" placeholder="e.g. Road Trip"></label>
     <label>Chart mode<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
-    <div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    ${playlist?"":`<div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       <button id="folderChooseCover" type="button" class="secondary">Choose shared cover</button>
-      <span id="folderCoverName">Optional · same cover for every song</span></div>
-    ${hideWarning?"":'<div class="folder-generation-note"><p><strong>Large folders can take a while.</strong> You can keep playing, but generation may affect performance. Keep this tab open until it finishes.</p><label><input id="folderGenerationUnderstood" type="checkbox"> I understand. Don’t show this again.</label></div>'}
+      <span id="folderCoverName">Optional · same cover for every song</span></div>`}
+    ${hideWarning?"":'<div class="folder-generation-note"><p><strong>Large batches can take a while.</strong> You can keep playing, but generation may affect performance. Keep this tab open until it finishes.</p><label><input id="folderGenerationUnderstood" type="checkbox"> I understand. Don’t show this again.</label></div>'}
     <p id="folderSetupStatus" hidden role="status"></p>
     <p id="folderSetupError" hidden role="alert"></p>
     <div class="modal-actions"><button type="button" id="queueFolderGeneration" class="primary">Generate</button><button type="button" id="cancelFolderSetup" class="secondary">Back</button></div>
   </section>`,{
-    folderChooseCover:()=>$("folderCoverFile").click(),
-    cancelFolderSetup:()=>{closeModal();if(returnToSettings)openSettings({section:7});},
+    ...(playlist?{}:{folderChooseCover:()=>$("folderCoverFile").click()}),
+    cancelFolderSetup:()=>{if(playlist)return playlist.retry();closeModal();if(returnToSettings)openSettings({section:7});},
     queueFolderGeneration:async()=>{
       if(folderGeneration||game||busy)return;
-      const submit=$("queueFolderGeneration"),error=$("folderSetupError"),image=$("folderCoverFile").files[0];
+      const submit=$("queueFolderGeneration"),error=$("folderSetupError"),image=$("folderCoverFile")?.files[0];
       const engine=$("folderChartMode").value,prefix=cleanImportedSongTitle($("folderSongPrefix").value);
       const remember=$("folderGenerationUnderstood")?.checked;
       submit.disabled=true;
@@ -39387,11 +39452,11 @@ function openFolderGenerationSetup(files,{returnToSettings=true,playlistName=imp
       if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
       if(remember)try{localStorage.setItem(songFolderNoticeKey,"1");}catch{}
       closeModal();
-      void generateSongFolder(files,{engine,prefix,artworkOverride,playlistName});
+      void generateSongFolder(files,{engine,prefix,artworkOverride,playlistName,playlist});
     }
   });
   const cover=$("folderCoverFile");
-  cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
+  if(cover)cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
 }
 function openGeneratedFolderTrack(id, playlistId) {
   if(game||busy)return false;
@@ -39419,7 +39484,7 @@ function openGeneratedFolderTrack(id, playlistId) {
   }
   return true;
 }
-async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistName}){
+async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistName,playlist}){
   const job=folderGeneration={stop:false};
   const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose"), open=$("folderGenerationOpen");
   dock.hidden=false;stop.hidden=false;stop.disabled=false;close.hidden=true;
@@ -39435,12 +39500,21 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistN
   try{
     for(const [index,file] of files.entries()){
       if(job.stop)break;
-      const title=defaultAudioImportTitle(file,index,true);
+      const title=playlist?file.title:defaultAudioImportTitle(file,index,true);
       status.textContent=`${index+1} / ${files.length} · ${title}`;
       status.title=title;
-      set("folderGenerationStep","Reading audio…");
+      set("folderGenerationStep",playlist?"Downloading audio…":"Reading audio…");
       try{
-        const result=await importFile(file,{engine,artworkOverride,songTitle:prefix?prefix+" "+title:undefined},{
+        let audio=file,thumbnail;
+        if(playlist){
+          const options={url:file.url,code:playlist.code,authorized:true};
+          audio=await fetchYouTubeAudio({...options,signal:AbortSignal.timeout(240000)});
+          if(playlist.covers){
+            if(!job.stop)set("folderGenerationStep","Getting the song’s cover…");
+            thumbnail=await fetchYouTubeThumbnail({...options,signal:AbortSignal.timeout(6000)});
+          }
+        }
+        const result=await importFile(audio,{engine,artworkOverride,thumbnail,source:playlist?"youtube":undefined,songTitle:prefix?prefix+" "+title:playlist?title:undefined},{
           background:true,
           step:value=>{if(!job.stop)set("folderGenerationStep",(stepLabel[value]||"Preparing song")+"…");}
         });
@@ -39454,8 +39528,9 @@ async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistN
       }catch(error){
         failed++;
         const li=document.createElement("li");
-        li.textContent=`${file.name}: ${error.message||"This file could not be read."}`;
+        li.textContent=`${playlist?file.title:file.name}: ${error.message||"This file could not be read."}`;
         errors.append(li);
+        if(playlist&&[401,403,503].includes(error.bridgeStatus))job.stop=true;
       }
       bar.value=++processed;
       if(processed<files.length&&!job.stop)await new Promise(resolve=>setTimeout(resolve,gameplayHasPriority()?700:100));

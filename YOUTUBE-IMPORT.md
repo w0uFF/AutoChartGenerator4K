@@ -4,11 +4,17 @@ Open **Import or generate → Generate from audio → Import from YouTube or Sou
 
 Open WuffBridge and select **Check connection** if needed. If the browser requests local network access, allow it only if you intend to use WuffBridge. The running Bridge appears near the Windows clock, sometimes under hidden icons. It does not start automatically with Windows.
 
-Paste one public YouTube video or full SoundCloud track URL, confirm you have permission to download it, then select **Import link**. Not every link works; the importer does not support private, sign-in-only, or playlist imports. For Bandcamp or other services, use an audio file downloaded with the artist's permission.
+Paste one public YouTube video or full SoundCloud track URL, confirm you have permission to download it, then select **Import link**. Not every link works; the importer does not support private or sign-in-only links. For Bandcamp or other services, use an audio file downloaded with the artist's permission.
 
 Your import is saved in **Free Play** in the same browser profile and site address. YouTube and SoundCloud artwork is used when available. There is no upload to a WuffBeat server, and the Bridge is not needed to play a previously saved song. If a browser cannot persist an import, the game marks it **Session only**.
 
 To add a song without installing WuffBridge, choose **Import files** and select an audio file already on your device.
+
+## Import a YouTube playlist on Windows
+
+Download and open the latest Windows WuffBridge. Close older Bridge versions first. In Free Play, choose **Import from a link**, paste a public YouTube playlist URL, and confirm you have permission to download the tracks. Choose an optional title prefix and chart mode, then select **Generate**. Keep the game tab and Bridge open while the queue runs.
+
+WuffBeat processes up to the first 250 entries in order and uses each video's thumbnail when available. Completed tracks stay in Free Play and appear together in a personal playlist. Unavailable entries are reported separately. Private, unlisted, login-gated, and non-YouTube playlists are not supported. Linux and macOS continue to support single links.
 
 ## Keep the launcher easy to find
 
