@@ -14,7 +14,7 @@ Open **History → Export video** beside a saved Free-for-All or Campaign Co-op 
 
 ## Automatic capture while playing
 
-Turn on **Settings → General → Auto-record runs** to capture your next solo Free Play or Campaign runs as you play. It is off by default. For Free-for-All and Campaign Co-op, export the saved replay from History instead. It records game graphics and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser.
+Turn on **Settings → General → Auto-record runs** to capture your next solo Free Play or Campaign runs as you play. It is off by default. For Free-for-All and Campaign Co-op, export the saved replay from History instead. It records game graphics and song audio, not your screen, microphone or webcam. The download is available from the results screen and from that run in History; no need to replay the song to make the file. The game prefers MP4 and uses WebM when MP4 isn’t supported by the browser. In solo Campaign with Stage Dogs, each finished stage is a separate video; cinematic and between-stage menus are not included.
 
 During live auto-recording, switching away stops the recording, but your run and its replay are not deleted. You can manually export the replay in History if you still want a video. A normal solo in-game pause does not cancel recording; the paused interval is not captured. The warning, status and controls are page UI and are not included in the exported video.
 
@@ -22,9 +22,9 @@ The browser keeps up to five videos linked to runs, within a 512 MiB cache share
 
 ## Playing or downloading a video
 
-In **History → Edit replay look**, choose the panel style, show or hide Performance, and preview the result on your last replay. The same saved look applies to manual exports and automatic recordings. In the same menu, optional **Note hit sounds** can be enabled for the shared replay/video mix, using Original, Soft or Arcade. Live gameplay sound settings are independent. The game, song, difficulty, and player names stay visible. Already exported videos do not change.
+In **History → Edit replay look**, choose the panel style, show or hide Performance, and preview the result on your last replay. These presentation choices apply to older replay layouts and group replays. Solo replays with a saved appearance and new live recordings follow the gameplay layout instead. In the same menu, optional **Note hit sounds** can be enabled for the shared replay/video mix, using Original, Soft or Arcade. Live gameplay sound settings are independent. The game, song, difficulty, and player names stay visible. Already exported videos do not change.
 
-Watch Replay and new recordings use the same WuffBeat presentation, including the on-stage countdown. The saved hallway, note skin, combo and judgment positions are respected; the surrounding replay panels keep a consistent layout. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
+Watch Replay and new recordings use the same WuffBeat presentation, including the on-stage countdown. The saved hallway, note skin, combo and judgment positions are respected; solo replays with a saved appearance also keep the gameplay layout and highway framing. The recorder starts before the countdown begins, so the first note and song audio come after the intro. PulseFour writes an index before saving the file so video players can jump to a different position. This runs on the device and does not re-encode the audio or video. MP4 with H.264 and AAC is preferred when the browser supports capturing those codecs.
 
 Download an older video again from History to try indexing the existing recording without replaying it. Indexing preserves the recorded content, so an opening pause already present in an old recording is not cut from that file. Export its replay again to get the new intro; redownloading the cached video does not add one.
 
@@ -40,6 +40,6 @@ New exports remove measured recorder startup delay before the countdown when det
 
 Note hits are on by default for watched replays and newly recorded or exported videos. Change the sound or disable it in **History → Edit Replay Look**. Existing videos are not rewritten; export their saved replay to make a new video.
 
-Turn on **Options → General → Auto-record runs** to reveal quick controls for note hit sounds and the recorded skin. The default preset changes only the automatic video, not the live or saved replay skin.
+Turn on **Options → General → Auto-record runs** to reveal quick controls for note hit sounds. The recording uses your gameplay skin, including a locally imported skin.
 
 Replays and newly rendered recordings use the existing **Gameplay sounds** volume in **Options → Audio**. Their **Play note hit sounds** checkbox decides whether taps are included; UI effects and music levels are separate. Changing the setting does not rewrite an existing video.

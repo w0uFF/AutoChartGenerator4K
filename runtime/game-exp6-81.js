@@ -6580,7 +6580,7 @@ function makeRecordedStageDogs(root, actors) {
     const normalize = (box) => box?.width && box.height ? {
       x: x + box.left * scale, y: y + box.top * scale, w: box.width * scale, h: box.height * scale
     } : null;
-    if (root.hasAttribute("data-group-board")) {
+    if (actors.useLivePlacement || root.hasAttribute("data-group-board")) {
       for (const sprite of sprites) {
         if (!sprite || sprite.hidden || sprite.hasAttribute("data-group-no-space")) continue;
         const style = view3.getComputedStyle(sprite);
@@ -6831,7 +6831,12 @@ async function makeReplayScene(root, { sprites = [], stageSource, opponentSource
       if (element) paint(ctx2, element);
     }
     ctx2.restore();
+    ctx2.save();
+    ctx2.beginPath();
+    ctx2.rect(x, y, sourceWidth * scale, sourceHeight * scale);
+    ctx2.clip();
     paintDogs?.(ctx2, width, height, scale, x, y);
+    ctx2.restore();
   };
 }
 
@@ -22461,6 +22466,12 @@ function playfieldPlacement(slot, space, value) {
   const vertical = axis(slot.top, slot.height, space.top, space.bottom, y);
   return { left: horizontal.offset, top: vertical.offset, width: horizontal.size, height: vertical.size };
 }
+const TALL_HIGHWAY_CROSS_SCALE = .78;
+function normalizeHighwayFraming(value) { return number2(value) ? Math.round(clamp3(value, 0, 100)) : 0; }
+function highwayFramingCrossScale(value) { return 1 - (1 - TALL_HIGHWAY_CROSS_SCALE) * normalizeHighwayFraming(value) / 100; }
+function highwayFramingLabel(value) {
+  return value === 0 ? "Compact & Wide" : value === 100 ? "Tall & Narrow" : value + "% toward Tall & Narrow";
+}
 var HIGHWAY_ZOOM = Object.freeze({ solo: [65, 120], multiplayer: [85, 100] });
 function normalizeHighwayZoom(value, multiplayer = false) {
   const [min, max] = multiplayer ? HIGHWAY_ZOOM.multiplayer : HIGHWAY_ZOOM.solo;
@@ -22482,7 +22493,7 @@ function highwayZoomRect(box, direction, camera, zoom, viewportWidth, keepLength
   return {left:box.left + box.width * (1-scale) * ax, top:box.top + box.height * (1-scale) * ay, width:box.width*scale, height:box.height*scale};
 }
 function mountPlayfieldPosition({ stage, slot, space, root }) {
-  let value = CENTER_PLAYFIELD, zoom = 100, camera = null, keepLength = false, referenceWidth;
+  let value = CENTER_PLAYFIELD, zoom = 100, camera = null, keepLength = false, framing = 0, referenceWidth;
   const geometryKeys = ["left", "top", "width", "height"];
   const performancePanel=space.querySelector(":scope > .game-side:not(.rightside)");
   let panelShift=0;
@@ -22506,7 +22517,7 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
     const { x, y } = value;
     const groupBoard = root.hasAttribute("data-group-board");
     const placed = !groupBoard && (x !== 50 || y !== 50);
-    const zooming = zoom !== 100;
+    const zooming = zoom !== 100 || framing !== 0;
     for (const axis of geometryKeys) {
       if (!placed && (!zooming || groupBoard)) stage.style.removeProperty(axis);
       if (!groupBoard || !zooming) stage.style.removeProperty("--highway-zoom-" + axis);
@@ -22536,6 +22547,12 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
       dockPanel(dockable&&panelAtLeft?Math.max(0,rect2.left+position.left-panelRight-10):0);
       if(!placed&&!zooming&&position.left===0&&position.width===rect2.width)return;
     }
+    if (framing !== 0) {
+      const ratio = highwayFramingCrossScale(framing);
+      position = root.dataset.scrollAxis === "horizontal"
+        ? {...position, top:position.top+position.height*(1-ratio)/2, height:position.height*ratio}
+        : {...position, left:position.left+position.width*(1-ratio)/2, width:position.width*ratio};
+    }
     for (const [key, pixels] of Object.entries(position)) {
       if (groupBoard) stage.style.setProperty("--highway-zoom-" + key, pixels + "px");
       else stage.style[key] = pixels + "px";
@@ -22551,11 +22568,12 @@ function mountPlayfieldPosition({ stage, slot, space, root }) {
   if(performancePanel)observer.observe(performancePanel);
   window.addEventListener("resize", update);
   return {
-    set(point, { highwayZoom = 100, online = false, perspectiveCamera = null, highwayReadAhead = false } = {}) {
+    set(point, { highwayZoom = 100, online = false, perspectiveCamera = null, highwayReadAhead = false, highwayFraming, allowCampaignFraming = false } = {}) {
       value = normalizePlayfieldPosition(point);
       zoom = normalizeHighwayZoom(highwayZoom, online);
       camera = perspectiveCamera;
-      keepLength = highwayReadAhead && !online;
+      framing = online && !allowCampaignFraming ? 0 : normalizeHighwayFraming(highwayFraming);
+      keepLength = (highwayReadAhead || framing !== 0) && !online;
       update();
     },
     referenceWidth:()=>referenceWidth,
@@ -23287,6 +23305,7 @@ function normalizeReplayAppearance(value) {
     ...Object.hasOwn(value, "opponentHighwayZoom") ? { opponentHighwayZoom: normalizeOpponentHighwayZoom(value.opponentHighwayZoom) } : {},
     ...Object.hasOwn(value, "groupHighwayZoom") && Number.isFinite(value.groupHighwayZoom) ? { groupHighwayZoom: normalizeGroupHighwayZoom(value.groupHighwayZoom) } : {},
     ...Object.hasOwn(value, "highwayZoom") ? { highwayZoom: normalizeHighwayZoom(value.highwayZoom) } : {},
+    ...(Object.hasOwn(value, "highwayFraming") ? {highwayFraming:normalizeHighwayFraming(value.highwayFraming)} : {}),
     ...value.highwayReadAhead===true ? {highwayReadAhead:true} : {},
     ...value.highwayDepthV2===true ? {highwayDepthV2:true} : {},
     ...normalizeDogDock(value.multiplayerDogDock) ? { multiplayerDogDock: normalizeDogDock(value.multiplayerDogDock) } : {}
@@ -28205,7 +28224,7 @@ function createGamepadLaneInput(bindings2, { getPads = readGamepads, onPress, on
 
 // src/store.js
 const DEFAULT_STAGE_DOG_SIZE = 57;
-var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: SCROLL_DEFAULT_LEAD, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, cinematicSubtitles: "auto", ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
+var DEFAULT_SETTINGS = Object.freeze({ nickname: "", speed: SCROLL_DEFAULT_LEAD, offset: 0, visualOffset: 0, volume: 0.25, previewVolume: 0.15, previewMuted: false, previewAutoplay: true, startupMusic: false, cinematicSubtitles: "auto", ...initialSkinSettings(), showFPS: false, beatGuides: true, stageDog: "beauceron", stageDogMotion: "animated", stageDogStillWhenShown: false, stageDogPosition: Object.freeze({ x: .62, y: 1 }), stageDogSize: DEFAULT_STAGE_DOG_SIZE, soloHealthEnabled: true, autoRecordRuns: false, autoRecordSkin: "player", hallway: "full", direction: "down", playfieldPosition: CENTER_PLAYFIELD, highwayZoom: 100, highwayFraming: 0, multiplayerHighwayZoom: 100, opponentHighwayZoom: 100, renderer: "auto", perspectiveCamera: DEFAULT_PERSPECTIVE_CAMERA, countdown: 3, countdownVoice: "4", menuTheme: "calm", soundFx: DEFAULT_SOUND_FX });
 var KEY = "pulse-four-v1";
 var state = { settings: { ...DEFAULT_SETTINGS, keys: [...DEFAULT_KEYS] }, scores: {}, cleared: [], leaderboardExp58: {}, campaignExp58: { cleared: [], medals: {} } };
 try {
@@ -28220,6 +28239,7 @@ for (const [key, min, max] of [["speed", SCROLL_MIN_LEAD, SCROLL_MAX_LEAD], ["of
   else s[key] = Math.max(min, Math.min(max, s[key]));
 }
 s.highwayZoom = normalizeHighwayZoom(s.highwayZoom);
+s.highwayFraming = normalizeHighwayFraming(s.highwayFraming);
 s.opponentHighwayZoom = normalizeOpponentHighwayZoom(s.opponentHighwayZoom);
 s.multiplayerHighwayZoom = normalizeGroupHighwayZoom(s.multiplayerHighwayZoom);
 s.previewMuted = s.previewMuted === true;
@@ -29142,6 +29162,8 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     { roomMode: raw.roomMode, playerCount: raw.playerCount, ...(raw.practice===true&&{practice:true}) } : {};
   const fingerprint3 = trim(raw.fingerprint, 96), chartVersion = trim(raw.chartVersion, 128);
   const settings2 = { ...(raw.settings?.ghostNotes===true&&["campaign","multiplayer"].includes(mode)&&{ghostNotes:true}), ...mode !== "multiplayer" && raw.settings?.noFail === true ? { noFail: true } : {}, ...normalizeEmptyPressScoring(raw.settings?.emptyPressScoring) ? { emptyPressScoring: raw.settings.emptyPressScoring } : {}, ...raw.settings?.holdScoring === HOLD_SCORING ? { holdScoring: HOLD_SCORING } : {}, ...modifier === "standard" ? {} : { modifier }, speed: clamp7(raw.settings?.speed, SCROLL_MIN_LEAD, SCROLL_MAX_LEAD, DEFAULT_SETTINGS2.speed), offset: clamp7(raw.settings?.offset, -250, 250, DEFAULT_SETTINGS2.offset) };
+  if (Number.isFinite(raw.settings?.visualOffset)) settings2.visualOffset = clamp7(raw.settings.visualOffset, -250, 250, 0);
+  if (typeof raw.settings?.beatGuides === "boolean") settings2.beatGuides = raw.settings.beatGuides;
   const healthProfile = soloHealthProfile(raw.settings?.healthProfile);
   if (healthProfile && mode !== "multiplayer" && !settings2.noFail) settings2.healthProfile = healthProfile;
   if (keysAreValid(raw.settings?.keys)) {
@@ -31823,6 +31845,7 @@ var playfieldViewMarkup = `
         <button id="openPerspectiveControls" type="button" class="secondary">3D Perspective (GH Style) settings</button>
        </div>
        <div class="highway-zoom-options">
+        <label class="settingrow"><span class="settings-label">Solo highway layout<small>Compact &amp; Wide to Tall &amp; Narrow in Free Play and solo Campaign.</small></span><span class="volume-control highway-framing-control"><input id="optHighwayFraming" type="range" min="0" max="100" step="1"><output for="optHighwayFraming"></output></span></label>
         <label class="settingrow"><span class="settings-label">Free Play highway zoom<small>Zoom out to narrow the lane and see farther ahead. Also applies to other single-lane play; hit timing is unchanged.</small></span><span class="volume-control"><input id="optHighwayZoom" type="range" min="65" max="120" step="1"><output for="optHighwayZoom"></output></span></label>
         <label class="settingrow"><span class="settings-label">Campaign &amp; Multiplayer highway zoom<small>Zoom affects your lane width and how far ahead you see on all lanes. Opponent lane width has a separate control.</small></span><span class="volume-control"><input id="optMultiplayerHighwayZoom" type="range" min="80" max="200" step="1"><output for="optMultiplayerHighwayZoom"></output></span></label>
        <label class="settingrow"><span class="settings-label">Opponent highway zoom<small>Scale the other lanes on your screen. The game keeps your lane largest and may cap the size on smaller screens.</small></span><span class="volume-control"><input id="optOpponentHighwayZoom" type="range" min="80" max="110" step="1"><output for="optOpponentHighwayZoom"></output></span></label>
@@ -32226,7 +32249,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         <legend>Recording options</legend>
         <label class="settingrow"><span class="settings-label">Play note hit sounds<small>Uses the Gameplay sounds level in Audio. Also applies to watched replays.</small></span><input id="optRecordHits" type="checkbox" class="settings-switch"></label>
         <label class="settingrow"><span class="settings-label">Play note miss sounds<small>Uses the Gameplay sounds level in Audio. Also applies to watched replays.</small></span><input id="optRecordMiss" type="checkbox" class="settings-switch"></label>
-        <label class="settingrow"><span class="settings-label">Recording skin<small>Changes the video, not your gameplay.</small></span><select id="optRecordSkin"><option value="player">My gameplay skin</option><option value="default">Default preset \xB7 ${DEFAULT_APPEARANCE_PRESET.label}</option></select></label>
        </fieldset>
        <label class="settingrow"><span class="settings-label">Auto-preview songs<small>Play a preview when you choose a song.</small></span><input id="optAutoplay" type="checkbox" class="settings-switch"></label>
        <label class="settingrow"><span class="settings-label">Cinematic subtitles<small>Cinematics only. Menus and gameplay stay in English.</small></span><select id="optCinematicSubtitles"><option value="auto">Auto (browser language)</option><option value="off">Off</option>${Object.entries(CINEMATIC_LANGUAGES).map(([id,name])=>`<option value="${id}">${name}</option>`).join("")}</select></label>
@@ -32410,9 +32432,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const syncAutoRecord = () => {
       const enabled = el("optAutoRecord").checked;
       el("autoRecordQuickSettings").hidden = !enabled;
-      el("optRecordHits").disabled = el("optRecordMiss").disabled = el("optRecordSkin").disabled = !enabled;
+      el("optRecordHits").disabled = el("optRecordMiss").disabled = !enabled;
     };
-    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optHighwayZoom: "highwayZoom", optMultiplayerHighwayZoom: "multiplayerHighwayZoom", optOpponentHighwayZoom: "opponentHighwayZoom" };
+    const fields = { optVolume: "volume", optPreviewVolume: "previewVolume", optSpeed: "speed", optOffset: "offset", optVisualOffset: "visualOffset", optCountdown: "countdown", optCountdownVoice: "countdownVoice", optHallway: "hallway", optDirection: "direction", optRenderer: "renderer", optHighwayFraming: "highwayFraming", optHighwayZoom: "highwayZoom", optMultiplayerHighwayZoom: "multiplayerHighwayZoom", optOpponentHighwayZoom: "opponentHighwayZoom" };
     const setFields = (p, ids3) => {
       for (const id of ids3) el(id).value = String(p[fields[id]]);
       if (ids3.includes("optSpeed")) scrollSpeedControl.set(p.speed);
@@ -32423,7 +32445,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       const replayAudio = normalizeReplayPreset(p.replayPreset);
       el("optRecordHits").checked = replayAudio.hitSound;
       el("optRecordMiss").checked = replayAudio.missSound;
-      el("optRecordSkin").value = p.autoRecordSkin === "default" ? "default" : "player";
       el("optAutoplay").checked = p.previewAutoplay;
       el("optCinematicSubtitles").value=normalizeCinematicLanguage(p.cinematicSubtitles);
       syncAutoRecord();
@@ -32464,7 +32485,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         }).join("");
         return `<g class="zoom-mini-board ${local ? 'is-local' : 'is-peer'}" transform="translate(${x} ${y}) rotate(${rotation}) scale(${zoom/100} ${crossOnly ? 1 : zoom/100})"><polygon points="${points([[0,0],[1,0],[1,1],[0,1]])}"/><g class="zoom-mini-grid">${[.25,.5,.75].map(v=>line(v,0,v,1)).join("")}${[.32,.56].map(v=>line(0,v,1,v)).join("")}</g><g class="zoom-mini-hit">${line(0,.82,1,.82)}</g>${notes}</g>`;
       };
-      el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false),true,true,highwayReadAhead(1,pct("optHighwayZoom",false),false));
+      el("soloHighwayPreview").innerHTML = board(64,34,landscape?29:44,landscape?73:48,pct("optHighwayZoom",false)*highwayFramingCrossScale(el("optHighwayFraming").valueAsNumber),true,true,highwayReadAhead(1,pct("optHighwayZoom",false),false));
       const peerZoom=normalizeOpponentHighwayZoom(el("optOpponentHighwayZoom").valueAsNumber);
       const ownZoom=normalizeGroupHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber);
       const ownScale=ownZoom < 100 ? 70 + (ownZoom - 80) * .75 : 85 + (ownZoom - 100) * .15;
@@ -32479,10 +32500,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         input.nextElementSibling.value = value;
         input.setAttribute("aria-valuetext", value);
       }
+      const framing = el("optHighwayFraming"), label = highwayFramingLabel(framing.valueAsNumber);
+      framing.nextElementSibling.value = label;
+      framing.setAttribute("aria-valuetext", label);
       paintHighwayZoomPreview();
     }
     const setPlayfield = (p) => {
-      setFields(p, ["optHallway", "optDirection", ...zoomControls]);
+      setFields(p, ["optHallway", "optDirection", "optHighwayFraming", ...zoomControls]);
       paintZoomControls();
       if (p.direction !== "perspective") flatDirection = normalizeScrollDirection(p.direction);
       setCameraDraft(p.perspectiveCamera);
@@ -32553,7 +32577,6 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           offset: number4("optOffset", -250, 250, 0),
           visualOffset: number4("optVisualOffset", -250, 250, 0),
           autoRecordRuns: el("optAutoRecord").checked,
-          autoRecordSkin: el("optRecordSkin").value,
           showFPS: el("optShowFPS").checked,
           beatGuides: el("optBeatGuides").checked,
           ...dogStudio.read(),
@@ -32569,6 +32592,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
           playfieldPosition: playfieldPosition2,
           multiplayerDogDock,
           highwayZoom: normalizeHighwayZoom(el("optHighwayZoom").valueAsNumber),
+          highwayFraming: normalizeHighwayFraming(el("optHighwayFraming").valueAsNumber),
           multiplayerHighwayZoom: normalizeGroupHighwayZoom(el("optMultiplayerHighwayZoom").valueAsNumber),
           opponentHighwayZoom: normalizeOpponentHighwayZoom(el("optOpponentHighwayZoom").valueAsNumber),
           renderer: el("optRenderer").value,
@@ -32837,7 +32861,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       gameplayBackground: panel2.gameplayBackground(),
       soundFx: soundOptions.read(),
       stageDogs: dogStudio.read(),
-      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optRecordSkin", "optAutoplay", "optCinematicSubtitles", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth", "optPerspectiveWidth"].map((id) => {
+      controls: Object.fromEntries([...Object.keys(fields), "optNickname", "optAutoRecord", "optRecordHits", "optRecordMiss", "optAutoplay", "optCinematicSubtitles", "optShowFPS", "optBeatGuides", "optPerspectiveTilt", "optPerspectiveDepth", "optPerspectiveWidth"].map((id) => {
         const control = el(id);
         return [id, control.type === "checkbox" ? control.checked : control.value];
       }))
@@ -33140,6 +33164,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if(id==="optHighwayZoom")onSoloZoomPreview?.(normalizeHighwayZoom(el(id).valueAsNumber));
       if(id==="optOpponentHighwayZoom")onOpponentZoomPreview?.(normalizeOpponentHighwayZoom(el(id).valueAsNumber));
     });
+    el("optHighwayFraming").addEventListener("input", paintZoomControls);
     el("optAutoRecord").onchange = syncAutoRecord;
     if (returnToHud) {
       keys3 = [...returnToHud.keys];
@@ -34074,6 +34099,7 @@ function refreshLiveGameplayBackground(g) {
 function paintPausedAppearance(g) {
   if (!g.replay) {
     g.appearance = readGameAppearance(g.skin.id, g.hudSkin.id, g.appearance, false, g.online?.look, gameUsesMultiplayerHud(g));
+    if(g.group?.rivals)g.appearance.highwayFraming=store.settings.highwayFraming;
     refreshLiveGameplayBackground(g);
   }
   $("game").dataset.hallway = g.appearance.hallway;
@@ -35084,7 +35110,8 @@ function mountCampaignCompanions(root,readAudio){
   return {setRows};
 }
 function syncBeatGuides(g) {
-  const enabled = store.settings.beatGuides === true && !g.editorPreview;
+  const enabled = (g.replay ? g.prefs.beatGuides : store.settings.beatGuides === true) && !g.editorPreview;
+  if (!g.replay && !g.editorPreview) g.prefs.beatGuides = enabled;
   g.beatGuides = enabled ? beatGuideGrid(g.chart, g.clock.buffer) : null;
   g.online?.stage?.setBeatGuides(enabled ? beatGuideGrid(g.online.opponentChart, g.clock.buffer) : null);
   $("game").toggleAttribute("data-beat-guides", Boolean(g.beatGuides));
@@ -36170,7 +36197,7 @@ function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel
   });
   const detailedRows=scoreRows.map(row=>({...row,difficultyLabel:difficultyName(g.track,row.difficulty),
     result:row.seat===0&&row.result?{...row.result,...g.group.campaignResult}:row.result}));
-  saveRun({trackId:g.track.id,title:g.track.title,difficulty:level,difficultyLabel:difficultyName(g.track,level),
+  const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:level,difficultyLabel:difficultyName(g.track,level),
     mode:"campaign",rivals:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats:g.group.campaignResult,savedResults:captureHistoryResult(0,detailedRows,g.resultTimeline)});
   modalOpen('<section class="rivals-results"><span class="eyebrow">RIVALS · '+title(level).toUpperCase()+'</span><h2>'+(won?(final?"Rivals champion":"Duel won"):"Defeat")+'</h2>'+resultTrackMarkup+
@@ -36181,6 +36208,7 @@ function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel
    '<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button><button id="rivalsReturn" class="secondary" type="button">Back to Rivals</button></div></section>',
    {...hasNext&&{rivalsNext:()=>{exitGame();void startRivalsRun(profileId,level,index+1);}},rivalsRetry:arena.relaunch,rivalsReturn:()=>leavePlaySession()});
   showResultTrack(g);
+  showCampaignRecordingResult(g, saved.run);
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
   for(const row of scoreRows){
     const dog=motion==="off"?null:row.bot?row.dogId:stageDogForGame(g);
@@ -36553,6 +36581,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
    }},
     ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:()=>leavePlaySession()});
   showResultTrack(g,true);
+  showCampaignRecordingResult(g, saved.run);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
   set("rogueEarned",[...(collectionStage?campaignGoals(g.track.id,g.diff,g.chart):rogueGoals(level,g.chart)).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
     ...(award?.points>0?[award.points+" medal points"]:[]),...(gearResultCopy(award)?[gearResultCopy(award)]:[]),...(mastery?[mastery]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
@@ -38440,6 +38469,7 @@ async function renderBackgroundReplay(g,hudSkin) {
     const stageSource=$("renderHost").querySelector("canvas");
     const actors=Object.assign(()=>g.groupPlayback?[...$("game").querySelectorAll(".wb-group-dog")]:[g.stageDogSprite,g.peerStageDogSprite],{
       dogIds:g.groupPlayback?.dogIds,
+      useLivePlacement:g.reuseGameplayScene,
       motion:()=>g.stageDogMode,appearance:()=>g.appearance,position:()=>g.replayDogLook?.point??store.settings.stageDogPosition,
       size:()=>g.replayDogLook?.size??store.settings.stageDogSize
     });
@@ -40175,6 +40205,7 @@ function readGameAppearance(notes, hud, session = null, legacyReplay = false, pa
     playfieldPosition: store.settings.playfieldPosition,
     multiplayerDogDock: legacyReplay ? null : store.settings.multiplayerDogDock,
     highwayZoom: legacyReplay ? 100 : store.settings.highwayZoom,
+    ...(!legacyReplay && !multiplayer ? {highwayFraming:normalizeHighwayFraming(store.settings.highwayFraming)} : {}),
     ...!legacyReplay && (!multiplayer || session?.highwayReadAhead) ? {highwayReadAhead:true} : {},
     ...!legacyReplay ? {highwayDepthV2:true} : {},
     ...(multiplayer && !legacyReplay ? {opponentHighwayZoom:store.settings.opponentHighwayZoom} : {}),
@@ -40295,7 +40326,7 @@ async function start(options2 = {}) {
   const healthOn = soloHealthRun && store.settings.soloHealthEnabled;
   const noFail = replay ? replay.settings?.noFail === true : soloHealthRun && !healthOn;
   if (busy || game || !t || !replay && !online && !group && !isUnlocked(t) || !t.charts[d]?.notes?.length) return;
-  const autoVideo = !group && !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
+  const autoVideo = (!group || Boolean(group.rivals && !group.spectating)) && !replay && !studioReturn && !editorPreview && store.settings.autoRecordRuns;
   const campaignSave = mode === "campaign" && t.official ? activeCampaignSave(store) : null;
   if (mode === "campaign" && !campaignSave) return;
   const shopProgressSave=group?.campaignProfile?.id?store.campaignSaves?.slots?.find(slot=>slot.id===group.campaignProfile.id)??null:
@@ -40314,7 +40345,8 @@ async function start(options2 = {}) {
     holdScoring: replay ? replay.settings?.holdScoring ?? null : online ? online.holdScoring ?? null : HOLD_SCORING,
     speed: replay?.settings?.speed ?? store.settings.speed,
     offset: replay?.settings?.offset ?? store.settings.offset,
-    visualOffset: replay ? 0 : store.settings.visualOffset,
+    visualOffset: replay ? replay.settings?.visualOffset ?? 0 : store.settings.visualOffset,
+    beatGuides: replay?.settings?.beatGuides ?? store.settings.beatGuides === true,
     ...normalizeKeyBindings(replay?.settings?.keys ?? store.settings.keys, replay?.settings?.keys ? replay.settings.altKeys : store.settings.altKeys)
   };
   songPreview.release();
@@ -40365,12 +40397,18 @@ async function start(options2 = {}) {
     const savedModel = replayStudioModel(savedAppearance?.noteShape);
     const replayNotes = savedModel ? loadSkin(STARTER_SIGNAL_3D_NOTES).then(base => ({...base,id:savedAppearance.notes,name:savedModel.name,extruded:savedModel})) : fallback(savedAppearance?.notes ?? liveNotes);
     const [skin, hudSkin] = await Promise.all([replayNotes, fallback(savedAppearance?.hud ?? dogDraft?.skin.hud ?? currentHud)]);
+    if (replay && savedAppearance &&
+        [[savedAppearance.notes, skin.id], [savedAppearance.hud, hudSkin.id]]
+          .some(([saved, loaded]) => /^(osu|wb)-/.test(saved) && saved !== loaded)) {
+      toast("The original custom skin is missing on this device. Reimport it to restore the replay’s look.");
+    }
     if(group?.active?.()===false){clock.dispose();exitGame();return;}
     let appearance = savedAppearance ?? readGameAppearance(skin.id, hudSkin.id, null, Boolean(replay), online?.look, Boolean(group || groupPlayback || online || replay?.opponent));
     if (dogDraft) {
       const background = dogDraft.gameplayBackground;
       appearance = normalizeReplayAppearance({ ...appearance, layout: dogDraft.hudLayout,
         highwayZoom: normalizeHighwayZoom(Number(dogDraft.controls.optHighwayZoom)),
+        highwayFraming: normalizeHighwayFraming(Number(dogDraft.controls.optHighwayFraming)),
         visibility: { ...dogDraft.hudVisibility },
         playfieldPosition: dogDraft.playfieldPosition, hallway: dogDraft.controls.optHallway,
         direction: notesRequirePerspective(skin.id) ? "perspective" : noteDirection, highwaySkin: dogDraft.highwaySkin,
@@ -40379,7 +40417,7 @@ async function start(options2 = {}) {
           { perspectiveCamera: normalizePerspectiveCamera({ tilt: Number(dogDraft.controls.optPerspectiveTilt), depth: Number(dogDraft.controls.optPerspectiveDepth), width: Number(dogDraft.controls.optPerspectiveWidth) }) } : {}) });
     }
     if(rendererBenchmark) appearance={...appearance,direction:rendererBenchmark.direction};
-    if (group && !replay && !group.spectating) Object.assign(appearance,{groupHighwayZoom:store.settings.multiplayerHighwayZoom,highwayReadAhead:true});
+    if (group && !replay && !group.spectating) Object.assign(appearance,{groupHighwayZoom:store.settings.multiplayerHighwayZoom,highwayReadAhead:true, ...(group.rivals ? {highwayFraming:store.settings.highwayFraming} : {})});
     if (online) appearance.highwayZoom = normalizeHighwayZoom(store.settings.multiplayerHighwayZoom, true);
     if (replay && !savedAppearance) appearance.highwaySkin = replayHighwaySkin(null);
     const collection=collectionPlayfield(t,tracks);
@@ -40391,12 +40429,13 @@ async function start(options2 = {}) {
       }
     }
     const replayPreset = normalizeReplayPreset(store.settings.replayPreset);
-    const recordingSkinPreset = autoVideo && store.settings.autoRecordSkin === "default" ? DEFAULT_APPEARANCE_PRESET : null;
     const replayHitAudio = !offline && (replay || autoVideo) ? makeReplayHitAudio(ctx, clock, replayPreset, Boolean(videoFormat || autoVideo), store.settings.soundFx, Boolean(replay)) : null;
     applyGameSkin(hudSkin, appearance.hallway);
     $("game").dataset.notes = skin.id;
     $("game").dataset.highwaySkin = replayHighwaySkin(appearance);
-    $("game").toggleAttribute("data-replay", Boolean(replay));
+    // Playback controls are separate from the recorded gameplay scene.
+    const reuseGameplayScene = Boolean(replay && savedAppearance && !groupPlayback && !replay.opponent);
+    $("game").toggleAttribute("data-replay", Boolean(replay && !reuseGameplayScene));
     const alignedDock = !studioReturn;
     $("game").toggleAttribute("data-aligned-dock", alignedDock);
     if (alignedDock && !videoFormat && !editorPreview) {
@@ -40467,6 +40506,7 @@ async function start(options2 = {}) {
       appearance,
       campaignSave,shopProgressSave,
       replayPreset,
+      reuseGameplayScene,
       replayDogLook,
       replayDogHealth: replay && replay.mode !== "multiplayer" && replay.settings?.noFail !== true && (replay.settings?.healthProfile || replayDogLook?.hp || replay.failed) ? createSoloHealth(replay.settings?.healthProfile) : null,
       failedReplayEnd: replay?.failed && Number.isFinite(replay.endAt) ? Math.min(buffer.duration+.2, replay.endAt) : null,
@@ -40551,10 +40591,10 @@ async function start(options2 = {}) {
     set("replayPlayerName", playerName(nickname));
     set("gameDifficulty", difficultyName(t, d) + " \xB7 " + chart.bpm + " BPM est. \xB7 " + playerName(nickname) + (modifier !== "standard" ? " \xB7 " + modifierLabel(modifier) : "") + (ghostNotes?" · Ghost Notes":""));
     $("videoExportBanner").hidden = offline || (!videoFormat && !autoVideo);
-    if (!offline && (videoFormat || autoVideo)) set("videoFocusHint",videoFormat ? "Real-time export: keep this tab in the foreground." : "Live auto-recording stops if you switch tabs. Your replay is kept.");
-    $("pause").hidden = Boolean(replay);
+    if (!offline && (videoFormat || autoVideo)) set("videoFocusHint",videoFormat ? "Real-time export: keep this tab in the foreground." : group?.rivals ? "Keep this tab in the foreground to record the full stage." : "Live auto-recording stops if you switch tabs. Your replay is kept.");
+    $("pause").hidden = Boolean(replay && !reuseGameplayScene);
     $("pause").disabled = Boolean(videoFormat);
-    $("pause").setAttribute("aria-label", online ? "Open match menu" : "Pause track");
+    $("pause").setAttribute("aria-label", online ? "Open match menu" : replay ? "Pause playback" : "Pause track");
     const back=$("backToSongs"), backLabel=isCampaignDevGroup(group)?"Back to sandbox":group?.roguelike?"Back to Campaign":group?.rivals?"Back to Rivals":group||online?"Back to lobby":
       (replay?replay.mode==="campaign"&&t.official:mode==="campaign")?"Back to Campaign":"Back to Song Library";
     back.querySelector("span").textContent=backLabel;
@@ -40600,7 +40640,7 @@ async function start(options2 = {}) {
     set("liveScoreCompact","0000000");
     paintLiveGrade($("liveGrade"), null);
     paintLiveGrade($("liveGradeCompact"), null);
-    if (autoVideo) makeReplayShell(game);
+    if (autoVideo && !group) makeReplayShell(game);
     syncGameHud(game);
     window.scrollTo(0, 0);
     const current = game;
@@ -40614,19 +40654,15 @@ async function start(options2 = {}) {
       set("videoProgress", "Preparing local video\u2026");
       try {
         if (document.hidden || !document.hasFocus()) throw Error(videoFormat ? "Real-time export needs this tab in the foreground. Choose Background in History if available." : "Live auto-recording needs the game tab in the foreground.");
-        if (autoVideo) {
-          const captureNotes = recordingSkinPreset && appearance.direction !== "perspective" ? await fallback(recordingSkinPreset.notes) : skin;
-          const captureHud2 = recordingSkinPreset ? recordingSkinPreset.hud === recordingSkinPreset.notes ? captureNotes : await fallback(recordingSkinPreset.hud) : hudSkin;
-          const art = recordingSkinPreset ? await resolveGameplayBackground({ backgroundSkin: recordingSkinPreset.background, hallway:appearance.hallway }, loadSkin, collection) : null;
+        if (autoVideo && !group) {
+          const captureNotes = current.skin, captureHud2 = current.hudSkin;
           if (game !== current || !current.recordingShell || current.videoNotice) {
-            art?.revoke();
             return;
           }
           const shell = current.recordingShell;
-          current.recordingLook = { hud: captureHud2, art, highway: recordingSkinPreset?.highway ?? replayHighwaySkin(appearance) };
+          current.recordingLook = { hud: captureHud2 };
           shell.dataset.notes = captureNotes.id;
           applyGameSkin(captureHud2, appearance.hallway, shell);
-          if (art) setGameplayBackground(art, shell);
           syncReplayScene(current);
           current.recordingStage = createStage(shell.querySelector("#renderHost"), captureNotes, "canvas", normalizeScrollDirection(appearance.direction), { camera: appearance.perspectiveCamera });
           configureStageZoomView(current,current.recordingStage);
@@ -40635,8 +40671,9 @@ async function start(options2 = {}) {
         const sprites = captureHud.native || !captureHud.sprites ? [] : [.../* @__PURE__ */ new Set([...Object.values(captureHud.hud ?? {}), ...Object.values(captureHud.judgments ?? {})])].filter((name) => captureHud.sprites[name]).map((name) => [skinSpriteURL(captureHud, name), captureHud.sprites[name]]);
         const stageSource = (current.recordingStage ? current.recordingShell.querySelector("#renderHost") : $("renderHost")).querySelector("canvas");
         const opponentSource = online ? $("opponentStage").querySelector("canvas") : null;
-        const stageDogs = Object.assign(() => groupPlayback ? [...$("game").querySelectorAll(".wb-group-dog")] : [current.stageDogSprite, current.peerStageDogSprite], {
-          dogIds: groupPlayback?.dogIds,
+        const stageDogs = Object.assign(() => groupPlayback || group ? [...$("game").querySelectorAll(".wb-group-dog")] : [current.stageDogSprite, current.peerStageDogSprite], {
+          dogIds: groupPlayback?.dogIds ?? (group ? [stageDogForGame(current), ...group.roster.map(row=>row.dogId).filter(Boolean)] : undefined),
+          useLivePlacement: Boolean(current.autoVideo || current.reuseGameplayScene),
           motion: () => current.stageDogMode,
           appearance: () => current.appearance,
           position: () => current.replayDogLook?.point ?? store.settings.stageDogPosition,
@@ -40771,7 +40808,7 @@ function syncReplayScene(g) {
   for (const axis of ["x", "y"]) shell.style.setProperty("--hallway-shift-" + axis, live.style.getPropertyValue("--hallway-shift-" + axis));
   const stage = shell.querySelector("#stage");
   for (const key of ["left", "top", "width", "height"]) stage.style[key] = $("stage").style[key];
-  applyHudLayout(shell,hallwayHud(g.appearance.layout,g.appearance.hudLayoutFormat),hallwayHud(g.appearance.visibility,g.appearance.hudLayoutFormat));
+  applyHudLayout(shell, g.appearance.layout, g.appearance.visibility);
   g.refreshReplayDock?.();
 }
 function syncReplayFrame(g) {
@@ -40814,12 +40851,9 @@ function syncReplayFrame(g) {
 }
 function makeReplayShell(g) {
   const live = $("game");
-  applyHudLayout(live, {}, {});
   const shell = live.cloneNode(true);
   shell.querySelector("#mobilePerfReadout")?.remove();
   shell.classList.add("replay-capture-mirror");
-  shell.setAttribute("data-replay", "");
-  shell.setAttribute("data-aligned-dock", "");
   shell.removeAttribute("data-dock-stacked");
   for (const name of ["role", "aria-label", "tabindex", "title"]) shell.querySelector(".game-time")?.removeAttribute(name);
   applyReplayPreset(shell, g.replayPreset);
@@ -40828,7 +40862,7 @@ function makeReplayShell(g) {
   shell.querySelector("#videoExportBanner").hidden = true;
   shell.querySelector("#backToSongs").hidden = true;
   shell.querySelector("#pause").hidden = true;
-  shell.querySelector("#replayLiveCombo").hidden = false;
+  shell.querySelector("#replayLiveCombo").hidden = true;
   if (g.online) shell.setAttribute("data-duel-replay", "");
   document.body.append(shell);
   g.recordingShell = shell;
@@ -40851,18 +40885,20 @@ function syncGameHud(g, { layout = g.appearance.layout, visibility: visible4 = g
   playfieldPosition.set(point, { ...g.appearance,
     ...(g.previewSoloHighwayZoom===undefined?{}:{highwayZoom:g.previewSoloHighwayZoom}),
     ...(g.group && !g.replay || g.editorGroup || Number.isFinite(g.appearance.groupHighwayZoom) ? {highwayZoom:100} : {}),
-    online: Boolean(g.online || g.group || g.groupPlayback || g.editorGroup || g.replay?.opponent) });
+    online: Boolean(g.online || g.group || g.groupPlayback || g.editorGroup || g.replay?.opponent),
+    allowCampaignFraming: Boolean(g.group?.rivals) });
   g.stage.setDirection?.(normalizeScrollDirection(g.appearance.direction));
   g.stage.setPerspective?.(g.appearance.perspectiveCamera);
   if(g.group?.board)g.group.board.setPreferences({direction:g.appearance.direction},g.clock.now());
-  const visibility = g.replay ? hallwayHud(visible4,g.appearance.hudLayoutFormat) : { ...visible4 };
+  const legacyPresentation = g.replay && !g.reuseGameplayScene;
+  const visibility = legacyPresentation ? hallwayHud(visible4,g.appearance.hudLayoutFormat) : { ...visible4 };
   if (g.online) {
     layout = { ...layout };
     delete layout.opponent;
     visibility.opponent = true;
   }
-  $("replayLiveCombo").hidden = !g.replay;
-  applyHudLayout($("game"), g.replay ? hallwayHud(layout,g.appearance.hudLayoutFormat) : layout, visibility);
+  $("replayLiveCombo").hidden = !legacyPresentation;
+  applyHudLayout($("game"), legacyPresentation ? hallwayHud(layout,g.appearance.hudLayoutFormat) : layout, visibility);
   refreshLiveDock();
   syncReplayScene(g);
   g.placeStageDog?.();
@@ -41961,6 +41997,23 @@ function showResultVideo(run, message2, ready = false) {
     action.hidden = false;
     action.onclick = () => void downloadRunVideo(run);
   }
+}
+function showCampaignRecordingResult(g, run) {
+  if (!g.autoVideo || !run || (!g.video && !g.videoNotice)) return;
+  const actions = modalContent.querySelector(".modal-actions");
+  if (!actions) return;
+  const status=document.createElement("p"), action=document.createElement("button");
+  status.id="resultVideoStatus";
+  status.setAttribute("role","status");
+  status.dataset.runId=run.id;
+  status.textContent=g.video ? "Finishing your video…" : g.videoNotice;
+  action.id="exportRunVideo";
+  action.type="button";
+  action.className="secondary";
+  action.hidden=true;
+  actions.append(action);
+  actions.after(status);
+  if (g.video) void finishAutoVideo(g,run);
 }
 async function finishAutoVideo(g, run, captured) {
   const recorder = g.video;

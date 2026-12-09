@@ -71,7 +71,6 @@
   #game > .solo-life-hud:not([hidden]) { color:CanvasText;border-color:CanvasText;border-image:none;border-width:1px;background:Canvas;filter:none; }
   #game .solo-life-hud progress { appearance:auto;border:0; }
 }
-.replay-capture-mirror .solo-life-hud { display:none!important; }
 .gameplay-modifier-solo .gameplay-modifier-field[hidden] { display:none!important; }
 .solo-hp-fall { width:5.25rem; aspect-ratio:192/242; margin:.1rem auto .3rem; background-repeat:no-repeat; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .solo-hp-fall { display:none; } }

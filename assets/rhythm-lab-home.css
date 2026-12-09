@@ -171,3 +171,8 @@
 @media (max-width:560px) {
  #settingsModal .settings-header .settings-device {display:none;}
 }
+
+/* Keep destination titles aligned when descriptions wrap. */
+#landingView .pf-landing-grid .pf-destination small {
+ min-block-size:2lh;
+}
