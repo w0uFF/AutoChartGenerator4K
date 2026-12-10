@@ -1,3 +1,4 @@
+import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
 import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=1";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
@@ -3587,11 +3588,7 @@ function mockSprite(role, colour, width, height) {
   if (role === "body") cx.fillRect(width * 0.12, 0, width * 0.76, height);
   else if (role === "idle") cx.strokeRect(width * 0.1, height * 0.25, width * 0.8, height * 0.5);
   else if (role === "splash") {
-    const g = cx.createRadialGradient(width * 0.5, height * 0.5, 0, width * 0.5, height * 0.5, Math.min(width, height) * 0.5);
-    g.addColorStop(0, colour);
-    g.addColorStop(1, "#0000");
-    cx.fillStyle = g;
-    cx.fillRect(0, 0, width, height);
+    paintFretSplash(cx, width * 0.5, height * 0.5, Math.min(width, height) * 0.5, colour);
   } else cx.fillRect(width * 0.08, height * 0.23, width * 0.84, height * 0.54);
   return c;
 }
@@ -26791,7 +26788,6 @@ function installScrollProjection(stage, { host, direction, skin, visible: visibl
 
 // src/mobile-batched-stage.js
 var HIT2 = 0.82;
-var SPLASH_LIFE = 0.18;
 var STRIDE = 13;
 var SIZE2 = 128;
 var COLS = 6;
@@ -27084,7 +27080,7 @@ var MobileBatchedStage = class {
       }
     }
     if (skin && !this.mobileReduced) for (let i = 0; i < 4; i++) {
-      const alpha = Math.max(0, Math.min(1, 1 - (time - this.hits[i]) / SPLASH_LIFE));
+      const alpha = hitSplashOpacity(this.hits[i], time);
       if (alpha > 0) this.sprite(skin.splash[i], (i + 0.5) * lw, y, nw * 1.35, nh * 1.35, alpha);
     }
     if (this.capacity !== this.instances.byteLength) {
@@ -27176,7 +27172,6 @@ function createMobileBatchedPlayfield(host, skin, direction, visible4, createFal
 
 // src/skin-render.js?v=exp5-2
 var HIT3 = 0.82;
-var LIFE = 0.18;
 var Effects = class {
   constructor(skin, visible4) {
     this.skin = skin;
@@ -27187,7 +27182,7 @@ var Effects = class {
     for (const e of events) if (e.judge !== "Miss") this.hits[e.lane] = t;
   }
   opacity(i, t) {
-    return Math.max(0, Math.min(1, 1 - (t - this.hits[i]) / LIFE));
+    return hitSplashOpacity(this.hits[i], t);
   }
 };
 var CanvasSkin = class extends Effects {
@@ -36737,7 +36732,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=990", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=991", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {

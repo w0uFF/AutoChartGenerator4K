@@ -1,3 +1,4 @@
+import {paintFretSplash} from '../runtime/stage-hit-effects.mjs?v=1';
 import {projectedPlayfield} from '../runtime/stage-camera.mjs?v=1';
 import {ProjectedCanvasPainter, drawPerspectiveSurface, drawPerspectiveHitLine, drawAlt3DMarker, perspectiveNoteFinish, prism, quad}
   from '../runtime/stage-perspective-style.mjs?v=2';
@@ -28,7 +29,7 @@ function star(centerX,centerY,width,height){
 
 const canvasPainters = new WeakMap();
 
-function paintPerspective(ctx, field, {width, height, frets, now, state, notes, theme}) {
+function paintPerspective(ctx, field, {width, height, frets, now, state, notes, theme, hitOpacity, openHitOpacity}) {
   if (!canvasPainters.has(ctx)) canvasPainters.set(ctx, new ProjectedCanvasPainter(ctx));
   const painter = canvasPainters.get(ctx);
   const pressed = Array.from({length:frets}, (_,i) => Boolean(state?.held & (1<<i)));
@@ -88,12 +89,24 @@ function paintPerspective(ctx, field, {width, height, frets, now, state, notes, 
       }
     }
   }
+  for(let lane=0;lane<frets;lane++){
+    const alpha=hitOpacity?.(lane,now)??0;
+    if(alpha>0){
+      const finish=state?.boostActive?boostFinish:null;
+      drawAlt3DMarker(painter,field,u(lane),1,lane,'splash',alpha,false,stadium,{lanes:frets,finish});
+      const [x,y]=field.project(u(lane),1,.023);
+      const color=(finish??perspectiveNoteFinish(stadium,lane))[3];
+      paintFretSplash(ctx,x,y,field.span/frets*.30,color,alpha*.58);
+    }
+  }
+  const openAlpha=openHitOpacity?.(now)??0;
+  if(openAlpha>0)painter.poly(quad(field,.015,.984,.985,1.016,.025),state?.boostActive?boostCyan:'#c89ce6',openAlpha*.82);
   painter.end();
 }
 
-export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null,notes=[]}){
+export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null,notes=[],hitOpacity,openHitOpacity}){
   const h=createHighway(width,height,frets,view);
-  if(h.perspective) return paintPerspective(ctx,h,{width,height,frets,now,state,notes,theme});
+  if(h.perspective) return paintPerspective(ctx,h,{width,height,frets,now,state,notes,theme,hitOpacity,openHitOpacity});
   const polygon=(points,fill)=>{
     ctx.beginPath();ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath();
     ctx.fillStyle=fill;ctx.fill();
@@ -154,5 +167,22 @@ export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null
       }
       if(!held)glyph(lane,head,n.kind,false,false,Boolean(n.power));
     }
+  }
+  for(let lane=0;lane<frets;lane++){
+    const alpha=hitOpacity?.(lane,now)??0;
+    if(alpha>0){
+      const [x,y]=h.lane(lane,1);
+      const color=state.boostActive?boostCyan:colors[lane];
+      paintFretSplash(ctx,x,y,h.widthAt(1)*.38,color,alpha*.72);
+      ctx.save();ctx.globalAlpha*=alpha;
+      oval(x,y,h.widthAt(1)*.34,h.widthAt(1)*.115,'#0000',color);
+      ctx.restore();
+    }
+  }
+  const openAlpha=openHitOpacity?.(now)??0;
+  if(openAlpha>0){
+    ctx.save();ctx.globalAlpha*=openAlpha;
+    polygon(quad(.015,.985,.984,1.016),state.boostActive?boostCyan:'#c89ce6');
+    ctx.restore();
   }
 }

@@ -1,3 +1,4 @@
+import {createFretHitEffects} from '../runtime/stage-hit-effects.mjs?v=1';
 import {createGuitarScoring} from './scoring.mjs?v=990';
 const bit = fret => 1 << fret;
 const maskFor = frets => frets.reduce((mask,fret) => mask | bit(fret),0);
@@ -11,6 +12,7 @@ export function matchesFrets(target, held) {
 export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = {}) {
   const {notes, frets} = chart;
   const scoring=createGuitarScoring(chart.bpm);
+  const hitEffects=createFretHitEffects(frets);
   let index = 0, held = 0, combo = 0, sustain = null, clock = -Infinity;
   let hits = 0, misses = 0, overstrums = 0, lostSustains = 0, bestCombo = 0;
   const emit = (type, details = {}) => onEvent({type,combo,...details});
@@ -45,6 +47,7 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
     combo++;
     bestCombo = Math.max(bestCombo,combo);
     scoring.hit(note);
+    hitEffects.record(note.frets,time);
     sustain = note.end ? note : null;
     emit('hit',{note, time, offset:time-note.t, input});
   }
@@ -85,6 +88,8 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
       return true;
     },
     whammy(value,time) { if(advance(time))scoring.whammy(value); },
+    hitOpacity: hitEffects.opacity,
+    openHitOpacity: hitEffects.openOpacity,
     state: () => ({index,held,combo,hits,misses,overstrums,lostSustains,bestCombo,sustain,...scoring.state()})
   };
 }

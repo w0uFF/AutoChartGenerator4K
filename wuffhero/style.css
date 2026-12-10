@@ -56,3 +56,6 @@ figure img{display:block; width:100%; aspect-ratio:1; object-fit:contain}
 .stage[data-boost] .highway{border-color:#65d5e7;box-shadow:0 0 1.25rem #2693c37a}
 .stage[data-boost] .boost-panel{background:#18333e;border-color:#65d5e7}
 .stage[data-whammy] .boost-panel progress{accent-color:#f8ce81}
+.highway{position:relative}
+.fret-judgment:not([hidden]){position:absolute;z-index:1;pointer-events:none;inset:auto 0 72%;width:max-content;margin:auto;padding:.22em .55em;border-radius:.42em;background:#1f1826d9;color:#b9f4dc;font-size:clamp(.85rem,2.4vw,1.35rem);font-weight:850;letter-spacing:.07em;text-transform:uppercase;text-shadow:0 1px 5px #0009}
+.fret-judgment:is([data-judgment=miss],[data-judgment=overstrum]){color:#ffc1a8}
