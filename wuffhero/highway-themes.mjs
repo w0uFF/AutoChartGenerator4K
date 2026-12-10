@@ -1,4 +1,4 @@
-import {BUILTIN_HIGHWAY_SKINS, CLASSIC_HIGHWAY, FOUNDRY_HIGHWAY, classicProjection, deckArt, preloadDeckArt}
+import {BUILTIN_HIGHWAY_SKINS, CLASSIC_HIGHWAY, FOUNDRY_HIGHWAY, classicProjection, classicSkin, deckArt, preloadDeckArt}
   from '../runtime/stage-highway-catalog.mjs?v=1';
 import {graphiteDeckArt} from '../runtime/stage-perspective-style.mjs?v=2';
 
@@ -63,12 +63,12 @@ export function prepareHighwayTheme(value,count,doc){
   return count===4?preloadDeckArt(skin.art,doc,root):Promise.resolve();
 }
 
-export function stageHighwayTheme(value,count,doc){
+export function stageHighwayTheme(value,count,doc,perspective=true){
   const id=themeId(value), skin=BUILTIN_HIGHWAY_SKINS[id];
-  const classic=id===CLASSIC_HIGHWAY, material=classic?classicProjection:skin.palette;
+  const classic=id===CLASSIC_HIGHWAY, material=classic?(perspective?classicProjection:classicSkin):skin.palette;
   let deck=null;
-  if(id===FOUNDRY_HIGHWAY)deck=graphiteDeckArt(doc,true,count);
-  else if(skin.art)deck=count===5?fiveLaneDeck(id,doc,material):deckArt(skin.art,doc,true,root);
+  if(id===FOUNDRY_HIGHWAY)deck=graphiteDeckArt(doc,perspective,count);
+  else if(skin.art)deck=count===5?fiveLaneDeck(id,doc,material):deckArt(skin.art,doc,perspective,root);
   return {palette:material,classic,deck,
     colors:count===4?['#77ddf7','#a59bff','#a59bff','#77ddf7']:['#77ddf7','#a59bff','#a59bff','#77ddf7','#ffc081']};
 }

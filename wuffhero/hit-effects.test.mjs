@@ -40,3 +40,22 @@ test('accepted tap and HOPO light on fret transitions without strumming',()=>{
   assert.equal(s.hitOpacity(1,1.2),1);
   assert.equal(s.state().hits,2);
 });
+
+test('countdown frets light without a judgment and cannot auto-hit a tap at GO',()=>{
+  const events=[];
+  const s=createGuitarSession({frets:5,notes:[{t:.05,frets:[4],kind:'tap'}]}, {onEvent:e=>events.push(e.type)});
+  s.previewFrets(16);
+  assert.equal(s.state().held,16);
+  assert.equal(s.state().score,0);
+  assert.equal(s.hitOpacity(4,0),0);
+  assert.deepEqual(events,[]);
+  s.advance(0);
+  s.setFrets(16,.05);
+  assert.equal(s.state().hits,0);
+  s.previewFrets(0);
+  assert.equal(s.state().held,16);
+  s.fret(4,false,.06);
+  s.fret(4,true,.07);
+  assert.equal(s.state().hits,1);
+  assert.deepEqual(events,['hit']);
+});

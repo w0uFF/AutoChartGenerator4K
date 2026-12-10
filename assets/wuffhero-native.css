@@ -2,9 +2,9 @@
 .wuffhero-fret-choice :is(button,a){font:inherit;font-size:.81rem}
 .wuffhero-fret-choice button[aria-pressed=true]{border-color:#e4b98e;color:#ffe8ce;background:#6c4a35a8}
 #mobilePlayDock .wuffhero-fret-choice{grid-column:1/-1;margin:0}
-#game[data-wuffhero] .game-layout{grid-template-columns:minmax(8rem,13rem) minmax(0,35rem) minmax(8rem,13rem);justify-content:center;align-items:center}
-#game[data-wuffhero="5"] .game-layout{grid-template-columns:minmax(8rem,13rem) minmax(0,43.75rem) minmax(8rem,13rem)}
-#game[data-wuffhero] #stageSlot{width:100%;min-width:0}
+#game[data-wuffhero] .game-layout{grid-template-columns:minmax(8rem,13rem) minmax(0,43.75rem) minmax(8rem,13rem);justify-content:center;align-items:center}
+#game[data-wuffhero] #stageSlot{width:100%;min-width:0;justify-self:start}
+#game[data-wuffhero="4"] #stageSlot{width:80%}
 #game[data-wuffhero] #stage{width:100%;height:min(75dvh,46rem);min-height:0}
 #game[data-wuffhero] #renderHost{position:absolute;inset:0}
 .wuffhero-native-canvas{display:block;width:100%;height:100%}

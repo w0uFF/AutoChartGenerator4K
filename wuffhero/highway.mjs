@@ -1,12 +1,12 @@
+import {paintFlatLaneSurface,paintLaneHit} from "../runtime/stage-flat-surface.mjs";
 import {paintFretSplash} from '../runtime/stage-hit-effects.mjs?v=1';
 import {projectedPlayfield} from '../runtime/stage-camera.mjs?v=1';
 import {ProjectedCanvasPainter, drawPerspectiveSurface, drawPerspectiveHitLine, drawAlt3DMarker, perspectiveNoteFinish, HOPO_RING_DARK, HOPO_RING_LIGHT, prism, quad}
   from '../runtime/stage-perspective-style.mjs?v=3';
 
-import {stageHighwayTheme} from './highway-themes.mjs?v=1';
+import {stageHighwayTheme} from './highway-themes.mjs?v=shared-flat';
 
 const colors=['#73dc80','#f3716e','#f8d466','#7bbffe','#ffa15e'];
-const depth=[0,1.08];
 export const approachLead=1.65;
 export function highwaySettings(value) {return value==='2d'?'2d':'perspective';}
 export function createHighway(width,height,frets,view,expanded=false){
@@ -137,7 +137,7 @@ export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null
       const diamond=offset=>[[x,y-tall*1.45+offset],[x+radius,y+offset],[x,y+tall*1.45+offset],[x-radius,y+offset]];
       polygon(diamond(0),color);polygon([[x,y-tall*.7],[x+radius*.53,y],[x,y+tall*.7],[x-radius*.53,y]],'#fff9e7');
     }else{
-      if(receptor)oval(x,y,radius,tall,active?color:'#271e29',color);
+      if(receptor)oval(x,y,radius,tall,active?color:'#18212d',color);
       else if(kind==='hopo'){
         oval(x,y,radius,tall,color);
         oval(x,y,radius*.88,tall*.86,HOPO_RING_DARK);
@@ -149,20 +149,21 @@ export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null
     if(power)polygon(star(x+radius*.82,y-tall*.4,radius*.23,tall*.60),state?.boostActive?'#eaffff':powerMark);
   };
   ctx.clearRect(0,0,width,height);
-  const gradient=ctx.createLinearGradient(0,h.project(.5,0)[1],0,h.project(.5,1.08)[1]);
-  gradient.addColorStop(0,state?.boostActive?'#153c52':'#2c2333');gradient.addColorStop(.83,state?.boostActive?'#0c2940':'#17121f');gradient.addColorStop(1,state?.boostActive?'#18333e':'#221828');
-  polygon(quad(0,1,...depth),gradient);
-  for(let i=0;i<frets;i++){
-    polygon(quad(i/frets,(i+1)/frets,...depth),colors[i]+'13');
-    if(i>0)line(h.project(i/frets,0),h.project(i/frets,1.08),'#a899a344',1.25);
+  const pressed=Array.from({length:frets},(_,lane)=>Boolean(state?.held&(1<<lane)));
+  const surface=stageHighwayTheme(theme,frets,ctx.canvas.ownerDocument,false);
+  paintFlatLaneSurface(ctx,width,height,pressed,surface.palette,surface.deck,colors,frets);
+  if(state?.boostActive){
+    ctx.fillStyle="#006bb766";
+    ctx.fillRect(0,0,width,height);
+    for(const x of [1,width-1])line([x,0],[x,height],boostCyan,2);
   }
-  for(const u of [0,1])line(h.project(u,0),h.project(u,1.08),state?.boostActive?boostCyan:'#d0a4af',2.4);
   visitBeats?.(now,lead,(at,bar)=>{
     const p=1-(at-now)/lead;
     if(p>=0&&p<.985)line(h.project(.015,p),h.project(.985,p),bar?'#f8e5ce90':'#c6d6e54d',bar?2.3:1.15);
   });
-  polygon(quad(0,1,.985,1.015),'#e2c6aa44');
-  line(h.project(0,1),h.project(1,1),'#efd5ae',2);
+  const hitY=h.project(0,1)[1];
+  paintLaneHit(ctx,surface.palette,width,hitY);
+  if(state?.boostActive)line([0,hitY],[width,hitY],boostCyan,2);
   for(let i=0;i<frets;i++)glyph(i,1,'strum',true,Boolean(state?.held & (1<<i)));
   if(!state)return;
   const progress=t=>1-(t-now)/lead;

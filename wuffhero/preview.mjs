@@ -1,10 +1,11 @@
+import {guitarHitAudio} from "./hit-audio.mjs";
 import {readModeSpeed} from "../runtime/mode-note-speed.mjs?v=1";
-import {highwaySettings,paintHighway} from './highway.mjs?v=mode-speed';
-import {highwayThemes,prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
+import {highwaySettings,paintHighway} from './highway.mjs?v=shared-flat';
+import {highwayThemes,prepareHighwayTheme,themeId} from './highway-themes.mjs?v=shared-flat';
 import {loadCatalog,stageDogs} from './catalog.mjs?v=989';
 import {analyzeGuitarAudio} from './local-audio.mjs';
 import {generateGuitarChart} from './chart.mjs?v=990';
-import {createGuitarSession} from './engine.mjs?v=hit991';
+import {createGuitarSession} from './engine.mjs?v=countdown-feedback';
 import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,sharedKeyboard,sharedPad,writeControls} from './bindings.mjs?v=990';
 import {active,axisAmount,createGuitarInput,findControl,padSnapshot,sameControl} from './controller.mjs?v=990';
 const $=id=>document.getElementById(id);
@@ -21,7 +22,7 @@ $('toggleControls').onclick=()=>toggleControls($('guitar-setup').hidden);
 const colors=['#73dc80','#f3716e','#f8d466','#7bbffe','#ffa15e'];
 
 const performer=$('performer');
-let guitarMotion=null, judgmentAt=-Infinity;
+let guitarMotion=null, judgmentAt=-Infinity, cueContext=null, hitCue=null;
 const fretJudgment=$('fretJudgment');
 let tracks=new Map(), imported=null, importTask=null, chart=null, session=null, animation=0, generation=0, preparing=false;
 const cache=new Map();
@@ -231,7 +232,7 @@ function paintKeys(){
 }
 function paint(){
   const now=audio.currentTime;
-  fretJudgment.hidden=!session||now-judgmentAt>=.38;
+  fretJudgment.hidden=!session||!fretJudgment.textContent||now-judgmentAt>=.38;
   paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,theme:$('highwayTheme').value,
     now,noteSpeed,state:session?.state(),notes:chart?.notes,hitOpacity:session?.hitOpacity,openHitOpacity:session?.openHitOpacity});
 }
@@ -300,6 +301,11 @@ function freeze(){
 async function start(){
   const id=$('track').value, track=tracks.get(id), token=++generation;
   if(!track||preparing||capture||keyCaptureActive())return;
+  try{
+    cueContext??=new AudioContext();
+    hitCue??=guitarHitAudio(cueContext);
+    void cueContext.resume().catch(()=>{});
+  }catch{}
   preparing=true; audio.pause();session=null; chart=null; freeze();
   $('play').disabled=true;$('pause').disabled=true;
   $('status').textContent='Loading chart and track…';
@@ -318,7 +324,8 @@ async function start(){
       if(e.type==='hit'||e.type==='miss'||e.type==='overstrum'){
         judgmentAt=e.time??audio.currentTime;
         fretJudgment.dataset.judgment=e.type;
-        fretJudgment.textContent=e.type==='hit'?'Hit':e.type==='miss'?'Miss':'Extra strum';
+        fretJudgment.textContent=e.type==='hit'?'':e.type==='miss'?'Miss':'Extra strum';
+        if(e.type==='hit')hitCue?.play();
       }
       if(e.type!=='hit'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
       guitarMotion?.cancel();

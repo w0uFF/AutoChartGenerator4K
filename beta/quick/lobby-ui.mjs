@@ -938,7 +938,7 @@ export function mountGroupBeta(bridge){
     fretChoice.setAttribute("role","group");fretChoice.setAttribute("aria-label","Next track fret count");
     for(const count of [4,5]){
       const button=document.createElement("button");
-      button.type="button";button.className="secondary";button.dataset.frets=String(count);button.textContent="Strum "+count+"K";
+      button.type="button";button.className="secondary wuffhero-strum-choice";button.dataset.frets=String(count);button.textContent="Strum "+count+"K";
       button.onclick=()=>{if(!coordinator?.changeGameMode("wuffhero",count))emit("The room is already preparing the next track.");};
       fretChoice.append(button);
     }

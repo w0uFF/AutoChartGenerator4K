@@ -67,6 +67,9 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
   }
   return {
     advance, setFrets,
+    previewFrets(mask) {
+      if(clock<0&&Number.isInteger(mask)&&mask>=0&&mask<(1<<frets))held=mask;
+    },
     fret(fret,down,time) {
       if (!Number.isInteger(fret) || fret < 0 || fret >= frets) return;
       setFrets(down ? held | bit(fret) : held & ~bit(fret),time);

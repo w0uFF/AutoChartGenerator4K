@@ -1,7 +1,7 @@
 import {normalizeNoteSpeed} from "../vr-a/modifiers.mjs?v=2";
 import {noteApproach} from "../vr-a/note-spacing.mjs?v=1";
 import {noteDepth} from "../vr-a/chart.mjs?v=12";
-import {paintHighway} from "../wuffhero/highway.mjs?v=mode-speed";
+import {paintHighway} from "../wuffhero/highway.mjs?v=shared-flat";
 
 export const heroSpeedKey="wuffbeat-hero-note-speed-v1";
 export const vrSpeedKey="wuffbeat-vr-note-speed-v1";

@@ -79,3 +79,48 @@ body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost
  #sectionPageBanner .banner-mode-controls .library-mode{padding:.2rem .25rem}
  #sectionPageBanner .banner-mode-controls .library-mode>span:first-child{display:none}
 }
+
+/* Campaign keeps its original wordmark, frame and mode control. */
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] {
+ --campaign-mode-art:url("freeplay-mode-art/pulsefour.webp?v=text-free");
+ --campaign-left-subject:29%;--campaign-shadow:#23180f;
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] .free-play-banner-scene span:last-child{display:none}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="wuffhero"] {
+ --campaign-mode-art:url("freeplay-mode-art/wuffhero.webp?v=text-free");
+ --campaign-left-subject:42%;--campaign-right-subject:100%;--campaign-shadow:#29170d;
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] {
+ --campaign-mode-art:url("freeplay-mode-art/kibble-run.webp?v=text-free");
+ --campaign-left-subject:24%;--campaign-right-subject:94%;--campaign-shadow:#102542;
+}
+#sectionPageBanner[data-page-banner="campaign"]:is([data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"],[data-campaign-mode="kibble-run"]) .page-banner-art:has(>[data-ready]) .free-play-banner-scene {
+ display:block;
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span {
+ width:27%;
+ background-image:linear-gradient(180deg,var(--campaign-shadow) 0%,transparent 34%,transparent 78%,var(--campaign-shadow) 100%),var(--campaign-mode-art);
+ background-size:cover,auto 100%;
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:first-child {
+ background-position:center,var(--campaign-left-subject) center;
+ mask-image:linear-gradient(to right,#000 46%,transparent 95%);
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:last-child {
+ background-position:center,var(--campaign-right-subject) center;
+ mask-image:linear-gradient(to left,#000 46%,transparent 95%);
+}
+@media (max-width:570px) {
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span {
+  width:21%;
+ }
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:first-child {
+  mask-image:linear-gradient(to right,#000 42%,transparent 78%);
+ }
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:last-child {
+  mask-image:linear-gradient(to left,#000 42%,transparent 78%);
+ }
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="wuffhero"] .free-play-banner-scene span:last-child{
+ mask-image:linear-gradient(to left,#000 38%,transparent 68%);
+}

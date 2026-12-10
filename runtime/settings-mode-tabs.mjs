@@ -11,7 +11,7 @@ const appearance = {
       <label>Preview &amp; edit<select data-preview-frets><option value="4">Strum 4K</option><option value="5">Strum 5K</option></select></label>
       <label>Highway surface<select data-hero-surface></select></label>
     </div><p>Strum 4K and 5K share the view and keep separate surfaces.</p></div>
-    <canvas width="400" height="360" role="img" aria-label="WuffHero highway preview"></canvas></div>`,
+    <figure class="hero-highway-preview" data-preview-fret-count="4"><figcaption>Highway preview <span data-hero-preview-label></span></figcaption><div class="hero-highway-preview-stage"><canvas width="320" height="460" role="img" aria-label="WuffHero highway preview"></canvas></div></figure></div>`,
   vr: `<div data-vr-appearance class="mode-appearance-editor"><div><h4>WuffbeatVR customization</h4><p>Choose your companion and defaults for VR Free Play.</p>
     <div class="mode-appearance-fields">
       <label>Companion<select data-vr-dog></select></label>

@@ -443,6 +443,7 @@ function replaySkinSnapshot(appearance, startSkinIds) {
 }
 
 // src/highway-skin.js
+import {paintFlatLaneSurface,paintLaneHit} from "./stage-flat-surface.mjs";
 import { CLASSIC_HIGHWAY, DEFAULT_HIGHWAY, FOUNDRY_HIGHWAY, DEFAULT_PERSPECTIVE_HIGHWAY, classicSkin, classicProjection, BUILTIN_HIGHWAY_SKINS, preloadDeckArt, deckArt } from "./stage-highway-catalog.mjs?v=1";
 import { graphiteDeckArt, palette, foundry, finishes, shade, facesTowardEye, FRET_RING, perspectiveNoteFinish, drawAlt3DMarker, quad, prism, ProjectedCanvasPainter, drawFoundrySurface, drawPerspectiveSurface, drawPerspectiveHitLine } from "./stage-perspective-style.mjs?v=2";
 var HIGHWAY_SKINS = Object.freeze({
@@ -470,39 +471,7 @@ function highwayIdForHost(host) {
 }
 function paintLaneSurface(ctx2, host, w, h, pressed2, colors = null) {
   const id = highwayIdForHost(host);
-  const p = highwayPalette(id, { skinned: Boolean(colors) }), lw = w / 4;
-  const deck = highwayDeckArt(id, host.ownerDocument);
-  if (deck) {
-    ctx2.globalAlpha = 0.94;
-    ctx2.drawImage(deck, 0, 0, w, h);
-    ctx2.fillStyle = p.surface[2];
-    ctx2.globalAlpha = p.opacity[2];
-    for (let lane = 0; lane < 4; lane++) if (pressed2[lane]) ctx2.fillRect(lane * lw + 2, 0, lw - 4, h);
-    ctx2.globalAlpha = 1;
-    return p;
-  }
-  for (let lane = 0; lane < 4; lane++) {
-    const type = pressed2[lane] ? 2 : lane % 2;
-    ctx2.fillStyle = p.surface[type];
-    ctx2.globalAlpha = p.opacity[type];
-    ctx2.fillRect(lane * lw, 0, lw, h);
-    ctx2.fillStyle = lane === 0 && p.edgeAlpha ? p.edge : p.rail ?? colors[lane];
-    ctx2.globalAlpha = lane === 0 && p.edgeAlpha ? p.edgeAlpha : p.railAlpha;
-    ctx2.fillRect(lane * lw, 0, 1, h);
-  }
-  if (p.edgeAlpha) {
-    ctx2.fillStyle = p.edge;
-    ctx2.globalAlpha = p.edgeAlpha;
-    ctx2.fillRect(w - 1, 0, 1, h);
-  }
-  ctx2.globalAlpha = 1;
-  return p;
-}
-function paintLaneHit(ctx2, p, w, y) {
-  ctx2.fillStyle = p.hit;
-  ctx2.globalAlpha = p.hitAlpha;
-  ctx2.fillRect(0, y, w, 1);
-  ctx2.globalAlpha = 1;
+  return paintFlatLaneSurface(ctx2,w,h,pressed2,highwayPalette(id,{skinned:Boolean(colors)}),highwayDeckArt(id,host.ownerDocument),colors);
 }
 function preloadHighwayArt(id, doc = globalThis.document) {
   return preloadDeckArt(HIGHWAY_SKINS[id]?.art, doc);
@@ -31868,8 +31837,8 @@ import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=vr-name";
 import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=inline-appearance";
-import { mountModeAppearance } from "./mode-appearance.mjs";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=hero-preview-width";
+import { mountModeAppearance } from "./mode-appearance.mjs?v=hero-flat-wuffmania";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
@@ -33379,6 +33348,7 @@ function returnFromWuffHero() {
   renderMenu();
   (guitarCampaign()&&blindCampaignRoute()?$("campaignBlindStart"):$("mobilePlayDock").hidden?$("play"):$("mobilePlayTrack")).focus({preventScroll:true});
 }
+const wuffHeroHitVolume=()=>store.settings.soundFx.hit?store.settings.soundFx.gameVolume:0;
 async function startWuffHero() {
   if (!soloWuffHero() || !selected || busy || game || wuffheroStarting || wuffheroRun) return;
   const track = selected, difficulty = diff, frets = wuffheroFrets;
@@ -33391,7 +33361,7 @@ async function startWuffHero() {
   renderSelection();
   showPlayPreparation("Loading WuffHero track…");
   try {
-    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=mode-speed")]);
+    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=hero-flat-wuffmania")]);
     if (!soloWuffHero()) return;
     const chart = selectedWuffHeroChart(track, difficulty, frets);
     if (!chart?.notes?.length) throw Error("This chart has no playable guitar notes.");
@@ -33400,7 +33370,7 @@ async function startWuffHero() {
     $("menu").hidden = true;
     $("game").hidden = false;
     document.querySelector("header").hidden = true;
-    wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),
+    wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),hitVolume:wuffHeroHitVolume,
       onReturn:returnFromWuffHero,
       companionName:dogName,
       onFinish:result=>track.official?awardFreePlayRank({
@@ -35630,7 +35600,7 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><div id="wuffheroFretsCampaign" class="wuffhero-fret-choice" role="group" aria-label="Campaign fret count" hidden><button type="button" class="secondary" data-strum-frets="4">Strum 4K</button><button type="button" class="secondary" data-strum-frets="5">Strum 5K</button></div><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div class="campaign-blind-reward-row"><div id="rogueSoloRewardMount"></div><section id="rogueSoloEffects" hidden></section></div>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><div id="wuffheroFretsCampaign" class="wuffhero-fret-choice" role="group" aria-label="Campaign fret count" hidden><button type="button" class="secondary wuffhero-strum-choice" data-strum-frets="4">Strum 4K</button><button type="button" class="secondary wuffhero-strum-choice" data-strum-frets="5">Strum 5K</button></div><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div class="campaign-blind-reward-row"><div id="rogueSoloRewardMount"></div><section id="rogueSoloEffects" hidden></section></div>';
 $("rogueCampaignRecords").before(blindSetup);
 const soloActiveEffects=mountCampaignActiveEffects($("rogueSoloEffects"),{id:"rogueSoloEffectsTitle"});
 const campaignRivalMount=document.createElement("div");
@@ -36373,7 +36343,7 @@ async function playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challe
   songPreview.release();
   showPlayPreparation("Loading WuffHero stage…");
   try{
-    const [buffer,guitar]=await Promise.all([decode(track),import("../wuffhero/freeplay-run.mjs?v=campaign")]);
+    const [buffer,guitar]=await Promise.all([decode(track),import("../wuffhero/freeplay-run.mjs?v=hero-flat-wuffmania")]);
     if(!guitarCampaign()||activeCampaignSave(store)!==slot||activeChapter!==arena.chapter||diff!==arena.level)return;
     const end=officialPlaybackEnd(track,buffer.duration), id=roguePlayerDog(slot,arena.chapter);
     const companionName=STAGE_DOGS.find(([dog])=>dog===id)?.[1];
@@ -36397,7 +36367,7 @@ async function playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challe
     clock=new AudioClock(ctx,buffer,store.settings.volume);
     $("menu").hidden=true;$("game").hidden=false;document.querySelector("header").hidden=true;
     hud=mountGuitarCampaignHud([...roster.slice(1),...allyRows]);
-    const guitarRun=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName,
+    const guitarRun=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName,hitVolume:wuffHeroHitVolume,
       hitWindow:.10*(challenge?.window??1)*(arena.perk==="wide-window"?1.25:1),
       onReturn:leave,onRetry:arena.isExpedition?null:arena.relaunch,visitBeats:beatGrid?(time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit):null,
       onTick:now=>{if(now>=0)for(const bot of botRuns)hud.update(bot.seat,bot.run.advance(now));},
@@ -36547,7 +36517,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
       mode.hidden=false;
       for(const count of [4,5]){
         const button=document.createElement("button");
-        button.className="secondary";button.type="button";button.textContent="Strum "+count+"K";
+        button.className="secondary wuffhero-strum-choice";button.type="button";button.textContent="Strum "+count+"K";
         button.setAttribute("aria-pressed",String(count===pendingFrets));
         button.onclick=()=>{
           pendingFrets=count;
@@ -40087,6 +40057,8 @@ function syncLibraryMode() {
   else delete banner.dataset.freePlayMode;
   $("sectionMode").hidden = !library;
   const gameModeLabel=$("campaignSwitchGameMode"), campaign=tab==="campaign"||isCampaignWizardStep(tab);
+  if(campaign)banner.dataset.campaignMode=campaignGameMode;
+  else delete banner.dataset.campaignMode;
   gameModeLabel.hidden=!campaign;
   const control = $("libraryGameMode");
   control.closest("label").hidden=tab!=="free";
@@ -43452,7 +43424,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=wuffhero-multi-1006");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=wuffhero-polish-1007");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -43837,7 +43809,7 @@ async function mountFourPlayerBeta() {
     if(!chart?.notes.length)throw Error("The shared song has no playable WuffHero chart.");
     busy=true;showPlayPreparation("Loading WuffHero round…");songPreview.release();
     try{
-      const [buffer,guitar]=await Promise.all([decode(track),import("../wuffhero/freeplay-run.mjs?v=hero-multi-preview")]);
+      const [buffer,guitar]=await Promise.all([decode(track),import("../wuffhero/freeplay-run.mjs?v=hero-flat-wuffmania")]);
       if(!callbacks.active())return;
       if(round.deadline<=performance.now())throw Error("Missed the synced WuffHero start. Try again.");
       const clock=new AudioClock(ctx,buffer,store.settings.volume), end=officialPlaybackEnd(track,buffer.duration);
@@ -43851,7 +43823,7 @@ async function mountFourPlayerBeta() {
       const current={round,hud,session:null,finished:null,track,chart,own,profileId:callbacks.campaignProfile?.id};
       guitarRoom=current;guitarRoomActive=true;
       $("menu").hidden=true;$("game").hidden=false;document.querySelector("header").hidden=true;
-      current.session=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName:dog,
+      current.session=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName:dog,hitVolume:wuffHeroHitVolume,
         roomDeadline:round.deadline,roomSpectator:!own,showRoomDog:callbacks.showDogs,onReturn:callbacks.leave,
         hitWindow:.10*(own?.modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1)*(round.rivalRound?.stage.perk==="wide-window"?1.25:1),
         onRoomTick(now,state){

@@ -1,8 +1,9 @@
+import {guitarHitAudio} from "./hit-audio.mjs";
 import {readModeSpeed} from "../runtime/mode-note-speed.mjs?v=1";
-import {createGuitarSession} from './engine.mjs?v=hit991';
+import {createGuitarSession} from './engine.mjs?v=countdown-feedback';
 import {generateGuitarChart} from './chart.mjs?v=990';
-import {highwaySettings,paintHighway} from './highway.mjs?v=mode-speed';
-import {prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
+import {highwaySettings,paintHighway} from './highway.mjs?v=shared-flat';
+import {prepareHighwayTheme,themeId} from './highway-themes.mjs?v=shared-flat';
 import {readControls,sharedKeyboard,sharedPad} from './bindings.mjs?v=990';
 import {active,axisAmount,createGuitarInput,padSnapshot,sameControl} from './controller.mjs?v=990';
 import {stageDogs} from './catalog.mjs?v=989';
@@ -18,7 +19,7 @@ const getPads=()=>{
   catch{return [];}
 };
 
-export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish,onTick,onCampaignFinish,hitWindow,roomDeadline,onRoomTick,roomSpectator=false,showRoomDog=true}){
+export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish,onTick,onCampaignFinish,hitWindow,roomDeadline,onRoomTick,roomSpectator=false,showRoomDog=true,hitVolume}){
   const $=id=>document.getElementById(id);
   const root=$('game'), host=$('renderHost'), canvas=document.createElement('canvas'), context=canvas.getContext('2d');
   if(!context)throw Error('Canvas is unavailable.');
@@ -37,10 +38,12 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   dog.src=new URL('art/'+stageDogs[dogName]+'.webp',import.meta.url);
   dog.alt=dogName+' playing guitar';
   let completedHolds=0;
+  const hitCue=guitarHitAudio(roomSpectator?null:clock.ctx,hitVolume);
   const session=createGuitarSession(chart,{window:hitWindow,onEvent:e=>{
     if(e.type==="sustain-complete")completedHolds++;
     if(!['hit','miss','overstrum'].includes(e.type))return;
-    text('judgment',e.type==='hit'?'Hit':e.type==='miss'?'Miss':'Extra strum');
+    if(e.type==='hit'){hitCue.play();text('judgment','');}
+    else text('judgment',e.type==='miss'?'Miss':'Extra strum');
     $('judgment').dataset.guitarJudgment=e.type;
     judgmentUntil=clock.now()+.34;
     if(e.type==='hit'&&!reducedMotion?.matches){
@@ -89,7 +92,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     if(dead||ended||room)return;
     paused=!paused;
     if(paused){
-      clock.pause();held.clear();padMask=0;guitarInput?.(null);
+      clock.pause();hitCue.stop();held.clear();padMask=0;guitarInput?.(null);session.previewFrets(0);
       if(live(clock.now())){session.whammy(0,clock.now());session.setFrets(0,clock.now());}
       pauseDialog.showModal();
     }else {pauseDialog.close();clock.start(clock.now());}
@@ -110,9 +113,10 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     const p=active(bindings[PAUSE],snap),b=active(bindings[BOOST],snap);
     const pauseEdge=p&&!pauseDown,boostEdge=b&&!boostDown;pauseDown=p;boostDown=b;
     if(pauseEdge){togglePause();return;}
-    if(paused||!live(now))return;
+    if(paused||now>=end)return;
     const sample=guitarInput?.(snap)??{mask:0,strum:false};
     padMask=sample.mask;
+    if(now<0){session.previewFrets(keyboardMask()|padMask);return;}
     session.setFrets(keyboardMask()|padMask,now);
     if(sample.strum)session.strum(now);
     if(boostEdge)session.boost(now);
@@ -127,9 +131,10 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     if(event.repeat)return;
     if(i===PAUSE){if(down)togglePause();return;}
     const now=clock.now();
-    if(paused||!live(now))return;
+    if(paused||now>=end)return;
     if(down){if(held.has(event.code))return;held.add(event.code);}
     else if(!held.delete(event.code))return;
+    if(now<0){session.previewFrets(keyboardMask()|padMask);return;}
     session.setFrets(keyboardMask()|padMask,now);
     if(down&&(i===5||i===6))session.strum(now);
     if(down&&i===BOOST)session.boost(now);
@@ -179,7 +184,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   tick();
   return {dispose(){
     if(dead)return;
-    dead=true;controller.abort();cancelAnimationFrame(frame);motion?.cancel();clock.dispose();
+    dead=true;controller.abort();cancelAnimationFrame(frame);motion?.cancel();hitCue.dispose();clock.dispose();
     if(mediaDialog.open)mediaDialog.close();
     if(pauseDialog.open)pauseDialog.close();
     canvas.remove();delete root.dataset.wuffhero;

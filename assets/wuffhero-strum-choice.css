@@ -1,0 +1,48 @@
+/* Shared artwork for every live Strum 4K / 5K selector. */
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice {
+  --strum-plate: url("wuffhero-strum-idle.webp");
+  position:relative;
+  min-height:44px;
+  padding:.42rem 1.52rem .42rem .68rem;
+  color:#fff0df;
+  border:1px solid #8e6145;
+  border-radius:.58rem;
+  background:#35241b var(--strum-plate) center / 100% 100% no-repeat;
+  font-weight:700;
+  opacity:1;
+}
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice[aria-pressed="true"] {
+  --strum-plate: url("wuffhero-strum-selected.webp");
+  color:#effff5;
+  border-color:#a5d6c1;
+  background-color:#173930;
+  box-shadow:inset 0 0 0 1px #8cd8ae6b;
+}
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice[aria-pressed="true"]::after {
+  content:"";
+  position:absolute;
+  inline-size:.5rem;
+  block-size:.28rem;
+  inset-inline-end:.65rem;
+  inset-block-start:50%;
+  border-inline-start:2px solid currentColor;
+  border-block-end:2px solid currentColor;
+  transform:translateY(-65%) rotate(-45deg);
+  pointer-events:none;
+}
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice:hover:not(:disabled) {
+  filter:brightness(1.13);
+}
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice:focus-visible {
+  outline:2px solid #ffd69e;
+  outline-offset:2px;
+}
+:is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice:disabled:not([aria-pressed="true"]) {
+  opacity:.64;
+}
+#groupGameRules .wuffhero-strum-choice small {color:inherit;}
+@media (forced-colors:active) {
+  :is(#menu,#modal,#mobilePlayDock,#multiplayerView #groupGameRules) button.wuffhero-strum-choice[aria-pressed="true"] {
+    border:2px solid Highlight;
+  }
+}
