@@ -170,3 +170,8 @@
 }
 
 .rogue-choice-card > .rogue-gear-lifespan { color:var(--run-accent); font-weight:750; }
+
+#modal .campaign-result-next {margin-block:.75rem; min-width:0;}
+#modal .campaign-result-next .rogue-choice-card[aria-pressed="true"] {outline:2px solid #e8ba82;outline-offset:-2px;}
+#modal .campaign-result-next p[role="status"]:empty {display:none;}
+#modal .campaign-result-continue {display:flex;justify-content:flex-end;margin-bottom:.75rem;}

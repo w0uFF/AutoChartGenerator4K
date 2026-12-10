@@ -941,7 +941,7 @@ export function mountGroupBeta(bridge){
       paintPerkChoice(cards,view);
       const canStart=active&&course?.stage&&!course?.teamChanged&&!course?.loadoutBallot&&controlsLobby(view)&&!versionStatus(view).older.length&&
         view.members.filter(row=>isPlayerPlace(row.place)).every(row=>row.connected&&!row.inShop&&Array.isArray(row.unlockedStages));
-      action.hidden=!canStart;
+      action.hidden=hasChoice||!canStart;
       action.textContent=course?.retryPending?"Retry Track":"Next Track";
       outcome.textContent=hasChoice?"":!active?"Preparing the next track…":course?.teamChanged?"Waiting for both original players.":
         canStart?"":course?.stage?"Waiting for the host to start the next track.":"";

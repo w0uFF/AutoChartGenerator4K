@@ -35705,6 +35705,19 @@ function renderBlindCampaignSetup(open){
     songs.length?(waiting?"Checkpoint saved. Choose a perk before playing.":songs[index]?.id===BOSS_TRACK?"Boss Finale is unlocked.":"Track "+(index+1)+" of "+total+" · "+index+" won"):
     (total-1)+" tracks + Boss Finale. Songs are revealed as you play.");
 }
+function makeSoloPerkCard(id,level,onPick,{disabled=false,guitar=guitarCampaign()}={}){
+  const perk=roguePerk(id);
+  if(!perk)return null;
+  const button=document.createElement("button"),badge=document.createElement("span"),name=document.createElement("strong"),copy=document.createElement("small");
+  button.type="button";button.className="secondary rogue-choice-card";button.disabled=disabled;
+  button.dataset.perk=id;button.dataset.perkKind=perk.kind;
+  badge.className="rogue-perk-kind";badge.textContent=title(perk.kind);
+  name.textContent=perk.label;
+  copy.textContent=id==="closer"&&guitar?"Win by a margin worth at least 3% of your score":roguePerkDescription(id,level);
+  button.append(badge,name,copy);
+  button.onclick=()=>onPick(id);
+  return button;
+}
 function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,total}){
   const panel=$("rogueSoloIntermission"), cards=$("rogueSoloChoices");
   const checkpoint=run?.expedition?.stages.find(stage=>stage.index===index);
@@ -35766,12 +35779,8 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
   };
   set("rogueSoloChoiceTitle",run.tracks[index]===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track");
   set("rogueSoloChoiceCopy","Lasts one duel. Upgrades help you win, Neutral cards offer a bonus objective, and Risks trade a tougher rival for more points.");
-  for(const id of checkpoint.perks){
-    const perk=roguePerk(id);
-    if(perk)choice(perk.label,id==="closer"&&guitarCampaign()?"Win by a margin worth at least 3% of your score":roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
-      if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,id))focusNext();
-    }});
-  }
+  cards.append(...checkpoint.perks.map(id=>makeSoloPerkCard(id,level,
+    key=>{if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,key))focusNext();},{disabled:locked})).filter(Boolean));
   return true;
 }
 async function launchBlindCampaign(revenge=false){
@@ -36136,8 +36145,13 @@ function ensureSoloCheckpoint(slot,chapter,level,course){
   }
   return run;
 }
-function chooseSoloCheckpoint(slot,chapter,level,runId,index,id){
-  if(game||busy||!blindCampaignRoute()||chapter!==activeChapter||level!==diff||activeCampaignSave(store)!==slot)return false;
+function chooseSoloCheckpoint(slot,chapter,level,runId,index,id,{fromResult=null}={}){
+  const arena=fromResult?.group?.rivals, active=activeCampaignSave(store);
+  const ownResult=Boolean(fromResult?.ended&&arena?.expectedRun===runId&&arena?.profileId===active?.id&&
+    (game===fromResult||(!game&&wuffheroRun&&arena.isGuitar&&guitarCampaign())));
+  if((fromResult&&!ownResult)||((game||busy)&&!ownResult)||!blindCampaignRoute()||
+    chapter!==activeChapter||level!==diff||!active||active.id!==slot?.id)return false;
+  slot=active;
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key],run=bucket?.run;
   if(!run||run.id!==runId||run.wins.length!==index||!run.expedition||run.expedition.lost)return false;
   const stage=run.expedition.stages.find(row=>row.index===index);
@@ -36259,7 +36273,7 @@ async function startSelectedTrack(){
   return start();
 }
 let rogueLoading=false;
-async function startRogueTrack(track,level){
+async function startRogueTrack(track,level,{fromResults=false}={}){
   const slot=activeCampaignSave(store), chapter=routeLength(activeChapter)?activeChapter:track?.chapter??CLASSIC_CHAPTER;
   if(game||busy||rogueLoading||tab!=="campaign"||campaignClassic||!slot||chapter!==activeChapter||!ROGUE_LEVELS.includes(level))return;
   const isGuitar=guitarCampaign(), frets=campaignFrets;
@@ -36326,6 +36340,7 @@ async function startRogueTrack(track,level){
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
       const companion={id:own,name:rivalTitle(own)}, rivals=dogs.map(id=>({id,name:rivalTitle(id)}));
+      if(fromResults)showPlayPreparation();
       if(challenge){
         if(!await playSoloBossCinematic(campaignCinematicVolume,campaignSubtitleLanguage))return;
       }else if(await playCampaignDuelComic({companion,rivals,stageIndex:index,stageCount:songs.length-1,runId:run.id,audio:campaignDuelFoley(),subtitleLanguage:campaignSubtitleLanguage()})==="aborted")return;
@@ -36474,6 +36489,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",isGuitar?guitarEarned:undefined,won):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
+  const draft=isExpedition&&next?delta.bucket.run.expedition.stages.find(stage=>stage.index===index+1&&!stage.perk):null;
   let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
     !stillCurrent?"Campaign selection changed; no new run progress was saved.":won?(delta?.done?"Campaign run completed.":"You beat "+(botScores.length===2?"both Stage Dogs.":"the Stage Dog.")):"Beat "+(botScores.length===2?"both Stage Dogs":"the Stage Dog")+" to advance. A tie does not clear a stage.";
   if(lost)copy+=" Run ended. You keep the medals you earned.";
@@ -36483,31 +36499,64 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const backLabel=isExpedition&&next?"Save and quit":"Back to Campaign";
   const completeExpedition=isExpedition&&delta?.done;
   const leave=()=>isGuitar?returnFromWuffHero():leavePlaySession();
+  let pendingPerk=null,pendingFrets=frets;
   const nextRoute=(revenge)=>{
     leave();
     if(revenge)void launchBlindCampaign(true);
     else $("campaignBlindStart")?.focus({preventScroll:true});
   };
   modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2>'+resultTrackMarkup+
-   '<p id="rogueOutcome"></p>'+ (bossReward&&persisted?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':'')+'<p id="rogueEarned"></p><p id="rogueFinal"></p>'+
+   '<p id="rogueOutcome"></p>'+ (draft?'<section class="rogue-intermission campaign-result-next" aria-labelledby="rivalsDraftTitle"><h3 id="rivalsDraftTitle">'+(next.id===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track")+'</h3><div id="rivalsResultPerks" class="rogue-choice-list" role="group" aria-labelledby="rivalsDraftTitle"></div><p id="rivalsNextStatus" role="status"></p><div id="rivalsResultFrets" class="wuffhero-fret-choice" role="group" aria-label="Next track fret count" hidden></div></section>':"")+(next?'<div class="campaign-result-continue"><button id="rivalsNext" class="primary" type="button"'+(draft?" disabled":"")+'>'+(next.id===BOSS_TRACK?"Play Boss Finale":"Next Track")+'</button></div>':"")+ (bossReward&&persisted?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':'')+'<p id="rogueEarned"></p><p id="rogueFinal"></p>'+
    (isGuitar?guitarResultDetails(stats)+'<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>':
      resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>'))+
-   '<div class="modal-actions">'+(next?'<button id="rivalsNext" class="primary" type="button">'+(isExpedition?"Next choices":"Next track")+'</button>':'')+
+   '<div class="modal-actions">'+
    (retry?'<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button>':'')+
    (completeExpedition?'<button id="rivalsNewRoute" class="primary" type="button">New route</button>'+
    '<button id="rivalsRevenge" class="secondary" type="button">Revenge</button>':'')+
    '<button id="rivalsReturn" class="'+(!next&&!retry&&!completeExpedition?"primary":"secondary")+'" type="button">'+backLabel+'</button></div></section>',
    {...next&&{rivalsNext:()=>{
-     if(isGuitar)returnFromWuffHero();else exitGame();
-     if(!isExpedition){if(!isGuitar)void startRogueTrack(next,level);else{$("wuffheroFrets").querySelector('[aria-pressed="true"]')?.focus();}return;}
-     const choices=$("rogueSoloIntermission");
-     if(choices.hidden)return;
-     $("rogueSoloChoiceTitle").focus({preventScroll:true});
-     const headerBottom=document.querySelector("body > header")?.getBoundingClientRect().bottom??0;
-     window.scrollBy({top:choices.getBoundingClientRect().top-Math.max(0,headerBottom)-12,behavior:"instant"});
+     if(draft&&!pendingPerk)return;
+     if(draft&&!chooseSoloCheckpoint(slot,chapter,level,run.id,index+1,pendingPerk,{fromResult:g})){
+       set("rivalsNextStatus","The Campaign checkpoint changed. Save and quit to reopen it.");
+       return;
+     }
+     $("rivalsNext").disabled=true;
+     showPlayPreparation("Preparing the next track…");
+     if(isGuitar){
+       campaignFrets=pendingFrets;
+       try{localStorage.setItem("wuffhero-campaign-frets",String(campaignFrets));}catch{}
+       returnFromWuffHero();
+     }else exitGame();
+     void startRogueTrack(next,level,{fromResults:true}).finally(()=>showPlayPreparation());
    }},
     ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:leave});
   showResultTrack(g,true);
+  if(draft){
+    const cards=$("rivalsResultPerks");
+    const pick=id=>{
+      pendingPerk=id;
+      for(const button of cards.children)button.setAttribute("aria-pressed",String(button.dataset.perk===id));
+      $("rivalsNext").disabled=false;
+      set("rivalsNextStatus","Selected: "+roguePerk(id).label+".");
+    };
+    cards.append(...draft.perks.map(id=>makeSoloPerkCard(id,level,pick,{guitar:isGuitar})).filter(Boolean));
+    for(const button of cards.children)button.setAttribute("aria-pressed","false");
+    set("rivalsNextStatus","Pick one card before starting the next track.");
+    if(isGuitar){
+      const mode=$("rivalsResultFrets");
+      mode.hidden=false;
+      for(const count of [4,5]){
+        const button=document.createElement("button");
+        button.className="secondary";button.type="button";button.textContent="Strum "+count+"K";
+        button.setAttribute("aria-pressed",String(count===pendingFrets));
+        button.onclick=()=>{
+          pendingFrets=count;
+          for(const row of mode.children)row.setAttribute("aria-pressed",String(row===button));
+        };
+        mode.append(button);
+      }
+    }
+  }
   if(!isGuitar)showCampaignRecordingResult(g, saved.run);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
   set("rogueEarned",[...(goals??(collectionStage?campaignGoals(g.track.id,g.diff,g.chart):rogueGoals(level,g.chart))).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
@@ -43403,7 +43452,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=rival-dialogue");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=campaign-results-1005");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -44028,21 +44077,21 @@ async function mountFourPlayerBeta() {
       const modeLabel=isCoop?"CAMPAIGN CO-OP":g.group.practice?"FREE-FOR-ALL · BOT PRACTICE":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!teamCampaign&&!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
       modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?teamCampaign?.done?(strategic?"Campaign complete":"Collection complete"):"Stage cleared":strategic&&teamCampaign.failed?"Run lost":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
+        ${campaignNext?'<section id="coopResultNext" class="result-up-next campaign-result-next" aria-label="Next Campaign track" hidden></section>':""}
         ${isCoop?`<div class="group-team-stats" aria-label="Team results">
           <div><small>Your team</small><strong>${team.complete?number.format(team.score):"—"}</strong></div>
           ${teamCampaign?'<div><small>Rival team</small><strong>'+(teamCampaign.complete?number.format(teamCampaign.target):"—")+'</strong></div>':""}
           <div><small>Average accuracy</small><strong>${shownAccuracy.replace("<","&lt;")}</strong></div>
-        </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:strategic?(teamCampaign.retried?"Second Chance used. Back in the lobby, you can retry this duel once.":teamCampaign.interrupted?"The lineup changed mid-duel. Your last checkpoint is safe.":"The rivals won this run. You keep the medal points you have earned."):teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
+        </div><p>${passed?progressSaved?"Progress saved to your Campaign profile.":"The team cleared the stage. Check your profile before closing this tab.":!team.complete?`${team.completed} of ${rows.length} players finished. Everyone needs to finish to clear the stage.`:strategic?(teamCampaign.retried?"Second Chance used. You can retry this duel once.":teamCampaign.interrupted?"The lineup changed mid-duel. Your last checkpoint is safe.":"The rivals won this run. You keep the medal points you have earned."):teamCampaign?"Beat the rivals’ team score to advance. You can retry this track.":"Your team needs 75% average accuracy to clear. Choose a difficulty and try again."}</p>
         ${bossReward&&progressSaved?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':""}
         ${mastery?'<p class="campaign-run-hint">'+mastery+'</p>':""}
         ${gearResultCopy(medalAward)?'<p class="campaign-run-hint">'+gearResultCopy(medalAward)+'</p>':""}
         ${medalAward?.points>0?'<p class="campaign-run-hint">+'+number.format(medalAward.points)+' medal points · ' +number.format(medalAward.balance)+' available</p>':""}
         `:""}
-        ${campaignNext?'<section id="coopResultNext" class="result-up-next" aria-label="Next Campaign track" hidden></section>':""}
         ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}
         <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
-        <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
+        <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry||campaignNext?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
         {groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
       if(retry){
         const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
