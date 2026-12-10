@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WuffHero | WuffBeat</title><link rel="icon" href="../favicon.ico">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="preview.mjs"></script>
+</head>
+<body>
+<main>
+<header><a href="../">WuffBeat</a><p class="badge">Experimental</p><h1>WuffHero</h1><p>Hold the frets. Strum to the beat.</p></header>
+<section class="controls" aria-label="Track setup">
+<label>Track<select id="track" disabled></select></label>
+<label>Frets<select id="frets"><option value="4">Strum 4K</option><option value="5">Strum 5K</option></select></label>
+<label>Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
+<label>Stage Dog<select id="dog"></select></label>
+<button id="play" disabled>Start track</button><button id="pause" disabled>Pause</button>
+</section>
+<div class="local-import"><label>Or use your own audio<input id="localSong" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a" disabled></label><button id="cancelImport" hidden>Cancel</button></div>
+<details id="guitar-setup">
+<summary>Controls</summary>
+<p>Edit any fret, strum direction or pause action. Bindings are saved separately for Strum 4K and 5K.</p>
+<div class="control-device"><label>Guitar / controller<select id="device"><option value="">Press a button on your controller</option></select></label>
+<button id="bind" type="button">Map guitar</button><button id="resetKeys" type="button">Reset keyboard</button></div>
+<div class="binding-list" id="bindingRows"></div>
+<p id="bindStatus" role="status">No guitar mapped</p>
+<button id="cancelBinding" type="button" hidden>Cancel binding</button>
+</details>
+<p id="status" role="status">Loading tracks…</p>
+<div class="stage">
+  <div class="highway">
+    <canvas id="board" width="640" height="760" role="img" aria-label="Guitar note highway"></canvas>
+    <div id="keys" class="keys" aria-label="Fret shortcuts"></div>
+  </div>
+  <div class="backstage">
+    <figure id="performer">
+      <img id="portrait" alt="">
+      <svg class="guitar" viewBox="0 0 165 80" aria-hidden="true">
+        <path d="M66 31L148 16l2 13-84 16" fill="#d2a27e" stroke="#1b1524" stroke-width="4"/>
+        <path d="M47 58C15 86 0 50 21 41 2 15 36 4 55 31l12-5c13 3 19 23 10 31z" fill="#a5534a" stroke="#211823" stroke-width="5"/>
+        <circle cx="51" cy="45" r="13" fill="#362633"/>
+        <path d="M37 42l112-23m-111 28l113-23" stroke="#fff4d8" stroke-width="2"/>
+      </svg>
+    </figure>
+    <output id="score">0 hits · 0 combo</output>
+    <p id="playHint"></p>
+    <p>Filled notes require a strum. Ringed notes are hammer-ons or pull-offs; diamonds are taps.</p>
+  </div>
+</div>
+<audio id="audio" preload="auto"></audio>
+</main>
+</body></html>

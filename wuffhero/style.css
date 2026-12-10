@@ -1,0 +1,40 @@
+:root{color-scheme:dark; font:16px/1.5 system-ui,sans-serif; color:#f7ecd9; background:#14121b}
+*{box-sizing:border-box}
+body{margin:0; background:radial-gradient(ellipse at 70% 8%,#402d40 0%,transparent 55%)}
+main{width:min(100% - 2rem,1000px); margin:auto; padding:2rem 0}
+header>a{color:#ebc88f; text-decoration:none; font-weight:800; letter-spacing:.03em}
+h1{font-size:clamp(2.4rem,8vw,4.7rem); line-height:1; margin:.1em 0; letter-spacing:-.06em}
+header p{margin:.5rem 0 1.25rem}
+.badge{color:#ebc88f; display:inline-block; margin:0 0 0 .75rem; font-size:.75rem; letter-spacing:.14em; text-transform:uppercase}
+.controls{display:flex; align-items:end; flex-wrap:wrap; gap:.65rem; padding:1rem; border:1px solid #6f5164; background:#1f1826; border-radius:14px}
+label{display:grid; color:#f1ddc2; font-size:.83rem; gap:.18rem}
+label:first-child{min-width:min(100%,13rem); flex:1}
+select,button{font:inherit; font-size:.95rem; min-width:0; padding:.53rem .65rem; border:1px solid #806478; border-radius:.45rem; color:#faecd5; background:#34273a}
+button:enabled{cursor:pointer}
+#play{background:#e8bc83; color:#271d25; font-weight:800}
+button:disabled,select:disabled{opacity:.55}
+:focus-visible{outline:2px solid #f3cb92; outline-offset:3px}
+#status{min-height:1.55em; font-size:.9rem; color:#e7ceb1}
+.stage{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:1.5rem; max-width:860px; margin:auto}
+.highway{background:#18151e; overflow:hidden; border-radius:22px; border:1px solid #694c60}
+canvas{display:block; width:100%; height:auto; max-height:62vh; min-height:200px}
+.keys{display:flex; justify-content:space-around; gap:.25rem; padding:.5rem}
+kbd{font:700 .93rem system-ui; display:inline-block; padding:.3em .6em; background:#2b2432; border-bottom:2px solid #b599ae; border-radius:.35rem}
+.backstage{align-self:center; text-align:center; color:#e2c9b9; font-size:.9rem}
+.backstage output{font-size:1.35rem; font-weight:800; color:#f7ecd9}
+figure{margin:0 auto 1rem; max-width:300px; position:relative; isolation:isolate}
+figure img{display:block; width:100%; aspect-ratio:1; object-fit:contain}
+.guitar{position:absolute; width:64%; top:53%; left:18%; transform:rotate(-18deg); transform-origin:30% 50%}
+@media (max-width:640px){.stage{grid-template-columns:1fr; gap:.75rem} .backstage figure{display:none} main{padding-top:1.1rem}}
+@media (prefers-reduced-motion:reduce){.guitar{transform:rotate(-18deg)!important}}
+
+#guitar-setup{margin:.75rem 0 0;color:#e7ceb1;font-size:.88rem} #guitar-setup summary{cursor:pointer;width:max-content;max-width:100%} #guitar-setup p{margin:.4rem 0}
+
+.local-import{display:flex;gap:.55rem;align-items:end;margin-top:.85rem} .local-import input{max-width:100%;font:inherit}
+.control-device{display:flex;align-items:end;gap:.45rem;flex-wrap:wrap}
+.control-device label{flex:1;min-width:0}
+.binding-list{display:grid;gap:.3rem;margin-top:.7rem;max-width:640px}
+.binding-list>div{display:grid;grid-template-columns:1fr minmax(5rem,1fr) minmax(6rem,1fr);align-items:center;gap:.45rem}
+.binding-list button{font-size:.87rem;overflow-wrap:anywhere;min-height:2.4rem}
+.colored-fret::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:.45em;border-radius:50%;background:var(--fret)}
+#keys kbd{font-size:clamp(.8rem,3vw,1.15rem);text-align:center;min-width:0;overflow-wrap:anywhere}

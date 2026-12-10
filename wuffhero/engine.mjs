@@ -1,0 +1,73 @@
+const bit = fret => 1 << fret;
+const maskFor = frets => frets.reduce((mask,fret) => mask | bit(fret),0);
+
+export function matchesFrets(target, held) {
+  if (target.length !== 1) return held === maskFor(target);
+  const fret = target[0];
+  return (held >> fret) === 1;
+}
+
+export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = {}) {
+  const {notes, frets} = chart;
+  let index = 0, held = 0, combo = 0, sustain = null, clock = -Infinity;
+  let hits = 0, misses = 0, overstrums = 0, lostSustains = 0, bestCombo = 0;
+  const emit = (type, details = {}) => onEvent({type,combo,...details});
+  function advance(time) {
+    if (!Number.isFinite(time) || time < clock) return false;
+    clock = time;
+    if (sustain && time >= sustain.end) {
+      emit('sustain-complete', {note: sustain});
+      sustain = null;
+    }
+    while (index < notes.length && time - notes[index].t > window) {
+      combo = 0;
+      misses++;
+      emit('miss',{note:notes[index++]});
+    }
+    return true;
+  }
+  function eligible(time) {
+    const note = notes[index];
+    return note && Math.abs(time-note.t) <= window && matchesFrets(note.frets,held) ? note : null;
+  }
+  function accept(note,time,input) {
+    if (sustain) {
+      lostSustains++;
+      emit('sustain-release',{note:sustain});
+    }
+    index++;
+    hits++;
+    combo++;
+    bestCombo = Math.max(bestCombo,combo);
+    sustain = note.end ? note : null;
+    emit('hit',{note, time, offset:time-note.t, input});
+  }
+  function setFrets(mask,time) {
+    if (!Number.isInteger(mask) || mask < 0 || mask >= (1 << frets) || !advance(time)) return;
+    const previous = held;
+    held = mask;
+    if (previous === held) return;
+    if (sustain && !matchesFrets(sustain.frets,held)) {
+      lostSustains++;
+      emit('sustain-release',{note:sustain});
+      sustain = null;
+    }
+    const note = eligible(time);
+    if (!note || matchesFrets(note.frets,previous)) return;
+    if (note.kind === 'tap' || note.kind === 'hopo' && combo > 0) accept(note,time,'fret');
+  }
+  return {
+    advance, setFrets,
+    fret(fret,down,time) {
+      if (!Number.isInteger(fret) || fret < 0 || fret >= frets) return;
+      setFrets(down ? held | bit(fret) : held & ~bit(fret),time);
+    },
+    strum(time) {
+      if (!advance(time)) return;
+      const note = eligible(time);
+      if (note) accept(note,time,'strum');
+      else {combo = 0; overstrums++; emit('overstrum');}
+    },
+    state: () => ({index,held,combo,hits,misses,overstrums,lostSustains,bestCombo,sustain})
+  };
+}

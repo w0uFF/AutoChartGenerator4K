@@ -37098,7 +37098,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=986", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=987", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40087,6 +40087,8 @@ function syncLibraryMode() {
   const control = $("libraryGameMode");
   const vrOption = control.querySelector('option[value="kibble-run"]');
   vrOption.disabled = vrOption.hidden = tab !== "free";
+  const heroOption = control.querySelector('option[value="wuffhero"]');
+  heroOption.disabled = heroOption.hidden = tab !== "free";
   control.value = mode;
   refreshSelectMenus(control);
 }
@@ -42538,12 +42540,22 @@ $("campaignExportSave").onclick = () => {
 };
 for (const [id, mode] of Object.entries(GAME_MODES)) $("libraryGameMode").add(new Option(mode.label, id));
 const experimentalModes = document.createElement("optgroup");
-experimentalModes.label = "Experimental VR";
+experimentalModes.label = "Experimental";
+experimentalModes.append(new Option("WuffHero", "wuffhero"));
 experimentalModes.append(new Option(VR_MODE_LABEL, VR_MODE));
 $("libraryGameMode").append(experimentalModes);
 $("libraryGameMode").value = activeGameMode;
 const vrModeEntry = mountVrModeEntry({ refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause() });
-$("libraryGameMode").onchange = (e) => setGameMode(e.target.value);
+$("libraryGameMode").onchange = (e) => {
+  if (tab === "free" && e.target.value === "wuffhero") {
+    e.target.value = activeGameMode;
+    refreshSelectMenus(e.target);
+    songPreview.pause();
+    location.assign(new URL("wuffhero/", document.baseURI).href);
+    return;
+  }
+  setGameMode(e.target.value);
+};
 const landingPlayHasChoices = Object.keys(GAME_MODES).length > 1;
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
