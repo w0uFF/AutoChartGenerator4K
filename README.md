@@ -26,18 +26,18 @@ WuffBeat shares a music library across modes. The generator adapts the beatmaps 
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental WuffbeatVR mode on a WebXR headset.
-- **Play with friends.** Invite friends to a private 2–4-player room. Pick your own difficulty in Free-for-All or share a Campaign route with friends in Co-op while playing at your own level.
-- **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
-- **Make it yours.** Play in Classic 2D or Perspective 3D and pick a Stage Dog that reacts to your hits and misses. Unlock cosmetics in the Medal Shop with points earned by playing, never real money.
-- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible solo and multiplayer runs.
-- **Learn the controls.** The [Player Guide](https://wuffbeat.org/?view=guide) is a searchable, illustrated reference for controls, scoring, Campaign, Multiplayer, customization, importing and replays.
+- **Play in your browser.** Tap and hold notes in WuffMania 4K, strum your way through WuffHero (Strum 4K or 5K), or catch kibble in WuffbeatVR with a WebXR headset. WuffHero and WuffbeatVR are experimental.
+- **Play solo or with friends.** Play Free Play or Campaign. Take on Purrgath in WuffMania or solo WuffHero, or try solo VR Collections. Invite friends to a private 2–4-player WuffMania room for Free-for-All or Campaign Co-op, or a separate 1v1 VR room.
+- **Bring your own music.** Import local audio without installing anything, then generate a beatmap. The optional WuffBridge adds imports from supported YouTube and SoundCloud links. Chart Studio’s manual editor is experimental.
+- **Make it yours.** Choose Classic 2D or Perspective 3D in WuffMania and WuffHero. Pick a Stage Dog and unlock cosmetics in the Medal Shop with points earned by playing, never real money.
+- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible WuffMania runs.
+- **Learn the rules.** The [Player Guide](https://wuffbeat.org/?view=guide) covers controls, calibration, importing and more. Its Scoring &amp; timing chapter explains how each mode judges hits and counts your result.
 
 </details>
 
 ## Get started
 
-1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Free Play** to pick a game mode, or **Campaign** for WuffMania progression.
+1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Free Play** to pick a game mode, or **Campaign** to start a solo run or a Collection.
 2. Pick a built-in song, or import your own audio in **Free Play** or **Chart Studio**.
 3. To play with a friend, open **Multiplayer**, create a private lobby, and share the invite link.
 
