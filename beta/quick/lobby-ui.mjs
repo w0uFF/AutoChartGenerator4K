@@ -1,3 +1,4 @@
+import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
 import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
@@ -1905,6 +1906,8 @@ export function mountGroupBeta(bridge){
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
         for(const code of [...String(view.code??"").split(" / "),...(view.invites??[]),...shared.split(".")])if(code)roomCodes.add(code);
         if(!coordinator){
+          const own=roster.find(row=>row.seat===seat);
+          if(own)rememberMultiplayerNickname(own.name);
           bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,subtitleLanguage:bridge.campaignSubtitleLanguage,onAction:action=>coordinator?.setBossIntroAction(action)});
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
             strategicCoop:bridge.coopStrategic===true,campaignAutoFlow:true,

@@ -5,7 +5,9 @@ let number=2;
 const signal=async(op,fields)=>{
   const {code,token,offer,answer}=fields;
   if(op==="create"){
-    const code="WUFFA"+number++;
+    const serial=number++;
+    const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const code="WUFF"+alphabet[Math.floor(serial/alphabet.length)]+alphabet[serial%alphabet.length];
     rooms.set(code,{offer,host:code+"-host",guest:code+"-guest",links:{}});
     return {code,host:rooms.get(code).host};
   }
@@ -62,4 +64,69 @@ try{
 }finally{
  for(const c of clients.reverse())await c.close();
  assert.equal(rooms.size,0);
+}
+
+const wait=async(predicate,label)=>{
+ for(let i=0;i<350;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}
+ throw Error('Timed out: '+label);
+};
+{
+ const one=makeRelayStarFactory({signal,openRelay,makeDescription:async t=>t,pauseFor:()=>new Promise(r=>setTimeout(r,1)),
+   guestLimit:1,roomKind:'kibble-run-1v1'});
+ let roster;
+ const host=one({onRoster:value=>{roster=value}});
+ const guest=one();
+ const later=one();
+ const denied=one();
+ try{
+  const {code}=await host.create('Host');
+  assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
+  assert.equal(rooms.size,1);
+  const old=code;
+  const refresh=await host.refreshInvites(true);
+  assert.deepEqual(refresh,{refreshed:1,available:1});
+  const current=roster.invites[0];
+  assert.notEqual(current,old);
+  assert.ok(!rooms.has(old));
+  assert.equal(rooms.size,1);
+  await assert.rejects(denied.join(old,'Expired guest'));
+  await guest.join(current,'Guest');
+  await wait(()=>host.getOpenSeats().length===1,'first guest paired');
+  await assert.rejects(denied.join(current,'Overflow'));
+  assert.deepEqual(host.getOpenSeats(),[1]);
+  assert.deepEqual(await host.refreshInvites(true),{refreshed:0,available:0});
+  assert.deepEqual(host.getOpenSeats(),[1]);
+  assert.ok(rooms.has(current));
+  await guest.close();
+  await wait(()=>Boolean(roster.invites?.[0]),'replacement invite');
+  const replacement=roster.invites[0];
+  assert.notEqual(replacement,current);
+  assert.ok(!rooms.has(current));
+  assert.equal(rooms.size,1);
+  await later.join(replacement,'Replacement');
+  await wait(()=>host.getOpenSeats().length===1,'replacement guest paired');
+  assert.deepEqual(roster.peers.map(p=>p.name),['Host','Replacement']);
+  console.log('PASS 1v1 allocates one relay lease; manual refresh invalidates old code without replacing room; full room never kicks guest; reconnect shares a fresh invite.');
+ }finally{
+  await denied.close();await later.close();await guest.close();await host.close();
+  assert.equal(rooms.size,0);
+ }
+ const hostType=one();
+ const generalGuest=factory();
+ let rejection;
+ const different=factory();
+ const normal=await different.create('PulseFour');
+ const isolated=one({onError:error=>{rejection=error.message;}});
+ try{
+  const {code}=await hostType.create('VR');
+  await generalGuest.join(code,'Other mode');
+  await isolated.join(normal.code.split(' / ')[0],'Wrong room',null,{allowLegacyKind:true});
+  await wait(()=>Boolean(rejection),'wrong mode refusal');
+  assert.deepEqual(hostType.getOpenSeats(),[]);
+  assert.equal(rejection,'This invite is not for the same game mode.');
+  console.log('PASS KibbleRunVR refuses a PulseFour room handshake and vice versa.');
+ }finally{
+  for(const client of [isolated,different,generalGuest,hostType])await client.close();
+  assert.equal(rooms.size,0);
+ }
 }

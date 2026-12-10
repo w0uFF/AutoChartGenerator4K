@@ -9,12 +9,14 @@ const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   signal.addEventListener("abort",abort,{once:true});
 });
 
-export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseFor=pause}){
+export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseFor=pause, guestLimit=ROOM_CAPACITY-1, roomKind=null}){
+  const capacity=1+(Number.isInteger(guestLimit)?Math.min(ROOM_CAPACITY-1,Math.max(1,guestLimit)):ROOM_CAPACITY-1);
+  const kindFields=roomKind?{roomKind}:{};
   return ({onRoster=()=>{},onPeerState=()=>{},onData=()=>{},onError=()=>{}}={})=>{
     const ctrl=new AbortController(), slots=new Map();
     const id=crypto.randomUUID();
     let seat=null,nickname="",nicknameReady=null,code="",revision=0,peers=[],closed=false;
-    let hostOffer=null, guestInvites=null, refreshWork=null, repairTimer=null;
+    let hostOffer=null, guestInvites=null, refreshWork=null, repairTimer=null, guestUsesLegacyKind=false;
     const validInvites=value=>Array.isArray(value)&&value.length<ROOM_CAPACITY&&value.every(code=>CODE.test(code))&&new Set(value).size===value.length;
     const availableInvites=()=>[...slots.values()].filter(link=>!link.ready&&!link.removed&&!link.handshake).map(link=>link.code);
     const invites=()=>seat===0?availableInvites():guestInvites;
@@ -48,10 +50,10 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       const channel=openRelay({code:link.code,token:link.token,role});link.channel=channel;
       channel.addEventListener("open",()=>{
         if(role!=="guest")return;
-        if(!nicknameReady){control(link,"hello",{id,name:nickname});return;}
+        if(!nicknameReady){control(link,"hello",{id,name:nickname,...kindFields});return;}
         onPeerState(0,"prepared");
         void nicknameReady.then(chosen=>{
-          if(!closed&&chosen!==null)control(link,"hello",{id,name:nameOf(chosen)});
+          if(!closed&&chosen!==null)control(link,"hello",{id,name:nameOf(chosen),...kindFields});
         });
       });
       channel.addEventListener("message",e=>{
@@ -62,14 +64,20 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         if(role==="guest"&&m.quickGroup===1&&m.op==="room-closed"){onPeerState(0,"closed");return;}
         if(role==="host"&&m.quickGroup===1&&m.op==="leaving"&&link.ready){dropHostLink(link,"closed");return;}
         if(role==="host"&&m.quickGroup===1&&m.op==="hello"&&!link.ready&&ID.test(m.id)&&!peers.some(p=>p.id===m.id)){
+          if(roomKind&&m.roomKind!==roomKind){
+            dropHostLink(link,"failed");channel.close();return;
+          }
           link.ready=true;link.id=m.id;
           peers=[...peers,{seat:link.seat,id:m.id,name:nameOf(m.name)}].sort((a,b)=>a.seat-b.seat);
-          control(link,"welcome",{seat:link.seat,peers,invites:availableInvites()});
+          control(link,"welcome",{seat:link.seat,peers,invites:availableInvites(),...kindFields});
           fanout();onPeerState(link.seat,"open");
         }else if(role==="guest"&&m.quickGroup===1&&(m.op==="welcome"||m.op==="roster")){
           if(!Array.isArray(m.peers)||m.peers.length>ROOM_CAPACITY||!m.peers.every(p=>isRoomPlace(p?.seat)&&ID.test(p.id))||
             !m.peers.some(p=>p.seat===0)||new Set(m.peers.map(p=>p.seat)).size!==m.peers.length)return;
           if(m.op==="welcome"&&!link.ready&&isRoomPlace(m.seat)&&m.seat!==0&&m.peers.some(p=>p.id===id&&p.seat===m.seat)){
+            if(roomKind&&(m.roomKind!==roomKind)&&!(guestUsesLegacyKind&&m.roomKind==null)){
+              link.removed=true;channel.close();onError(Error("This invite is not for the same game mode."));return;
+            }
             seat=m.seat;link.ready=true;peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();onPeerState(0,"open");
           }else if(link.ready&&m.peers.some(p=>p.id===id&&p.seat===seat)){peers=m.peers;if(validInvites(m.invites))guestInvites=m.invites;wave();}
         }else if(link.ready&&m.protocol==="wuffbeat-group-1")onData(role==="host"?link.seat:0,m);
@@ -134,7 +142,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       if(refreshWork)return refreshWork;
       refreshWork=(async()=>{
         let refreshed=0,lastError=null;
-        for(let i=1;i<ROOM_CAPACITY&&!closed;i++){
+        for(let i=1;i<capacity&&!closed;i++){
           const previous=slots.get(i);
           if(previous&&!previous.removed){
             if(!force||previous.ready||previous.handshake||previous.channel)continue;
@@ -173,11 +181,11 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         fanout();
         return {seat,code};
       },
-      async join(input,name,confirmNickname=null){
+      async join(input,name,confirmNickname=null,{allowLegacyKind=false}={}){
         if(closed||seat!==null)throw Error("Close the current room first.");
         const invites=String(input??"").trim().toUpperCase().split(" / ");
         if(invites.length>=ROOM_CAPACITY||new Set(invites).size!==invites.length||!invites.every(value=>CODE.test(value)))throw Error("This invitation is invalid.");
-        nickname=nameOf(name);nicknameReady=confirmNickname;
+        nickname=nameOf(name);nicknameReady=confirmNickname;guestUsesLegacyKind=allowLegacyKind&&invites.length>1;
         for(const invite of invites){
           let response;
           try{response=await signal("join",{code:invite},ctrl.signal);}

@@ -1,4 +1,5 @@
 import {noteApproach} from './note-spacing.mjs';
+import {parseRoomFragment} from './room-invite.mjs';
 import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
 import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
@@ -204,7 +205,7 @@ const buttonHeld=new WeakMap();
 
 const params=new URLSearchParams(location.search);
 const roomRequested=params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
- new URLSearchParams(location.hash.slice(1)).has('vrroom');
+ Boolean(parseRoomFragment(location.hash));
 let room,roomPresent=false;
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
 let sessionStartTime=0,endMessage='';
@@ -500,7 +501,7 @@ if(roomRequested){
  $('vr-room').hidden=false;
  $('audio').closest('.upload').hidden=true;
  $('vr-room-host').disabled=true;$('vr-room-join-pasted').disabled=true;
- void import('./room-ui.mjs?v=1').then(({mountVRRoom})=>{
+ void import('./room-ui.mjs?v=2').then(({mountVRRoom})=>{
   room=mountVRRoom({
    async prepare(settings){
     const opened=session;
