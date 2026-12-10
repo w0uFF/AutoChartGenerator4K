@@ -1,10 +1,11 @@
-import {highwaySettings,paintHighway} from './highway.mjs?v=1';
+import {highwaySettings,paintHighway} from './highway.mjs?v=991';
+import {highwayThemes,prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
 import {loadCatalog,stageDogs} from './catalog.mjs?v=989';
 import {analyzeGuitarAudio} from './local-audio.mjs';
-import {generateGuitarChart} from './chart.mjs';
-import {createGuitarSession} from './engine.mjs';
-import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,sharedKeyboard,sharedPad,writeControls} from './bindings.mjs?v=988';
-import {active,createGuitarInput,findControl,padSnapshot,sameControl} from './controller.mjs';
+import {generateGuitarChart} from './chart.mjs?v=990';
+import {createGuitarSession} from './engine.mjs?v=990';
+import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,sharedKeyboard,sharedPad,writeControls} from './bindings.mjs?v=990';
+import {active,axisAmount,createGuitarInput,findControl,padSnapshot,sameControl} from './controller.mjs?v=990';
 const $=id=>document.getElementById(id);
 const audio=$('audio'), canvas=$('board'), ctx=canvas.getContext('2d');
 const controls=['track','frets','difficulty','dog'].map($);
@@ -23,9 +24,12 @@ const cache=new Map();
 const held=new Set();
 const saved=readControls();
 let activeDevice=null, deviceCache='', bindings=[], guitarInput=null, capture=null, keyCapture=-1;
-let padMask=0, padPause=false;
-const pads=()=>Array.from(navigator.getGamepads?.()??[]).filter(Boolean);
-const ACTION_FRETS=5;
+let padMask=0, padPause=false, padBoost=false;
+function pads(){
+  try{return Array.from(navigator.getGamepads?.()??[]).filter(pad=>pad&&pad.connected!==false);}
+  catch{return [];}
+}
+const ACTION_FRETS=5, PAUSE=7, BOOST=8, WHAMMY=9;
 const labels=actions(ACTION_FRETS);
 saved.keys=sharedKeyboard(saved);
 const keyboard=()=>saved.keys;
@@ -41,15 +45,14 @@ function renderBindings(){
   $('bind').disabled=!activeDevice;
   const keys=keyboard();
   $('bindingRows').replaceChildren(...labels.map((label,i)=>{
-    const row=document.createElement('div'), title=document.createElement('span');
-    const key=document.createElement('button'), pad=document.createElement('button');
+    const row=document.createElement('button'), title=document.createElement('span');
+    const key=document.createElement('span'), pad=document.createElement('span');
+    row.type='button';row.className='bind-action';
     title.textContent=label;
     if(i<ACTION_FRETS){title.className='colored-fret';title.style.setProperty('--fret',colors[i]);}
-    key.type=pad.type='button';
-    key.textContent=keys[i].label;pad.textContent=labelForPad(bindings[i]);pad.disabled=!activeDevice;
-    key.setAttribute('aria-label','Rebind keyboard: '+label+' ('+keys[i].label+')');
-    pad.setAttribute('aria-label','Rebind guitar: '+label+' ('+pad.textContent+')');
-    key.onclick=()=>beginKey(i);pad.onclick=()=>beginPad(i);
+    key.textContent=keys[i].label;pad.textContent=labelForPad(bindings[i]);
+    row.setAttribute('aria-label','Rebind '+label+' (Keyboard: '+keys[i].label+'; Guitar: '+pad.textContent+')');
+    row.onclick=()=>beginEither(i,row);
     row.append(title,key,pad);return row;
   }));
   paintKeys();
@@ -57,7 +60,9 @@ function renderBindings(){
 function resetPad(){
   bindings=activeDevice?sharedPad(saved,activeDevice.id,sameControl).slice():Array(labels.length).fill(null);
   guitarInput=createGuitarInput({frets:bindings.slice(0,fretCount()),strum:bindings.slice(ACTION_FRETS,ACTION_FRETS+2)});
-  padMask=0;padPause=Boolean(active(bindings.at(-1),activeDevice ? padSnapshot(activeDevice) : null));
+  padMask=0;
+  const snap=activeDevice?padSnapshot(activeDevice):null;
+  padPause=active(bindings[PAUSE],snap);padBoost=active(bindings[BOOST],snap);
 }
 function syncDevices(){
   const list=pads();
@@ -71,7 +76,9 @@ function syncDevices(){
   if(activeDevice?.id===next?.id&&activeDevice?.index===next?.index){activeDevice=next;return;}
   if(capture)finishCapture('Controller changed. Choose an input again.');
   activeDevice=next;$('device').value=next?.index??'';
-  resetPad();renderBindings();
+  resetPad();
+  if(keyCaptureActive()&&next) capture={index:keyCapture,neutral:padSnapshot(next),entries:[],release:null};
+  renderBindings();
   if(!keyCaptureActive())$('bindStatus').textContent=next?(bindings.some(Boolean)?'Saved guitar bindings loaded.':'Map your guitar or change one action below.'):'No controller detected.';
 }
 function keyCaptureActive(){return keyCapture>=0;}
@@ -79,18 +86,23 @@ function stopForBinding(){
   if(session&&!audio.paused)pause();
   held.clear();
 }
-function beginKey(index){
-  if(capture)finishCapture('Mapping cancelled.');
+function beginEither(index,row){
+  if(capture&&capture.index===null){finishCapture('Mapping cancelled.');return;}
   stopForBinding();keyCapture=index;
+  capture=activeDevice?{index,neutral:padSnapshot(activeDevice),entries:[],release:null}:null;
+  $('bindStatus').textContent='Change '+labels[index]+': press a key or use your guitar.';
+  for(const button of $('bindingRows').children)button.toggleAttribute('data-awaiting-input',button===row);
   $('cancelBinding').hidden=false;
-  $('bindStatus').textContent='Keyboard: press a key for '+labels[index]+'.';
 }
 function finishCapture(message){
+  const focused=keyCaptureActive()&&$('bindingRows').contains(document.activeElement)?keyCapture:-1;
   capture=null;keyCapture=-1;$('bind').textContent='Map guitar';$('cancelBinding').hidden=true;
   $('bindStatus').textContent=message;renderBindings();
+  if(focused>=0)$('bindingRows').children[focused]?.focus({preventScroll:true});
 }
 function beginPad(index=null){
-  if(capture){finishCapture('Mapping cancelled.');return;}
+  if(capture?.index===null){finishCapture('Mapping cancelled.');return;}
+  if(capture||keyCaptureActive())finishCapture('Mapping cancelled.');
   syncDevices();
   if(!activeDevice){$('bindStatus').textContent='No controller detected. Press a button, then try again.';return;}
   stopForBinding();keyCapture=-1;
@@ -111,8 +123,10 @@ function captureTick(){
       saved[padKey()]=next;resetPad();finishCapture(message);persist(message);return;
     }
     capture.release=null;
-    if(capture.entries.length===labels.length){
-      saved[padKey()]=capture.entries;
+    if(capture.entries.length===PAUSE+1){
+      const extras=bindings.slice(BOOST).map(v=>v&&!capture.entries.some(x=>sameControl(v,x))?v:null);
+      saved[padKey()]=[...capture.entries,...extras];
+
       resetPad();const message='Guitar mapped for Strum 4K and 5K.';
       finishCapture(message);persist(message);return;
     }
@@ -141,7 +155,7 @@ $('resetKeys').onclick=()=>{
   finishCapture('Keyboard defaults restored.');persist('Keyboard defaults restored.');
 };
 function pauseEdge(snapshot){
-  const down=active(bindings.at(-1),snapshot), edge=down&&!padPause;padPause=down;return edge;
+  const down=active(bindings[PAUSE],snapshot), edge=down&&!padPause;padPause=down;return edge;
 }
 function animateControls(){
   syncDevices();captureTick();
@@ -152,6 +166,10 @@ function pollGuitar(){
   const snapshot=activeDevice?padSnapshot(activeDevice):null;
   if(!guitarInput||capture)return;
   if(pauseEdge(snapshot)){pause();return;}
+  const boost=active(bindings[BOOST],snapshot);
+  if(boost&&!padBoost)session.boost(audio.currentTime);
+  padBoost=boost;
+  session.whammy(Math.max(axisAmount(bindings[WHAMMY],snapshot),Number(held.has(keyboard()[WHAMMY].code))),audio.currentTime);
   const input=guitarInput(snapshot);padMask=input.mask;
   session.setFrets(keyboardMask()|padMask,audio.currentTime);
   if(input.strum)session.strum(audio.currentTime);
@@ -205,22 +223,52 @@ function paintKeys(){
     const cap=document.createElement('kbd'); cap.textContent=key.label; cap.style.borderColor=colors[i];return cap;
   }));
   const keys=keyboard().slice(ACTION_FRETS);
-  $('playHint').textContent='Strum: '+keys[0].label+' / '+keys[1].label+' · Pause: '+keys[2].label;
+  $('playHint').textContent='Strum: '+keys[0].label+' / '+keys[1].label+' · Pause: '+keys[2].label+' · Boost: '+keys[3].label+' · Whammy: '+keys[4].label;
 }
 function paint(){
-  paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,
+  paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,theme:$('highwayTheme').value,
     now:audio.currentTime,state:session?.state(),notes:chart?.notes});
 }
-function syncHighwayLayout(){document.querySelector('.stage').dataset.view=$('highway').value;}
+const highwayTheme=$('highwayTheme');
+for(const {id,label} of highwayThemes)highwayTheme.add(new Option(label,id));
+const themeKey=()=> 'highway-theme:'+fretCount();
+function loadTheme(){
+  const id=themeId(highwayTheme.value),count=fretCount();
+  void prepareHighwayTheme(id,count,document).then(()=>{
+    if(themeId(highwayTheme.value)===id&&fretCount()===count)paint();
+  }).catch(()=>{});
+}
+function syncHighwayLayout(){
+  const view=$('highway').value;
+  document.querySelector('.stage').dataset.view=view;
+  $('highwayThemeControl').hidden=view==='2d';
+}
 $('highway').value=highwaySettings(saved.highway);syncHighwayLayout();
+highwayTheme.value=themeId(saved[themeKey()]);loadTheme();
+highwayTheme.onchange=()=>{
+  saved[themeKey()]=themeId(highwayTheme.value);writeControls(saved);loadTheme();paint();
+};
+$('frets').addEventListener('change',()=>{
+  highwayTheme.value=themeId(saved[themeKey()]);loadTheme();
+});
 $('highway').onchange=()=>{
   saved.highway=highwaySettings($('highway').value);writeControls(saved);syncHighwayLayout();paint();
 };
+
 function updateScore(){
   if(!session)return;
-  const {hits,combo,misses,overstrums}=session.state();
+  const {hits,combo,misses,overstrums,score:points,multiplier,charge,boostReady,boostActive,whammyAmount,sustain}=session.state();
   const score=hits+' hits · '+combo+' combo';
   if($('score').textContent!==score)$('score').textContent=score;
+  const label=points.toLocaleString('en-US')+' points · ×'+multiplier;
+  if($('points').textContent!==label)$('points').textContent=label;
+  $('boostMeter').value=charge;
+  const stage=document.querySelector('.stage');
+  stage.toggleAttribute('data-boost',boostActive);
+  stage.toggleAttribute('data-whammy',Boolean(sustain&&whammyAmount>.04));
+  $('activateBoost').disabled=audio.paused||!boostReady;
+  const boostLabel=boostActive?'Boost active':boostReady?'Boost ready':'Boost charging';
+  if($('boostStatus').textContent!==boostLabel)$('boostStatus').textContent=boostLabel;
   return {hits,misses,overstrums};
 }
 function tick(){
@@ -232,7 +280,14 @@ function tick(){
 function freeze(){
   cancelAnimationFrame(animation);
   padMask=0;guitarInput?.(null);
-  if(session&&!audio.ended)session.setFrets(0,audio.currentTime);
+  if(session&&!audio.ended){session.whammy(0,audio.currentTime);session.setFrets(0,audio.currentTime);}
+  $('activateBoost').disabled=true;
+  if(!session){
+    $('points').textContent='0 points · ×1';$('score').textContent='0 hits · 0 combo';
+    $('boostStatus').textContent='Boost charging';$('boostMeter').value=0;
+    document.querySelector('.stage').removeAttribute('data-boost');
+    document.querySelector('.stage').removeAttribute('data-whammy');
+  }
   held.clear();paint();
 }
 async function start(){
@@ -282,6 +337,7 @@ function pause(){
 function input(event,down){
   const {code}=event;
   if(keyCaptureActive()){
+    if(capture?.release)return;
     if(!down||event.repeat||!code||event.isComposing)return;
     if(code==='Tab'||event.ctrlKey||event.metaKey||event.altKey||
        /^(Shift|Control|Alt|Meta|F[0-9]|PrintScreen)/.test(code))return;
@@ -298,7 +354,7 @@ function input(event,down){
   if(slot===4&&count===4)return;
   const strum=slot===ACTION_FRETS||slot===ACTION_FRETS+1;
   if(event.target instanceof HTMLElement&&/^(BUTTON|SELECT|INPUT|A|SUMMARY)$/.test(event.target.tagName)&&down)return;
-  if(slot===ACTION_FRETS+2){
+  if(slot===PAUSE){
     event.preventDefault();if(down&&!event.repeat)pause();return;
   }
   if(audio.paused)return;
@@ -307,13 +363,19 @@ function input(event,down){
     if(event.repeat||held.has(code))return;
     held.add(code);
   }else if(!held.delete(code))return;
-  if(strum){if(down)session.strum(audio.currentTime);}
+  if(slot===BOOST){if(down)session.boost(audio.currentTime);}
+  else if(slot===WHAMMY)session.whammy(Number(down),audio.currentTime);
+  else if(strum){if(down)session.strum(audio.currentTime);}
   else session.setFrets(keyboardMask()|padMask,audio.currentTime);
   updateScore();paint();
 }
 window.addEventListener('keydown',e=>input(e,true));
 window.addEventListener('keyup',e=>input(e,false));
 window.addEventListener('blur',()=>{if(session&&!audio.paused)pause();});
+$('activateBoost').onclick=()=>{
+  $('activateBoost').blur();
+  if(session&&!audio.paused){session.boost(audio.currentTime);updateScore();paint();}
+};
 $('play').addEventListener('click',()=>{$('play').blur();start();});
 $('pause').addEventListener('click',()=>{$('pause').blur();pause();});
 audio.addEventListener('ended',()=>{

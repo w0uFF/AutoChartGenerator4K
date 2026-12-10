@@ -128,17 +128,17 @@ test('WuffHero reuses the WuffBeat camera and supports a fully parallel 2D highw
 test('legacy 4K keyboard and guitar bindings migrate without moving strum or pause',async()=>{
   const {keyboardDefaults,sharedKeyboard,sharedPad}=await import('./bindings.mjs');
   const {sameControl}=await import('./controller.mjs');
-  const old=keyboardDefaults(4);
+  const old=keyboardDefaults(4).slice(0,7);
   old[0]={code:'KeyG',label:'G'};
   old[4]={code:'KeyZ',label:'Z'};
   const keyboard=sharedKeyboard({'keys:4':old});
-  assert.equal(keyboard.length,8);
+  assert.equal(keyboard.length,10);
   assert.notEqual(keyboard[4].code,'KeyG');
   assert.equal(keyboard[5].code,'KeyZ');
   assert.equal(keyboard[7].code,'Escape');
   const pad=Array.from({length:7},(_,index)=>({kind:'button',index}));
   const next=sharedPad({'pad:4:Mock':pad},'Mock',sameControl);
-  assert.deepEqual(next,[...pad.slice(0,4),null,...pad.slice(4)]);
+  assert.deepEqual(next,[...pad.slice(0,4),null,...pad.slice(4),null,null]);
 });
 test('existing 5K bindings take precedence; vacant slots borrow compatible 4K controls',async()=>{
   const {sharedPad}=await import('./bindings.mjs');
@@ -146,5 +146,5 @@ test('existing 5K bindings take precedence; vacant slots borrow compatible 4K co
   const four=Array.from({length:7},(_,index)=>({kind:"button",index}));
   const five=[null,four[0],null,null,{kind:"button",index:8},null,null,null];
   assert.deepEqual(sharedPad({"pad:4:Mock":four,"pad:5:Mock":five},"Mock",sameControl),
-    [null,four[0],four[2],four[3],five[4],four[4],four[5],four[6]]);
+    [null,four[0],four[2],four[3],five[4],four[4],four[5],four[6],null,null]);
 });

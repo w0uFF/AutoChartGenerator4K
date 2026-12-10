@@ -10,7 +10,7 @@ export function findControl(neutral, current) {
   const motion=current.axes.flatMap((value,i)=>Math.abs(value-neutral.axes[i])>=.55?[[i,value]]:[]);
   if(motion.length!==1)return null;
   const [[index,value]]=motion;
-  return {kind:'axis',index,value};
+  return {kind:'axis',index,value,neutral:neutral.axes[index]};
 }
 export function active(control, snapshot) {
   if(!control||!snapshot)return false;
@@ -19,6 +19,14 @@ export function active(control, snapshot) {
 }
 export function sameControl(a,b) {
   return a.kind===b.kind&&a.index===b.index&&(a.kind==='button'||Math.abs(a.value-b.value)<.32);
+}
+export function axisAmount(control,snapshot) {
+  if(!control||!snapshot)return 0;
+  if(control.kind==='button')return Number(active(control,snapshot));
+  const resting=control.neutral;
+  if(!Number.isFinite(resting)||Math.abs(control.value-resting)<.3)return Number(active(control,snapshot));
+  const value=(snapshot.axes[control.index]-resting)/(control.value-resting);
+  return Number.isFinite(value)?Math.min(1,Math.max(0,value)):0;
 }
 export function createGuitarInput(bindings) {
   let previousMask=0, previousStrum=[false,false], armed=false;

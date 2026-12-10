@@ -437,41 +437,15 @@ function replaySkinSnapshot(appearance, startSkinIds) {
 }
 
 // src/highway-skin.js
-var CLASSIC_HIGHWAY = "classic-copper";
-var DEFAULT_HIGHWAY = "graphite-copper";
-var FOUNDRY_HIGHWAY = "graphite-foundry";
-const DEFAULT_PERSPECTIVE_HIGHWAY = FOUNDRY_HIGHWAY;
-var palette = (surface, rail, edge, hit2, { opacity = [0.87, 0.84, 0.9], railAlpha = 0.8, edgeAlpha = 0.85, hitAlpha = 0.94, bridge = { top: surface[0], front: "#151619", side: "#29292c" }, beam = { top: edge, front: "#201a17", side: "#4b392f" }, accent = edge } = {}) => Object.freeze({ surface: Object.freeze(surface), rail, edge, hit: hit2, opacity: Object.freeze(opacity), railAlpha, edgeAlpha, hitAlpha, bridge: Object.freeze(bridge), beam: Object.freeze(beam), accent });
-var graphite = palette(["#17191b", "#202225", "#303335"], "#555457", "#ad7657", "#e4d8c6");
-var foundry = palette(["#171a20", "#1c2028", "#5f5953"], "#454c56", "#a77b51", "#ede6d9", { opacity: [0.88, 0.88, 0.25], railAlpha: 0.62, edgeAlpha: 0.84, hitAlpha: 0.84, accent: "#b68b65" });
-var slate = palette(["#131c27", "#1c2837", "#2d4356"], "#465e75", "#7595b8", "#dbeaf8", { accent: "#99b9d1" });
-var classicBase = { front: "#172730", side: "#314353", top: "#3d5566" };
-var classicBeam = { front: "#16222d", side: "#263a4b", top: "#344b58" };
-var classicNative = palette(["#101724", "#151d2b", "#303b59"], "#344052", "#344052", "#8598b5", { opacity: [0.66, 0.6, 0.77], railAlpha: 1, edgeAlpha: 0, hitAlpha: 1 });
-var classicSkin = palette(["#0b1020", "#101427", "#242039"], null, null, "#afb9d0", { opacity: [0.66, 0.6, 0.77], railAlpha: 0.5, edgeAlpha: 0, hitAlpha: 0.5 });
-var classicProjection = palette(["#101724", "#151d2b", "#303b59"], null, "#344052", "#cbd7f3", { opacity: [0.69, 0.69, 0.86], railAlpha: 0.53, edgeAlpha: 0.78, hitAlpha: 0.63, bridge: classicBase, beam: classicBeam, accent: "#74cdc5" });
+import { CLASSIC_HIGHWAY, DEFAULT_HIGHWAY, FOUNDRY_HIGHWAY, DEFAULT_PERSPECTIVE_HIGHWAY, classicSkin, classicProjection, BUILTIN_HIGHWAY_SKINS, preloadDeckArt, deckArt } from "./stage-highway-catalog.mjs?v=1";
+import { graphiteDeckArt, palette, foundry, finishes, shade, facesTowardEye, FRET_RING, perspectiveNoteFinish, drawAlt3DMarker, quad, prism, ProjectedCanvasPainter, drawFoundrySurface, drawPerspectiveSurface, drawPerspectiveHitLine } from "./stage-perspective-style.mjs?v=2";
 var HIGHWAY_SKINS = Object.freeze({
   ...Object.fromEntries(SHOP_SET_CATALOG.map(set=>[set.id,Object.freeze({
     label:set.name,hint:set.description,
     palette:palette(set.palette.surface,set.palette.rail,set.palette.edge,set.palette.hit,{opacity:[.88,.88,.25]}),
     art:Object.freeze({flat:"assets/skins/"+set.id+"/highway.webp",perspective:"assets/skins/"+set.id+"/highway-perspective.webp"})
   })])),
-  [DEFAULT_HIGHWAY]: Object.freeze({ label: "Arrow Neon \xB7 Copper", hint: "Matte lanes and warm copper edges.", palette: graphite }),
-  [FOUNDRY_HIGHWAY]: Object.freeze({ label: "Ethereal Prism \xB7 Foundry", hint: "Inlaid copper rails, brushed graphite channels and a recessed hit deck.", palette: foundry }),
-  [CLASSIC_HIGHWAY]: Object.freeze({ label: "Classic Copper", hint: "The original WuffBeat lane surface.", palette: classicNative }),
-  "midnight-slate": Object.freeze({ label: "Quartz Pulse \xB7 Slate", hint: "Cool slate lanes and steel edges.", palette: slate }),
-  "signal-grid": Object.freeze({
-    label: "Glass Circuit \xB7 Grid",
-    hint: "Dark brushed lanes and slim teal dividers.",
-    palette: palette(["#191c1e", "#1c2224", "#405052"], "#487476", "#759c9d", "#c3f5ed", { opacity: [0.88, 0.88, 0.25] }),
-    art: Object.freeze({ flat: "assets/playfield/signal-grid-648.webp" })
-  }),
-  "velvet-deco": Object.freeze({
-    label: "Ember Glyph \xB7 Deco",
-    hint: "Aubergine lanes with delicate brass detailing.",
-    palette: palette(["#1a111c", "#201322", "#563643"], "#72544e", "#a67b60", "#ecd6b6", { opacity: [0.88, 0.88, 0.25] }),
-    art: Object.freeze({ flat: "assets/playfield/velvet-deco-648.webp" })
-  }),
+  ...BUILTIN_HIGHWAY_SKINS,
   "starter-signal": Object.freeze({ label: "Starter Signal \xB7 Boardwalk", hint: "Brushed metal with brass inlays in Perspective.", palette: palette(["#20242c", "#28313b", "#575363"], "#617689", "#ab9685", "#f5e1c0", { opacity: [0.88, 0.88, 0.25] }), art: Object.freeze({ flat: "assets/skins/starter-signal/highway.webp" }) }),
   "arcade-keycaps": Object.freeze({ label: "Arcade Keycaps \xB7 Backstage", hint: "Recessed arcade rails and a dark control deck.", palette: palette(["#171b26", "#222633", "#55545c"], "#546477", "#998375", "#ffe7ce", { opacity: [0.88, 0.88, 0.25] }), art: Object.freeze({ flat: "assets/skins/arcade-keycaps/highway.webp" }) }),
   "pack-paws": Object.freeze({ label: "Pack Paws \xB7 Soundcheck", hint: "Warm stage rails and a matte four-lane deck.", palette: palette(["#222022", "#2c2327", "#62554e"], "#685d60", "#a67f54", "#f4e3ce", { opacity: [0.88, 0.88, 0.25] }), art: Object.freeze({ flat: "assets/skins/pack-paws/highway.webp" }) })
@@ -524,134 +498,13 @@ function paintLaneHit(ctx2, p, w, y) {
   ctx2.fillRect(0, y, w, 1);
   ctx2.globalAlpha = 1;
 }
-var preparedDecks = /* @__PURE__ */ new WeakMap();
-function graphiteDeckArt(doc = globalThis.document, perspective = false) {
-  if (!doc?.createElement) return null;
-  let decks = preparedDecks.get(doc);
-  if (!decks) {
-    decks = /* @__PURE__ */ new Map();
-    preparedDecks.set(doc, decks);
-  }
-  if (decks.has(perspective)) return decks.get(perspective);
-  const art = doc.createElement("canvas"), w = 288, h = 512;
-  art.width = w;
-  art.height = h;
-  const ctx2 = art.getContext("2d");
-  if (!ctx2?.createLinearGradient || !ctx2.beginPath) return null;
-  const fill = (color2, x, y2, width, height) => {
-    ctx2.fillStyle = color2;
-    ctx2.fillRect(x, y2, width, height);
-  };
-  const horizontal = (x, extent, stops) => {
-    const grad = ctx2.createLinearGradient(x, 0, x + extent, 0);
-    stops.forEach(([at, color2]) => grad.addColorStop(at, color2));
-    return grad;
-  };
-  const vertical = (y2, extent, stops) => {
-    const grad = ctx2.createLinearGradient(0, y2, 0, y2 + extent);
-    stops.forEach(([at, color2]) => grad.addColorStop(at, color2));
-    return grad;
-  };
-  const chamfer = (left, top, right, bottom, cut) => {
-    ctx2.beginPath();
-    ctx2.moveTo(left + cut, top);
-    ctx2.lineTo(right - cut, top);
-    ctx2.lineTo(right, top + cut);
-    ctx2.lineTo(right, bottom - cut);
-    ctx2.lineTo(right - cut, bottom);
-    ctx2.lineTo(left + cut, bottom);
-    ctx2.lineTo(left, bottom - cut);
-    ctx2.lineTo(left, top + cut);
-    ctx2.closePath();
-  };
-  fill("#111318", 0, 0, w, h);
-  for (let i = 0; i < 4; i++) {
-    const x = i * 72, dark = i % 2 ? "#1c2027" : "#181b22", light = i % 2 ? "#232932" : "#20252f";
-    fill(horizontal(x, 72, [[0, "#111419"], [0.075, dark], [0.25, light], [0.68, light], [0.93, dark], [1, "#0e1114"]]), x, 0, 72, h);
-    fill("rgba(145,165,184,.19)", x + 3, 0, 1, h);
-    fill("rgba(8,10,14,.62)", x + 5, 0, 1, h);
-    fill("rgba(144,166,181,.10)", x + 69, 0, 1, h);
-  }
-  for (let y2 = 4; y2 < h; y2 += 2) fill(y2 % 6 === 0 ? "rgba(147,179,196,.022)" : "rgba(6,10,15,.058)", 9, y2, w - 18, 1);
-  fill(vertical(0, h, [[0, "rgba(6,9,13,.4)"], [0.27, "rgba(10,12,17,.03)"], [0.7, "rgba(8,12,16,0)"], [1, "rgba(8,12,16,.47)"]]), 8, 0, w - 16, h);
-  for (const y2 of [59, 127, 195, 263, 331, 475]) {
-    for (const x of [10, 78, 150, 222]) {
-      fill("rgba(149,173,191,.12)", x, y2, 1, 7);
-      fill("rgba(149,173,191,.09)", x + 1, y2 + 6, 10, 1);
-    }
-    for (const x of [66, 138, 210, 282]) fill("rgba(12,14,19,.58)", x - 1, y2, 1, 7);
-  }
-  for (const side of [0, 1]) {
-    const x = side ? w - 8 : 0, levels3 = ["#100f11", "#48362a", "#8e6648", "#ae8259", "#6e523b", "#2d2521", "#191a21", "#0e1016"];
-    for (let i = 0; i < levels3.length; i++) fill(levels3[side ? levels3.length - 1 - i : i], x + i, 0, 1, h);
-    for (const y2 of [27, 95, 163, 231, 299, 367, 446, 495]) {
-      fill("#0e1015", x + 2, y2, 4, 3);
-      fill("#a48665", x + 2, y2, 4, 1);
-    }
-  }
-  const y = h * (perspective ? (1 + 0.03) / (1.105 + 0.03) : 0.82);
-  ctx2.save();
-  chamfer(6, y - 23, w - 6, y + 27, 8);
-  ctx2.clip();
-  fill(vertical(y - 23, 50, [[0, "#55504b"], [0.045, "#272929"], [0.2, "#30343b"], [0.54, "#181e26"], [0.94, "#171b24"], [1, "#070a0e"]]), 6, y - 23, w - 12, 50);
-  for (let i = 0; i < 4; i++) {
-    const x = 10 + i * 69;
-    ctx2.save();
-    chamfer(x, y - 17, x + 61, y + 16, 6);
-    ctx2.clip();
-    fill(vertical(y - 17, 33, [[0, "#0e131a"], [0.09, "#171f28"], [0.6, "#1c252e"], [0.96, "#2d3741"], [1, "#59616b"]]), x, y - 17, 61, 33);
-    ctx2.restore();
-  }
-  fill("rgba(210,179,139,.29)", 6, y + 22, w - 12, 1);
-  ctx2.restore();
-  for (const x of [4, w - 9]) {
-    fill("#1c1714", x, y - 9, 5, 21);
-    fill("#ac7e54", x + 1, y - 6, 3, 14);
-    fill("#d7ba96", x + 2, y - 2, 1, 6);
-  }
-  decks.set(perspective, art);
-  return art;
-}
-var loadedDecks = /* @__PURE__ */ new WeakMap();
-function namedDecks(doc) {
-  let entries2 = loadedDecks.get(doc);
-  if (!entries2) {
-    entries2 = /* @__PURE__ */ new Map();
-    loadedDecks.set(doc, entries2);
-  }
-  return entries2;
-}
 function preloadHighwayArt(id, doc = globalThis.document) {
-  if (!doc || typeof doc.defaultView?.Image !== "function") return Promise.resolve();
-  const spec = HIGHWAY_SKINS[id]?.art;
-  if (!spec) return Promise.resolve();
-  const atlas = namedDecks(doc);
-  return Promise.all([...new Set([spec.flat, spec.perspective].filter(Boolean))].map(async (src) => {
-    if (atlas.has(src)) return atlas.get(src).pending;
-    const entry = { image: null, pending: null };
-    atlas.set(src, entry);
-    try {
-      const url2 = new URL(src, doc.baseURI);
-      if (url2.origin !== new URL(doc.baseURI).origin) return;
-      const image2 = new doc.defaultView.Image();
-      image2.src = url2.href;
-      entry.pending = image2.decode().then(() => {
-        entry.image = image2;
-      }, () => {
-      });
-      await entry.pending;
-    } catch {
-    }
-  }));
+  return preloadDeckArt(HIGHWAY_SKINS[id]?.art, doc);
 }
 function highwayDeckArt(id, doc = globalThis.document, perspective = false) {
   const choice = normalizeHighwaySkin(id);
   if (choice === FOUNDRY_HIGHWAY) return graphiteDeckArt(doc, perspective);
-  const art = HIGHWAY_SKINS[choice]?.art, src = (perspective ? art?.perspective : null) ?? art?.flat;
-  if (!src || !doc) return null;
-  const atlas = namedDecks(doc);
-  if (!atlas.has(src)) void preloadHighwayArt(choice, doc);
-  return atlas.get(src)?.image ?? null;
+  return deckArt(HIGHWAY_SKINS[choice]?.art, doc, perspective);
 }
 function paintModelDeck(stage, p, w, h) {
   const art = highwayDeckArt(highwayIdForHost(stage.host), stage.host.ownerDocument);
@@ -26462,63 +26315,7 @@ function createCampaignPageChoice() {
 
 // src/starter-signal-geometry.js
 var outline = [[-0.43, 0.5], [0.43, 0.5], [0.5, 0.32], [0.5, -0.32], [0.43, -0.5], [-0.43, -0.5], [-0.5, -0.32], [-0.5, 0.32]];
-var finishes = [
-  ["#152e2b", "#39635a", "#57ad97", "#aae4d2", "#e1fff5"],
-  ["#232843", "#4b537e", "#7c8ec8", "#c0c9f0", "#f0f3ff"],
-  ["#492d25", "#87523f", "#ce8867", "#f2bd99", "#fff1e0"],
-  ["#37311d", "#736037", "#b49a54", "#eed598", "#fff7db"]
-];
-var facesTowardEye = ([a, b, c]) => (b[0] - a[0]) * (c[1] - a[1]) < (b[1] - a[1]) * (c[0] - a[0]);
-var shade = (p, points, near, far, alpha = 1) => p.shade ? p.shade(points, near, far, alpha) : p.poly(points, near, alpha);
 var slab = (f, u0, p0, u1, p1, z = 0) => [f.project(u0, p1, z), f.project(u1, p1, z), f.project(u1, p0, z), f.project(u0, p0, z)];
-const FRET_RING = Array.from({length:12}, (_,i) => [Math.cos((i + .5) * Math.PI / 6) * .5, Math.sin((i + .5) * Math.PI / 6) * .5]);
-const BACKSTAGE_SHAPE = [[-.44,.5],[.44,.5],[.5,.4],[.5,-.4],[.44,-.5],[-.44,-.5],[-.5,-.4],[-.5,.4]];
-const PAW_RING = [[-.29,.46],[.29,.46],[.48,.19],[.48,-.14],[.28,-.48],[-.28,-.48],[-.48,-.14],[-.48,.19]];
-const FRET_FINISH = [["#233a1c","#4f6526","#92bd48","#d6ec83","#f5ffd9"],["#422329","#8f3442","#de6574","#f69c94","#ffe8df"],["#463519","#87651f","#d5a841","#ffe3a2","#fff6da"],["#213547","#365f88","#549ccc","#a8d7f0","#e6faff"]];
-const perspectiveNoteFinish = (style, lane) => (style === "stadium-frets-3d" ? FRET_FINISH : finishes)[lane];
-function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style) {
-  const fret = style === "stadium-frets-3d", paw = style === "pawprint-3d";
-  const [shell, flank, satin, light, ink] = perspectiveNoteFinish(style, lane);
-  const receptor = role === "receptor", halo = role === "splash", tail = role === "tail", held = role === "head", dark = receptor && !pressed;
-  const scale = tail ? .54 : halo ? 1.10 : 1;
-  const width = (fret ? .164 : paw ? .179 : .213) * scale * (field.noteWidthScale ?? 1), depth = (fret ? .045 : paw ? .048 : .036) * scale / Math.sqrt(field.depthScale(p));
-  const z = (receptor ? .011 : .027) * scale;
-  const model = fret ? FRET_RING : paw ? PAW_RING : BACKSTAGE_SHAPE;
-  const ring = (outline, cx, cy, sw, sh, lift) => outline.map(([x,y]) => field.project(u + (cx + x * sw) * width, p + (cy + y * sh) * depth, lift));
-  const wall = (bottom, top, stone, side) => {
-    for (let i=0;i<top.length;i++) {
-      const j=(i+1)%top.length, face=[bottom[i],bottom[j],top[j],top[i]];
-      if (facesTowardEye(face)) painter.poly(face, i===0 ? stone : side, alpha);
-    }
-  };
-  if (halo) {
-    const outer=ring(model,0,0,1.08,1.12,.013), inner=ring(model,0,0,.91,.94,.013);
-    for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;painter.poly([outer[i],outer[j],inner[j],inner[i]],light,alpha*.6);}
-    return;
-  }
-  const foot=ring(model,0,0,1,1,0), bevel=ring(model,0,0,1,1,z*.64), top=ring(model,0,0,.91,.87,z);
-  if(!receptor) painter.poly(ring(model,0,0,1.12,1.14,-.001),"#04040a",alpha*.55);
-  wall(foot, bevel, "#0b111c", shell);
-  wall(bevel, top, dark ? flank : satin, flank);
-  shade(painter, top, dark ? "#171e28" : shell, dark ? "#283340" : flank, alpha);
-  if (paw) {
-    const pads=[[-.28,-.13,.22,.33],[-.09,-.29,.20,.32],[.11,-.29,.20,.32],[.29,-.13,.22,.33],[0,.16,.53,.49]];
-    for (const [x,y,w,h] of pads) {
-      const lift=z+(dark?.003:.009);
-      const base=ring(FRET_RING,x,y,w,h,z), pad=ring(FRET_RING,x,y,w*.94,h*.94,lift);
-      wall(base,pad,dark?flank:satin,flank);
-      shade(painter,pad,dark?satin:light,dark?flank:satin,alpha);
-    }
-  } else if (fret) {
-    painter.poly(ring(FRET_RING,0,0,.73,.72,z+.001), dark ? satin : light, alpha);
-    shade(painter,ring(FRET_RING,0,0,.52,.52,z+.004),dark?"#1b2431":satin,dark?shell:light,alpha);
-    if (!dark) painter.poly(ring(FRET_RING,0,.05,.22,.18,z+.005),ink,alpha*.9);
-  } else {
-    shade(painter,ring(BACKSTAGE_SHAPE,0,0,.81,.62,z+.003),dark?"#1b2531":satin,dark?flank:light,alpha);
-    painter.poly(ring(BACKSTAGE_SHAPE,0,.29,.78,.10,z+.003),dark?satin:ink,alpha*.88);
-    if (held) for (const d of [-.16,.16]) painter.poly(ring(BACKSTAGE_SHAPE,d,0,.09,.43,z+.004),shell,alpha);
-  }
-}
 function drawExtrudedNote(painter,f,u,p,lane,role,alpha,pressed,model) {
   const [shell,flank,satin,light,ink] = model.finishes?.[lane]??finishes[lane];
   const receptor=role==="receptor", halo=role==="splash", dark=receptor&&!pressed;
@@ -26692,18 +26489,6 @@ function playfieldLaneAt(x, y, width, height, direction, camera, referenceWidth)
 function approachPosition(noteTime, time, lead, active = false) {
   return active ? 1 : 1 - (noteTime - time) / Math.max(1e-3, lead);
 }
-function quad(field, u0, p0, u1, p1, lift = 0) {
-  const f = field.project;
-  return [f(u0, p1, lift), f(u1, p1, lift), f(u1, p0, lift), f(u0, p0, lift)];
-}
-function prism(painter, field, u0, p0, u1, p1, floor, roof, material, alpha = 1) {
-  const b = quad(field, u0, p0, u1, p1, floor), t = quad(field, u0, p0, u1, p1, roof);
-  painter.poly([b[0], b[1], t[1], t[0]], material.front, alpha);
-  if ((u0 + u1) / 2 > 0.5) painter.poly([b[0], t[0], t[3], b[3]], material.side, alpha);
-  else painter.poly([b[1], t[1], t[2], b[2]], material.side, alpha);
-  painter.poly(t, material.top, alpha);
-  return t;
-}
 var cap = { front: "#142331", side: "#365166", top: "#233c50" };
 function perspectivePad(painter, f, u, p, image2, color2, width, depth, lift, alpha, top) {
   const left = u - width / 2, right = u + width / 2, back = p - depth / 2, front = p + depth / 2;
@@ -26714,33 +26499,6 @@ function perspectivePad(painter, f, u, p, image2, color2, width, depth, lift, al
   const face = quad(f, left + margin2, back + trim2, right - margin2, front - trim2, lift);
   if (image2 && painter.textureQuad) painter.textureQuad(image2, [face[3], face[2], face[1], face[0]], alpha);
   else painter.poly(face, color2, alpha * 0.68);
-}
-var perspectiveDeckCache = /* @__PURE__ */ new WeakMap();
-function perspectiveDeck(source2, doc, camera) {
-  const key = perspectiveCameraSpec(camera).key;
-  let cache = perspectiveDeckCache.get(source2);
-  if (!cache) { cache = new Map(); perspectiveDeckCache.set(source2, cache); }
-  if (cache.has(key)) return cache.get(key);
-  if (!doc?.createElement) return null;
-  const w = PERSPECTIVE_DEMO_WIDTH, h = PERSPECTIVE_DEMO_HEIGHT, dest = doc.createElement("canvas");
-  dest.width = w;
-  dest.height = h;
-  const ctx2 = dest.getContext("2d");
-  if (!ctx2) return null;
-  const f = projectedPlayfield(w, h, "perspective", { ...camera, width: 100 }), [far, near] = f.bounds, spec = f.spec;
-  const top = Math.max(0, Math.floor(f.project(0, far)[1])), bottom = Math.min(h, Math.ceil(f.project(0, near)[1]));
-  const sourceW = source2.naturalWidth ?? source2.width, sourceH = source2.naturalHeight ?? source2.height;
-  if (!sourceW || !sourceH) return null;
-  for (let y = top; y < bottom; y++) {
-    const scale = spec.farScale + ((y + 0.5) / h - spec.horizon) / spec.spanY * (1 - spec.farScale);
-    const depth = clamp6(1 - (1 / scale - 1) / spec.convergence, far, near);
-    const sy = clamp6((depth - far) / (near - far) * sourceH - 0.5, 0, sourceH - 1);
-    const left = f.project(0, depth)[0], right = f.project(1, depth)[0];
-    ctx2.drawImage(source2, 0, sy, sourceW, 1, left, y, right - left, 1);
-  }
-  if (cache.size >= 4) cache.delete(cache.keys().next().value);
-  cache.set(key, dest);
-  return dest;
 }
 function flatSprite(painter, image2, x, y, w, h, alpha = 1, angle = 0) {
   if (image2 && w > 0 && h > 0) painter.sprite(image2, x, y, w, h, alpha, angle);
@@ -26753,8 +26511,9 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   const model = f.perspective ? skin?.extruded : null;
   if (!f.perspective && notesRequirePerspective(skin?.id)) skin = null;
   const starterDeck = f.perspective && highwaySkin === "starter-signal";
-  const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY, { bridge, beam } = surface;
-  const deck = !starterDeck && painter.textureQuad ? highwayDeckArt(highwaySkin, doc, f.perspective) : null;
+  const surface = highwayPalette(highwaySkin, { projected: true }), classic = highwaySkin === CLASSIC_HIGHWAY;
+  const foundryStage = f.perspective && highwaySkin === FOUNDRY_HIGHWAY;
+  const deck = !foundryStage && !starterDeck && painter.textureQuad ? highwayDeckArt(highwaySkin, doc, f.perspective) : null;
   const lw = f.span / 4 * (f.perspective ? PERSPECTIVE_LANE_SPAN : 1);
   const [noteW, noteH] = skin ? spriteSize(skin, lw, responsiveNotes && !f.perspective && !f.horizontal) : [Math.max(14, lw - 16), 14];
   const noteAlong = Math.min(noteH, f.travel * 0.13);
@@ -26781,50 +26540,29 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   };
   painter.begin(width, height);
   if (starterDeck) drawStarterSignalDeck(painter, f, pressed2, noteStyle);
+  else if (foundryStage) drawFoundrySurface(painter, f, { doc, camera, pressed: pressed2, style: noteStyle });
+  else if (f.perspective) drawPerspectiveSurface(painter, f, { doc, camera, pressed: pressed2, style: noteStyle, palette: surface, deck, classic, colors });
   else {
-    if (f.perspective) {
-      prism(painter, f, -0.035, far, 1.035, near, -0.039, -6e-3, bridge, 0.98);
-    }
     if (deck) {
-      if (f.perspective) {
-        const image2 = perspectiveDeck(deck, doc, camera);
-        if (image2) painter.sprite(image2, f.frame.x + f.frame.w / 2, f.frame.y + f.frame.h / 2, f.frame.w, f.frame.h, 0.96);
-      } else {
-        const [a, b, c, d] = quad(f, 0, far, 1, near);
-        painter.textureQuad(deck, [d, c, b, a], 0.96);
-      }
+      const [a, b, c, d] = quad(f, 0, far, 1, near);
+      painter.textureQuad(deck, [d, c, b, a], 0.96);
     }
     for (let i = 0; i < 4; i++) {
-      const u = i / 4;
-      const type = !f.perspective && pressed2[i] ? 2 : i % 2;
-      const inset = deck ? 5e-3 : 0;
-      if (!deck || !f.perspective && pressed2[i])
-        drawPoly(u + inset, far, u + 0.25 - inset, near, surface.surface[type], classic && f.perspective ? 0.96 : surface.opacity[type]);
-      if (f.perspective && pressed2[i]) {
-        const [, flank, satin] = perspectiveNoteFinish(noteStyle,i);
-        shade(painter, quad(f,u+inset,far,u+.25-inset,near), satin, flank, .26);
-      }
-      if (!deck) drawPoly(u - 15e-4, far, u + 15e-4, near, i === 0 && !classic ? surface.edge : surface.rail ?? colors[i], i === 0 && !classic ? surface.edgeAlpha : surface.railAlpha);
+      const u = i / 4, type = pressed2[i] ? 2 : i % 2, inset = deck ? .005 : 0;
+      if (!deck || pressed2[i]) drawPoly(u + inset, far, u + .25 - inset, near, surface.surface[type], surface.opacity[type]);
+      if (!deck) drawPoly(u - .0015, far, u + .0015, near, i === 0 && !classic ? surface.edge : surface.rail ?? colors[i], i === 0 && !classic ? surface.edgeAlpha : surface.railAlpha);
     }
-    if (!deck) drawPoly(0.998, far, 1, near, surface.edge, surface.edgeAlpha);
-    if (f.perspective) {
-      for (const [a, b] of [[-0.036, -5e-3], [1.005, 1.036]]) {
-        prism(painter, f, a, far, b, near, -0.028, 0.015, beam, 0.98);
-        painter.poly(quad(f, a + 6e-3, far, b - 6e-3, near, 0.016), surface.accent, 0.62);
-      }
-    }
+    if (!deck) drawPoly(.998, far, 1, near, surface.edge, surface.edgeAlpha);
   }
   if (guides) forEachBeatGuide(guides, time, lead, (at, bar) => {
     const p = approachPosition(at, time, lead);
     const half = beatGuideWidth(bar) / (2 * f.travel * HIT);
     drawPoly(0, p - half, 1, p + half, BEAT_GUIDE_COLOR, beatGuideStrength(bar));
   });
-  const hitWidth = f.perspective ? 26e-4 : 0.7 / f.travel / HIT;
+  const hitWidth = 0.7 / f.travel / HIT;
   if (starterDeck) drawStarterSignalHitLine(painter, f);
-  else if (f.perspective) {
-    prism(painter, f, -0.02, 1 - hitWidth * 2.5, 1.02, 1 + hitWidth * 2.5, -6e-3, 9e-3, bridge, 0.99);
-    painter.poly(quad(f, -0.021, 1 - hitWidth, 1.021, 1 + hitWidth, 0.012), classic ? "#a5f8e4" : surface.hit, 0.93);
-  } else drawPoly(0, 1 - hitWidth, 1, 1 + hitWidth, surface.hit, surface.hitAlpha);
+  else if (f.perspective) drawPerspectiveHitLine(painter, f, surface, classic);
+  else drawPoly(0, 1 - hitWidth, 1, 1 + hitWidth, surface.hit, surface.hitAlpha);
   for (let i = 0; i < 4; i++) {
     const u = noteU(i), sprite2 = starterSignal ? null : skin?.sprites[pressed2[i] ? skin.pressed[i] : skin.idle[i]];
     if (starterSignal) draw3DNote(painter, f, u, 1, i, colors[i], "receptor", 1, pressed2[i], noteStyle, model);
@@ -26884,76 +26622,6 @@ function drawProjectedField(painter, { width, height, direction, notes, time, le
   }
   painter.end();
 }
-var ProjectedCanvasPainter = class {
-  constructor(ctx2, opaque = false) {
-    this.ctx = ctx2;
-    this.opaque = opaque;
-  }
-  begin(w, h) {
-    if (this.opaque) {
-      this.ctx.fillStyle = "#111923";
-      this.ctx.fillRect(0, 0, w, h);
-    } else this.ctx.clearRect(0, 0, w, h);
-  }
-  poly(points, color2, alpha = 1) {
-    const c = this.ctx;
-    c.globalAlpha = alpha;
-    c.fillStyle = color2;
-    c.beginPath();
-    c.moveTo(...points[0]);
-    points.slice(1).forEach((p) => c.lineTo(...p));
-    c.closePath();
-    c.fill();
-  }
-  shade(points, near, far, alpha = 1) {
-    const c = this.ctx, [a, b, d, e] = points;
-    const g = c.createLinearGradient((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (d[0] + e[0]) / 2, (d[1] + e[1]) / 2);
-    g.addColorStop(0, near);
-    g.addColorStop(1, far);
-    this.poly(points, g, alpha);
-  }
-  sprite(image2, x, y, w, h, alpha = 1, angle = 0) {
-    const c = this.ctx;
-    c.globalAlpha = alpha;
-    c.save();
-    c.translate(x, y);
-    if (angle) c.rotate(angle);
-    c.drawImage(image2, -w / 2, -h / 2, w, h);
-    c.restore();
-  }
-  textureQuad(image2, points, alpha = 1) {
-    const c = this.ctx, [a, b, d, e] = points;
-    const draw = (p0, p1, p2, origin, xAxis, yAxis) => {
-      c.save();
-      c.globalAlpha = alpha;
-      c.beginPath();
-      c.moveTo(...p0);
-      c.lineTo(...p1);
-      c.lineTo(...p2);
-      c.closePath();
-      c.clip();
-      c.transform(xAxis[0], xAxis[1], yAxis[0], yAxis[1], origin[0], origin[1]);
-      c.drawImage(image2, 0, 0, 1, 1);
-      c.restore();
-    };
-    const delta = (u, v) => [u[0] - v[0], u[1] - v[1]];
-    draw(a, b, d, a, delta(b, a), delta(d, b));
-    draw(a, d, e, a, delta(d, e), delta(e, a));
-  }
-  label(text3, x, y, size2, color2) {
-    const c = this.ctx;
-    c.globalAlpha = 1;
-    c.fillStyle = color2;
-    c.font = `bold ${size2}px system-ui`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(text3, x, y);
-  }
-  end() {
-    this.ctx.globalAlpha = 1;
-    this.ctx.textBaseline = "alphabetic";
-  }
-};
 var ProjectedThreePainter = class {
   constructor(T, renderer) {
     this.T = T;
@@ -37069,7 +36737,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=989", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=990", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {

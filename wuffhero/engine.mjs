@@ -1,3 +1,4 @@
+import {createGuitarScoring} from './scoring.mjs?v=990';
 const bit = fret => 1 << fret;
 const maskFor = frets => frets.reduce((mask,fret) => mask | bit(fret),0);
 
@@ -9,12 +10,14 @@ export function matchesFrets(target, held) {
 
 export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = {}) {
   const {notes, frets} = chart;
+  const scoring=createGuitarScoring(chart.bpm);
   let index = 0, held = 0, combo = 0, sustain = null, clock = -Infinity;
   let hits = 0, misses = 0, overstrums = 0, lostSustains = 0, bestCombo = 0;
   const emit = (type, details = {}) => onEvent({type,combo,...details});
   function advance(time) {
     if (!Number.isFinite(time) || time < clock) return false;
     clock = time;
+    scoring.advance(time,sustain);
     if (sustain && time >= sustain.end) {
       emit('sustain-complete', {note: sustain});
       sustain = null;
@@ -22,7 +25,9 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
     while (index < notes.length && time - notes[index].t > window) {
       combo = 0;
       misses++;
-      emit('miss',{note:notes[index++]});
+      const note=notes[index++];
+      scoring.miss(note);
+      emit('miss',{note});
     }
     return true;
   }
@@ -39,6 +44,7 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
     hits++;
     combo++;
     bestCombo = Math.max(bestCombo,combo);
+    scoring.hit(note);
     sustain = note.end ? note : null;
     emit('hit',{note, time, offset:time-note.t, input});
   }
@@ -66,8 +72,19 @@ export function createGuitarSession(chart, {window = .10, onEvent = () => {}} = 
       if (!advance(time)) return;
       const note = eligible(time);
       if (note) accept(note,time,'strum');
-      else {combo = 0; overstrums++; emit('overstrum');}
+      else {
+        combo = 0; overstrums++;
+        const upcoming=notes[index];
+        scoring.overstrum(upcoming&&Math.abs(time-upcoming.t)<=window?upcoming:null);
+        emit('overstrum');
+      }
     },
-    state: () => ({index,held,combo,hits,misses,overstrums,lostSustains,bestCombo,sustain})
+    boost(time) {
+      if(!advance(time)||!scoring.boost())return false;
+      emit('boost');
+      return true;
+    },
+    whammy(value,time) { if(advance(time))scoring.whammy(value); },
+    state: () => ({index,held,combo,hits,misses,overstrums,lostSustains,bestCombo,sustain,...scoring.state()})
   };
 }

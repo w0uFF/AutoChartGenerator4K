@@ -33,11 +33,26 @@ figure img{display:block; width:100%; aspect-ratio:1; object-fit:contain}
 .control-device label{flex:1;min-width:0}
 .binding-list{display:grid;gap:.3rem;margin-top:.7rem;max-width:640px}
 .binding-rows{display:grid;gap:.3rem}
-.binding-head,.binding-rows>div{display:grid;grid-template-columns:1fr minmax(5rem,1fr) minmax(6rem,1fr);align-items:center;gap:.45rem}
-.binding-list button{font-size:.87rem;overflow-wrap:anywhere;min-height:2.4rem}
+.binding-head,.binding-rows>button{display:grid;grid-template-columns:1fr minmax(5rem,1fr) minmax(6rem,1fr);align-items:center;gap:.45rem}
+.binding-list button{font-size:.87rem;overflow-wrap:anywhere;min-height:2.5rem;text-align:left;background:#2c2232}
+.binding-list button:hover,.binding-list button[data-awaiting-input]{background:#4a3549;border-color:#e8bc83}
+.binding-list :is(.binding-head,.bind-action){padding-inline:.65rem}
+.binding-list .bind-action>:nth-child(2){font-weight:750;color:#ffe4b6}
+.binding-list .bind-action>:nth-child(3){color:#e4bfb0}
 .colored-fret::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:.45em;border-radius:50%;background:var(--fret)}
 #keys kbd{font-size:clamp(.8rem,3vw,1.15rem);text-align:center;min-width:0;overflow-wrap:anywhere}
 #guitar-setup:not([hidden]){padding:.75rem 1rem;margin-top:.7rem;border:1px solid #6f5164;border-radius:.7rem;background:#1f1826}
 
 .binding-head{padding-block:.25rem;color:#f6dfbb;font-weight:750}
 #performer{transform-origin:49% 92%;filter:drop-shadow(0 .3rem .6rem #0007)}
+#highwayThemeControl[hidden]{display:none}
+#highwayThemeControl{min-inline-size:0}
+#highwayThemeControl select{max-inline-size:min(100%,18rem)}
+#highwayThemeNote{font-size:.72rem;color:#cbb59b}
+.boost-panel{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.45rem .7rem;padding:.65rem .85rem;margin:.5rem auto;max-width:23rem;background:#231b29;border:1px solid #6f5164;border-radius:.7rem;text-align:left}
+.boost-panel #points,.boost-panel progress{grid-column:1/-1}
+.boost-panel progress{width:100%;height:.65rem;accent-color:#69d9ed}
+.boost-panel #activateBoost{grid-column:2;grid-row:2}
+.stage[data-boost] .highway{border-color:#65d5e7;box-shadow:0 0 1.25rem #2693c37a}
+.stage[data-boost] .boost-panel{background:#18333e;border-color:#65d5e7}
+.stage[data-whammy] .boost-panel progress{accent-color:#f8ce81}

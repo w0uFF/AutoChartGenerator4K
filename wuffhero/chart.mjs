@@ -1,3 +1,4 @@
+import {markPowerPhrases} from './scoring.mjs?v=990';
 const profiles = {
   easy:   {gap: .40, chord: Infinity, span: 1, ho: false, tap: false},
   normal: {gap: .26, chord: 8, span: 1, ho: false, tap: false},
@@ -85,5 +86,5 @@ export function generateGuitarChart(charts, {frets = 5, difficulty = 'normal'} =
     legatoRun = legato ? legatoRun+1 : 0;
     phraseStep++;
   }
-  return {version:'wuffhero-1',frets,difficulty,bpm,duration:chart.duration,notes};
+  return {version:'wuffhero-2',frets,difficulty,bpm,duration:chart.duration,notes:markPowerPhrases(notes,bpm)};
 }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WuffHero | WuffBeat</title><link rel="icon" href="../favicon.ico">
-<link rel="stylesheet" href="style.css?v=989">
-<script type="module" src="preview.mjs?v=989"></script>
+<link rel="stylesheet" href="style.css?v=990">
+<script type="module" src="preview.mjs?v=990"></script>
 </head>
 <body>
 <main>
@@ -14,12 +14,13 @@
 <label>Frets<select id="frets"><option value="4">Strum 4K</option><option value="5">Strum 5K</option></select></label>
 <label>Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
 <label>Highway<select id="highway"><option value="perspective">3D Perspective</option><option value="2d">Classic 2D</option></select></label>
+<label id="highwayThemeControl">3D highway skin<select id="highwayTheme" aria-describedby="highwayThemeNote"></select><small id="highwayThemeNote">Skins are saved per fret count.</small></label>
 <label>Stage Dog<select id="dog"></select></label>
 <button id="toggleControls" type="button" aria-expanded="false" aria-controls="guitar-setup">Controls</button><button id="play" disabled>Start track</button><button id="pause" disabled>Pause</button>
 </section>
 <div class="local-import"><label>Or use your own audio<input id="localSong" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a" disabled></label><button id="cancelImport" hidden>Cancel</button></div>
 <section id="guitar-setup" aria-label="WuffHero controls" hidden>
-<p>Use the Keyboard column for keys or the Guitar column for your controller. Select any action to change it, or use Map guitar to set them all. Both fret counts use the same bindings; Strum 4K ignores orange.</p>
+<p>Click any action, then press a key or use your guitar. Map guitar is only needed if you want to set every guitar input in one pass. Strum 4K and 5K share these bindings; 4K ignores orange. Map Boost / Tilt by lifting the guitar if your controller exposes tilt, or bind a button. Whammy is optional.</p>
 <div class="control-device"><label>Guitar / controller<select id="device"><option value="">Press a button on your controller</option></select></label>
 <button id="bind" type="button">Map guitar</button><button id="resetKeys" type="button">Reset keyboard</button></div>
 <div class="binding-list"><div class="binding-head"><span>Action</span><span>Keyboard</span><span>Guitar</span></div><div class="binding-rows" id="bindingRows"></div></div>
@@ -36,9 +37,11 @@
     <figure id="performer">
       <img id="portrait" alt="">
     </figure>
+    <div class="boost-panel"><output id="points">0 points · ×1</output><label for="boostMeter" id="boostStatus">Boost charging</label><progress id="boostMeter" value="0" max="1"></progress><button id="activateBoost" type="button" disabled>Activate boost</button></div>
     <output id="score">0 hits · 0 combo</output>
     <p id="playHint"></p>
     <p>Filled notes require a strum. Ringed notes are hammer-ons or pull-offs; diamonds are taps.</p>
+    <p>Play every note in a star-marked phrase to charge Boost. Activate it once the meter is half full; use the whammy bar on marked holds for extra charge.</p>
   </div>
 </div>
 <audio id="audio" preload="auto"></audio>
