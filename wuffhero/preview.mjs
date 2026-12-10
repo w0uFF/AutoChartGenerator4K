@@ -1,4 +1,5 @@
-import {highwaySettings,paintHighway} from './highway.mjs?v=hopo992';
+import {readModeSpeed} from "../runtime/mode-note-speed.mjs?v=1";
+import {highwaySettings,paintHighway} from './highway.mjs?v=mode-speed';
 import {highwayThemes,prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
 import {loadCatalog,stageDogs} from './catalog.mjs?v=989';
 import {analyzeGuitarAudio} from './local-audio.mjs';
@@ -7,6 +8,8 @@ import {createGuitarSession} from './engine.mjs?v=hit991';
 import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,sharedKeyboard,sharedPad,writeControls} from './bindings.mjs?v=990';
 import {active,axisAmount,createGuitarInput,findControl,padSnapshot,sameControl} from './controller.mjs?v=990';
 const $=id=>document.getElementById(id);
+let noteSpeed=readModeSpeed("hero");
+window.addEventListener("storage",()=>{noteSpeed=readModeSpeed("hero");});
 const audio=$('audio'), canvas=$('board'), ctx=canvas.getContext('2d');
 const controls=['track','frets','difficulty','dog'].map($);
 function toggleControls(open) {
@@ -230,7 +233,7 @@ function paint(){
   const now=audio.currentTime;
   fretJudgment.hidden=!session||now-judgmentAt>=.38;
   paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,theme:$('highwayTheme').value,
-    now,state:session?.state(),notes:chart?.notes,hitOpacity:session?.hitOpacity,openHitOpacity:session?.openHitOpacity});
+    now,noteSpeed,state:session?.state(),notes:chart?.notes,hitOpacity:session?.hitOpacity,openHitOpacity:session?.openHitOpacity});
 }
 const highwayTheme=$('highwayTheme');
 for(const {id,label} of highwayThemes)highwayTheme.add(new Option(label,id));

@@ -11,3 +11,19 @@
 .settings-mode-panel .settings-mode-link:hover {border-color:#e4b58b}
 .settings-mode-link-note {font-size:.8em;opacity:.84}
 @media(max-width:520px){.settings-mode-tabs{gap:.3rem}.settings-mode-tabs .settings-mode-tab{padding:.52rem .37rem}.settings-mode-tabs .settings-mode-tab small{font-size:.66rem}}
+[data-settings-mode="controls"] .settings-mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-guitar-binding-editor]{display:grid;gap:.65rem;margin-block-start:.45rem;min-width:0}
+.hero-binding-device{display:grid;gap:.35rem;max-width:28rem;min-width:0}
+.hero-binding-device select{min-width:0}
+.hero-binding-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.hero-binding-head,.hero-binding-grid .hero-binding-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;text-align:start;gap:.4rem;padding:.45rem .65rem}
+.hero-binding-head{color:var(--chrome-muted,#d9bcaa);font-size:.78em}
+.hero-binding-grid [data-rows]{display:grid;gap:.22rem}
+.hero-binding-grid .hero-binding-row{width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;min-height:2.55rem;font-size:.86em}
+.hero-binding-grid .hero-binding-row[data-capture]{outline:2px solid #e4b58b}
+.hero-binding-row [data-detected]{color:#ffe0a6;font-weight:750}
+.mania-binding-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.7rem}
+.mania-binding-columns > *{min-width:0;margin:0}
+.mania-binding-columns h4{margin:0 0 .45rem}
+.settings-shell .mania-binding-columns .key-bindings{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:680px){.mania-binding-columns{grid-template-columns:minmax(0,1fr)}}

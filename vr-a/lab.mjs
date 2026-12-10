@@ -206,6 +206,7 @@ function updateNoteSpeed(value,persist=true){
 }
 try{updateNoteSpeed(localStorage.getItem(noteSpeedKey),false);}catch{}
 $('note-speed').oninput=event=>updateNoteSpeed(event.target.value);
+window.addEventListener('storage',event=>{if(event.key===noteSpeedKey)updateNoteSpeed(event.newValue,false);});
 let menu=null,menuBusy=false,pawContact=null;
 const triggerHeld=new WeakMap(),fallbackPress=new WeakMap(),nativePress=new WeakMap();
 const buttonHeld=new WeakMap();

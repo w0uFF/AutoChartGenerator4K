@@ -1,6 +1,7 @@
+import {readModeSpeed} from "../runtime/mode-note-speed.mjs?v=1";
 import {createGuitarSession} from './engine.mjs?v=hit991';
 import {generateGuitarChart} from './chart.mjs?v=990';
-import {highwaySettings,paintHighway} from './highway.mjs?v=native992';
+import {highwaySettings,paintHighway} from './highway.mjs?v=mode-speed';
 import {prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
 import {readControls,sharedKeyboard,sharedPad} from './bindings.mjs?v=990';
 import {active,axisAmount,createGuitarInput,padSnapshot,sameControl} from './controller.mjs?v=990';
@@ -21,6 +22,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   const $=id=>document.getElementById(id);
   const root=$('game'), host=$('renderHost'), canvas=document.createElement('canvas'), context=canvas.getContext('2d');
   if(!context)throw Error('Canvas is unavailable.');
+  const noteSpeed=readModeSpeed("hero");
   const saved=readControls(), keys=sharedKeyboard(saved), frets=chart.frets;
   const view=highwaySettings(saved.highway),theme=themeId(saved['highway-theme:'+frets]);
   const end=Math.min(clock.buffer.duration,playEnd??Infinity);
@@ -64,7 +66,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     const w=Math.round(rect.width*ratio),h=Math.round(rect.height*ratio);
     if(w>0&&h>0&&(canvas.width!==w||canvas.height!==h)){canvas.width=w;canvas.height=h;}
     const now=clock.now(),state=session.state(), counted=state.hits+state.misses;
-    paintHighway(context,{width:canvas.width,height:canvas.height,frets,view,theme,now,state,expanded:true,visitBeats,notes:chart.notes,hitOpacity:session.hitOpacity,openHitOpacity:session.openHitOpacity});
+    paintHighway(context,{width:canvas.width,height:canvas.height,frets,view,theme,now,state,expanded:true,visitBeats,noteSpeed,notes:chart.notes,hitOpacity:session.hitOpacity,openHitOpacity:session.openHitOpacity});
     text('score',formatScore(state.score));
     text('liveScoreCompact',formatScore(state.score)+' ×'+state.multiplier);
     text('accuracy',counted?(state.hits/counted*100).toFixed(1)+'%':'—');

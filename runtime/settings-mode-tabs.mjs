@@ -5,10 +5,6 @@ const modes = [
 ];
 
 const info = {
-  controls: {
-    hero: ["Set up your guitar or keyboard", "Both fret counts share the same frets, strum and pause bindings.", "wuffhero/?settings=controls", "Open WuffHero controls"],
-    vr: ["Calibrate your VR controls", "Adjust each paw in KibbleRunVR or use Calibrate VR to check reach in your headset.", "vr-a/#calibration-settings", "Open VR calibration"]
-  },
   customization: {
     hero: ["Choose your WuffHero highway", "Switch between 3D Perspective and Classic 2D in WuffHero without changing your WuffMania appearance.", "wuffhero/?settings=highway", "Open WuffHero highway"],
     vr: ["Choose your VR companion", "KibbleRunVR has its own companion and gameplay modifiers.", "vr-a/#dog", "Open VR customization"]
@@ -16,13 +12,16 @@ const info = {
 };
 
 export function settingsModeMarkup(category, original, { canNavigate = true } = {}) {
+  const visibleModes = category === "controls" ? modes.slice(0, 2) : modes;
   const panel = id => `settings-mode-${category}-${id}`;
   return `<div class="settings-mode-nav" data-settings-mode="${category}">
-    <div class="settings-mode-tabs" role="tablist" aria-label="${category === "controls" ? "Controls" : "Customization"} game mode">
-      ${modes.map(([id, name, subtitle], i) => `<button type="button" class="secondary settings-mode-tab" role="tab" id="${panel(id)}-tab" aria-controls="${panel(id)}" aria-selected="${i===0}" tabindex="${i===0 ? "0" : "-1"}"><strong>${name}</strong><small>${subtitle}</small></button>`).join("")}
+    <div class="settings-mode-tabs" role="tablist" aria-label="${category === "controls" ? "Controls" : category === "speed" ? "Note scroll speed" : "Customization"} game mode">
+      ${visibleModes.map(([id, name, subtitle], i) => `<button type="button" class="secondary settings-mode-tab" data-mode="${id}" role="tab" id="${panel(id)}-tab" aria-controls="${panel(id)}" aria-selected="${i===0}" tabindex="${i===0 ? "0" : "-1"}"><strong>${name}</strong><small>${subtitle}</small></button>`).join("")}
     </div>
     <div id="${panel("mania")}" role="tabpanel" aria-labelledby="${panel("mania")}-tab">${original}</div>
-    ${["hero", "vr"].map(id => {
+    ${visibleModes.slice(1).map(([id]) => {
+      if (category === "speed") return `<div id="${panel(id)}" role="tabpanel" aria-labelledby="${panel(id)}-tab" data-mode-speed="${id}" hidden></div>`;
+      if (category === "controls") return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><h4>Guitar and keyboard bindings</h4><p>Strum 4K and 5K share one set of bindings. Strum 4K ignores the orange fret.</p><div data-guitar-binding-editor></div></div>`;
       const [heading, description, href, label] = info[category][id];
       const action = canNavigate
         ? `<a class="secondary settings-mode-link" href="${href}">${label}</a><p class="settings-mode-link-note">Save any WuffMania changes before opening another mode.</p>`
@@ -36,30 +35,36 @@ export function mountSettingsModeTabs(dialog, onChange) {
   const rails = [...dialog.querySelectorAll(".settings-mode-tabs")].map(rail => ({
     rail, tabs: [...rail.children]
   }));
-  let index = 0;
-  function select(next, focus) {
-    index = next;
-    rails.forEach(({ rail, tabs }) => tabs.forEach((tab, i) => {
-      tab.tabIndex = i === index ? 0 : -1;
-      tab.setAttribute("aria-selected", String(i === index));
-      rail.parentElement.querySelector("#" + tab.getAttribute("aria-controls")).hidden = i !== index;
-    }));
-    onChange(index === 0);
-    focus?.focus({ preventScroll: true });
+  const byCategory = category => rails.find(row => row.rail.parentElement.dataset.settingsMode === category);
+  const selected = group => group.tabs.find(tab => tab.dataset.mode === group.mode) ?? group.tabs[0];
+  function select(next, category="controls", focus=null) {
+    const group=byCategory(category);
+    if(!group)return;
+    group.mode=next;
+    const active=selected(group);
+    for(const tab of group.tabs){
+      const current=tab===active;
+      tab.tabIndex=current?0:-1;
+      tab.setAttribute("aria-selected",String(current));
+      group.rail.parentElement.querySelector("#"+tab.getAttribute("aria-controls")).hidden=!current;
+    }
+    onChange();
+    focus?.focus({preventScroll:true});
   }
-  for (const { rail, tabs } of rails) {
-    tabs.forEach((tab, i) => tab.addEventListener("click", () => select(i)));
-    rail.addEventListener("keydown", event => {
-      const i = tabs.indexOf(event.target);
-      if (i < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  for(const {rail,tabs} of rails){
+    const category=rail.parentElement.dataset.settingsMode;
+    tabs.forEach(tab=>tab.addEventListener("click",()=>select(tab.dataset.mode,category)));
+    rail.addEventListener("keydown",event=>{
+      const i=tabs.indexOf(event.target);
+      if(i<0||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
       event.preventDefault();
       event.stopPropagation();
-      const direction = getComputedStyle(rail).direction === "rtl" ? -1 : 1;
-      const delta = event.key === "ArrowRight" ? direction : -direction;
-      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-        : (i + delta + tabs.length) % tabs.length;
-      select(next, tabs[next]);
+      const direction=getComputedStyle(rail).direction==="rtl"?-1:1;
+      const delta=event.key==="ArrowRight"?direction:-direction;
+      const next=event.key==="Home"?0:event.key==="End"?tabs.length-1:(i+delta+tabs.length)%tabs.length;
+      select(tabs[next].dataset.mode,category,tabs[next]);
     });
   }
-  return { isMain: () => index === 0 };
+  const current=category=>selected(byCategory(category)).dataset.mode;
+  return {isMain:(category="controls")=>current(category)==="mania",current,select};
 }

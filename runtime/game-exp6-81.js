@@ -30988,8 +30988,8 @@ function mountTimingCalibration(root, { onApply = () => {
 
 // src/gamepad-settings.js
 var gamepadSettingsMarkup = `
- <details class="settings-note" id="gamepadSettings">
-  <summary>Gamepad bindings</summary>
+ <details class="settings-note" id="gamepadSettings" open>
+  <summary>Guitar / Controller</summary>
   <p>Standard gamepads use the shoulder controls on lanes 1\u20134: L1, L2, R1, R2 on PlayStation, or LB, LT, RB, RT on Xbox. Press a button to connect, then select any slot to rebind it. Other controllers can be mapped manually. Keyboard and touch stay available.</p>
   <p data-gamepad-status role="status">No controller detected yet.</p>
   <button type="button" class="secondary" data-gamepad-test aria-expanded="false">Test inputs</button>
@@ -31012,6 +31012,13 @@ function mountGamepadSettings(root, { value, onBegin, showToast } = {}) {
   const testButton = root.querySelector("[data-gamepad-test]"), testPanel = root.querySelector("[data-gamepad-test-panel]");
   const testState = root.querySelector("[data-gamepad-test-state]"), testLast = root.querySelector("[data-gamepad-test-last]");
   const supported = typeof win.navigator.getGamepads === "function";
+  let displayedPads=[], deviceSignature="", physicalLabels={};
+  const displayControl=value=>{
+    const parsed=parseGamepadControl(value);
+    const pad=parsed&&displayedPads.find(item=>applies(parsed,item,fingerprint2(item.id??"")));
+    if(pad&&parsed.kind==="button")return deviceInputCap(parsed,pad,physicalLabels["pad-labels:"+pad.id]);
+    return gamepadControlLabel(value,pad);
+  };
   let testing = false, testPressed = /* @__PURE__ */ new Map();
   let draft = normalizeGamepadBindings(value), armed = null, lastPressed = /* @__PURE__ */ new Map(), frame2 = 0, active = false, destroyed = false;
   const pick = (lane, slot) => slots4.querySelector(`button[data-gamepad-lane="${lane}"][data-gamepad-slot="${slot}"]`);
@@ -31031,9 +31038,9 @@ function mountGamepadSettings(root, { value, onBegin, showToast } = {}) {
         button.dataset.gamepadLane = lane;
         button.dataset.gamepadSlot = slot;
         button.setAttribute("aria-pressed", String(waiting));
-        button.setAttribute("aria-label", `Lane ${lane + 1} ${which.toLowerCase()} gamepad: ${waiting ? "listening" : gamepadControlLabel(value2)}`);
+        button.setAttribute("aria-label", `Lane ${lane + 1} ${which.toLowerCase()} gamepad: ${waiting ? "listening" : displayControl(value2)}`);
         kind.textContent = which;
-        cap2.textContent = waiting ? "\u2026" : gamepadControlLabel(value2);
+        cap2.textContent = waiting ? "\u2026" : displayControl(value2);
         button.disabled = !supported;
         button.addEventListener("click", () => {
           setTesting(false);
@@ -31120,6 +31127,12 @@ function mountGamepadSettings(root, { value, onBegin, showToast } = {}) {
       return;
     }
     const pads = testing ? testSnapshot() : readGamepads(win.navigator);
+    const signature=pads.map(pad=>pad.index+"|"+pad.id+"|"+pad.mapping).join(";");
+    if(signature!==deviceSignature){
+      deviceSignature=signature;displayedPads=pads;physicalLabels=readGuitarControls();
+      const focused=doc.activeElement?.dataset;
+      render();if(focused?.gamepadLane!=null)focus(focused.gamepadLane,focused.gamepadSlot);
+    }
     if (testing) {
       const current = readPressedGamepadControls(pads, testPressed);
       for (const [key2, control] of current) if (!testPressed.has(key2)) {
@@ -31177,6 +31190,7 @@ function mountGamepadSettings(root, { value, onBegin, showToast } = {}) {
   return {
     cancel: () => stopCapture(),
     setActive(value2) {
+      if(!active&&value2)deviceSignature="";
       active = Boolean(value2);
       updateActive();
     },
@@ -31842,7 +31856,11 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
 }
 
 // src/settings-menu.js
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=wuffmania";
+import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=1";
+import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
+import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
+import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=1";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=inline-guitar";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
@@ -31862,7 +31880,7 @@ var settingsPane = (i, content) => `<section class="settings-pane" id="settingsP
 </section>`;
 function makeSettings({ store: store2, save: save2, show, close, modal: modal2, keyName: keyName2, toast: toast2, onSave, onCalibrationStart, onHudEdit, onDogPlacement, onSongFolder, onSongTools, onSoundPreview, onGroupZoomPreview, onSoloZoomPreview, onOpponentZoomPreview, onAudioMusicPreview = () => {
 }, skinAllowed }) {
-  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false, returnPosition = null } = {}) => {
+  return ({ fromPause = false, onlineMatch = false, allowHudEdit = true, section = 0, customization = null, returnToHud = null, directSection = false, returnPosition = null, controlsMode = null } = {}) => {
     const s2 = store2.settings;
     const settingsDialog = modal2;
     const html = `<div class="settings-shell">
@@ -31900,7 +31918,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
      `)}
      ${settingsPane(2, `
       <div class="settings-group">
-       ${scrollSpeedMarkup("optSpeedView")}
+       ${settingsModeMarkup("speed",scrollSpeedMarkup("optSpeedView"))}
        <input id="optSpeed" type="number" step="any" hidden>
        <label class="settingrow"><span class="settings-label">Audio timing offset<small>Try a negative value if your audio arrives late.</small></span><span class="settings-unit"><input id="optOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
        <label class="settingrow"><span class="settings-label">Visual timing offset<small>Positive values show notes earlier. Does not change scoring.</small></span><span class="settings-unit"><input id="optVisualOffset" type="number" min="-250" max="250" step="1"><small>ms</small></span></label>
@@ -31912,9 +31930,14 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       ${timingCalibrationMarkup}
      `)}
      ${settingsPane(3, settingsModeMarkup("controls", `
-      <div id="bindKeys" class="key-bindings"></div>
-      <p class="settings-note">Choose a primary and optional second input per lane. Select a slot, then press a key or click the highlighted slot with the mouse button you want to bind. Left, middle, right, Back (MB4), and Forward (MB5) are supported when the browser reports them. Delete clears a second input; Escape cancels.</p>
-      ${gamepadSettingsMarkup}
+      <div class="mania-binding-columns">
+       <div class="settings-note mania-keyboard-bindings">
+        <h4>Keyboard</h4>
+        <div id="bindKeys" class="key-bindings"></div>
+        <p>Choose a primary input and an optional second input per lane. Select a slot, then press a key or click the slot with the mouse button you want to bind. Delete clears a second input; Escape cancels.</p>
+       </div>
+       ${gamepadSettingsMarkup}
+      </div>
      `, { canNavigate: !fromPause && !onlineMatch }))}
      ${settingsPane(4, `
       <div class="settings-group">
@@ -32592,7 +32615,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const orientation = () => tablist.setAttribute("aria-orientation", compact.matches ? "horizontal" : "vertical");
     orientation();
     compact.addEventListener("change", orientation);
+    const heroSpeed = mountModeSpeedPreview(modal2.querySelector('[data-mode-speed="hero"]'),"hero");
+    const vrSpeed = mountModeSpeedPreview(modal2.querySelector('[data-mode-speed="vr"]'),"vr");
+    const guitarEditor = mountGuitarBindingEditor(modal2.querySelector("[data-guitar-binding-editor]"));
     modal2.addEventListener("close", () => {
+      guitarEditor.destroy();heroSpeed.destroy();vrSpeed.destroy();
       document.removeEventListener("keydown", capture, true);
       padEditor.destroy();
       scrollSpeedControl.destroy();
@@ -32606,7 +32633,15 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }, { once: true });
     let sectionPath = [directSection ? section : 0];
     let active = 0, activeCustomization = 0;
-    const modeSettings = mountSettingsModeTabs(modal2, (isMain) => {
+    function syncSpeedTabs(){
+      const speedMode=modeSettings.current("speed");
+      heroSpeed.setActive(active===2&&speedMode==="hero");
+      vrSpeed.setActive(active===2&&speedMode==="vr");
+    }
+    const modeSettings = mountSettingsModeTabs(modal2, () => {
+      syncSpeedTabs();
+      const isMain=modeSettings.isMain(active===6?"customization":"controls");
+      guitarEditor.setActive(active===3&&modeSettings.current("controls")==="hero");
       closeReset();
       updateResetButtons();
       el("settingsResetStatus").textContent = "";
@@ -32621,7 +32656,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization","Song"];
     let resetScope = null;
     const resetDialog = el("settingsResetConfirm");
-    const browsingOtherMode = () => [3,6].includes(active) && !modeSettings.isMain();
+    const browsingOtherMode = () => [3,6].includes(active) && !modeSettings.isMain(active===6?"customization":"controls");
     const noTabDefaults = () => browsingOtherMode() || active === 5 || active === 7 || active === 6 && activeCustomization === 2;
     function askReset(scope2) {
       if (!canRestore() || scope2 === "tab" && noTabDefaults()) return;
@@ -32728,11 +32763,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         sectionPath = previous >= 0 ? sectionPath.slice(0, previous + 1) : [...sectionPath, i];
       }
       active = i;
+      syncSpeedTabs();
       closeReset();
       updateResetButtons();
       el("settingsResetStatus").textContent = "";
       directionAlert.replaceChildren();
       padEditor.setActive(i === 3 && modeSettings.isMain());
+      guitarEditor.setActive(i===3&&modeSettings.current("controls")==="hero");
       awaiting = null;
       renderKeys();
       for (const [index, tab2] of tabs.entries()) {
@@ -32742,9 +32779,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       el("settingsScroll").scrollTop = 0;
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
-      dogStudio.active(i === 6 && activeCustomization === 3 && modeSettings.isMain());
-      if (i === 6 && modeSettings.isMain() && [0,4].includes(activeCustomization)) panel2.updateHighway();
-      if (i === 6 && modeSettings.isMain() && activeCustomization === 4) startCameraByDefault();
+      dogStudio.active(i === 6 && activeCustomization === 3 && modeSettings.isMain("customization"));
+      if (i === 6 && modeSettings.isMain("customization") && [0,4].includes(activeCustomization)) panel2.updateHighway();
+      if (i === 6 && modeSettings.isMain("customization") && activeCustomization === 4) startCameraByDefault();
       else stopCameraPreview();
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
@@ -32845,6 +32882,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       el("settingsScroll").scrollTop = returnToHud.scrollTop;
       el(returnToHud.dogPlacement ? "dogOpenPlacement" : "openHudLiveEditor")?.focus({ preventScroll: true });
     } else {
+      if(controlsMode==="hero")modeSettings.select("hero");
       if (section === SETTINGS_SECTION.CUSTOMIZATION && customization != null) {
         activate(section);
         customize(customization, true);
@@ -33327,7 +33365,7 @@ async function startWuffHero() {
   renderSelection();
   showPlayPreparation("Loading WuffHero track…");
   try {
-    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=mastery")]);
+    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=mode-speed")]);
     if (!soloWuffHero()) return;
     const chart = selectedWuffHeroChart(track, difficulty, frets);
     if (!chart?.notes?.length) throw Error("This chart has no playable guitar notes.");
@@ -35096,7 +35134,7 @@ settingsModal.addEventListener("cancel", (e) => {
   e.preventDefault();
   settingsBack();
 });
-function openSettings({ section = null, customization = null, returnToHud = null, returnToTrack = null } = {}) {
+function openSettings({ section = null, customization = null, returnToHud = null, returnToTrack = null, controlsMode = null } = {}) {
   if (settingsModal.open || game?.videoFormat) return;
   const returnPosition=section===null&&!returnToHud?lastSettingsPosition:null;
   section=section??returnPosition?.section??0;
@@ -35114,7 +35152,7 @@ function openSettings({ section = null, customization = null, returnToHud = null
   const label2 = onlineMatch ? "Back to match menu" : fromPause ? "Back to pause" : "Close settings";
   settingsDismiss.setAttribute("aria-label", label2);
   settingsDismiss.title = label2;
-  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, returnPosition, directSection: Boolean(settingsTrackReturn||returnPosition), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
+  settingsNav = settings({ fromPause, onlineMatch, section, customization, returnToHud, returnPosition, controlsMode, directSection: Boolean(settingsTrackReturn||returnPosition), allowHudEdit: !onlineMatch && (!modal.open || fromPause) });
   const backTop=settingsModal.querySelector("#settingsBackTop");
   if(backTop)backTop.onclick=settingsBack;
   const songLabel=settingsModal.querySelector('[data-wordmark="song"]');
@@ -36836,7 +36874,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=995", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=996", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -42824,6 +42862,9 @@ $("historyBack").onclick = returnFromUtility;
 $("patchNotesBack").onclick = returnFromUtility;
 $("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
+for (const shortcut of document.querySelectorAll("[data-hero-controls]")) {
+  shortcut.onclick=()=>openSettings({section:SETTINGS_SECTION.CONTROLS,controlsMode:"hero"});
+}
 for (const shortcut of document.querySelectorAll("[data-pulse-controls]")) {
   shortcut.addEventListener("click", () => {
     if (!game && !busy) openSettings({ section: SETTINGS_SECTION.CONTROLS });

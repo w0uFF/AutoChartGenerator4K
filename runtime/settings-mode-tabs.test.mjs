@@ -2,22 +2,33 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {settingsModeMarkup} from './settings-mode-tabs.mjs';
 
-for (const category of ['controls','customization']) {
-  test(category + ' has three separately labelled mode panels', () => {
+for (const category of ['controls','customization','speed']) {
+  test(category + ' has separately labelled mode panels', () => {
     const html = settingsModeMarkup(category,'<p>Existing preferences</p>');
-    for (const id of ['mania','hero','vr']) {
+    for (const id of category==='controls'?['mania','hero']:['mania','hero','vr']) {
       const panel = 'settings-mode-' + category + '-' + id;
       assert.ok(html.includes('aria-controls="' + panel + '"'));
       assert.ok(html.includes('role="tabpanel" aria-labelledby="' + panel + '-tab"'));
     }
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length,1);
     assert.ok(html.includes('<p>Existing preferences</p>'));
-    assert.match(html,/href="wuffhero\/\?settings=(controls|highway)"/);
-    assert.match(html,/href="vr-a\/#(calibration-settings|dog)"/);
-  });
-  test(category + ' cannot navigate to another mode during a game', () => {
-    const html = settingsModeMarkup(category,'',{canNavigate:false});
-    assert.doesNotMatch(html,/<a /);
-    assert.match(html,/Return to the menu/);
   });
 }
+test('controls always embed guitar bindings and omit the VR mode', () => {
+  for (const canNavigate of [false,true]) {
+    const html=settingsModeMarkup('controls','',{canNavigate});
+    assert.match(html,/data-guitar-binding-editor/);
+    assert.doesNotMatch(html,/<a |KibbleRunVR/);
+  }
+});
+test('timing has independent inline speed surfaces', () => {
+  const html=settingsModeMarkup('speed','');
+  assert.match(html,/data-mode-speed="hero"/);
+  assert.match(html,/data-mode-speed="vr"/);
+  assert.doesNotMatch(html,/<a /);
+});
+test('customization links cannot navigate during a game', () => {
+  const html=settingsModeMarkup('customization','',{canNavigate:false});
+  assert.doesNotMatch(html,/<a /);
+  assert.match(html,/Return to the menu/);
+});

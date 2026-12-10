@@ -34,13 +34,13 @@ function star(centerX,centerY,width,height){
 
 const canvasPainters = new WeakMap();
 
-function paintPerspective(ctx, field, {width, height, frets, now, state, notes, theme, hitOpacity, openHitOpacity, visitBeats}) {
+function paintPerspective(ctx, field, {width, height, frets, now, state, notes, theme, hitOpacity, openHitOpacity, visitBeats, lead}) {
   if (!canvasPainters.has(ctx)) canvasPainters.set(ctx, new ProjectedCanvasPainter(ctx));
   const painter = canvasPainters.get(ctx);
   const pressed = Array.from({length:frets}, (_,i) => Boolean(state?.held & (1<<i)));
   const u = i => (i+.5)/frets;
   const [far, near] = field.bounds;
-  const progress = t => 1-(t-now)/approachLead;
+  const progress = t => 1-(t-now)/lead;
   painter.begin(width,height);
   const doc=ctx.canvas.ownerDocument, choice=stageHighwayTheme(theme,frets,doc);
   drawPerspectiveSurface(painter,field,{doc,pressed,style:stadium,lanes:frets,...choice});
@@ -51,7 +51,7 @@ function paintPerspective(ctx, field, {width, height, frets, now, state, notes, 
       painter.poly(quad(field,Math.min(edge,edge+inset),far,Math.max(edge,edge+inset),near,.004),boostCyan,.86);
     }
   }
-  visitBeats?.(now,approachLead,(at,bar)=>{
+  visitBeats?.(now,lead,(at,bar)=>{
     const p=progress(at), half=bar?.0027:.0013;
     if(p>=far&&p<.992)painter.poly(quad(field,.015,p-half,.985,p+half,.003),bar?'#f8e5ce':'#c6d6e5',bar?.55:.29);
   });
@@ -113,9 +113,10 @@ function paintPerspective(ctx, field, {width, height, frets, now, state, notes, 
   painter.end();
 }
 
-export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null,notes=[],hitOpacity,openHitOpacity,expanded=false,visitBeats}){
+export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null,notes=[],hitOpacity,openHitOpacity,expanded=false,visitBeats,noteSpeed=100}){
   const h=createHighway(width,height,frets,view,expanded);
-  if(h.perspective) return paintPerspective(ctx,h,{width,height,frets,now,state,notes,theme,hitOpacity,openHitOpacity,visitBeats});
+  const lead=approachLead/(Math.max(75,Math.min(175,Number(noteSpeed)||100))/100);
+  if(h.perspective) return paintPerspective(ctx,h,{width,height,frets,now,state,notes,theme,hitOpacity,openHitOpacity,visitBeats,lead});
   const polygon=(points,fill)=>{
     ctx.beginPath();ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath();
     ctx.fillStyle=fill;ctx.fill();
@@ -156,15 +157,15 @@ export function paintHighway(ctx,{width,height,frets,view,theme,now=0,state=null
     if(i>0)line(h.project(i/frets,0),h.project(i/frets,1.08),'#a899a344',1.25);
   }
   for(const u of [0,1])line(h.project(u,0),h.project(u,1.08),state?.boostActive?boostCyan:'#d0a4af',2.4);
-  visitBeats?.(now,approachLead,(at,bar)=>{
-    const p=1-(at-now)/approachLead;
+  visitBeats?.(now,lead,(at,bar)=>{
+    const p=1-(at-now)/lead;
     if(p>=0&&p<.985)line(h.project(.015,p),h.project(.985,p),bar?'#f8e5ce90':'#c6d6e54d',bar?2.3:1.15);
   });
   polygon(quad(0,1,.985,1.015),'#e2c6aa44');
   line(h.project(0,1),h.project(1,1),'#efd5ae',2);
   for(let i=0;i<frets;i++)glyph(i,1,'strum',true,Boolean(state?.held & (1<<i)));
   if(!state)return;
-  const progress=t=>1-(t-now)/approachLead;
+  const progress=t=>1-(t-now)/lead;
   const upcoming=[];
   for(let i=state.index;i<notes.length;i++){
     const n=notes[i];
