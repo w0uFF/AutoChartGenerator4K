@@ -4,14 +4,23 @@ const modes = [
   ["vr", "WuffbeatVR", "Motion controllers"]
 ];
 
-const info = {
-  customization: {
-    hero: ["Choose your WuffHero highway", "Switch between 3D Perspective and Classic 2D in WuffHero without changing your WuffMania appearance.", "wuffhero/?settings=highway", "Open WuffHero highway"],
-    vr: ["Choose your VR companion", "WuffbeatVR has its own companion and gameplay modifiers.", "vr-a/#dog", "Open VR customization"]
-  }
+const appearance = {
+  hero: `<div data-hero-appearance class="mode-appearance-editor"><div><h4>WuffHero highway</h4><p>Choose your view and surface without changing WuffMania.</p>
+    <div class="mode-appearance-fields">
+      <label>Highway view<select data-hero-view><option value="perspective">3D Perspective</option><option value="2d">Classic 2D</option></select></label>
+      <label>Preview &amp; edit<select data-preview-frets><option value="4">Strum 4K</option><option value="5">Strum 5K</option></select></label>
+      <label>Highway surface<select data-hero-surface></select></label>
+    </div><p>Strum 4K and 5K share the view and keep separate surfaces.</p></div>
+    <canvas width="400" height="360" role="img" aria-label="WuffHero highway preview"></canvas></div>`,
+  vr: `<div data-vr-appearance class="mode-appearance-editor"><div><h4>WuffbeatVR customization</h4><p>Choose your companion and defaults for VR Free Play.</p>
+    <div class="mode-appearance-fields">
+      <label>Companion<select data-vr-dog></select></label>
+      <label class="mode-appearance-check"><input type="checkbox" data-vr-gates> Agility gates</label>
+      <label class="mode-appearance-check"><input type="checkbox" data-vr-haptics> Controller vibration</label>
+    </div><p>Campaign uses your profile’s companion. Vibration requires support from your browser and controllers.</p></div></div>`
 };
 
-export function settingsModeMarkup(category, original, { canNavigate = true } = {}) {
+export function settingsModeMarkup(category, original) {
   const visibleModes = category === "controls" ? modes.slice(0, 2) : modes;
   const panel = id => `settings-mode-${category}-${id}`;
   return `<div class="settings-mode-nav" data-settings-mode="${category}">
@@ -23,11 +32,7 @@ export function settingsModeMarkup(category, original, { canNavigate = true } = 
     ${visibleModes.slice(1).map(([id]) => {
       if (category === "speed") return `<div id="${panel(id)}" role="tabpanel" aria-labelledby="${panel(id)}-tab" data-mode-speed="${id}" hidden></div>`;
       if (category === "controls") return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>WuffHero controls</h4><p>Use a guitar or keyboard. Strum 4K and 5K share the same bindings; 4K ignores the orange fret.</p></header><div data-guitar-binding-editor></div></div>`;
-      const [heading, description, href, label] = info[category][id];
-      const action = canNavigate
-        ? `<a class="secondary settings-mode-link" href="${href}">${label}</a><p class="settings-mode-link-note">Save any WuffMania changes before opening another mode.</p>`
-        : '<p class="settings-mode-link-note">Return to the menu to open settings for another mode.</p>';
-      return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><h4>${heading}</h4><p>${description}</p>${action}</div>`;
+      return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden>${appearance[id]}</div>`;
     }).join("")}
   </div>`;
 }

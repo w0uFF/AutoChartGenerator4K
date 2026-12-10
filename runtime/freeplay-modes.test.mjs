@@ -24,6 +24,11 @@ test('campaign only reuses modes with a campaign build, and fresh tabs have no e
   assert.equal(entryAcceptsMode('free',null),false);
   assert.equal(entryAcceptsMode('free','wuffhero'),true);
   assert.equal(entryAcceptsMode('campaign','wuffhero'),true);
-  assert.equal(entryAcceptsMode('campaign','kibble-run'),false);
+  assert.equal(entryAcceptsMode('campaign','kibble-run'),true);
+  assert.equal(entryAcceptsMode('campaign-collections','kibble-run'),true);
+  assert.equal(entryAcceptsMode('campaign-rivals','kibble-run'),false);
+  assert.equal(entryAcceptsMode('campaign-rivals','pulsefour'),true);
+  assert.equal(entryAcceptsMode('campaign-rivals','wuffhero'),true);
+  assert.equal(entryAcceptsMode('unknown','pulsefour'),false);
   assert.equal(entryAcceptsMode('campaign','pulsefour'),true);
 });

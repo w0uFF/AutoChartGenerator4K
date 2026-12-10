@@ -10,7 +10,7 @@ import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-dr
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
-import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=campaign-modes";
+import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=campaign-context";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -31868,7 +31868,8 @@ import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=vr-name";
 import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=controls-clarity";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=inline-appearance";
+import { mountModeAppearance } from "./mode-appearance.mjs";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
@@ -31946,7 +31947,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        </div>
        ${gamepadSettingsMarkup}
       </div>
-     `, { canNavigate: !fromPause && !onlineMatch }))}
+     `))}
      ${settingsPane(4, `
       <div class="settings-group">
        <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
@@ -32042,7 +32043,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationDogsPane" role="tabpanel" aria-labelledby="customizationDogs" hidden>
        ${stageDogStudioMarkup}
       </section>
-     `, { canNavigate: !fromPause && !onlineMatch }))}
+     `))}
      ${settingsPane(7,`
       <div class="settings-song-folders">
        <section class="settings-group settings-song-card">
@@ -32279,10 +32280,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         });
         s2.replayPreset = normalizeReplayPreset({ ...s2.replayPreset, audioVersion: REPLAY_AUDIO_REVISION, hitSound: el("optRecordHits").checked, missSound: el("optRecordMiss").checked });
         const stored = save2();
+        const appearanceStored = modeAppearance.save();
         previewVolumeChanged = false;
         onAudioMusicPreview(null);
         onSave();
-        el("settingsResetStatus").textContent = stored ? "Settings saved." : "Settings applied for this session only. Could not save locally.";
+        el("settingsResetStatus").textContent = !appearanceStored ? "Could not save your WuffHero or VR customization locally." : stored ? "Settings saved." : "Settings applied for this session only. Could not save locally.";
       },
       settingsPerspectiveCancel: () => finishPerspective(false),
       settingsPerspectiveContinue: () => finishPerspective(true),
@@ -32625,9 +32627,10 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     compact.addEventListener("change", orientation);
     const heroSpeed = mountModeSpeedPreview(modal2.querySelector('[data-mode-speed="hero"]'),"hero");
     const vrSpeed = mountModeSpeedPreview(modal2.querySelector('[data-mode-speed="vr"]'),"vr");
+    const modeAppearance = mountModeAppearance(modal2);
     const guitarEditor = mountGuitarBindingEditor(modal2.querySelector("[data-guitar-binding-editor]"));
     modal2.addEventListener("close", () => {
-      guitarEditor.destroy();heroSpeed.destroy();vrSpeed.destroy();
+      modeAppearance.setActive(false);guitarEditor.destroy();heroSpeed.destroy();vrSpeed.destroy();
       document.removeEventListener("keydown", capture, true);
       padEditor.destroy();
       scrollSpeedControl.destroy();
@@ -32648,6 +32651,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }
     const modeSettings = mountSettingsModeTabs(modal2, () => {
       syncSpeedTabs();
+      modeAppearance.setActive(active===6&&modeSettings.current("customization")==="hero");
       const isMain=modeSettings.isMain(active===6?"customization":"controls");
       guitarEditor.setActive(active===3&&modeSettings.current("controls")==="hero");
       closeReset();
@@ -32772,6 +32776,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       active = i;
       syncSpeedTabs();
+      modeAppearance.setActive(active===6&&modeSettings.current("customization")==="hero");
       closeReset();
       updateResetButtons();
       el("settingsResetStatus").textContent = "";
@@ -33313,7 +33318,7 @@ var custom = [];
 var tab = "home";
 let rememberedGameMode=readRememberedGameMode(freePlaySession());
 var activeGameMode = rememberedGameMode??DEFAULT_GAME_MODE;
-let modePickerOrigin="home";
+let modePickerOrigin="home", modePickerEntry="free";
 const isModePicker=view=>view==="free-modes"||view==="campaign-mode-picker";
 function freePlaySession(){try{return window.sessionStorage;}catch{return null;}}
 const WUFFHERO_MODE = "wuffhero";
@@ -36566,14 +36571,16 @@ function campaignSlots() {
   return saves;
 }
 var campaignPageChoice = createCampaignPageChoice();
-function enterCampaign(slot, view = "campaign") {
+function enterCampaign(slot, view = "campaign", collectionChapter = null) {
   if (!slot) return;
   campaignPageChoice.select(slot.id);
   if(campaignGameMode===VR_MODE){
-    campaignClassic=true;roguePendingChapter=null;activeChapter=CLASSIC_CHAPTER;
+    campaignClassic=true;roguePendingChapter=null;
+    const cleared=vrCollectionsClears(slot);
+    activeChapter=collectionChapter&&chapterUnlocked(collectionChapter,publishedChapters(tracks),cleared)?collectionChapter:CLASSIC_CHAPTER;
     diff="normal";closeModal();
     if(!save())toast("Browser storage is unavailable. This profile lasts for this session only.");
-    selected=nextCampaignTrack(chapterTracks(tracks,activeChapter),vrCollectionsClears(slot));
+    selected=nextCampaignTrack(chapterTracks(tracks,activeChapter),cleared);
     tabTo("campaign");return;
   }
   campaignClassic=false;
@@ -36582,7 +36589,7 @@ function enterCampaign(slot, view = "campaign") {
   closeModal();
   const savedChapter=slot.lastChapter===EMPIRE_CHAPTER?EMPIRE_FIRST:slot.lastChapter;
   const hasSavedChapter=Boolean(routeLength(savedChapter)||savedChapter&&savedChapter!==CLASSIC_CHAPTER);
-  const last=hasSavedChapter?savedChapter:"route-3";
+  const last=collectionChapter??(hasSavedChapter?savedChapter:"route-3");
   const deferred=routeLength(last)?!rogueAccess(slot,last):!rogueChapterTracks(last,slot).length&&CAMPAIGN_CHAPTERS.some(c=>c.id===last);
   roguePendingChapter=deferred&&(view==="campaign"||view==="campaign-modes")?{id:slot.id,chapter:last}:null;
   activeChapter=routeLength(last)||rogueAccess(slot,last)?last:CLASSIC_CHAPTER;
@@ -36695,7 +36702,7 @@ function requestCampaign() {
     return;
   }
   if (tab === CAMPAIGN_PROFILES_TAB || campaignViews.has(tab)) return;
-  if(rememberedGameMode===VR_MODE||entryAcceptsMode("campaign",rememberedGameMode)){campaignGameMode=rememberedGameMode;openCampaignSaves();}
+  if(entryAcceptsMode("campaign",rememberedGameMode)){campaignGameMode=rememberedGameMode;openCampaignSaves();}
   else showGameModePicker("campaign");
 }
 function openCampaignSaves() {
@@ -37063,8 +37070,9 @@ function openPatchNotes({ focus = true, scrollTop = null } = {}) {
   });
 }
 const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
-const RELOAD_SCREENS = new Set(["home", "free", "free-modes", "campaign-mode-picker", ...campaignViews, CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
+const RELOAD_SCREENS = new Set(["home", "free", "free-modes", ...campaignViews, CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
 function rememberMenuScreen(screen) {
+  if(screen==="campaign-mode-picker")screen=modePickerOrigin;
   if (rendererToken || !RELOAD_SCREENS.has(screen)) return;
   try {
     sessionStorage.setItem(RELOAD_SCREEN_KEY, JSON.stringify({
@@ -37208,6 +37216,7 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
     updateSharedPageBanner($("sectionPageBanner"),"campaign");
   }else if (library || t === "scores") updateSharedPageBanner($("sectionPageBanner"), t);
   mountBannerPreview(t);
+  syncLibraryMode();
   if (profiles) {
     campaignProfilePage.show(focus);
     return;
@@ -37256,7 +37265,6 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
     return;
   }
   $("sectionIntro").dataset.section = t;
-  syncLibraryMode();
   set("sectionKicker", t === "campaign" ? (currentChapter().label??currentChapter().title).toUpperCase() : t === "free" ? (activeGameMode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY") : "YOUR PROFILE");
   set("pageTitle", t === "campaign" ? campaignClassic?"Collections":"Campaign" : t === "free" ? "Free Play" : "History");
   $("pageTitle").dataset.sceneHeading = t;
@@ -40029,23 +40037,18 @@ function syncLibraryMode() {
   if(tab==="free")banner.dataset.freePlayMode=mode;
   else delete banner.dataset.freePlayMode;
   $("sectionMode").hidden = !library;
-  const gameModeLabel=$("campaignSwitchGameMode");
-  gameModeLabel.hidden=tab!=="campaign";
-  $("libraryGameMode").closest("label").hidden=tab!=="free";
+  const gameModeLabel=$("campaignSwitchGameMode"), campaign=tab==="campaign"||isCampaignWizardStep(tab);
+  gameModeLabel.hidden=!campaign;
+  const control = $("libraryGameMode");
+  control.closest("label").hidden=tab!=="free";
   $("menuKeys").hidden=guitarCampaign();
-  if(tab==="campaign")gameModeLabel.textContent="Change game mode";
+  if(campaign)gameModeLabel.textContent="Game mode: "+FREE_PLAY_MODES.find(row=>row.id===campaignGameMode).name;
   if (library) set("sectionModeName", mode === VR_MODE ? VR_MODE_LABEL : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
     set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");
     set("pageDescription", mode === VR_MODE ? "Catch kibble with both paws in VR." : "Play official charts or generate your own.");
   }
-  const control = $("libraryGameMode");
-  const vrOption = control.querySelector('option[value="kibble-run"]');
-  vrOption.disabled = tab !== "free";
-  vrOption.hidden = tab !== "free"&&!campaignVrActive();
-  const heroOption = control.querySelector('option[value="wuffhero"]');
-  heroOption.disabled = heroOption.hidden = tab !== "free" && tab!=="campaign";
-  control.disabled=tab==="campaign";
+  control.disabled=tab!=="free";
   control.value = mode;
   refreshSelectMenus(control);
 }
@@ -40054,31 +40057,39 @@ function rememberFreePlayMode(value) {
   paintFreePlayModeChoices();
 }
 function setGameMode(value) {
-  if(tab!=="free")return;
+  if(tab!=="free"||!entryAcceptsMode("free",value))return;
   rememberFreePlayMode(value);
   vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
   renderFreeSortChange();
   renderSelection();
 }
+function campaignPickerEntry(view){
+  if(view==="campaign-rivals"||view==="campaign-rivals-difficulty")return "campaign-rivals";
+  if(view!=="campaign")return "campaign";
+  return routeLength(activeChapter)||activeChapter===BOSS_CHAPTER?"campaign-rivals":"campaign-collections";
+}
 function paintFreePlayModeChoices() {
   const campaign=tab==="campaign-mode-picker";
+  const entry=campaign?modePickerEntry:"free";
+  const inCampaign=campaign&&(modePickerOrigin===CAMPAIGN_PROFILES_TAB||campaignViews.has(modePickerOrigin));
+  const currentMode=inCampaign?campaignGameMode:rememberedGameMode;
   set("modePickerKicker",campaign?"WUFFBEAT · CAMPAIGN":"WUFFBEAT · FREE PLAY");
-  set("modePickerHelp",campaign?"Choose a game mode before opening your campaign profile.":"Pick how you want to play. You can switch modes from the library anytime.");
+  set("modePickerHelp",entry==="campaign-rivals"?"Choose a game mode for Rivals. WuffbeatVR supports Collections only.":entry==="campaign-collections"?"Choose a game mode for Collections.":campaign?"Choose a game mode before opening your campaign profile.":"Pick how you want to play. You can switch modes from the library anytime.");
   for(const card of $("freePlayModeChoices").children){
-    const allowed=campaign&&card.dataset.mode===VR_MODE||entryAcceptsMode(campaign?"campaign":"free",card.dataset.mode);
-    const current=card.dataset.mode===rememberedGameMode;
-    const returnToFreePlay=campaign&&current&&!allowed;
-    card.disabled=!allowed&&!returnToFreePlay;
+    const allowed=entryAcceptsMode(entry,card.dataset.mode);
+    const current=allowed&&card.dataset.mode===currentMode;
+    card.disabled=!allowed;
     if(current)card.setAttribute("aria-current","true");else card.removeAttribute("aria-current");
-    const currentLabel=card.querySelector(".free-mode-current");
-    currentLabel.textContent=returnToFreePlay?"Back to Free Play · Not available in Campaign yet":"Current mode";
-    currentLabel.hidden=!current;
-    card.querySelector(".free-mode-unavailable").hidden=allowed||returnToFreePlay;
+    card.querySelector(".free-mode-current").hidden=!current;
+    const availability=card.querySelector(".free-mode-unavailable");
+    availability.hidden=allowed&&!(entry==="campaign"&&card.dataset.mode===VR_MODE);
+    availability.textContent=allowed?"Collections only":"Not available in Rivals";
   }
 }
 function showGameModePicker(entry){
   if(!isModePicker(tab))modePickerOrigin=tab;
+  modePickerEntry=entry==="campaign"?campaignPickerEntry(modePickerOrigin):"free";
   tabTo(entry==="campaign"?"campaign-mode-picker":"free-modes");
 }
 function closeModePicker(){
@@ -40087,15 +40098,23 @@ function closeModePicker(){
 }
 function chooseFromModePicker(value){
   if(tab!=="campaign-mode-picker"){openFreePlayMode(value);return;}
-  if(value!==VR_MODE&&!entryAcceptsMode("campaign",value)){
-    if(value===rememberedGameMode&&entryAcceptsMode("free",value))openFreePlayMode(value);
-    return;
-  }
+  if(!entryAcceptsMode(modePickerEntry,value)||busy||game||wuffheroRun)return;
+  const previous=campaignGameMode;
   rememberFreePlayMode(value);
+  campaignGameMode=value;
+  if(modePickerOrigin===CAMPAIGN_PROFILES_TAB){tabTo(CAMPAIGN_PROFILES_TAB);return;}
+  if(campaignViews.has(modePickerOrigin)){
+    const slot=activeCampaignSave(store);
+    if(slot?.id===campaignPageChoice.id){
+      if(value===previous){closeModePicker();return;}
+      enterCampaign(slot,modePickerOrigin,modePickerEntry==="campaign-collections"?activeChapter:null);
+      return;
+    }
+  }
   requestCampaign();
 }
 function openFreePlayMode(value) {
-  if (busy || game || wuffheroRun) return;
+  if (busy || game || wuffheroRun || !entryAcceptsMode("free",value)) return;
   if(tab==="free"){setGameMode(value);return;}
   rememberFreePlayMode(value);
   tabTo("free",{restoreFree:true});
@@ -42560,7 +42579,7 @@ for(const mode of FREE_PLAY_MODES){
   art.className="free-mode-art";art.alt="";art.width=768;art.height=356;art.src=new URL("assets/freeplay-mode-art/"+mode.id+".webp?v=text-free",document.baseURI).href;
   copy.className="free-mode-copy";
   for(const [tag,className,value] of [
-    ["small","eyebrow",mode.tag],["strong","free-mode-name",mode.name],["span","",mode.description],["span","free-mode-current","Current mode"],["span","free-mode-unavailable","Not available in Campaign yet"]
+    ["small","eyebrow",mode.tag],["strong","free-mode-name",mode.name],["span","",mode.description],["span","free-mode-current","Current mode"],["span","free-mode-unavailable",""]
   ]){
     const node=document.createElement(tag);node.className=className;node.textContent=value;copy.append(node);
   }

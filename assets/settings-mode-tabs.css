@@ -7,9 +7,6 @@
 .settings-mode-nav [hidden] {display:none!important}
 .settings-mode-panel h4,.settings-mode-panel p {margin:0}
 .settings-mode-panel p {line-height:1.45}
-.settings-mode-panel .settings-mode-link {width:max-content;max-width:100%;display:inline-block;color:inherit;border:1px solid #977358;border-radius:.5rem;padding:.55rem .7rem;text-decoration:none}
-.settings-mode-panel .settings-mode-link:hover {border-color:#e4b58b}
-.settings-mode-link-note {font-size:.8em;opacity:.84}
 @media(max-width:520px){.settings-mode-tabs{gap:.3rem}.settings-mode-tabs .settings-mode-tab{padding:.52rem .37rem}.settings-mode-tabs .settings-mode-tab small{font-size:.66rem}}
 [data-settings-mode="controls"] .settings-mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-guitar-binding-editor]{display:grid;gap:.65rem;margin-block-start:.45rem;min-width:0}
@@ -51,3 +48,13 @@
 
 .hero-binding-row button{min-width:0;min-height:2.55rem;padding:.38rem .48rem;white-space:normal;overflow-wrap:anywhere;text-align:start}
 .hero-binding-tools summary{cursor:pointer;width:max-content;max-width:100%;margin-block-end:.35rem}
+
+.mode-appearance-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,15rem);gap:1rem;align-items:start}
+.mode-appearance-editor>div{display:grid;gap:.6rem;min-width:0}
+.mode-appearance-editor[data-vr-appearance]{grid-template-columns:1fr}
+.mode-appearance-fields{display:grid;gap:.52rem}
+.mode-appearance-fields label{min-width:0;display:grid;gap:.25rem}
+.mode-appearance-fields label[hidden]{display:none}
+.mode-appearance-fields .mode-appearance-check{display:flex;align-items:center;gap:.45rem}
+.mode-appearance-editor canvas{width:100%;height:auto;border-radius:.65rem;background:#171318}
+@media(max-width:750px){.mode-appearance-editor{grid-template-columns:1fr}.mode-appearance-editor canvas{width:min(100%,15rem)}}

@@ -27,8 +27,8 @@ test('timing has independent inline speed surfaces', () => {
   assert.match(html,/data-mode-speed="vr"/);
   assert.doesNotMatch(html,/<a /);
 });
-test('customization links cannot navigate during a game', () => {
-  const html=settingsModeMarkup('customization','',{canNavigate:false});
-  assert.doesNotMatch(html,/<a /);
-  assert.match(html,/Return to the menu/);
+test('customization renders settings in place, never as navigation', () => {
+  const html=settingsModeMarkup('customization','');
+  for(const marker of ['hero-view','preview-frets','hero-surface','vr-dog','vr-gates','vr-haptics'])assert.match(html,new RegExp('data-'+marker));
+  assert.doesNotMatch(html,/<a |Return to the menu/);
 });

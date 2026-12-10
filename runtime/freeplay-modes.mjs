@@ -12,7 +12,13 @@ export function readRememberedGameMode(store) {
   }catch{return null;}
 }
 export const readFreePlayMode=store=>readRememberedGameMode(store)??FREE_PLAY_MODES[0].id;
-export const entryAcceptsMode=(entry,mode)=>Boolean(mode)&&(entry==="campaign" ? ["pulsefour","wuffhero"].includes(mode) : FREE_PLAY_MODES.some(row=>row.id===mode));
+const entryModes=Object.freeze({
+  free: FREE_PLAY_MODES.map(mode=>mode.id),
+  campaign: ["pulsefour","wuffhero","kibble-run"],
+  "campaign-collections": ["pulsefour","wuffhero","kibble-run"],
+  "campaign-rivals": ["pulsefour","wuffhero"]
+});
+export const entryAcceptsMode=(entry,mode)=>Object.hasOwn(entryModes,entry)&&entryModes[entry].includes(mode);
 export function saveFreePlayMode(store,value) {
   const valid=freePlayMode(value);
   try{store.setItem(key,valid);}catch{}

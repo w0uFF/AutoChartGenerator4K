@@ -11,6 +11,7 @@ import {rumble,contactPulse} from './haptics.mjs?v=2';
 import {createSessionMenu} from './session-menu.mjs?v=vr-name';
 import {createFitPanel} from './fit-panel.mjs?v=3';
 import {dogs,pickDog} from './dogs.mjs?v=soft-paws';
+import {readVrAppearance,writeVrAppearance,isVrAppearanceKey} from "./appearance.mjs";
 import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
 const $=id=>document.getElementById(id);
@@ -123,7 +124,7 @@ const blades=colors.map(color=>{
  paw.limb.visible=false;stage.add(paw.limb);return paw.limb;
 });
 for(const [id,dog] of Object.entries(dogs))$('dog').append(new Option(dog.name,id));
-$('dog').value=campaignStage&&[...$('dog').options].some(o=>o.value===campaignStage.dog)?campaignStage.dog:'brahtan';
+$('dog').value=campaignStage&&[...$('dog').options].some(o=>o.value===campaignStage.dog)?campaignStage.dog:readVrAppearance().dog;
 function applyDog(id){
  const dog=pickDog(id);
  for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe,dog);
@@ -136,7 +137,8 @@ function parkPaws(){
  }
 }
 parkPaws();
-$('dog').onchange=()=>{if($('dog').value!=='random')applyDog($('dog').value);};
+if($('dog').value!=='random')applyDog($('dog').value);
+$('dog').onchange=()=>{if(!campaignStage)writeVrAppearance({dog:$('dog').value});if($('dog').value!=='random')applyDog($('dog').value);};
 const kibbleFlight=[];
 const looseKibble=new T.IcosahedronGeometry(.043,1);
 const snacks=colors.map(mat);
@@ -208,12 +210,19 @@ $('reset-fit').onclick=()=>saveFit(null);
 saveFit(calibration);
 let calibrating=false,autoStart=null,fitSamples=[],fitText='Choose a setting, or run Auto Calibrate.';
 const wristSamples=[null,null],handInputs=[null,null];
-const gateKey='wuffbeat.kibble-run.gates';
-try{$('gates').checked=localStorage.getItem(gateKey)!=='off';}catch{}
-$('gates').onchange=()=>{try{localStorage.setItem(gateKey,$('gates').checked?'on':'off');}catch{}};
-const vibrationKey='wuffbeat.kibble-run.haptics';
-try{$('haptics').checked=localStorage.getItem(vibrationKey)!=='off';}catch{}
-$('haptics').onchange=()=>{try{localStorage.setItem(vibrationKey,$('haptics').checked?'on':'off');}catch{}};
+function syncVrAppearance(){
+ const appearance=readVrAppearance();
+ $('gates').checked=appearance.gates;
+ $('haptics').checked=appearance.haptics;
+ if(!campaignStage&&$('dog').value!==appearance.dog){
+  $('dog').value=appearance.dog;
+  if(appearance.dog!=="random")applyDog(appearance.dog);
+ }
+}
+syncVrAppearance();
+$('gates').onchange=()=>writeVrAppearance({gates:$('gates').checked});
+$('haptics').onchange=()=>writeVrAppearance({haptics:$('haptics').checked});
+window.addEventListener("storage",event=>{if(isVrAppearanceKey(event.key))syncVrAppearance();});
 const noteSpeedKey='wuffbeat-vr-note-speed-v1';
 function updateNoteSpeed(value,persist=true){
  const percent=normalizeNoteSpeed(value);
