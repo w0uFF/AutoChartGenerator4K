@@ -1,0 +1,13 @@
+:root,:root[data-embed]{background:#211915;color:#ffecdb;--entry-panel:#2d231f;--entry-well:#211916;--entry-line:#8b654b;--entry-highlight:#edbd91;--entry-muted:#dfc4ad}
+:root[data-embed] header{display:none}
+header span,small,.back,.source,#webxr-help a,#vr-room-code{color:var(--entry-highlight)}
+header p,.hint,#status,#webxr-help p,#webxr-help li,#fit-fields output{color:var(--entry-muted)}
+button,.upload,select,#vr-room input{border-color:var(--entry-line);background:var(--entry-well);color:inherit}
+:is(button,.upload,select):hover:not(:disabled){border-color:var(--entry-highlight)}
+#xr:not(:disabled){background:var(--entry-highlight);color:#281b15}
+#xr-fit:not(:disabled){border-color:var(--entry-highlight)}
+#stage,#vr-room,#webxr-help{border-color:var(--entry-line)}
+#vr-room,#webxr-help,section[aria-label="VR track setup"]{background:var(--entry-panel)}
+section[aria-label="VR track setup"]{margin-top:.7rem;padding:clamp(.65rem,2vw,1.15rem);border:1px solid var(--entry-line);border-radius:.7rem}
+.modifiers summary{color:var(--entry-highlight)}
+#fit-fields input,.companion input{accent-color:var(--entry-highlight)}

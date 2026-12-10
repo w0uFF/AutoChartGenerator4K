@@ -1,5 +1,5 @@
 const modes = [
-  ["mania", "Wuffmania4K", "Four-key gameplay"],
+  ["mania", "WuffMania", "Four-key gameplay"],
   ["hero", "WuffHero", "Strum 4K &amp; 5K"],
   ["vr", "KibbleRunVR", "Motion controllers"]
 ];
@@ -10,7 +10,7 @@ const info = {
     vr: ["Calibrate your VR controls", "Adjust each paw in KibbleRunVR or use Calibrate VR to check reach in your headset.", "vr-a/#calibration-settings", "Open VR calibration"]
   },
   customization: {
-    hero: ["Choose your WuffHero highway", "Switch between 3D Perspective and Classic 2D in WuffHero without changing your Wuffmania4K appearance.", "wuffhero/?settings=highway", "Open WuffHero highway"],
+    hero: ["Choose your WuffHero highway", "Switch between 3D Perspective and Classic 2D in WuffHero without changing your WuffMania appearance.", "wuffhero/?settings=highway", "Open WuffHero highway"],
     vr: ["Choose your VR companion", "KibbleRunVR has its own companion and gameplay modifiers.", "vr-a/#dog", "Open VR customization"]
   }
 };
@@ -25,7 +25,7 @@ export function settingsModeMarkup(category, original, { canNavigate = true } = 
     ${["hero", "vr"].map(id => {
       const [heading, description, href, label] = info[category][id];
       const action = canNavigate
-        ? `<a class="secondary settings-mode-link" href="${href}">${label}</a><p class="settings-mode-link-note">Save any Wuffmania4K changes before opening another mode.</p>`
+        ? `<a class="secondary settings-mode-link" href="${href}">${label}</a><p class="settings-mode-link-note">Save any WuffMania changes before opening another mode.</p>`
         : '<p class="settings-mode-link-note">Return to the menu to open settings for another mode.</p>';
       return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><h4>${heading}</h4><p>${description}</p>${action}</div>`;
     }).join("")}

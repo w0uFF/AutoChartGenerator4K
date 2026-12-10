@@ -1,7 +1,14 @@
 export function mountQuickMore({button,panel,actions,canOpen=()=>true}){
+  const doc=button.ownerDocument, win=doc.defaultView;
   const items=[...panel.querySelectorAll("[data-quick-more]")];
+  const hover=win.matchMedia("(hover: hover) and (pointer: fine)");
+  let sticky=false,timer=0;
+  const owns=target=>Boolean(target?.nodeType&&(panel.contains(target)||button.contains(target)));
+  const stop=()=>win.clearTimeout(timer);
   const dismiss=(focus=false)=>{
+    stop();
     if(panel.hidden)return;
+    sticky=false;
     panel.hidden=true;
     button.setAttribute("aria-expanded","false");
     if(focus)button.focus({preventScroll:true});
@@ -11,18 +18,34 @@ export function mountQuickMore({button,panel,actions,canOpen=()=>true}){
     if(button.hidden||!button.getClientRects().length){dismiss();return;}
     const anchor=button.getBoundingClientRect();
     const width=panel.offsetWidth,height=panel.offsetHeight;
-    const left=Math.max(8,Math.min(innerWidth-width-8,anchor.right-width));
-    const top=anchor.bottom+5+height<=innerHeight-8?anchor.bottom+5:Math.max(8,anchor.top-height-5);
+    const left=Math.max(8,Math.min(win.innerWidth-width-8,anchor.right-width));
+    const top=anchor.bottom+5+height<=win.innerHeight-8?anchor.bottom+5:Math.max(8,anchor.top-height-5);
     Object.assign(panel.style,{left:left+"px",top:top+"px"});
   }
-  function open(first=0){
-    if(!canOpen())return;
-    panel.hidden=false;
-    button.setAttribute("aria-expanded","true");
+  function open(first=null){
+    if(!canOpen()||!items.length)return;
+    stop();
+    sticky ||= first!==null;
+    if(panel.hidden){
+      doc.dispatchEvent(new CustomEvent("wuffbeat-quick-open",{detail:button}));
+      panel.hidden=false;
+      button.setAttribute("aria-expanded","true");
+    }
     position();
-    items[first]?.focus({preventScroll:true});
+    if(first!==null)items[first]?.focus({preventScroll:true});
   }
-  button.addEventListener("click",()=>panel.hidden?open():dismiss(true));
+  const pointerHover=event=>hover.matches&&event.pointerType==="mouse";
+  button.addEventListener("pointerenter",event=>{if(pointerHover(event))open();});
+  panel.addEventListener("pointerenter",event=>{if(pointerHover(event))stop();});
+  for(const node of [button,panel])node.addEventListener("pointerleave",event=>{
+    if(!pointerHover(event)||sticky||owns(event.relatedTarget))return;
+    stop();
+    timer=win.setTimeout(()=>dismiss(),170);
+  });
+  button.addEventListener("click",event=>{
+    event.stopPropagation();
+    if(panel.hidden||!sticky)open(0);else dismiss(true);
+  });
   button.addEventListener("keydown",event=>{
     if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
     event.preventDefault();event.stopPropagation();
@@ -33,23 +56,26 @@ export function mountQuickMore({button,panel,actions,canOpen=()=>true}){
     dismiss(true);
     actions[item.dataset.quickMore]?.();
   });
-  document.addEventListener("keydown",event=>{
+  doc.addEventListener("wuffbeat-quick-open",event=>{if(event.detail!==button)dismiss();});
+  doc.addEventListener("keydown",event=>{
     if(panel.hidden)return;
-    const current=items.indexOf(document.activeElement);
+    if(event.key==="Escape"){
+      const focused=owns(doc.activeElement);
+      dismiss(focused);
+      if(focused){event.preventDefault();event.stopPropagation();}
+      return;
+    }
+    const current=items.indexOf(doc.activeElement);
+    if(current<0)return;
     const index={ArrowUp:(current+items.length-1)%items.length,ArrowDown:(current+1)%items.length,Home:0,End:items.length-1}[event.key];
-    if(event.key==="Escape"||index!==undefined){
+    if(index!==undefined){
       event.preventDefault();event.stopPropagation();
-      if(index===undefined)dismiss(true);
-      else items[index]?.focus({preventScroll:true});
+      items[index]?.focus({preventScroll:true});
     }
   },true);
-  document.addEventListener("focusin",event=>{
-    if(!panel.contains(event.target)&&event.target!==button)dismiss();
-  });
-  document.addEventListener("pointerdown",event=>{
-    if(!panel.contains(event.target)&&!button.contains(event.target))dismiss();
-  },true);
-  window.addEventListener("resize",position);
-  window.addEventListener("scroll",position,{passive:true});
+  doc.addEventListener("focusin",event=>{if(!owns(event.target))dismiss();});
+  doc.addEventListener("pointerdown",event=>{if(!owns(event.target))dismiss();},true);
+  win.addEventListener("resize",position);
+  win.addEventListener("scroll",position,{passive:true});
   return {close:dismiss};
 }

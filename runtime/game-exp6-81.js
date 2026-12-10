@@ -6,7 +6,8 @@ import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
-import {mountQuickMore} from "./quick-more.mjs?v=938";
+import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
+import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=shared-entry";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -2600,7 +2601,7 @@ async function exportManiaSkin(skin, { name, author, hudSkin = skin, target } = 
   if (!skin || skin.native || !skin.sprites) throw Error("Choose a sprite-based note skin such as Arrow Neon to export.");
   const profile = maniaTarget(target ?? "stable");
   const targetLabel = target == null ? "" : ` (${profile.label})`;
-  const iniName = cleanMetadata(name, skin.name || "Wuffmania4K 4K"), iniAuthor = cleanMetadata(author, "Wuffmania4K");
+  const iniName = cleanMetadata(name, skin.name || "WuffMania 4K"), iniAuthor = cleanMetadata(author, "WuffMania");
   const rows = [
     "[General]",
     `Name: ${iniName}${targetLabel}`,
@@ -2650,7 +2651,7 @@ async function exportManiaSkin(skin, { name, author, hudSkin = skin, target } = 
     const stockBody = role === "body" && skin.id === "arrow-neon";
     for (const scale of [1, 2]) files.push([`${stub}${scale === 2 ? "@2x" : ""}.png`, await encode2(maniaRaster(source2, geometry, scale, stockBody))]);
   }
-  const filename = iniName.normalize("NFKD").replace(/[^a-zA-Z\d._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 80) || "Wuffmania4K-4K";
+  const filename = iniName.normalize("NFKD").replace(/[^a-zA-Z\d._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 80) || "WuffMania-4K";
   return { blob: new Blob([storeZip(files)], { type: MIME }), filename: filename + (target == null ? "" : "-" + target) + ".osk" };
 }
 
@@ -3672,7 +3673,7 @@ function database3() {
       resolve(db);
     };
     request3.onerror = () => reject(request3.error);
-    request3.onblocked = () => reject(Error("Close other Wuffmania4K tabs before importing a skin."));
+    request3.onblocked = () => reject(Error("Close other WuffMania tabs before importing a skin."));
   }).catch((e) => {
     connection3 = null;
     throw e;
@@ -4647,7 +4648,7 @@ var within = (n, min, max) => typeof n === "number" && Number.isFinite(n) && n >
 var ascii2 = (b, p, s2) => b && b.length >= p + s2.length && [...s2].every((c, i) => b[p + i] === c.charCodeAt(0));
 var safeText = (s2, max = 120) => typeof s2 === "string" && s2.length <= max && !/[\x00-\x1f\x7f]/.test(s2);
 var clean2 = (value, fallback = "", max = 120) => String(value ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max) || fallback;
-var nameForZip = (value) => clean2(value, "Wuffmania4K 4K", 80).replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "Wuffmania4K 4K";
+var nameForZip = (value) => clean2(value, "WuffMania 4K", 80).replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "WuffMania 4K";
 var fileName = (value, fallback) => clean2(value, "", 160).replaceAll("\\", "/").split("/").filter(Boolean).at(-1)?.replace(/[<>:"|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || fallback;
 function strictly(o, required, allowed = required) {
   return plain(o) && required.every((k) => has(o, k)) && Object.keys(o).every((k) => allowed.includes(k));
@@ -4763,7 +4764,7 @@ async function createNativeMapPack({ title: title2, artist, audio, artwork, char
   if (!count2) throw Error("This song does not have any notes to package.");
   const sample2 = await bytes(audio);
   const extension = sniffAudio(sample2);
-  if (!extension) throw Error("This audio format is not supported by Wuffmania4K map packages.");
+  if (!extension) throw Error("This audio format is not supported by WuffMania map packages.");
   const audioPath = "audio." + extension;
   const descAudio = { path: audioPath, name: fileName(audio.name, audioPath), type: audioMime[extension] };
   const sourceTitle = clean2(title2, "Untitled song"), sourceArtist = clean2(artist);
@@ -4795,7 +4796,7 @@ async function createNativeMapPack({ title: title2, artist, audio, artwork, char
 async function importNativeMapPack(file) {
   const index = await readOszDirectory(file, { format: "pfmap", maxEntries: 3, maxBytes: NATIVE_MAP_LIMITS.pack, accept: directoryFile, strictEntries: true });
   const entry = index.get("manifest.json");
-  if (!entry) throw Error("The Wuffmania4K map package has no manifest.");
+  if (!entry) throw Error("The WuffMania map package has no manifest.");
   let manifest;
   try {
     manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await entry.read(NATIVE_MAP_LIMITS.manifest)));
@@ -4803,7 +4804,7 @@ async function importNativeMapPack(file) {
     throw Error("The map manifest could not be read: " + e.message);
   }
   if (!strictly(manifest, ["format", "version", "mode", "title", "artist", "audio", "artwork", "charts"]) || manifest.format !== format || manifest.version !== 1 || manifest.mode !== "4k")
-    throw Error("This is not a supported Wuffmania4K 4K map package.");
+    throw Error("This is not a supported WuffMania 4K map package.");
   if (!safeText(manifest.title) || !manifest.title.trim() || !safeText(manifest.artist))
     throw Error("The map title or artist is invalid.");
   const { audio: audioRef, artwork: coverRef } = manifest, ext = checkAudioRef(audioRef);
@@ -5804,6 +5805,7 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
         ]));
         shopQuickMenu=mountQuickMore({button:item,panel:morePanel,actions,canOpen:()=>dialog.open&&!confirm.open&&!submitting});
       }else if(source.id==="settings")item.addEventListener("click",openShopOptions);
+      else if(source.id==="navFree"){item.removeAttribute("aria-controls");item.removeAttribute("aria-expanded");item.addEventListener("click",()=>navigateFromShop(openPlayModes));}
       else item.addEventListener("click",()=>navigateFromShop(()=>source.click()));
       mirroredLinks.push([source,item]);
       rows.get(parent).append(item);
@@ -6996,7 +6998,7 @@ function sortLibraryRows(rows, sort, ratingFor = () => null) {
 
 // src/game-modes.js
 var GAME_MODES = Object.freeze({
-  pulsefour: Object.freeze({ name: "Wuffmania4K", art: "assets/wuffbeat/pulsefour-mode.webp", label: "Wuffmania4K", description: "Four-key rhythm charts. Play ready-made maps or turn your own music into a chart." })
+  pulsefour: Object.freeze({ name: "WuffMania", art: "assets/wuffbeat/pulsefour-mode.webp", label: "WuffMania", description: "Four-key rhythm charts. Play ready-made maps or turn your own music into a chart." })
 });
 var DEFAULT_GAME_MODE = "pulsefour";
 function normalizeGameMode(mode) {
@@ -22490,7 +22492,7 @@ function csv(line2) {
 function isPlayableManiaLine(parts) {
   const x = number3(parts[0]), t = number3(parts[2]), type = number3(parts[3]);
   if (!Number.isSafeInteger(x) || !Number.isFinite(t) || !Number.isSafeInteger(type) || type < 1 || type > 255) return null;
-  if (t < 0) throw error("A note starts before the audio. Wuffmania4K cannot import it without changing its timing.", "time");
+  if (t < 0) throw error("A note starts before the audio. WuffMania cannot import it without changing its timing.", "time");
   if (t > MAX_MS) throw error("The chart exceeds the 30-minute import limit.", "size");
   const lane = Math.max(0, Math.min(3, Math.floor(x / 128))), kind = type & 139;
   if (kind === 1) return { t: t / 1e3, lane };
@@ -22551,7 +22553,7 @@ function parseMania4K(source2) {
   let requiredDuration = 0;
   for (const n of notes) {
     if (n.t <= lastStart[n.lane] || n.t < lastEnd[n.lane])
-      throw error("Two objects overlap on the same lane. Wuffmania4K cannot keep both objects playable.", "overlap");
+      throw error("Two objects overlap on the same lane. WuffMania cannot keep both objects playable.", "overlap");
     lastStart[n.lane] = n.t;
     lastEnd[n.lane] = n.end ?? n.t;
     requiredDuration = Math.max(requiredDuration, lastEnd[n.lane]);
@@ -22899,7 +22901,7 @@ function descriptor(entry, i) {
 function checkAbort2(signal) {
   if (signal?.aborted) throw signal.reason ?? new DOMException("The bulk export was cancelled.", "AbortError");
 }
-async function exportBulkMaps(archives, { filename = "Wuffmania4K Maps.zip", signal } = {}) {
+async function exportBulkMaps(archives, { filename = "WuffMania Maps.zip", signal } = {}) {
   checkAbort2(signal);
   if (!Array.isArray(archives) || archives.length === 0) throw Error("Select at least one map to export.");
   if (archives.length > 65535) throw Error("Too many maps for one ZIP.");
@@ -22935,7 +22937,7 @@ async function exportBulkMaps(archives, { filename = "Wuffmania4K Maps.zip", sig
   const archive = storeZip(entries2, { maxBytes: MAX_BULK_MAP_BYTES, label: "bulk map" });
   return {
     blob: new Blob([archive], { type: "application/zip" }),
-    filename: fullName({ ...splitName(filename, "Wuffmania4K-Maps"), ext: ".zip" }),
+    filename: fullName({ ...splitName(filename, "WuffMania-Maps"), ext: ".zip" }),
     count: entries2.length
   };
 }
@@ -28311,7 +28313,7 @@ function database5() {
       resolve(db);
     };
     request3.onerror = () => reject(request3.error);
-    request3.onblocked = () => reject(new Error("Close other Wuffmania4K tabs and retry."));
+    request3.onblocked = () => reject(new Error("Close other WuffMania tabs and retry."));
   }).catch((e) => {
     connection5 = null;
     throw e;
@@ -28397,7 +28399,7 @@ var columns = [64, 192, 320, 448];
 var utf83 = new TextEncoder();
 var limit2 = 96 * 1024 * 1024;
 var text2 = (value, fallback) => String(value ?? "").replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/gu, " ").trim().slice(0, 100) || fallback;
-var nameForZip2 = (value) => text2(value, "Wuffmania4K 4K").replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "Wuffmania4K 4K";
+var nameForZip2 = (value) => text2(value, "WuffMania 4K").replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "WuffMania 4K";
 var ms = (t) => Math.round(t * 1e3);
 function detectOsuAudioType(bytes3) {
   const match = (offset, words) => offset + words.length <= bytes3.length && [...words].every((c, i) => bytes3[offset + i] === c.charCodeAt(0));
@@ -28415,7 +28417,7 @@ function serializeManiaDifficulty({ chart, difficulty, audioName, title: title2,
   if (!Object.hasOwn(diffNames, difficulty) || !/^audio\.(ogg|mp3)$/.test(audioName)) throw Error("Invalid beatmap export options.");
   if (!Array.isArray(chart?.notes) || !chart.notes.length) throw Error(`No notes for ${diffNames[difficulty]}.`);
   const bpm = Number.isFinite(chart.bpm) && chart.bpm > 0 ? chart.bpm : 120;
-  const sourceTitle = text2(title2, "Untitled"), sourceArtist = text2(artist, "Unknown Artist"), mapper = text2(creator, "Wuffmania4K");
+  const sourceTitle = text2(title2, "Untitled"), sourceArtist = text2(artist, "Unknown Artist"), mapper = text2(creator, "WuffMania");
   const rows = [
     "osu file format v14",
     "",
@@ -28474,7 +28476,7 @@ function createOsuArchive({ charts, audio, type, title: title2, artist, creator 
   const entries2 = [[audioName, audio]];
   for (const [difficulty, label2] of Object.entries(diffNames)) {
     if (!charts?.[difficulty]?.notes?.length) continue;
-    entries2.push([`Wuffmania4K-${label2}.osu`, utf83.encode(serializeManiaDifficulty({ chart: charts[difficulty], difficulty, audioName, title: title2, artist, creator }))]);
+    entries2.push([`WuffMania-${label2}.osu`, utf83.encode(serializeManiaDifficulty({ chart: charts[difficulty], difficulty, audioName, title: title2, artist, creator }))]);
   }
   if (entries2.length < 2) throw Error("This song does not have any notes to export.");
   return { filename: nameForZip2(title2) + ".osz", count: entries2.length - 1, bytes: storeZip(entries2, { maxBytes: limit2, label: "beatmap" }) };
@@ -29488,7 +29490,7 @@ function drawVideoIntro(ctx2, { title: title2, difficulty, nickname, kind }, int
   ctx2.textBaseline = "middle";
   ctx2.fillStyle = "#f0bb9b";
   ctx2.font = "700 18px system-ui";
-  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 Wuffmania4K  /  LIVE RUN" : "WuffBeat \xB7 Wuffmania4K  /  REPLAY", 640, 146);
+  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 WuffMania  /  LIVE RUN" : "WuffBeat \xB7 WuffMania  /  REPLAY", 640, 146);
   ctx2.fillStyle = "#fff4e8";
   ctx2.font = "750 50px system-ui";
   ctx2.fillText(shortText(ctx2, String(title2 || "Untitled replay"), 864), 640, 228);
@@ -29526,7 +29528,7 @@ function paintReplayVideoFrame(ctx2, { stageCanvas, art, hallway, title: title2,
   drawLabels(ctx2, state2, keys3, difficulty, hudSkin, hudVisibility);
   ctx2.fillStyle = "#f0bb9b";
   ctx2.font = "650 14px system-ui";
-  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 Wuffmania4K  /  LIVE RUN" : "WuffBeat \xB7 Wuffmania4K  /  REPLAY", 37, 41);
+  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 WuffMania  /  LIVE RUN" : "WuffBeat \xB7 WuffMania  /  REPLAY", 37, 41);
   ctx2.textAlign = "right";
   ctx2.fillStyle = "#e9d5e0";
   ctx2.font = "650 16px system-ui";
@@ -30043,7 +30045,7 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
    <div class="song-import-sources" role="group" aria-labelledby="importSourceHeading">
     <button id="importYouTube" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z M10 9l5 3-5 3z"/></svg></span><span><strong>Import from YouTube or SoundCloud</strong><small>Paste a link to a public track or video from a supported platform.</small></span><span aria-hidden="true">\u2192</span></button>
     <button id="chooseImportFile" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z M3 7V5h7l2 2h7v2"/></svg></span><span><strong id="importLocalLabel">Import files</strong><small id="importLocalHelp"></small></span><span aria-hidden="true">\u2192</span></button>
-    <button id="chooseOsuPackage" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z M9 5v14 M12 5v14 M15 5v14"/></svg></span><span><strong>Choose map files</strong><small>Wuffmania4K (.pfmap), osu!mania 4K (.osz), or one .osu with its original audio.</small></span><span aria-hidden="true">\u2192</span></button>
+    <button id="chooseOsuPackage" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z M9 5v14 M12 5v14 M15 5v14"/></svg></span><span><strong>Choose map files</strong><small>WuffMania (.pfmap), osu!mania 4K (.osz), or one .osu with its original audio.</small></span><span aria-hidden="true">\u2192</span></button>
     <button id="chooseOsuFolder" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z M9 13l3 3 3-3 M12 11v5"/></svg></span><span><strong>Choose osu! Songs folder</strong><small>Find existing 4K osu!mania maps in a folder you select.</small></span><span aria-hidden="true">\u2192</span></button>
    </div>
    <div class="modal-actions"><button type="button" class="secondary" id="cancelSongImport"><span data-wordmark="cancel"><span class="word-copy">Cancel</span></span></button></div>`, {
@@ -31832,7 +31834,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
 }
 
 // src/settings-menu.js
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=1";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=wuffmania";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
@@ -33255,7 +33257,11 @@ var liveHudEditor = null;
 var tracks = [];
 var custom = [];
 var tab = "home";
-var activeGameMode = DEFAULT_GAME_MODE;
+let rememberedGameMode=readRememberedGameMode(freePlaySession());
+var activeGameMode = rememberedGameMode??DEFAULT_GAME_MODE;
+let modePickerOrigin="home";
+const isModePicker=view=>view==="free-modes"||view==="campaign-mode-picker";
+function freePlaySession(){try{return window.sessionStorage;}catch{return null;}}
 const WUFFHERO_MODE = "wuffhero";
 const soloWuffHero = () => tab === "free" && activeGameMode === WUFFHERO_MODE;
 let wuffheroFrets = 4;
@@ -36480,7 +36486,9 @@ function requestCampaign() {
     toast("The campaign is still loading.");
     return;
   }
-  if (tab !== CAMPAIGN_PROFILES_TAB && !campaignViews.has(tab)) openCampaignSaves();
+  if (tab === CAMPAIGN_PROFILES_TAB || campaignViews.has(tab)) return;
+  if(entryAcceptsMode("campaign",rememberedGameMode)) openCampaignSaves();
+  else showGameModePicker("campaign");
 }
 function openCampaignSaves() {
   if (game || busy) return;
@@ -36812,7 +36820,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=992", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=993", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36847,7 +36855,7 @@ function openPatchNotes({ focus = true, scrollTop = null } = {}) {
   });
 }
 const RELOAD_SCREEN_KEY = "wuffbeat-reload-screen-v1:" + location.pathname;
-const RELOAD_SCREENS = new Set(["home", "free", ...campaignViews, CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
+const RELOAD_SCREENS = new Set(["home", "free", "free-modes", "campaign-mode-picker", ...campaignViews, CAMPAIGN_PROFILES_TAB, "scores", "studio", "multiplayer", "guide", "patch-notes"]);
 function rememberMenuScreen(screen) {
   if (rendererToken || !RELOAD_SCREENS.has(screen)) return;
   try {
@@ -36958,15 +36966,16 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   const library = t === "free" || t === "campaign";
   importManager.update({ enabled: t === "free", tracks: available(), busy });
   document.querySelectorAll("#nav button").forEach((b) => {
-    const active = b.dataset.tab === (profiles || campaignViews.has(t) ? "campaign" : t);
+    const active = b.dataset.tab === (profiles || campaignViews.has(t) || t === "campaign-mode-picker" ? "campaign" : t === "free-modes" ? "free" : t);
     b.classList.toggle("active", active);
     if (active) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
   $("landingView").hidden = t !== "home";
+  $("freePlayModes").hidden = !isModePicker(t);
   const wizardStep = isCampaignWizardStep(t), intro = $("sectionIntro");
   $("historyBack").hidden=t!=="scores";
-  intro.hidden = t === "home" || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
+  intro.hidden = t === "home" || isModePicker(t) || t === "studio" || t === "multiplayer" || t === "patch-notes" || t === "guide";
   intro.toggleAttribute("data-campaign-wizard-banner-only", wizardStep);
   $("campaignWizard").hidden = $("campaignProfilesView").hidden = !isCampaignWizardStep(t);
   if (isCampaignWizardStep(t)) updateCampaignWizardCopy(t);
@@ -37031,6 +37040,11 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   if (t === "home") {
     syncLandingProfile();
     if (focus) $("landingTitle").focus({ preventScroll: true });
+    return;
+  }
+  if(isModePicker(t)){
+    paintFreePlayModeChoices();
+    if(focus)$("freePlayModesTitle").focus({preventScroll:true});
     return;
   }
   $("sectionIntro").dataset.section = t;
@@ -39531,7 +39545,7 @@ $("retrySaveSong").onclick = async () => {
 };
 $("downloadImportedAudio").onclick = () => {
   const file = selected?.sourceFile;
-  if (file && !busy) downloadLocalFile({ blob: file, filename: file.name || "Wuffmania4K audio" });
+  if (file && !busy) downloadLocalFile({ blob: file, filename: file.name || "WuffMania audio" });
 };
 function offerGeneratePreview() {
   if (!selected?.official || busy || game || tab !== "free") return;
@@ -39796,6 +39810,9 @@ function syncLibraryMode() {
   const mode = tab === "free" ? activeGameMode : DEFAULT_GAME_MODE;
   if (library) intro.dataset.mode = mode;
   else delete intro.dataset.mode;
+  const banner=$("sectionPageBanner");
+  if(tab==="free")banner.dataset.freePlayMode=mode;
+  else delete banner.dataset.freePlayMode;
   $("sectionMode").hidden = !library;
   if (library) set("sectionModeName", mode === VR_MODE ? "KibbleRunVR" : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
@@ -39810,33 +39827,54 @@ function syncLibraryMode() {
   control.value = mode;
   refreshSelectMenus(control);
 }
+function rememberFreePlayMode(value) {
+  activeGameMode=rememberedGameMode=saveFreePlayMode(freePlaySession(),value);
+  paintFreePlayModeChoices();
+}
 function setGameMode(value) {
-  activeGameMode = tab === "free" && [VR_MODE, WUFFHERO_MODE].includes(value) ? value : normalizeGameMode(value);
+  if(tab!=="free")return;
+  rememberFreePlayMode(value);
   vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
-  if (tab === "free") renderSelection();
-  else syncMobilePlayDock();
+  renderSelection();
 }
-function openPlayModes() {
-  if (busy || game) return;
-  const modes = Object.entries(GAME_MODES);
-  if (modes.length === 1) {
-    setGameMode(modes[0][0]);
-    tabTo("free", { restoreFree: true });
-    return;
+function paintFreePlayModeChoices() {
+  const campaign=tab==="campaign-mode-picker";
+  set("modePickerKicker",campaign?"WUFFBEAT · CAMPAIGN":"WUFFBEAT · FREE PLAY");
+  set("modePickerHelp",campaign?"Choose a game mode before opening your campaign profile.":"Pick how you want to play. You can switch modes from the library anytime.");
+  for(const card of $("freePlayModeChoices").children){
+    const allowed=entryAcceptsMode(campaign?"campaign":"free",card.dataset.mode);
+    const current=allowed&&card.dataset.mode===rememberedGameMode;
+    card.disabled=!allowed;
+    if(current)card.setAttribute("aria-current","true");else card.removeAttribute("aria-current");
+    card.querySelector(".free-mode-current").hidden=!current;
+    card.querySelector(".free-mode-unavailable").hidden=allowed;
   }
-  modalOpen(`<section class="library-modal play-mode-dialog"><span class="eyebrow">WUFFBEAT</span><h2 id="playModesTitle">Choose a game mode</h2>
-  <div class="play-mode-list">${modes.map(([id, mode]) => `
-   <button id="playMode-${id}" type="button" class="play-mode-choice secondary">
-    ${mode.art ? `<span class="mode-art" aria-hidden="true" style="--mode-art:url('${new URL(mode.art, document.baseURI).href}')"></span>` : ""}
-    <strong>${mode.label}</strong><small>${mode.description}</small><span aria-hidden="true">\u2192</span>
-   </button>`).join("")}</div>
-  </section>`, Object.fromEntries(Object.keys(GAME_MODES).map((id) => ["playMode-" + id, () => {
-    setGameMode(id);
-    closeModal();
-    tabTo("free", { restoreFree: true });
-  }])));
-  $("playMode-" + activeGameMode)?.focus({ preventScroll: true });
+}
+function showGameModePicker(entry){
+  if(!isModePicker(tab))modePickerOrigin=tab;
+  tabTo(entry==="campaign"?"campaign-mode-picker":"free-modes");
+}
+function closeModePicker(){
+  const target=isModePicker(modePickerOrigin)?"home":modePickerOrigin;
+  tabTo(target,{restoreFree:target==="free"});
+}
+function chooseFromModePicker(value){
+  if(tab!=="campaign-mode-picker"){openFreePlayMode(value);return;}
+  if(!entryAcceptsMode("campaign",value))return;
+  rememberFreePlayMode(value);
+  requestCampaign();
+}
+function openFreePlayMode(value) {
+  if (busy || game || wuffheroRun) return;
+  if(tab==="free"){setGameMode(value);return;}
+  rememberFreePlayMode(value);
+  tabTo("free",{restoreFree:true});
+}
+function openPlayModes(){
+  if(busy||game||wuffheroRun)return;
+  if(entryAcceptsMode("free",rememberedGameMode))openFreePlayMode(rememberedGameMode);
+  else showGameModePicker("free");
 }
 var studioLibrary = createStudioLibraryList($("studioLaunchLibrary"), {
   difficultyName,
@@ -40508,7 +40546,7 @@ async function start(options2 = {}) {
     if (options2.campaignHandoff) closeModal();
     if(offline && rendererToken){busy=false;if(e.name!=="AbortError")throw e;return;}
     if(offline && e.name==="AbortError"){busy=false;toExportHistory();return;}
-    console.error("Wuffmania4K could not start the play session:", e);
+    console.error("WuffMania could not start the play session:", e);
     if (videoFormat) {
       busy = false;
       videoFailure(e.message || "Could not start the video recording.", replay, videoFormat);
@@ -42110,7 +42148,7 @@ async function runBulkMapExport(tracks2, format2) {
       bar.value = index + 1;
     }
     if (packs.length) {
-      const archive = await exportBulkMaps(packs, { filename: format2 === "osz" ? "Wuffmania4K osu!mania maps.zip" : "Wuffmania4K shareable maps.zip" });
+      const archive = await exportBulkMaps(packs, { filename: format2 === "osz" ? "WuffMania osu!mania maps.zip" : "WuffMania shareable maps.zip" });
       downloadLocalFile(archive);
     }
     modalOpen('<section class="library-modal"><span class="eyebrow">FREE PLAY \xB7 EXPORT</span><h2>Map export complete</h2><p id="packExportResult" role="status"></p><ul id="packExportFailures" class="batch-import-errors"></ul><div class="modal-actions"><button class="primary" id="donePackExport" type="button">Done</button></div></section>', { donePackExport: closeModal });
@@ -42201,7 +42239,8 @@ for (const img of document.querySelectorAll("#nav img,.brand-wordmark")) {
 $("nav").onclick = (e) => {
   const target = e.target.closest?.("button[data-tab]")?.dataset.tab;
   if (target === "campaign") requestCampaign();
-  else if (target) tabTo(target, { restoreFree: target === "free" });
+  else if (target === "free") openPlayModes();
+  else if (target) tabTo(target);
 };
 $("home").onclick = (e) => {
   e.preventDefault();
@@ -42267,20 +42306,48 @@ $("libraryGameMode").value = activeGameMode;
 const vrModeEntry = mountVrModeEntry({ refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause() });
 $("libraryGameMode").onchange = e => setGameMode(e.target.value);
 $("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
-const landingPlayHasChoices = Object.keys(GAME_MODES).length > 1;
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
-if (landingPlayHasChoices) {
-  landingPlay.setAttribute("aria-haspopup", "dialog");
-  landingPlay.querySelector("small").textContent = "Choose a mode and open your song library.";
+landingPlay.querySelector("small").textContent = "Open Free Play in your chosen mode.";
+$("leaveFreePlayModes").onclick=closeModePicker;
+const modePickerHeading=$("freePlayModesTitle");
+const modePickerWordmark=modePickerHeading.querySelector("img");
+function showModePickerWordmark(){
+  modePickerWordmark.hidden=!modePickerWordmark.naturalWidth;
+  modePickerHeading.classList.toggle("has-mode-wordmark",!modePickerWordmark.hidden);
 }
+modePickerWordmark.addEventListener("load",showModePickerWordmark);
+modePickerWordmark.addEventListener("error",showModePickerWordmark);
+if(modePickerWordmark.complete)showModePickerWordmark();
+
+for(const mode of FREE_PLAY_MODES){
+  const card=document.createElement("button"), artBox=document.createElement("span"), art=document.createElement("img"), copy=document.createElement("span");
+  card.type="button";card.className="free-mode-card";card.dataset.mode=mode.id;
+  artBox.className="free-mode-art-box";artBox.setAttribute("aria-hidden","true");artBox.append(art);
+  art.className="free-mode-art";art.alt="";art.src=new URL("assets/freeplay-mode-art/"+mode.id+".webp",document.baseURI).href;
+  copy.className="free-mode-copy";
+  for(const [tag,className,value] of [
+    ["small","eyebrow",mode.tag],["strong","free-mode-name",mode.name],["span","",mode.description],["span","free-mode-current","Current mode"],["span","free-mode-unavailable","Not available in Campaign yet"]
+  ]){
+    const node=document.createElement(tag);node.className=className;node.textContent=value;copy.append(node);
+  }
+  card.append(artBox,copy);card.onclick=()=>chooseFromModePicker(mode.id);$("freePlayModeChoices").append(card);
+  const syncArt=()=>card.classList.toggle("has-mode-art", Boolean(art.naturalWidth));
+  art.addEventListener("load",syncArt);art.addEventListener("error",syncArt);if(art.complete)syncArt();
+  const item=document.createElement("button");
+  item.type="button";item.dataset.quickMore=mode.id;
+  const label=document.createElement("span"),arrow=document.createElement("span");
+  label.textContent=mode.name;arrow.className="quick-more-arrow";arrow.textContent="›";arrow.setAttribute("aria-hidden","true");
+  item.append(label,arrow);$("navFreePanel").append(item);
+}
+paintFreePlayModeChoices();
+if (!rendererToken) mountQuickMore({button:$("navFree"),panel:$("navFreePanel"),
+  actions:Object.fromEntries(FREE_PLAY_MODES.map(mode=>[mode.id,()=>openFreePlayMode(mode.id)])),
+  canOpen:()=>!game&&!busy&&!modal.open&&!settingsModal.open});
 if (multiplayerDraft) {
-  document.body.dataset.multiplayerDraft = "";
   $("landingMultiplayer").hidden = false;
   document.querySelector('#nav [data-tab="multiplayer"]').hidden = false;
   $("landingMultiplayer").onclick = () => tabTo("multiplayer");
-  landingPlay.querySelector("small").textContent = landingPlayHasChoices
-    ? "Choose a mode and play solo." : "Play solo in Free Play.";
 }
 $("landingHistory").onclick = () => tabTo("scores");
 $("replayPresetButton").onclick = openReplayPreset;
@@ -42541,6 +42608,7 @@ window.addEventListener("keydown", (e) => {
       else pause();
       return;
     }
+    if (!modal.open && isModePicker(tab)) {closeModePicker();return;}
     if (!modal.open && tab === CAMPAIGN_PROFILES_TAB && campaignProfilePage.escape()) return;
     openSettings();
     return;
