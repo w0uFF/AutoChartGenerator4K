@@ -14,17 +14,17 @@ export function mountMedalShopMastery(host, {dogs = [], selected, status, onSele
   heading.id = "medal-mastery-title-" + suffix;
   root.setAttribute("aria-labelledby", heading.id);
   const intro = node("div", "medal-mastery-intro");
-  const lead = node("p", "", "Play with a companion to earn Mastery for that dog.");
+  const lead = node("p", "", "Choose a profile and play with a companion to earn Mastery for that dog.");
   const methods = node("ul", "medal-mastery-methods");
   for (const [label,copy] of [
-    ["Campaign","Complete track objectives."],
-    ["Free Play","Reach a new rank (A, S, SS or SSS) on an official track."],
+    ["Campaign","Complete track objectives. Beat the final boss for a one-time Mastery bonus for that companion."],
+    ["Free Play","Set a new rank (A, S, SS or SSS) on an official track in WuffMania, WuffHero or KibbleRunVR. Enter VR to earn Mastery; previews do not count."],
   ]) {
     const row = node("li");
     row.append(node("strong","",label+": "),node("span","",copy));
     methods.append(row);
   }
-  intro.append(lead,methods,node("p","medal-mastery-rule","Only a higher rank earns more Mastery in Free Play. If you play the same track in both modes, only the higher Mastery award counts."));
+  intro.append(lead,methods,node("p","medal-mastery-rule","Free Play keeps your best rank per track and companion across game modes. For the same track, only the larger award from Free Play or Campaign objectives counts."));
   const picker = node("div", "medal-mastery-picker");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", "Choose a companion to view");

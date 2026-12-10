@@ -15,6 +15,8 @@ const companionIds = new Set(COMPANION_MASTERY_IDS);
 const trackKey = /^[a-z0-9][a-z0-9_-]{0,95}$/u;
 const stampKey = /^[a-z0-9][a-z0-9_-]{0,95}:(?:precision|combo|control)$/u;
 const maxStamps = 384;
+export const BOSS_FINALE_MASTERY = 1;
+const bossTrackId = "cat-boss-finale";
 const objectRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const category = goal => goal === "precision" || goal === "combo" ? goal :
   goal === "holds" || goal === "clean" ? "control" : null;
@@ -52,6 +54,13 @@ export function readCompanionMastery(value, {strict=false}={}) {
       if(entries.length)(clean.practice??={})[dog]=Object.fromEntries(entries);
     }
   }
+  if(value.finale!==undefined){
+    if(!objectRecord(value.finale))invalid();
+    else for(const [dog,won] of Object.entries(value.finale)){
+      if(!companionIds.has(dog)||won!==true){invalid();continue;}
+      (clean.finale??={})[dog]=true;
+    }
+  }
   return clean;
 }
 
@@ -64,7 +73,7 @@ function masteryPoints(state, companionId) {
   for(const [track,units] of Object.entries(state.practice?.[companionId]??{})){
     songs.set(track,Math.max(units,songs.get(track)??0));
   }
-  return [...songs.values()].reduce((total,units)=>total+units,0)/2;
+  return [...songs.values()].reduce((total,units)=>total+units,0)/2+(state.finale?.[companionId]?BOSS_FINALE_MASTERY:0);
 }
 
 export function companionMasteryStatus(value, companionId) {
@@ -78,7 +87,7 @@ export function companionMasteryAllows(value, companionId, role) {
   return companionMasteryStatus(value,companionId).tiers.some(tier=>tier.role===role&&tier.available);
 }
 
-export function awardCompanionMastery(value, {companionId,trackId,goals,mode,human}={}) {
+export function awardCompanionMastery(value, {companionId,trackId,goals,mode,human,bossWon=false}={}) {
   const unchanged={state:value??emptyCompanionMastery(),earned:0,opened:[]};
   if(value?.version!==undefined&&value.version!==COMPANION_MASTERY_VERSION)return unchanged;
   if(human!==true||!["campaign","coop"].includes(mode)||!companionIds.has(companionId)||
@@ -92,9 +101,11 @@ export function awardCompanionMastery(value, {companionId,trackId,goals,mode,hum
     const group=category(goal);
     if(group&&seen.size<maxStamps)seen.add(trackId+":"+group);
   }
-  if(seen.size===prior.length)return unchanged;
+  const newFinale=bossWon===true&&trackId===bossTrackId&&!state.finale?.[companionId];
+  if(seen.size===prior.length&&!newFinale)return unchanged;
   const before=masteryPoints(state,companionId);
-  state.dogs[companionId]=[...seen];
+  if(seen.size!==prior.length)state.dogs[companionId]=[...seen];
+  if(newFinale)(state.finale??={})[companionId]=true;
   const after=masteryPoints(state,companionId);
   return {state,saved:true,earned:after-before,opened:openedTiers(before,after)};
 }

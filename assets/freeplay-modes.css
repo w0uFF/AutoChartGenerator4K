@@ -1,5 +1,3 @@
-#navFreePanel button{grid-template-columns:minmax(0,1fr) auto}
-#navFree[aria-expanded=true]{background:#d0935a23}
 .free-play-modes:not([hidden]){display:grid;gap:1rem;margin:clamp(.65rem,2vw,2rem) auto;max-width:70rem;padding:0 .7rem}
 .free-play-modes .page-banner-context{gap:.65rem;flex-wrap:wrap}
 .free-play-modes h1{margin:.19rem 0;color:var(--chrome-text,#ffecdb);font-family:var(--menu-display);font-size:clamp(1.9rem,4.2vw,3.2rem);font-weight:700;letter-spacing:.015em;line-height:1.04;text-transform:uppercase}
@@ -50,3 +48,18 @@ body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost
 }
 
 #sectionPageBanner[data-free-play-mode]:not([data-free-play-mode="kibble-run"]) .free-play-banner-scene span:last-child{display:none}
+
+.kibble-mastery-links{display:grid;justify-items:end;gap:.45rem;min-width:0}
+@media(max-width:620px){.kibble-mastery-links{justify-items:start}}
+
+#menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) .section-mode{
+ display:inline-flex;align-items:center;gap:8px;max-width:100%;
+ padding:4px 9px;margin:0 12px 5px 0;border:1px solid #84634e;border-radius:6px;
+ color:#f1d8c6;background:#2c211c;font-size:.78rem;line-height:1.35;
+}
+#sectionIntro:not([data-mode=pulsefour]) .pulsefour-mark{display:none}
+.section-mode .section-mode-icon{display:none;width:18px;height:13px;flex:none;color:#e9bb92}
+#sectionIntro[data-mode=wuffhero] .guitar-mode-icon,#sectionIntro[data-mode=kibble-run] .vr-mode-icon{display:block}
+@media(max-width:570px){
+ #menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) #sectionKicker{display:block;margin-block:0 5px}
+}

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KibbleRunVR | WuffBeat</title><link rel="stylesheet" href="style.css?v=3"><link rel="stylesheet" href="mode-page.css?v=1"><script type="module" src="embedded.mjs"></script><script src="vendor/aframe-moonrider-pinned.min.js"></script></head><body>
+<title>KibbleRunVR | WuffBeat</title><link rel="stylesheet" href="style.css?v=3"><link rel="stylesheet" href="mode-page.css?v=mastery"><script type="module" src="embedded.mjs"></script><script src="vendor/aframe-moonrider-pinned.min.js"></script></head><body>
 <main>
 <header><a href="../" class="back">← Back to WuffBeat</a><span>WUFFBEAT / EXPERIMENTAL VR</span><h1>KibbleRunVR</h1><p>Two paws. One beat.</p></header>
 <div class="controls vr-primary-actions"><button id="xr" type="button" disabled>Enter VR</button><button id="xr-fit" type="button" disabled>Calibrate VR</button></div>
-<p role="status" id="status">Checking WebXR…</p>
+<p role="status" id="status">Checking WebXR…</p><p id="vr-mastery-status" role="status"></p>
 <details id="webxr-help" class="modifiers">
 <summary>Need help getting VR to work?</summary>
 <p>Open WuffBeat in your headset’s browser. For PC VR, connect your headset and start its OpenXR runtime before opening this page. A compatible browser alone is not enough.</p>
@@ -33,5 +33,5 @@
 <details class="modifiers"><summary>Modifiers</summary><label class="companion">Note speed <input id="note-speed" type="range" min="75" max="175" step="5" value="100" aria-label="Note speed"><output id="note-speed-value" for="note-speed">100%</output></label><div class="track"><label>Song speed <select id="tempo"><option value="standard">100%</option><option value="slow">85%</option><option value="fast">120%</option></select></label><label>Arrows <select id="arrows"><option value="visible">Visible</option><option value="fade">Disappearing</option><option value="free">Any direction</option></select></label><label><input id="gates" type="checkbox" checked> Agility gates</label></div></details><label class="companion"><input type="checkbox" id="haptics" checked> Controller vibration</label> <label class="companion">Companion <select id="dog"><option value="random">Random each run</option></select></label><div class="controls vr-local-audio"><label class="upload">Choose audio <input id="audio" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a"></label></div><p class="hint"><a class="source" href="https://github.com/supermedium/moonrider">VR runtime reference: Moon Rider by Supermedium</a></p><details id="calibration-settings" class="modifiers"><summary>VR Calibration</summary><p class="hint">Set the target height and reach in VR, or adjust each paw here. This only changes KibbleRunVR.</p><div id="fit-fields"></div><button id="reset-fit" type="button">Reset calibration</button></details><p id="catalog-note" class="hint" hidden></p>
 <p class="hint"><b>Blue: left hand. Gold: right hand.</b> Swing in the direction of the arrow. Keep your head and both paws clear when a foam hurdle approaches. The view stays still; only the notes move. Clear space around you before playing. Press either thumbstick to pause in VR. Point a controller at a menu button and press its trigger. Local files stay on this device.</p>
 </section>
-</main><script type="module" src="lab.mjs?v=24"></script>
+</main><script type="module" src="lab.mjs?v=mastery"></script>
 </body></html>

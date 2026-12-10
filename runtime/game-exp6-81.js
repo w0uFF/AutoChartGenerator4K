@@ -1,7 +1,8 @@
+import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=1";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=mastery";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
@@ -18,9 +19,9 @@ import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} f
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
-import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=919";
+import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=modes";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-2";
-import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=901";
+import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=finale";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
@@ -1999,12 +2000,12 @@ function gearResultCopy(award){
 function shopRewardReady(reward,wallet,slot,tier){
   return reward?.masteryDog?companionMasteryAllows(slot?.companionMastery,reward.masteryDog,reward.role):campaignShopProgress(wallet,tier).unlocked;
 }
-function creditCompanionMastery(slot,g,stats,mode="campaign",earned){
+function creditCompanionMastery(slot,g,stats,mode="campaign",earned,bossWon=false){
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot)||!g?.track?.official||!stats||
-      g.replay||g.editorPreview||g.studioReturn||g.group?.spectating)return null;
+      g.replay||g.editorPreview||g.studioReturn||g.group?.spectating||g.group?.practice||isCampaignDevGroup(g.group))return null;
   const dog=g.runStageCompanion?.id;
   const progress=awardCompanionMastery(slot.companionMastery,{companionId:dog,
-    trackId:g.track.id,goals:earned??earnedCampaignObjectives(g.chart,stats),mode,human:true});
+    trackId:g.track.id,goals:earned??earnedCampaignObjectives(g.chart,stats),mode,human:true,bossWon});
   if(!progress.saved)return null;
   slot.companionMastery=progress.state;
   if(!progress.earned)return null;
@@ -2014,12 +2015,19 @@ function creditCompanionMastery(slot,g,stats,mode="campaign",earned){
 function freePlayMasteryResult(g,rank){
   if(g.mode!=="free"||!g.track?.official||g.group||g.online||g.replay||g.studioReturn||g.editorPreview||g.offlineRender||
     g.modifier!=="standard"||g.prefs.noFail||!["A","S","SS","SSS"].includes(rank))return "";
-  const dog=g.runStageCompanion?.id;
-  const profile=g.freeMasteryProfile, slot=store.campaignSaves?.slots?.find(row=>row.id===profile?.id&&row.createdAt===profile.createdAt);
+  return awardFreePlayRank({profile:g.freeMasteryProfile,companionId:g.runStageCompanion?.id,trackId:g.track.id,rank});
+}
+function captureFreePlayMasteryProfile(){
+  const profile=activeCampaignSave(store);
+  return profile?{id:profile.id,createdAt:profile.createdAt}:null;
+}
+function awardFreePlayRank({profile,companionId:dog,trackId,rank}){
+  if(!rank||!dog||!tracks.some(track=>track.id===trackId&&track.official))return "";
+  const slot=store.campaignSaves?.slots?.find(row=>row.id===profile?.id&&row.createdAt===profile.createdAt);
   if(!slot)return "Choose a profile in Free Play → Mastery before your next track.";
   const persisted=readSavedCampaignState()?.campaignSaves?.slots?.find(row=>row.id===slot.id&&row.createdAt===slot.createdAt);
   const old=slot.companionMastery, oldWallet=slot.medalEconomy;
-  const progress=awardFreePlayMastery(persisted?.companionMastery??old,{companionId:dog,trackId:g.track.id,rank,eligible:true});
+  const progress=awardFreePlayMastery(persisted?.companionMastery??old,{companionId:dog,trackId,rank,eligible:true});
   if(!progress.saved)return "";
   const wallet=readCampaignEconomy(persisted?.medalEconomy??campaignSlotEconomy(slot));
   wallet.earned=Math.min(10000000,wallet.earned+progress.medalPoints);
@@ -33310,13 +33318,16 @@ function returnFromWuffHero() {
 async function startWuffHero() {
   if (!soloWuffHero() || !selected || busy || game || wuffheroStarting || wuffheroRun) return;
   const track = selected, difficulty = diff, frets = wuffheroFrets;
+  const profile=captureFreePlayMasteryProfile(), choice=campaignDogId(null);
+  const dog=choice==="random"?pickRandomStageDog():stageDogId(choice);
+  const dogName=STAGE_DOGS.find(([id])=>id===dog)?.[1];
   let clock;
   busy = wuffheroStarting = true;
   songPreview.release();
   renderSelection();
   showPlayPreparation("Loading WuffHero track…");
   try {
-    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=1")]);
+    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=mastery")]);
     if (!soloWuffHero()) return;
     const chart = selectedWuffHeroChart(track, difficulty, frets);
     if (!chart?.notes?.length) throw Error("This chart has no playable guitar notes.");
@@ -33327,6 +33338,11 @@ async function startWuffHero() {
     document.querySelector("header").hidden = true;
     wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),
       onReturn:returnFromWuffHero,
+      companionName:dogName,
+      onFinish:result=>track.official?awardFreePlayRank({
+        profile,companionId:dog,trackId:track.id,
+        rank:accuracyMasteryRank(result.hits,chart.notes.length,result.overstrums)
+      }):"",
       visitBeats:beatGrid ? (time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit) : null,
       onRetry:()=>{returnFromWuffHero();void startWuffHero();}});
     $("game").scrollIntoView({block:"start"});
@@ -36270,7 +36286,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     mode:"campaign",rivals:true,roguelike:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
   if(won&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
-  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats):null;
+  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",undefined,won):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
   let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
@@ -36820,7 +36836,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=993", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=994", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37265,6 +37281,7 @@ librarySort.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sort-kind]");
   if (!button || !librarySort.contains(button) || busy) return;
   const kind = button.dataset.sortKind, rule = sortDirections[kind];
+  if (kind === "difficulty" && soloWuffHero()) return;
   saveFreeScroll();
   librarySearchState.sort = nextLibrarySort(librarySearchState.sort, rule);
   syncSortButtons();
@@ -37377,7 +37394,11 @@ function renderTrackList(revealId = null) {
   const campaign = tab === "campaign", free2 = tab === "free", all = available(), list2 = $("trackList");
   const sourceFiltering = free2 && (librarySearchState.query.trim() !== "" || librarySearchState.scope !== "all");
   const filtering = sourceFiltering || free2 && personalPlaylists.active;
-  const sort = librarySearchState.sort, starsSort = free2 && isDifficultySort(sort);
+  const guitar = soloWuffHero();
+  const sort = guitar && isDifficultySort(librarySearchState.sort) ? DEFAULT_LIBRARY_SORT : librarySearchState.sort;
+  const starsSort = free2 && isDifficultySort(sort);
+  librarySort.querySelector('[data-sort-kind="difficulty"]').hidden = guitar;
+  syncLibrarySortButtons(librarySort, sort, sortDirections);
   const candidates = free2 ? personalPlaylists.filter(searchLibrary(all, librarySearchState)) : all.map((track, index) => ({ track, index }));
   if (starsSort) for (const { track } of candidates) ratings.ensure(track);
   const pending = starsSort && candidates.some(({ track }) => ratings.get(track)?.pending);
@@ -37385,8 +37406,8 @@ function renderTrackList(revealId = null) {
   const pageData = free2 ? libraryPage(results,freePage,revealId,freePageSize) : {start:0,rows:results};
   if (free2) {
     freePage=pageData.page;
-    if(!starsSort)for(const {track} of pageData.rows)ratings.ensure(track);
-    if(selected)ratings.ensure(selected);
+    if(!guitar&&!starsSort)for(const {track} of pageData.rows)ratings.ensure(track);
+    if(!guitar&&selected)ratings.ensure(selected);
     freePagerTop.update(pageData,results.length,pageData.rows.length,freePageSize);
     freePagerBottom.update(pageData,results.length,pageData.rows.length,freePageSize);
     freePreviewOrder = results.map((row) => row.track);
@@ -37422,13 +37443,13 @@ function renderTrackList(revealId = null) {
     drawArtwork(button.querySelector(".miniart"), button.querySelector(".mini-cover-image"), t);
     button.querySelector("b").textContent = t.title;
     const reference = libraryReferenceSlot(t), chart = t.charts[reference ?? studioDifficulty(t, diff)], source2 = t.official ? "Fixed charts" : t.imported && !t.persisted ? "Session only" : t.source === "youtube" || t.source === "link" ? "Link import \xB7 saved locally" : t.source === "studio" ? "Studio chart" : t.source === "osu" ? "osu!mania \xB7 4K" : t.source === "native" ? "Shared map \xB7 4K" : "Imported";
-    const hard = free2 && t.charts.hard?.notes?.length;
+    const hard = free2 && !guitar && t.charts.hard?.notes?.length;
     const rowStars = hard && !libraryRatingsUnavailable && ratings.get(t)?.ratings?.find(row => row.slot === "hard");
     button.querySelector("small").textContent = `${fmt(chart.duration)} \xB7 ${chart.bpm} BPM est. \xB7 ${source2}`;
     if (rowStars && Number.isFinite(rowStars.stars)) button.querySelector("small").append(" \xB7 " + starsLabel(rowStars.stars) + " (Hard)");
-    else if (free2 && !hard) button.querySelector("small").append(" \xB7 No Hard chart");
+    else if (free2 && !guitar && !hard) button.querySelector("small").append(" \xB7 No Hard chart");
     const state2 = button.querySelector(".trackstate");
-    const rank = free2 || rankProfile ? rankedLibraryResult(t, rankProfile) : null;
+    const rank = (free2 && !guitar) || rankProfile ? rankedLibraryResult(t, rankProfile) : null;
     if (rank) {
       const difficulty = difficultyName(t, rank.difficulty), detail = document.createElement("small");
       const label2 = `Best rank ${rank.rank} \xB7 ${difficulty}`;
@@ -39836,6 +39857,7 @@ function setGameMode(value) {
   rememberFreePlayMode(value);
   vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
+  renderFreeSortChange();
   renderSelection();
 }
 function paintFreePlayModeChoices() {
@@ -39844,11 +39866,14 @@ function paintFreePlayModeChoices() {
   set("modePickerHelp",campaign?"Choose a game mode before opening your campaign profile.":"Pick how you want to play. You can switch modes from the library anytime.");
   for(const card of $("freePlayModeChoices").children){
     const allowed=entryAcceptsMode(campaign?"campaign":"free",card.dataset.mode);
-    const current=allowed&&card.dataset.mode===rememberedGameMode;
-    card.disabled=!allowed;
+    const current=card.dataset.mode===rememberedGameMode;
+    const returnToFreePlay=campaign&&current&&!allowed;
+    card.disabled=!allowed&&!returnToFreePlay;
     if(current)card.setAttribute("aria-current","true");else card.removeAttribute("aria-current");
-    card.querySelector(".free-mode-current").hidden=!current;
-    card.querySelector(".free-mode-unavailable").hidden=allowed;
+    const currentLabel=card.querySelector(".free-mode-current");
+    currentLabel.textContent=returnToFreePlay?"Back to Free Play · Not available in Campaign yet":"Current mode";
+    currentLabel.hidden=!current;
+    card.querySelector(".free-mode-unavailable").hidden=allowed||returnToFreePlay;
   }
 }
 function showGameModePicker(entry){
@@ -39861,7 +39886,10 @@ function closeModePicker(){
 }
 function chooseFromModePicker(value){
   if(tab!=="campaign-mode-picker"){openFreePlayMode(value);return;}
-  if(!entryAcceptsMode("campaign",value))return;
+  if(!entryAcceptsMode("campaign",value)){
+    if(value===rememberedGameMode&&entryAcceptsMode("free",value))openFreePlayMode(value);
+    return;
+  }
   rememberFreePlayMode(value);
   requestCampaign();
 }
@@ -41687,7 +41715,7 @@ function finish() {
   if (g.campaignSave&&!g.replay) {
     const bossReward=earnBossFinaleReward(g.campaignSave,g,cleared);
     const earned=earnedCollectionObjectives(g.track.id,g.diff,g.chart,r);
-    const mastery=creditCompanionMastery(g.campaignSave,g,r,"campaign",earned);
+    const mastery=creditCompanionMastery(g.campaignSave,g,r,"campaign",earned,cleared);
     if(mastery)toast(mastery);
     const stages = chapterTracks(tracks, g.track.chapter ?? CLASSIC_CHAPTER);
     const availableBefore = new Set(stages.filter((track) => campaignUnlocked(track, g.campaignSave.cleared)).map((track) => track.id));
@@ -42303,7 +42331,11 @@ experimentalModes.append(new Option("WuffHero", "wuffhero"));
 experimentalModes.append(new Option(VR_MODE_LABEL, VR_MODE));
 $("libraryGameMode").append(experimentalModes);
 $("libraryGameMode").value = activeGameMode;
-const vrModeEntry = mountVrModeEntry({ refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause() });
+const vrModeEntry = mountVrModeEntry({
+  refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause(),
+  getMasteryProfile:captureFreePlayMasteryProfile, awardMastery:awardFreePlayRank
+});
+$("vrMasteryProfile").onclick=()=>$("freePlayMastery").click();
 $("libraryGameMode").onchange = e => setGameMode(e.target.value);
 $("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
 const landingPlay = $("landingFree");
@@ -42334,16 +42366,8 @@ for(const mode of FREE_PLAY_MODES){
   card.append(artBox,copy);card.onclick=()=>chooseFromModePicker(mode.id);$("freePlayModeChoices").append(card);
   const syncArt=()=>card.classList.toggle("has-mode-art", Boolean(art.naturalWidth));
   art.addEventListener("load",syncArt);art.addEventListener("error",syncArt);if(art.complete)syncArt();
-  const item=document.createElement("button");
-  item.type="button";item.dataset.quickMore=mode.id;
-  const label=document.createElement("span"),arrow=document.createElement("span");
-  label.textContent=mode.name;arrow.className="quick-more-arrow";arrow.textContent="›";arrow.setAttribute("aria-hidden","true");
-  item.append(label,arrow);$("navFreePanel").append(item);
 }
 paintFreePlayModeChoices();
-if (!rendererToken) mountQuickMore({button:$("navFree"),panel:$("navFreePanel"),
-  actions:Object.fromEntries(FREE_PLAY_MODES.map(mode=>[mode.id,()=>openFreePlayMode(mode.id)])),
-  canOpen:()=>!game&&!busy&&!modal.open&&!settingsModal.open});
 if (multiplayerDraft) {
   $("landingMultiplayer").hidden = false;
   document.querySelector('#nav [data-tab="multiplayer"]').hidden = false;
@@ -43739,7 +43763,7 @@ async function mountFourPlayerBeta() {
       const collectionRound=isCoop&&!strategic;
       const collectionEarned=collectionRound?earnedCollectionObjectives(g.track.id,g.diff,g.chart,record):undefined;
       if(slot&&mine?.state==="finished"&&!g.group.masteryAwarded&&g.group.mode==="coop"){
-        g.group.masteryAwarded=true;mastery=creditCompanionMastery(slot,g,record??mine.result,"coop",collectionEarned);
+        g.group.masteryAwarded=true;mastery=creditCompanionMastery(slot,g,record??mine.result,"coop",collectionEarned,strategic&&passed);
         if(mastery)progressSaved=save();
       }
       if(slot&&mine&&strategic&&!g.group.medalAwarded){

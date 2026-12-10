@@ -15,6 +15,12 @@ import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const say=text=>$('status').textContent=text;
+const embeddedFreePlay=window.parent!==window&&new URLSearchParams(location.search).get('embed')==='freeplay';
+function masteryMessage(body){if(embeddedFreePlay)window.parent.postMessage(body,location.origin);}
+window.addEventListener('message',event=>{
+ if(embeddedFreePlay&&event.source===parent&&event.origin===location.origin&&event.data?.type==='wuffbeat-vr-mastery-status'&&typeof event.data.message==='string')
+  $('vr-mastery-status').textContent=event.data.message.slice(0,200);
+});
 const colors=[0x3e9fd6,0xc58a27];
 const audio=new AudioContext(), master=audio.createGain();
 master.gain.value=.65;master.connect(audio.destination);
@@ -104,6 +110,7 @@ $('dog').value='brahtan';
 function applyDog(id){
  const dog=pickDog(id);
  for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe);
+ return Object.keys(dogs).find(key=>dogs[key]===dog);
 }
 function parkPaws(){
  for(const [i,paw] of blades.entries()){
@@ -240,9 +247,11 @@ function makeRun(mode){
  const baseGates=planAgilityGates(notes,{duration,bpm:chart.bpm,rate:modifiers.rate,enabled,difficulty,sustains});
  const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled,duration,sustains});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
- applyDog($('dog').value);
+ const dog=applyDog($('dog').value);
+ const mastery=embeddedFreePlay&&mode==='xr'&&!roomRequested&&selected.id!=='local'&&enabled&&
+  modifiers.rate===1&&modifiers.arrows==='visible'?{token:crypto.randomUUID(),trackId:selected.id,dog}:null;
  const approach=noteApproach(difficulty,normalizeNoteSpeed($('note-speed').value)/100);
- return {mode,notes:sequence.notes,modifiers,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
+ return {mode,notes:sequence.notes,modifiers,mastery,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
 function play(run,target){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
@@ -250,6 +259,8 @@ function play(run,target){
  run.start=audio.currentTime+delay;
  source.start(Math.max(audio.currentTime,run.start),Math.max(0,-delay)*run.modifiers.rate);
  run.source=source;
+ $('vr-mastery-status').textContent='';
+ if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-start',...run.mastery});
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
@@ -723,6 +734,7 @@ function step(stamp,frame){
    else if(now>=selected.buffer.duration/run.modifiers.rate+.25){
     const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.${run.gates.length?' Gates avoided: '+(run.gates.length-run.gateMisses)+'/'+run.gates.length+'.':''}`;
     if(session){
+     if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-finish',token:run.mastery.token,hits:run.hits,notes:run.notes.length});
      const old=running.source;old.disconnect();running.source=null;wipe();
      menu=room?.role?roomMenu(summary):{view:'ready',page:0,title:'Track complete',hint:summary};
     }else halt(summary);

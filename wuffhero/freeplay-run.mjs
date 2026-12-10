@@ -17,7 +17,7 @@ const getPads=()=>{
   catch{return [];}
 };
 
-export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats}){
+export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish}){
   const $=id=>document.getElementById(id);
   const root=$('game'), host=$('renderHost'), canvas=document.createElement('canvas'), context=canvas.getContext('2d');
   if(!context)throw Error('Canvas is unavailable.');
@@ -30,7 +30,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   let padId=null,bindings=[],guitarInput=null,padMask=0,pauseDown=false,boostDown=false;
   const text=(id,value)=>{const el=$(id);if(el.textContent!==value)el.textContent=value;};
   const mediaDialog=$('wuffheroResults'), pauseDialog=$('wuffheroPause');
-  const dog=$('wuffheroPerformer'),dogName=Object.hasOwn(stageDogs,saved.dog)?saved.dog:'Brahtan';
+  const dog=$('wuffheroPerformer'),requestedDog=companionName??saved.dog,dogName=Object.hasOwn(stageDogs,requestedDog)?requestedDog:'Brahtan';
   dog.src=new URL('art/'+stageDogs[dogName]+'.webp',import.meta.url);
   dog.alt=dogName+' playing guitar';
   const session=createGuitarSession(chart,{onEvent:e=>{
@@ -134,6 +134,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     session.advance(now+.11);
     const s=session.state();
     text('wuffheroResultsScore',formatScore(s.score));
+    text('wuffheroResultsMastery',onFinish?.(s)??'');
     text('wuffheroResultsStats',`${s.hits} hits · ${s.misses} misses · ${s.overstrums} extra strums · ${s.bestCombo} best combo`);
     text('wuffheroResultsMode',label);
     pauseButton.disabled=true;paint();

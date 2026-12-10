@@ -11,3 +11,5 @@ button,.upload,select,#vr-room input{border-color:var(--entry-line);background:v
 section[aria-label="VR track setup"]{margin-top:.7rem;padding:clamp(.65rem,2vw,1.15rem);border:1px solid var(--entry-line);border-radius:.7rem}
 .modifiers summary{color:var(--entry-highlight)}
 #fit-fields input,.companion input{accent-color:var(--entry-highlight)}
+
+#vr-mastery-status:empty{margin:0}#vr-mastery-status:not(:empty){color:var(--entry-highlight)}

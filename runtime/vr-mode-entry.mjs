@@ -1,7 +1,9 @@
+import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
 export const VR_MODE_LABEL = 'KibbleRunVR';
 
-export function mountVrModeEntry({ refreshSelect, quietPreview }) {
+export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
+ const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
  const byId = id => document.getElementById(id);
  const multiplayer = byId('multiplayerView');
  const multiplayerPicker = byId('multiplayerGameMode');
@@ -19,6 +21,7 @@ export function mountVrModeEntry({ refreshSelect, quietPreview }) {
  }
  function show(pane, surface) {
   if (current === pane) return;
+  mastery.clear();
   frame?.remove();
   frame = null;
   if (current) current.hidden = true;
@@ -64,6 +67,12 @@ export function mountVrModeEntry({ refreshSelect, quietPreview }) {
  observer.observe(multiplayer, { attributes: true, attributeFilter: ['data-group-room-active'] });
  window.addEventListener('message', event => {
   if (!frame || event.origin !== modeUrl.origin || event.source !== frame.contentWindow) return;
+  if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-start'){mastery.start(event.data);return;}
+  if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-finish'){
+   const message=mastery.finish(event.data);
+   if(message)frame.contentWindow?.postMessage({type:'wuffbeat-vr-mastery-status',message},modeUrl.origin);
+   return;
+  }
   if (event.data?.type !== 'wuffbeat-kibble-size' || !Number.isSafeInteger(event.data.height)) return;
   frame.style.height = Math.min(2800, Math.max(300, event.data.height)) + 'px';
  });
