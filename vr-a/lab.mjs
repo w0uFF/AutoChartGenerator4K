@@ -5,9 +5,9 @@ import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
 import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs';
 import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=3';
 import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,hurdleBounds} from './agility.mjs?v=2';
-import {rumble,contactPulse} from './haptics.mjs';
-import {createSessionMenu} from './session-menu.mjs?v=2';
-import {createFitPanel} from './fit-panel.mjs';
+import {rumble,contactPulse} from './haptics.mjs?v=2';
+import {createSessionMenu} from './session-menu.mjs?v=3';
+import {createFitPanel} from './fit-panel.mjs?v=2';
 import {dogs,pickDog} from './dogs.mjs';
 import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
@@ -236,7 +236,7 @@ function play(run){
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
- calibrating=false;autoStart=null;fitPanel.mesh.visible=false;menu=null;sessionPanel.hide();pawContact=null;
+ calibrating=false;autoStart=null;fitPanel.hide();menu=null;sessionPanel.hide();pawContact=null;
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
@@ -404,9 +404,21 @@ function readBlades(frame,space){
 }
 function handleFitSelect(event){
  if(!calibrating||!running?.centered)return;
- const space=renderer.xr.getReferenceSpace();
- const selected=fitPanel.select(event.frame,event.inputSource,space);
- if(!selected)return;
+ handlePanelSelect(event,fitPanel,runFitAction);
+}
+function runFitAction(selected,source){
+ if(!calibrating||!running?.centered)return;
+ if(selected.type==='rumble'){
+  const opened=session;
+  fitText='Testing controller vibration…';
+  void rumble(source,.68,150).then(result=>{
+   if(session!==opened||!calibrating)return;
+   fitText=result==='sent'?'Pulse sent. Did this controller vibrate?':
+    result==='unavailable'?'This browser does not expose vibration for this controller.':
+    'The browser rejected the vibration request.';
+  });
+  return;
+ }
  if(selected.type==='done'){endMessage='VR calibration saved.';void session.end().catch(()=>{});}
  else if(selected.type==='center'){
   running.centered=false;autoStart=null;fitText='Recentered. Set your fit or run Auto Calibrate.';
@@ -444,6 +456,8 @@ function drawFit(run,stamp,frame){
   }
  }
  fitPanel.draw(calibration,fitText);
+ fitPanel.update(frame,space);
+ updateTriggers(frame,space,fitPanel,runFitAction);
 }
 const pageSize=4;
 function renderMenu(frame,space){
@@ -509,26 +523,29 @@ async function togglePause(){
  }finally{menuBusy=false;}
 }
 function handleSessionSelect(event){
+ if(!menu||menuBusy)return;
+ renderMenu();
+ handlePanelSelect(event,sessionPanel,runMenuAction);
+}
+function handlePanelSelect(event,panel,activate){
  const source=event.inputSource;
  if(!source||fallbackPress.get(source)?.pending||performance.now()-(fallbackPress.get(source)?.released??-Infinity)<100)return;
  const frame=event.frame??world.frame;
  const space=renderer.xr.getReferenceSpace();
- if(!menu||menuBusy)return;
- renderMenu();
- const action=sessionPanel.select(frame,source,space);
+ const action=panel.select(frame,source,space);
  if(!action)return;
  nativePress.set(source,performance.now());
- void runMenuAction(action);
+ void activate(action,source);
 }
-function updateTriggers(frame,space){
+function updateTriggers(frame,space,panel=menu&&!menuBusy?sessionPanel:null,activate=runMenuAction){
  for(const source of frame.session.inputSources){
   const down=source.gamepad?.mapping==='xr-standard'&&source.gamepad.buttons[0]?.pressed===true;
   const edge=down&&!triggerHeld.get(source);triggerHeld.set(source,down);
   if(!down&&fallbackPress.get(source)?.pending)fallbackPress.set(source,{released:performance.now()});
-  if(!edge||!menu||menuBusy||performance.now()-(nativePress.get(source)??-Infinity)<100)continue;
-  const action=sessionPanel.select(frame,source,space);
+  if(!edge||!panel||performance.now()-(nativePress.get(source)??-Infinity)<100)continue;
+  const action=panel.select(frame,source,space);
   if(!action)continue;
-  fallbackPress.set(source,{pending:true});void runMenuAction(action);
+  fallbackPress.set(source,{pending:true});void activate(action,source);
  }
 }
 async function runMenuAction(selectedAction){
@@ -576,7 +593,7 @@ function pawFeedback(poses){
  const distance=poses?.every(Boolean)?Math.hypot(...poses[0][0].map((x,i)=>x-poses[1][0][i])):Infinity;
  pawContact=contactPulse(pawContact,distance);
  if(pawContact.pulse&&$('haptics').checked){
-  rumble(handInputs[0],.17,16);rumble(handInputs[1],.17,16);
+  rumble(handInputs[0],.29,35);rumble(handInputs[1],.29,35);
  }
 }
 function step(stamp,frame){
@@ -617,7 +634,7 @@ function step(stamp,frame){
     item.root.position.set(note.x,note.y,noteDepth(note.t,now,note.depth,run.noteSpeed));
     const hit=now>=0&&poses&&validCut(note,note.hand,now,previousBlade[note.hand],poses[note.hand],dt,run.noteSpeed);
     if(hit||now>note.t+timingWindow){release(entry);active.splice(i,1);
-     if(hit){run.hits++;run.combo++;collect(note);if($('haptics').checked)rumble(handInputs[note.hand],.28,23);}else{run.misses++;run.combo=0;}}
+     if(hit){run.hits++;run.combo++;collect(note);if($('haptics').checked)rumble(handInputs[note.hand],.43,42);}else{run.misses++;run.combo=0;}}
    }
    for(let i=0;i<2;i++)previousBlade[i]=poses?.[i]??null;
    if(now<0)show(String(Math.ceil(-now)),'LEFT / BLUE    ·    RIGHT / GOLD');
