@@ -18,6 +18,15 @@
   color:var(--room-chat-ink);
   pointer-events:none;
 }
+.room-chat-dock[popover] {
+  top:auto;
+  left:auto;
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  overflow:visible;
+}
 .room-chat-dock[hidden],
 .room-chat-dock > [hidden],
 .room-chat-dock[data-expanded] > :is(.room-chat-launcher,.room-chat-preview),
@@ -291,7 +300,7 @@
 }
 @media (max-width:500px) {
   .room-chat-dock {--room-chat-pad:.48rem;}
-  body:has(#game:not([hidden])) > .room-chat-dock:not([data-expanded]) {
+  body:has(#game:not([hidden])) .room-chat-dock:not([data-expanded]) {
     --room-chat-floor:var(--room-chat-mobile-game-floor,0px);
     inline-size:min(14rem,calc(100vw - 1rem));
   }

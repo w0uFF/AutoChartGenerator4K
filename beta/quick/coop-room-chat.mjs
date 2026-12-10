@@ -169,7 +169,18 @@ export function mountCoopRoomChat(dock, {send, onIncoming, allowShortcut} = {}) 
     if(next!==currentModal&&expanded)setExpanded(false);
     currentModal=next;
     const target=next??d.body;
-    if(dock.parentElement!==target)target.append(dock);
+    const useTopLayer=Boolean(next&&typeof dock.showPopover==="function");
+    if(dock.parentElement!==target||dock.hasAttribute("popover")!==useTopLayer){
+      if(dock.hasAttribute("popover")){
+        dock.hidePopover();
+        dock.removeAttribute("popover");
+      }
+      if(dock.parentElement!==target)target.append(dock);
+      if(useTopLayer){
+        dock.setAttribute("popover","manual");
+        dock.showPopover();
+      }
+    }
   }
   const domObserver=new w.MutationObserver(records=>{
     if(!active)return;

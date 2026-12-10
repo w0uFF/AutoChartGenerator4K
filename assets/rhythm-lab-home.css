@@ -15,6 +15,7 @@
 :root #landingView #landingOptions { --menu-art:url(arcade/utility-950/options.webp); }
 :root #landingView #landingHistory { --menu-art:url(arcade/utility-950/history.webp); }
 :root #landingView #landingMedalShop { --menu-art:url(arcade/medal-shop-938.webp);--tile-accent:#e9bb80; }
+:root #landingView #landingMultiplayer { --menu-art:url(arcade/multiplayer-6061.webp);--tile-accent:#83e5c4; }
 :root #landingView #landingGuide { --menu-art:url(arcade/utility-950/guide.webp); }
 :root #landingView #patchNotesLink {--menu-art:url(arcade/utility-950/patch-ink.webp);text-decoration:none;}
 :root #landingView #patchNotesLink:focus-visible {outline:2px solid var(--chrome-primary,#ffc990);outline-offset:2px;}

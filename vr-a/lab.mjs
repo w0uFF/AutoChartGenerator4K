@@ -5,12 +5,12 @@ import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
 import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs?v=2';
-import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=3';
+import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=soft-paws';
 import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,gateTouchesPaw,hurdleBounds} from './agility.mjs?v=5';
 import {rumble,contactPulse} from './haptics.mjs?v=2';
 import {createSessionMenu} from './session-menu.mjs?v=3';
 import {createFitPanel} from './fit-panel.mjs?v=3';
-import {dogs,pickDog} from './dogs.mjs';
+import {dogs,pickDog} from './dogs.mjs?v=soft-paws';
 import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
 const $=id=>document.getElementById(id);
@@ -109,7 +109,7 @@ for(const [id,dog] of Object.entries(dogs))$('dog').append(new Option(dog.name,i
 $('dog').value='brahtan';
 function applyDog(id){
  const dog=pickDog(id);
- for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe);
+ for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe,dog);
  return Object.keys(dogs).find(key=>dogs[key]===dog);
 }
 function parkPaws(){

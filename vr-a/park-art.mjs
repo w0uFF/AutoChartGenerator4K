@@ -103,8 +103,9 @@ export function pawModel(T,color){
  }
  const handCue=new T.Mesh(new T.SphereGeometry(.006,8,6),new T.MeshBasicMaterial({color}));
  handCue.position.set(0,-.077,.040);limb.add(handCue);
- function setColors(coatColor,toeColor){
-  const dark=new T.Color(coatColor).multiplyScalar(.78),tan=new T.Color(toeColor).lerp(new T.Color(0xe4a45a),.23);
+ function setColors(coatColor,toeColor,{exposure=1,toeTint=.23,toeExposure=1}={}){
+  const dark=new T.Color(coatColor).multiplyScalar(.78*exposure);
+  const tan=new T.Color(toeColor).lerp(new T.Color(0xe4a45a),toeTint).multiplyScalar(exposure);
   const buffer=geo.attributes.color,c=new T.Color();
   for(let i=0;i<buffer.count;i++){
    const amount=furWeights[i]>.73?1:furWeights[i]>.33 ? .45 : 0;
@@ -112,7 +113,7 @@ export function pawModel(T,color){
    buffer.setXYZ(i,c.r,c.g,c.b);
   }
   buffer.needsUpdate=true;
-  toeMaterial.color.copy(tan);
+  toeMaterial.color.copy(tan).multiplyScalar(toeExposure);
  }
  setColors(0x302725,0xb67844);
  return {limb,setColors};
