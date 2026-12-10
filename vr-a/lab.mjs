@@ -87,7 +87,7 @@ function show(text,sub=''){
  context.textAlign='center';context.fillStyle='#c1e0cf';context.font='700 36px system-ui';context.fillText(text,384,62);
  context.fillStyle='#ebcc8d';context.font='24px system-ui';context.fillText(sub,384,108);texture.needsUpdate=true;
 }
-show('KIBBLE RUN','LEFT / BLUE    ·    RIGHT / GOLD');
+show('KIBBLERUNVR','LEFT / BLUE    ·    RIGHT / GOLD');
 const pool=[[],[]], biscuitTarget=kibbleModel(T,colors);
 function makeTarget(hand){
  const target=biscuitTarget(hand);stage.add(target.root);return target;
@@ -202,10 +202,14 @@ let menu=null,menuBusy=false,pawContact=null;
 const triggerHeld=new WeakMap(),fallbackPress=new WeakMap(),nativePress=new WeakMap();
 const buttonHeld=new WeakMap();
 
+const params=new URLSearchParams(location.search);
+const roomRequested=params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
+ new URLSearchParams(location.hash.slice(1)).has('vrroom');
+let room,roomPresent=false;
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
 let sessionStartTime=0,endMessage='';
 function refresh(){
- $('xr').disabled=!xr||!selected||importing||starting||Boolean(running||session);
+ $('xr').disabled=!xr||!selected||importing||starting||Boolean(running||session)||(roomRequested&&!room?.connected);
  $('xr-fit').disabled=!xr||importing||starting||Boolean(running||session);
  $('preview').disabled=!selected||importing||starting||Boolean(running||session);
  $('audio').disabled=importing||starting||Boolean(running||session);$('difficulty').disabled=$('audio').disabled;
@@ -239,9 +243,12 @@ function makeRun(mode){
  const approach=noteApproach(difficulty,normalizeNoteSpeed($('note-speed').value)/100);
  return {mode,notes:sequence.notes,modifiers,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
-function play(run){
+function play(run,target){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
- run.start=audio.currentTime+3;source.start(run.start);run.source=source;
+ const delay=Number.isFinite(target)?(target-performance.now())/1000:3;
+ run.start=audio.currentTime+delay;
+ source.start(Math.max(audio.currentTime,run.start),Math.max(0,-delay)*run.modifiers.rate);
+ run.source=source;
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
@@ -249,7 +256,7 @@ function halt(message){
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
- say(message??xrHint);refresh();show('KIBBLE RUN','LEFT / BLUE    ·    RIGHT / GOLD');
+ say(message??xrHint);refresh();show('KIBBLERUNVR','LEFT / BLUE    ·    RIGHT / GOLD');
 }
 $('stop').onclick=()=>{if(session)void session.end().catch(()=>{});else halt();};
 $('preview').onclick=async()=>{
@@ -259,7 +266,7 @@ $('preview').onclick=async()=>{
  catch(error){halt(error.message);}finally{starting=false;refresh();}
 };
 async function openXR(fitOnly){
- if(!xr||starting||running||session||(!fitOnly&&!selected))return;
+ if(!xr||starting||running||session||(!fitOnly&&(!selected||(roomRequested&&!room?.connected))))return;
  starting=true;refresh();
  try{
   endMessage='';cameraForXR(true);
@@ -272,7 +279,7 @@ async function openXR(fitOnly){
   session=world.xrSession;
   if(!session)throw Error('The headset did not open an immersive session.');
   const opened=session;
-  opened.addEventListener('end',()=>{if(session===opened){session=null;cameraForXR(false);halt(endMessage||'VR session ended.');}},{once:true});
+  opened.addEventListener('end',()=>{if(session===opened){roomPresent=false;room?.setVR(false);session=null;cameraForXR(false);halt(endMessage||'VR session ended.');}},{once:true});
   if(fitOnly){
    calibrating=true;autoStart=null;fitSamples=[];
    fitText='Choose a setting, or run Auto Calibrate.';
@@ -285,19 +292,30 @@ async function openXR(fitOnly){
   opened.addEventListener('select',handleSessionSelect);
   opened.addEventListener('end',()=>opened.removeEventListener('select',handleSessionSelect),{once:true});
   running=makeRun('xr');sessionStartTime=performance.now();
-  menu=null;sessionPanel.hide();
+  menu=room?.role?roomMenu():null;sessionPanel.hide();
   say('Waiting for headset and both controllers…');
 
  }catch(error){
   if(session)await session.end().catch(()=>{});session=null;cameraForXR(false);
+  $('webxr-help').open=true;
   halt('Could not start VR: '+error.message);
  }finally{starting=false;refresh();}
 }
 $('xr').onclick=()=>openXR(false);
 $('xr-fit').onclick=()=>openXR(true);
 async function detectXR(){
- try{xr=Boolean(await navigator.xr?.isSessionSupported('immersive-vr'));}catch{}
- xrHint=xr?'Headset detected. Ready to enter VR.':'No immersive WebXR session available. You can still watch the track preview.';
+ const help=$('webxr-help');
+ if(!window.isSecureContext){
+  xrHint='Immersive VR needs a secure connection. Open WuffBeat over HTTPS.';
+ }else if(!navigator.xr?.isSessionSupported){
+  xrHint='This browser does not offer WebXR. Open WuffBeat in a compatible headset browser.';
+ }else{
+  try{
+   xr=await navigator.xr.isSessionSupported('immersive-vr');
+   xrHint=xr?'Headset detected. Ready to enter VR.':'No immersive VR session is available. Connect a headset or open this page in its browser.';
+  }catch{xrHint='Could not check WebXR support. Reload, or try the standalone VR page in your headset’s browser.';}
+ }
+ help.open=!xr;
 }
 function syncSong() {
  const picker=$('song'), local=picker.querySelector('option[data-local]');
@@ -475,12 +493,50 @@ function drawFit(run,stamp,frame){
  fitPanel.update(frame,space);
  updateTriggers(frame,space,fitPanel,runFitAction);
 }
+function roomMenu(hint='Point both controllers forward.'){
+ return {view:'room',page:0,title:'KibbleRunVR · Private Room',hint};
+}
+if(roomRequested){
+ $('vr-room').hidden=false;
+ $('audio').closest('.upload').hidden=true;
+ $('vr-room-host').disabled=true;$('vr-room-join-pasted').disabled=true;
+ void import('./room-ui.mjs?v=1').then(({mountVRRoom})=>{
+  room=mountVRRoom({
+   async prepare(settings){
+    const opened=session;
+    if(!opened||running?.mode!=='xr')return false;
+    if(selected?.id!==settings.track&&!await loadTrack(settings.track,{fromSession:opened}))return false;
+    if(session!==opened)return false;
+    $('difficulty').value=settings.difficulty;$('tempo').value=settings.tempo;
+    $('arrows').value=settings.arrows;$('gates').checked=settings.gates;
+    const centered=running.centered;
+    const hint=menu?.hint;
+    if(running.source){try{running.source.stop();}catch{}running.source.disconnect();}
+    wipe();running=makeRun('xr');running.centered=centered;menu=roomMenu(hint);
+    await audio.resume();
+    return session===opened;
+   },
+   launch(target){
+    if(!session||running?.mode!=='xr')return;
+    menu=null;sessionPanel.hide();play(running,target);
+   },
+   onState(text){if(menu?.view==='room')menu.hint=text;refresh();},
+   onLeave(){if(session&&running?.mode==='xr'){endMessage='Returned to track setup.';void session.end().catch(()=>{});}refresh();}
+  });
+  $('vr-room-host').disabled=false;$('vr-room-join-pasted').disabled=false;refresh();
+ }).catch(()=>{
+  $('vr-room-status').textContent='The VR room service could not load. Reload to try again, or switch to Free Play.';
+ });
+}
 const pageSize=4;
 function renderMenu(frame,space){
  if(!menu)return;
  sessionPanel.mesh.visible=true;
  let rows=[];
- if(menu.view==='songs'){
+ if(menu.view==='room'){
+  if(room?.role==='host'&&roomPresent)rows.push({label:'Start Room Track',primary:true,action:{type:'roomStart'}});
+  rows.push({label:'Back to room setup',action:{type:'exit'}});
+ }else if(menu.view==='songs'){
   const tracks=[...trackOptions.values()];
   rows=tracks.slice(menu.page*pageSize,(menu.page+1)*pageSize).map(track=>({
    label:track.title,action:{type:'song',id:track.id}
@@ -524,7 +580,7 @@ function reopenSong(){
  sessionStartTime=performance.now();menu=null;sessionPanel.hide();
 }
 async function togglePause(){
- if(!running||running.mode!=='xr'||!running.source||menuBusy)return;
+ if(room?.role||!running||running.mode!=='xr'||!running.source||menuBusy)return;
  if(menu&&menu.view!=='paused')return;
  menuBusy=true;
  try{
@@ -567,6 +623,11 @@ function updateTriggers(frame,space,panel=menu&&!menuBusy?sessionPanel:null,acti
 async function runMenuAction(selectedAction){
  if(!menu||menuBusy)return;
  const {type,id}=selectedAction;
+ if(type==='roomStart'){
+  if(!roomPresent||!room?.connected||room.role!=='host'||!trackOptions.has(selected?.id))return;
+  await room.start({track:selected.id,difficulty:$('difficulty').value,tempo:$('tempo').value,
+   arrows:$('arrows').value,gates:$('gates').checked});return;
+ }
  if(type==='exit'){endMessage='Returned to track setup.';try{await session?.end();}catch{}return;}
  if(type==='page'){menu.page+=selectedAction.delta;return;}
  if(type==='back'){menu.view=menu.returnView;return;}
@@ -624,6 +685,10 @@ function step(stamp,frame){
    if(run.centered)poses=readBlades(frame,space);
    pausePressed(frame);
    pawFeedback(poses);
+   if(room?.role&&!roomPresent&&poses?.every(Boolean)){
+    roomPresent=true;room.setVR(true);
+    if(room.role==='host'&&menu?.view==='room')menu.hint='Press Start Room Track. We’ll wait for your guest.';
+   }
    if(menu){if(run.centered)renderMenu(frame,space);updateTriggers(frame,space);return;}
    updateTriggers(frame,space);
    if(!run.source){
@@ -658,7 +723,7 @@ function step(stamp,frame){
     const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.${run.gates.length?' Gates avoided: '+(run.gates.length-run.gateMisses)+'/'+run.gates.length+'.':''}`;
     if(session){
      const old=running.source;old.disconnect();running.source=null;wipe();
-     menu={view:'ready',page:0,title:'Track complete',hint:summary};
+     menu=room?.role?roomMenu(summary):{view:'ready',page:0,title:'Track complete',hint:summary};
     }else halt(summary);
    }else if(run.mode==='preview')show('TRACK PREVIEW','LEFT / BLUE    ·    RIGHT / GOLD');
    else show(`${run.combo} COMBO`,`${run.hits} HIT   ·   ${run.misses} MISSED`);

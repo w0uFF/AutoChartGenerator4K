@@ -13,7 +13,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=933";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=984-coop-flow";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -789,11 +789,14 @@ export function mountGroupBeta(bridge){
       ownQuote:selectedProfile?bridge.coopLoadoutQuote?.(selectedProfile.id,kind,level,length):null}));
     if(ballot)loadoutTitle.textContent="Run loadout · "+(c.collections.find(row=>row.id===ballot.collection)?.title??"Campaign");
     else loadoutTitle.textContent=c.loadout?"Run loadout · "+loadoutName(c.loadout.kind):"Run loadout";
-    loadoutCopy.textContent=ballot?"Offer one perk from your stock, then vote. Ties are random. Only the winning sponsor uses a perk, when play begins.":
+    loadoutCopy.textContent=ballot?"Offer one perk from your stock, then vote. "+(c.automaticStart?"The campaign starts when everyone votes or 10 seconds after the first vote. ":"")+"Ties are random. Only the winning sponsor uses a perk, when play begins.":
       c.loadout?"The loadout is set for this run.":"Choose a campaign run above to open voting.";
     const waiting=eligible.filter(id=>!picks.some(row=>row.seat===id));
     loadoutProgress.textContent=ballot?(waiting.length?"Waiting for "+waiting.map(name).join(", "):"Everyone has voted."):"";
-    confirmLoadout.hidden=!host||!ballot;
+    const loadoutOutcome=loadoutProgress.textContent;
+    paintVoteClock(loadoutProgress,ballot&&c.automaticStart?"loadout:"+ballot.id:null,ballot?.remainingMs,
+      loadoutOutcome,"Campaign starts in");
+    confirmLoadout.hidden=!host||!ballot||c.automaticStart;
     cancelLoadoutBallot.hidden=!ballot||!canPick;
     confirmLoadout.disabled=!routeReady||!ballot||waiting.length>0;
     confirmLoadout.onclick=()=>{
@@ -829,7 +832,7 @@ export function mountGroupBeta(bridge){
         button.append(lifespan);
       }
       button.append(copy,votesText);
-      button.onclick=()=>{if(!coordinator?.voteLoadout(kind))emit("The loadout vote changed. Try again.");};
+      button.onclick=()=>{bridge.unlockRoomAudio?.();if(!coordinator?.voteLoadout(kind))emit("The loadout vote changed. Try again.");};
       const wrapper=document.createElement("div");wrapper.className="rogue-choice-tile";
       const tag=(kind==="none"||ownQuote&&ballot)?gearAvailability(document,{kind:kind==="none"?"standard":kind==="high-stakes"?"risk":"bonus",name:loadoutName(kind),
         owned:ownQuote?.owned??0,onBuy:kind!=="none"?()=>bridge.coopGearQuick?.(selectedProfile.id,kind,level,()=>{loadoutSignature="";paint();}):null}):null;
@@ -846,6 +849,108 @@ export function mountGroupBeta(bridge){
       return wrapper;
     }));
     if(focus)loadoutCards.querySelector('[data-perk="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+  }
+  const voteClocks=new WeakMap(), campaignResultListeners=new Set();
+  let activeResultStatus=null;
+  function showCampaignError(message){
+    emit(message);
+    if(activeResultStatus)activeResultStatus.textContent=message;
+  }
+  function paintVoteClock(element,key,remainingMs,base,prefix){
+    const previous=voteClocks.get(element);
+    if(!key||!Number.isFinite(remainingMs)){
+      if(previous){clearInterval(previous.timer);voteClocks.delete(element);}
+      element.textContent=base;
+      return;
+    }
+    const candidate=performance.now()+Math.min(10_000,Math.max(0,remainingMs));
+    if(previous?.key===key){
+      previous.deadline=Math.min(previous.deadline,candidate);previous.base=base;previous.render();
+      return;
+    }
+    if(previous)clearInterval(previous.timer);
+    const clock={key,deadline:candidate,base,timer:null,render:null};
+    const stop=()=>{clearInterval(clock.timer);voteClocks.delete(element);};
+    clock.render=()=>{
+      if(!element.isConnected){stop();return;}
+      const seconds=Math.max(0,Math.ceil((clock.deadline-performance.now())/1000));
+      element.textContent=(clock.base?clock.base+" · ":"")+(seconds?prefix+" "+seconds+"s":"Finalizing vote…");
+      if(!seconds)clearInterval(clock.timer);
+    };
+    voteClocks.set(element,clock);
+    clock.timer=setInterval(clock.render,180);clock.render();
+  }
+  function paintPerkChoice(panel,view){
+    const c=view?.campaign, decision=c?.loadoutBallot?null:c?.decision, own=view?.members.find(row=>row.seat===seat);
+    const eligible=view?.members.filter(row=>row.connected&&isPlayerPlace(row.place))??[];
+    const canVote=view?.phase==="lobby"&&Boolean(own?.coopProfile)&&!c?.teamChanged&&isPlayerPlace(own?.place)&&eligible.every(row=>row.coopProfile);
+    const level=selectedDifficulty||own?.difficulty||"normal";
+    const bossDraft=decision?.kind==="perk"&&decision.options.some(row=>roguePerk(row.id)?.bossOnly);
+    const signature=JSON.stringify([c?.runId,decision?.index,decision?.options,decision?.votes,canVote,level,c?.baseDifficulty]);
+    if(panel.dataset.key!==signature){
+      panel.dataset.key=signature;
+      const focus=panel.contains(document.activeElement)?document.activeElement?.dataset.option:null;
+      panel.replaceChildren();
+      if(decision){
+        const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
+        heading.textContent=bossDraft?"Choose a perk for the boss":"Choose a one-track perk";
+        desc.textContent=canVote?"One vote each. Everyone voting starts the next track immediately. Ties are random.":"Waiting for the players to confirm their Campaign profiles.";
+        cards.className="rogue-choice-list";
+        for(const row of decision.options){
+          const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small"), count=document.createElement("small");
+          button.className="secondary rogue-choice-card";button.type="button";button.dataset.option=row.id;button.disabled=!canVote;
+          const votes=decision.votes.filter(vote=>vote.id===row.id);
+          button.setAttribute("aria-pressed",String(votes.some(vote=>vote.seat===seat)));
+          count.textContent=votes.length===1?"1 vote":votes.length+" votes";
+          const perk=roguePerk(row.id);if(!perk)continue;
+          button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;
+          copy.textContent=roguePerkDescription(perk.id,level,bossDraft?c?.baseDifficulty??level:level);
+          button.append(name,copy,count);cards.append(button);
+          button.onclick=()=>{
+            bridge.unlockRoomAudio?.();
+            if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");
+          };
+        }
+        const status=document.createElement("p");
+        status.className="coop-perk-vote-status";
+        status.setAttribute("role","status");
+        panel.append(heading,desc,cards,status);
+        if(focus)cards.querySelector('[data-option="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+      }
+    }
+    const status=panel.querySelector(".coop-perk-vote-status");
+    if(decision&&status)paintVoteClock(status,c.runId+":"+decision.index,decision.remainingMs,
+      decision.votes.length+" / "+eligible.length+" voted","Next track starts in");
+    panel.hidden=!decision;
+  }
+  function mountCampaignResult(container){
+    if(!container)return ()=>{};
+    const cards=document.createElement("section"),outcome=document.createElement("p"),action=document.createElement("button");
+    cards.className="rogue-intermission";
+    outcome.setAttribute("role","status");
+    action.type="button";action.className="primary";
+    action.onclick=()=>{
+      bridge.unlockRoomAudio?.();
+      if(!coordinator?.startRound())outcome.textContent="The room isn’t ready to load this track. Check the players and try again.";
+    };
+    container.append(cards,outcome,action);
+    activeResultStatus=outcome;
+    const show=(view)=>{
+      const course=view?.campaign, hasChoice=Boolean(course?.decision), active=view?.phase==="lobby";
+      paintPerkChoice(cards,view);
+      const canStart=active&&course?.stage&&!course?.teamChanged&&!course?.loadoutBallot&&controlsLobby(view)&&!versionStatus(view).older.length&&
+        view.members.filter(row=>isPlayerPlace(row.place)).every(row=>row.connected&&!row.inShop&&Array.isArray(row.unlockedStages));
+      action.hidden=!canStart;
+      action.textContent=course?.retryPending?"Retry Track":"Next Track";
+      outcome.textContent=hasChoice?"":!active?"Preparing the next track…":course?.teamChanged?"Waiting for both original players.":
+        canStart?"":course?.stage?"Waiting for the host to start the next track.":"";
+      container.hidden=!hasChoice&&!canStart&&!outcome.textContent;
+    };
+    campaignResultListeners.add(show);show(lastView);
+    return ()=>{
+      campaignResultListeners.delete(show);
+      if(activeResultStatus===outcome)activeResultStatus=null;
+    };
   }
   function paintCoopDecisions(view,controls){
     const c=view.campaign, decision=c?.decision, own=view.members.find(row=>row.seat===seat);
@@ -872,36 +977,7 @@ export function mountGroupBeta(bridge){
       }
     }
     checkpointPanel.hidden=!c?.strategic||Boolean(c.collection)||!checkpointPanel.childElementCount;
-    const canVote=view.phase==="lobby"&&Boolean(myKey)&&!c?.teamChanged&&isPlayerPlace(own?.place)&&view.members
-      .filter(row=>row.connected&&isPlayerPlace(row.place)).every(row=>row.coopProfile);
-    const perkLevel=selectedDifficulty||own?.difficulty||"normal";
-    const bossDraft=decision?.kind==="perk"&&decision.options.some(row=>roguePerk(row.id)?.bossOnly);
-    const choiceSignature=JSON.stringify([decision,canVote,perkLevel,c?.baseDifficulty]);
-    if(choicePanel.dataset.key!==choiceSignature){
-      choicePanel.dataset.key=choiceSignature;
-      const focus=choicePanel.contains(document.activeElement)?document.activeElement?.dataset.option:null;
-      choicePanel.replaceChildren();
-      if(decision){
-        const heading=document.createElement("h3"), desc=document.createElement("p"), cards=document.createElement("div");
-        heading.textContent=bossDraft?"Choose a perk for the boss":"Choose a one-track perk";
-        desc.textContent=canVote?"One vote each. Rewards shown for your difficulty. The host breaks a tie.":"Waiting for the players to confirm their Campaign profiles.";
-        cards.className="rogue-choice-list";
-        for(const row of decision.options){
-          const button=document.createElement("button"), name=document.createElement("strong"), copy=document.createElement("small"), count=document.createElement("small");
-          button.className="secondary rogue-choice-card";button.type="button";button.dataset.option=row.id;button.disabled=!canVote;
-          const votes=decision.votes.filter(vote=>vote.id===row.id);
-          button.setAttribute("aria-pressed",String(votes.some(vote=>vote.seat===seat)));
-          count.textContent=votes.length===1?"1 vote":votes.length+" votes";
-          const perk=roguePerk(row.id);if(!perk)continue;
-          button.dataset.perk=perk.id;labelPerk(button,perk.kind);name.textContent=perk.label;copy.textContent=roguePerkDescription(perk.id,perkLevel,bossDraft?c?.baseDifficulty??perkLevel:perkLevel);
-          button.append(name,copy,count);cards.append(button);
-          button.onclick=()=>{if(!coordinator?.voteCoop(decision.index,decision.kind,row.id))emit("The vote changed. Try again.");};
-        }
-        choicePanel.append(heading,desc,cards);
-        if(focus)cards.querySelector('[data-option="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
-      }
-    }
-    choicePanel.hidden=!decision;
+    paintPerkChoice(choicePanel,view);
   }
 
   const lobbyCast=document.createElement("section"), lobbyRight=document.createElement("div"), lobbyEffects=document.createElement("section");
@@ -922,14 +998,15 @@ export function mountGroupBeta(bridge){
     if(!gate){clearCampaignIntro();return;}
     lobbyAudio?.stop();
     const key=`${gate.id}:${gate.phase}`;
-    const waiting=()=> (gate.cast?.players??[]).filter(row=>!gate.ready.includes(row.seat)&&row.seat!==seat).map(row=>row.name);
+    const waiting=state=>(state.cast?.players??[]).filter(row=>!state.ready.includes(row.seat)&&row.seat!==seat).map(row=>row.name);
     const returnVote=state=>state.returnVote?{
       proposer:state.cast?.players?.find(row=>row.seat===state.returnVote.proposer)?.name,
       agreed:state.returnVote.yes.length,required:state.required.length,mine:state.returnVote.yes.includes(seat)
     }:null;
     if(campaignIntro?.key===key){
       campaignIntro.gate=gate;
-      campaignIntro.matchup?.updateWaiting(waiting());
+      campaignIntro.matchup?.updateWaiting(waiting(gate));
+      campaignIntro.tryPrepared?.();
       campaignIntro.matchup?.updateReturnVote(returnVote(gate));
       for(const listener of campaignIntro.voteListeners)listener({votes:gate.skipped.length,required:gate.skipNeeded});
       if(gate.phase==="intro"&&gate.mode==="boss")bossCinematic?.update(gate);
@@ -945,8 +1022,26 @@ export function mountGroupBeta(bridge){
       name:bridge.dogRoster?.find(dog=>dog.id===row.id)?.name??"Stage Dog",player:row.name}));
     const companion=companions.find((row,i)=>gate.cast.players[i].seat===seat)??companions[0];
     const rivals=gate.cast?.rivals??[];
-    const send=action=>{if(campaignIntro===scene&&required)coordinator?.setBossIntroAction(action);};
-    void import("../../runtime/campaign-duel-comic.mjs?v=963").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    const send=(action,look)=>campaignIntro===scene&&required&&coordinator?.setBossIntroAction(action,look);
+    const automatic=view?.campaign?.automaticStart===true;
+    if(gate.phase==="ready"&&automatic&&required){
+      let prepared=false, submitted=false;
+      scene.tryPrepared=()=>{
+        if(prepared&&!submitted&&!scene.gate.returnVote&&campaignIntro===scene){
+          submitted=true;
+          if(!send("ready",bridge.watchLook?.()))send("prepare-failed");
+        }
+      };
+      void Promise.resolve().then(()=>bridge.prepare(resolveTrack(view.track),own?.difficulty)).then(()=>{
+        prepared=true;
+        scene.tryPrepared();
+      }).catch(error=>{
+        if(campaignIntro!==scene)return;
+        send("prepare-failed");
+        showCampaignError(error.message);
+      });
+    }
+    void import("../../runtime/campaign-duel-comic.mjs?v=984-coop-flow").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){
@@ -964,7 +1059,7 @@ export function mountGroupBeta(bridge){
       const track=resolveTrack(view?.track), cover=track?artwork(track).querySelector("img:not([hidden])")?.getAttribute("src"):null;
       scene.matchup=showCampaignMatchup({title:track?.title??"Campaign track",cover,
         subtitle:boss?"Take back the beat. Play together to shut down Purrgath’s kibble beam.":undefined,
-        difficulty:own?.difficulty,companion,companions,rivals,boss,signal,spectator:!required,onReady:()=>send("ready"),
+        difficulty:own?.difficulty,companion,companions,rivals,boss,signal,spectator:!required,autoAdvance:automatic,onReady:()=>send("ready"),
         loadout:gate.cast?.loadout?loadoutName(gate.cast.loadout)+(gate.cast.gearSponsor?.name?" · "+gate.cast.gearSponsor.name:""):null,
         perk:roguePerk(gate.cast?.perk)?.label,
         onCancel(){if(campaignIntro===scene&&required)coordinator?.requestReturnToLobby();},
@@ -1084,8 +1179,8 @@ export function mountGroupBeta(bridge){
       }));
     }
     el("groupCampaignHelp").textContent=c.loadoutNeedsSponsor?"The winning perk’s sponsor must be here and confirm their offer. Resume with them or choose another run.":
-      c.loadoutBallot?"Vote for one run loadout each. Confirming the run locks the result.":c.teamChanged?c.runId?"Waiting for both original players to resume this run.":"The team changed. Restart the run with this lineup.":
-      c.decision?"Vote for a perk before readying up.":c.runStatus==="failed"?"Run lost. Choose a new run when you’re ready.":c.stage?"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
+      c.loadoutBallot?c.automaticStart?"The campaign starts when everyone votes, or 10 seconds after the first vote.":"Vote for one run loadout each. Confirming the run locks the result.":c.teamChanged?c.runId?"Waiting for both original players to resume this run.":"The team changed. Restart the run with this lineup.":
+      c.decision?"Vote for your next-track perk.":c.runStatus==="failed"?"Run lost. Choose a new run when you’re ready.":c.stage?c.automaticStart?"Choose your difficulty. The host can start the campaign.":"Choose your difficulty, then select Ready up.":c.length&&c.index===c.length?
       "Run complete. Choose your next campaign.":!listsReady?"Every player chooses a Campaign profile first.":
       !routeReady?"Procedural runs need two players with Campaign profiles.":controls?"Choose a run to get started.":"Waiting for the host to choose a campaign run.";
   }
@@ -1128,7 +1223,7 @@ export function mountGroupBeta(bridge){
       profileButton.hidden=Boolean(watching);
       profileButton.disabled=!activeRoom||Boolean(watching);
       profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
-      el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to ready up.";
+      el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to play.";
       paintRivalCourse(view,canControlLobby);return;
     }
     const available=view.members.filter(p=>p.connected&&isPlayerPlace(p.place));
@@ -1145,7 +1240,7 @@ export function mountGroupBeta(bridge){
     profileButton.hidden=Boolean(watching);
     profileButton.disabled=!activeRoom||Boolean(watching);
     profileButton.textContent=selectedProfile?"Change profile":"Choose profile";
-    el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to ready up.";
+    el("groupCampaignProfileName").textContent=watching?"No Campaign profile needed to watch.":selectedProfile?"Your profile: "+selectedProfile.name+(roomDog&&roomDog!==selectedProfile.dogId?" · Room dog: "+(bridge.dogRoster?.find(dog=>dog.id===roomDog)?.name??roomDog):""):"Choose a Campaign profile to play.";
     el("groupCampaignHelp").textContent=view.teamScoring!==true?"Ask the room creator to refresh for the new team scoring.":!allProfiles?"Waiting for "+available.filter(p=>!Array.isArray(p.unlockedStages)).map(p=>p.name).join(", ")+" to choose a profile. Make sure everyone has refreshed.":
       !stages.length?"No stages are unlocked by everyone. Try an earlier profile.":view.track&&!stages.some(t=>t.id===view.track)?"That stage is locked for someone. A host or co-host can choose another stage.":
       canControlLobby?"Only stages unlocked by everyone are listed. Clear with 75% team accuracy.":"The host or a co-host chooses a shared stage. Clear with 75% team accuracy.";
@@ -1336,6 +1431,7 @@ export function mountGroupBeta(bridge){
     paintCampaign(view,own,canControlLobby);
     paintLobbyAudio(view,own);
     resultsNext?.refresh();
+    for(const paintResults of campaignResultListeners)paintResults(view);
     if(view.mode!=="coop")paintSongs(view,own,canControlLobby);
     paintInvite(view);
     const membersNow=rows.filter(row=>row.connected).length;
@@ -1350,10 +1446,13 @@ export function mountGroupBeta(bridge){
     const othersReady=rows.filter(p=>p.connected).length>=(view.campaign?1:2)&&playing.length>0&&others.length===0;
     const courseReady=!course||Boolean(course.stage&&!course.teamChanged&&track);
     const canReady=courseReady&&!watching&&!wrongVersion&&isLobby&&options.length>0&&own?.connected&&!own.inShop&&!opening&&(!campaign||selectedProfile&&(course?Array.isArray(own?.unlockedStages):own?.unlockedStages?.includes(view.track)));
-    const canStart=courseReady&&!wrongVersion&&isLobby&&canControlLobby&&(own?.ready||watching)&&othersReady;
-    const waitingOnOthers=!view.campaign?.teamChanged&&isLobby&&canControlLobby&&(own?.ready||watching)&&!othersReady;
+    const automaticCampaign=course?.automaticStart===true;
+    const canStart=courseReady&&!wrongVersion&&isLobby&&canControlLobby&&(automaticCampaign?
+      !course.loadoutBallot&&playing.length>0&&playing.every(row=>row.connected&&!row.inShop&&Array.isArray(row.unlockedStages)):
+      (own?.ready||watching)&&othersReady);
+    const waitingOnOthers=!automaticCampaign&&!view.campaign?.teamChanged&&isLobby&&canControlLobby&&(own?.ready||watching)&&!othersReady;
     const mayCancelReady=isLobby&&own?.connected&&own?.ready;
-    if(cancelReady)cancelReady.hidden=!(mayCancelReady&&canControlLobby);
+    if(cancelReady)cancelReady.hidden=automaticCampaign||!(mayCancelReady&&canControlLobby);
     if(autoStartRevision!==null&&(wrongVersion||!isHost||!isLobby||autoStartRevision!==view.revision||!othersReady))autoStartRevision=null;
     if(canStart&&autoStartRevision!==null){
       autoStartRevision=null;
@@ -1362,12 +1461,13 @@ export function mountGroupBeta(bridge){
           lastView.members.filter(p=>p.connected).length>=(lastView.campaign?1:2)&&lastView.members.filter(p=>isPlayerPlace(p.place)).every(p=>p.connected&&p.ready))coordinator?.startRound();
       });
     }
-    const label=mayCancelReady&&!canControlLobby?"Cancel ready":wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
+    const label=automaticCampaign?(wrongVersion?"Update required":!isLobby?"Starting campaign…":course?.decision?"Vote for a perk":
+      !canControlLobby?"Waiting for the host":course?.index>0?"Next Track":"Start Campaign"):mayCancelReady&&!canControlLobby?"Cancel ready":wrongVersion&&isLobby?"Update required":canStart?"Start game":waitingOnOthers?(rows.length<2?"Waiting for players":"Waiting for everyone to be ready"):
       view.phase==="syncing"?"Starting game…":view.phase==="playing"?"Game in progress":watching?"Spectating":own?.ready?"Ready · Cancel":
       opening&&options.length?"Getting ready…":course&&!courseReady?"Ready up":isHost&&othersReady?"Ready & start":"Ready up";
-    ready.disabled=waitingOnOthers||(!canStart&&!canReady&&!(mayCancelReady&&!canControlLobby));
+    ready.disabled=automaticCampaign?!canStart:waitingOnOthers||(!canStart&&!canReady&&!(mayCancelReady&&!canControlLobby));
     if(ready.textContent!==label)ready.textContent=label;
-    ready.setAttribute("aria-label",!wrongVersion&&!canControlLobby&&own?.ready?"Cancel ready":label);
+    ready.setAttribute("aria-label",!automaticCampaign&&!wrongVersion&&!canControlLobby&&own?.ready?"Cancel ready":label);
     ready.setAttribute("aria-pressed",String(Boolean(own?.ready)));
     ready.classList.toggle("primary",!own?.ready||canStart);
     ready.classList.toggle("secondary",Boolean(own?.ready)&&!canStart);
@@ -1375,13 +1475,17 @@ export function mountGroupBeta(bridge){
     ready.toggleAttribute("data-start",Boolean(canStart));
     if(readyHelp){
       readyHelp.hidden=!isLobby||!ready.disabled||opening||Boolean(waitingOnOthers);
-      readyHelp.textContent=campaign&&!selectedProfile?"Choose your Campaign profile first.":course&&!courseReady?(course.teamChanged?"Restart the run with this team.":"Choose a campaign run first."):!options.length?difficultyPrompt:"Waiting for the room to be ready.";
+      readyHelp.textContent=campaign&&!selectedProfile?"Choose your Campaign profile first.":automaticCampaign?
+        course?.decision?"Cast your vote below.":course?.teamChanged?"Waiting for the original players.":course?.loadoutBallot?"Vote for a run loadout below.":
+        !course?.stage?"Choose a campaign run first.":"The host can start once every player has a profile and has closed the shop.":
+        course&&!courseReady?(course.teamChanged?"Restart the run with this team.":"Choose a campaign run first."):!options.length?difficultyPrompt:"Waiting for the room to be ready.";
     }
     const nextStep=view.phase==="syncing"?"Synchronizing players…":view.phase==="playing"?"Round in progress.":
       watching?"Watching this round. Choose a player slot to play instead.":
       campaign&&!selectedProfile?"Choose your Campaign profile to continue.":
       course&&!courseReady?(course.teamChanged?"Restart the run with this team.":canControlLobby?"Choose a campaign run below.":"Waiting for the host to choose a campaign run."):
       !track?difficultyPrompt:
+      automaticCampaign?(canControlLobby?"Select Start Campaign to begin.":"Waiting for the host to start the campaign."):
       !own?.ready?"Pick your difficulty, then select Ready up in Players." :
       rows.length<2?"Invite a friend to start.":others.length?"Waiting for "+(others.length===1?"1 other player":others.length+" other players")+" to ready up.":
       canControlLobby?"Everyone is ready. Select Start game.":rows.some(p=>p.coHost)?"Everyone is ready. Waiting for a host or co-host to start.":"Everyone is ready. Waiting for the host to start.";
@@ -1803,7 +1907,7 @@ export function mountGroupBeta(bridge){
         if(!coordinator){
           bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,subtitleLanguage:bridge.campaignSubtitleLanguage,onAction:action=>coordinator?.setBossIntroAction(action)});
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
-            strategicCoop:bridge.coopStrategic===true,
+            strategicCoop:bridge.coopStrategic===true,campaignAutoFlow:true,
             readCheckpoint:keys=>readCoopCheckpoint(keys,roomTabStorage),
             saveCheckpoint:(snapshot,ownKey)=>saveCoopCheckpoint(snapshot,ownKey,roomTabStorage),
             quoteLoadout:(kind,level,length,ownedRunId)=>{
@@ -1813,7 +1917,7 @@ export function mountGroupBeta(bridge){
             chargeLoadout:(runId,kind,level,length)=>selectedProfile&&bridge.coopLoadoutBuy?.(selectedProfile.id,runId,kind,level,length),
             consumeOwnedLoadout:(runId,kind,level,length)=>selectedProfile&&bridge.coopConsumeOwnedLoadout?.(selectedProfile.id,runId,kind,level,length),
             send:(to,data)=>transport?.send(to,data),getTrack:resolveTrack,
-            onState:paint,onError:emit,onCampaignAccess:acceptRoomProfile,
+            onState:paint,onError:showCampaignError,onCampaignAccess:acceptRoomProfile,
             onBossIntro:gate=>paintCampaignIntro(gate,coordinator?.getState()),
             onDeparture(player,reason){
               if(player.seat===0&&reason==="left")hostLeft=true;
@@ -1852,6 +1956,8 @@ export function mountGroupBeta(bridge){
               lobbyAudio?.stop();
               bridge.results(rows,seat,number,{
                 upNext:lastView?.mode==="coop"?null:resultsNext.adapter,teamCampaign,
+                campaignNext:teamCampaign&&!teamCampaign.done&&!teamCampaign.failed&&(teamCampaign.won||teamCampaign.retried)?
+                  container=>mountCampaignResult(container):null,
                 back:chosen=>{
                   resultsNext?.close();resultsNext=null;
                   if(chosen&&lastView?.mode==="coop"){
@@ -2037,6 +2143,13 @@ export function mountGroupBeta(bridge){
     const canControlLobby=controlsLobby(view);
     if(own.ready&&!canControlLobby){cancelOwnReady();return;}
     if(versionStatus(view).older.length)return;
+    if(view.campaign?.automaticStart){
+      if(canControlLobby){
+        bridge.unlockRoomAudio?.();
+        if(!coordinator.startRound())emit("The campaign cannot start yet. Check the players, difficulty, and track.");
+      }
+      return;
+    }
     const active=view.members.filter(p=>isPlayerPlace(p.place));
     const othersReady=view.members.filter(p=>p.connected).length>=(view.campaign?1:2)&&active.length>0&&active.every(p=>p.seat===seat||p.connected&&p.ready);
     if(!isPlayerPlace(own.place)){if(canControlLobby&&othersReady&&!coordinator.startRound())emit("Wait until every player is ready.");return;}

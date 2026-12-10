@@ -101,10 +101,18 @@ function sanitizedProgress(value) {
   return {...snap(value),time:value.time,...(stage&&{stage})};
 }
 
+function pickVotedCard(options,votes,random){
+  const tally=new Map();
+  for(const vote of votes)if(options.includes(vote))tally.set(vote,(tally.get(vote)??0)+1);
+  if(!tally.size)return null;
+  const max=Math.max(...tally.values()), tied=options.filter(id=>tally.get(id)===max);
+  return tied.length===1?tied[0]:tied[Math.min(tied.length-1,Math.max(0,Math.floor(random()*tied.length)))];
+}
+
 export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], campaignCatalog = null, rivalScores = null, campaignSeed = () => Date.now().toString(36), clock = () => performance.now(), timers = globalThis, onState = () => {},
-  strategicCoop = false, readCheckpoint = () => null, saveCheckpoint = () => false,
+  strategicCoop = false, campaignAutoFlow = false, readCheckpoint = () => null, saveCheckpoint = () => false,
   chargeLoadout = () => null, quoteLoadout = null, consumeOwnedLoadout = null,
-  loadoutRandom = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]/4294967296,
+  loadoutRandom = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]/4294967296, perkRandom = loadoutRandom,
   runIdentity = () => globalThis.crypto.randomUUID(),
   onCampaignAccess = () => {}, onStart = () => {}, onBossIntro = () => {}, onKick = () => {}, onRemoved = () => {}, onProgress = () => {}, onResults = () => {}, onError = () => {}, onDeparture = () => {}}) {
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
@@ -232,7 +240,36 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   let localOffer=null, localAuthorization=null, approvedFunding=null, preflightFunding=null, sponsoredRun=null;
   const personalLoadout=()=>typeof consumeOwnedLoadout==="function";
   const loadoutOffers=new Map();
-  function resetLoadoutBallot(){loadoutBallot=null;loadoutVotes.clear();loadoutOffers.clear();}
+  const CHOICE_WINDOW_MS=10_000;
+  let loadoutDeadline=null, perkDeadline=null, campaignKickoff=null;
+  function resetDeadline(which){
+    const window=which==="loadout"?loadoutDeadline:perkDeadline;
+    if(window)timers.clearTimeout(window.timer);
+    if(which==="loadout")loadoutDeadline=null;
+    else perkDeadline=null;
+  }
+  function armDeadline(which,key){
+    const current=which==="loadout"?loadoutDeadline:perkDeadline;
+    if(current?.key===key)return;
+    resetDeadline(which);
+    const window={key,at:clock()+CHOICE_WINDOW_MS,timer:null};
+    if(which==="loadout")loadoutDeadline=window;
+    else perkDeadline=window;
+    window.timer=timers.setTimeout(()=>{
+      if(closed||(which==="loadout"?loadoutDeadline:perkDeadline)!==window)return;
+      publish();
+    },CHOICE_WINDOW_MS);
+  }
+  const timeLeft=window=>window?Math.max(0,Math.ceil(window.at-clock())):null;
+  function requestCampaignKickoff(){
+    const matchRevision=revision;
+    if(campaignKickoff!==null)timers.clearTimeout(campaignKickoff);
+    campaignKickoff=timers.setTimeout(()=>{
+      campaignKickoff=null;
+      if(!closed&&revision===matchRevision&&newCampaign())startRoundFor(hostSeat);
+    },0);
+  }
+  function resetLoadoutBallot(){resetDeadline("loadout");loadoutBallot=null;loadoutVotes.clear();loadoutOffers.clear();}
   const stageAccess=new Map(), builds=new Map([[seat,cleanBuild(build)]]);
   const coop=()=>mode==="coop";
   const newCampaign=()=>coop()&&typeof campaignCatalog==="function"&&typeof rivalScores==="function";
@@ -362,7 +399,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!strategic()||!canAct(from)||!controlsLobby(from)||checkpoint)return false;
     const saved=checkpointCandidates().find(row=>row.id===id);
     if(!saved)return false;
-    checkpoint=structuredClone(saved);sponsoredRun=null;resetLoadoutBallot();votes.clear();voteKey="";lineupKey="";
+    checkpoint=structuredClone(saved);sponsoredRun=null;resetLoadoutBallot();votes.clear();resetDeadline("perk");voteKey="";lineupKey="";
     roundSerial=Math.max(roundSerial,checkpoint.lastRound);
     if(checkpoint.choice?.kind==="rival"){
       checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
@@ -386,37 +423,36 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   function openStrategicChoice(){
     const c=campaignCatalog().find(row=>row.id===checkpoint?.collection);
     if(!c||checkpoint.index===checkpoint.order.length)return;
-    checkpoint.lead=null;checkpoint.perk=null;votes.clear();
+    checkpoint.lead=null;checkpoint.perk=null;votes.clear();resetDeadline("perk");
     checkpoint.choice=buildCoopPerkDraft(checkpoint.order[checkpoint.index]==="cat-boss-finale");
   }
-  function installCoopVote(from,index,kind,id){
-    if(!strategic()||!canAct(from)||!foundersPresent()||checkpoint?.status!=="active"||checkpoint.choice?.index!==index||
+  function installCoopVote(from,index,kind,id,runId){
+    if(!strategic()||!canAct(from)||!foundersPresent()||checkpoint?.status!=="active"||
+       campaignAutoFlow&&(checkpoint.id!==runId||loadoutBallot)||checkpoint.choice?.index!==index||
        kind!=="perk"||checkpoint.choice.kind!==kind||!checkpoint.choice.options.some(option=>option.id===id))return false;
     const voters=activeConnected(), player=voters.find(row=>row.seat===from);
     if(!player||!profileKey(player)||!voters.every(profileKey))return false;
     votes.set(profileKey(player),id);
+    if(campaignAutoFlow)armDeadline("perk",checkpoint.id+":"+index);
     publish();
     return true;
   }
   function settleCoopVotes(){
     if(!checkpoint?.choice||!foundersPresent())return false;
     const voters=activeConnected();
-    if(!voters.every(row=>profileKey(row)&&votes.has(profileKey(row))))return false;
-    const {options}=checkpoint.choice, counts=new Map();
-    for(const row of voters){
-      const vote=votes.get(profileKey(row));
-      counts.set(vote,(counts.get(vote)??0)+1);
-    }
-    const hostChoice=votes.get(profileKey(voters.find(row=>row.seat===hostSeat)));
-    const winner=options.map(option=>({...option,count:counts.get(option.id)??0}))
-      .sort((a,b)=>b.count-a.count||Number(b.id===hostChoice)-Number(a.id===hostChoice))[0];
-    checkpoint.perk=winner.id;checkpoint.choice=null;
-    votes.clear();revision++;unreadyCampaignPlayers();storeCheckpoint();
+    if(!voters.length||!voters.every(profileKey))return false;
+    const expired=campaignAutoFlow&&timeLeft(perkDeadline)===0;
+    if(!expired&&!voters.every(row=>votes.has(profileKey(row))))return false;
+    const {options}=checkpoint.choice;
+    const winner=pickVotedCard(options.map(option=>option.id),voters.map(row=>votes.get(profileKey(row))),perkRandom);
+    if(!winner){if(expired)resetDeadline("perk");return false;}
+    checkpoint.perk=winner;checkpoint.choice=null;
+    resetDeadline("perk");votes.clear();revision++;unreadyCampaignPlayers();storeCheckpoint();
     return true;
   }
   function voteCoop(index,kind,id){
-    if(host)return installCoopVote(seat,index,kind,id);
-    return view?.phase==="lobby"&&wire(0,"coop-choice-vote",{index,kind,id});
+    if(host)return installCoopVote(seat,index,kind,id,checkpoint?.id);
+    return view?.phase==="lobby"&&wire(0,"coop-choice-vote",{index,kind,id,...(campaignAutoFlow&&{runId:view.campaign?.runId})});
   }
   const stageDifficulty=()=>currentStage()?.difficulty??campaignCourse?.difficulty;
   const stageModifier=()=>currentStage()?.modifier??campaignCourse?.modifier;
@@ -470,7 +506,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   function loadoutBallotView(){
     if(!loadoutBallot)return null;
     const playing=activeConnected(), quotes=ballotQuotes(loadoutBallot,playing), allowed=allowedLoadouts(quotes);
-    return {...loadoutBallot,quotes,allowed,...(personalLoadout()&&{personal:true,offers:ballotOffers(playing).map(({seat,kind})=>({seat,kind}))}),
+    return {...loadoutBallot,quotes,allowed,...(campaignAutoFlow&&{remainingMs:timeLeft(loadoutDeadline)}),...(personalLoadout()&&{personal:true,offers:ballotOffers(playing).map(({seat,kind})=>({seat,kind}))}),
       eligible:playing.filter(profileKey).map(row=>row.seat),
       votes:playing.flatMap(row=>{
         const kind=loadoutVotes.get(profileKey(row));
@@ -484,7 +520,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(loadoutBallot?.collection===collection&&loadoutBallot.difficulty===difficulty){publish();return true;}
     const length=collection==="route-all"?course.tracks.length:Number(collection.slice(6))+1;
     if(!Number.isInteger(length)||length<4)return false;
-    loadoutVotes.clear();loadoutOffers.clear();loadoutBallot={id:++loadoutBallotSerial,collection,difficulty,length};
+    resetLoadoutBallot();
+    loadoutBallot={id:++loadoutBallotSerial,collection,difficulty,length};
     revision++;unreadyCampaignPlayers();publish();return true;
   }
   function setLoadoutBallot(collection,difficulty){
@@ -509,7 +546,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     const playing=activeConnected(), key=profileKey(playing.find(row=>row.seat===from));
     if(!key||kind!==null&&!allowedLoadouts(ballotQuotes(loadoutBallot,playing)).includes(kind))return false;
     if(kind===null)loadoutVotes.delete(key);
-    else loadoutVotes.set(key,kind);
+    else{
+      loadoutVotes.set(key,kind);
+      if(campaignAutoFlow)armDeadline("loadout",id);
+    }
     publish();return true;
   }
   function voteLoadout(kind){
@@ -546,16 +586,30 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   function resolveLoadoutBallot(collection,difficulty,playing){
     if(loadoutBallot?.collection!==collection||loadoutBallot.difficulty!==difficulty)return null;
-    const allowed=allowedLoadouts(ballotQuotes(loadoutBallot,playing)), counts=new Map();
-    for(const row of playing){
-      const kind=loadoutVotes.get(profileKey(row));
-      if(!allowed.includes(kind))return null;
-      counts.set(kind,(counts.get(kind)??0)+1);
+    const allowed=allowedLoadouts(ballotQuotes(loadoutBallot,playing));
+    const votes=playing.map(row=>loadoutVotes.get(profileKey(row)));
+    const expired=campaignAutoFlow&&timeLeft(loadoutDeadline)===0;
+    if(!expired&&!votes.every(kind=>allowed.includes(kind)))return null;
+    return pickVotedCard(allowed,votes,loadoutRandom);
+  }
+  function maybeStartVotedLoadout(){
+    if(!campaignAutoFlow||!loadoutBallot||!loadoutDeadline||!canAct(hostSeat))return false;
+    const playing=activeConnected(), {collection,difficulty}=loadoutBallot;
+    if(playing.length<2||!playing.every(profileKey))return false;
+    // Do not sample a tied result until committing the ballot.
+    const allowed=allowedLoadouts(ballotQuotes(loadoutBallot,playing));
+    const picks=playing.map(row=>loadoutVotes.get(profileKey(row))).filter(kind=>allowed.includes(kind));
+    const expired=timeLeft(loadoutDeadline)===0;
+    if(!picks.length){if(expired)resetDeadline("loadout");return false;}
+    if(!expired&&picks.length<playing.length)return false;
+    // This is the machine running the authority, even when lobby leadership was transferred.
+    if(!installCampaignCourse(seat,collection,difficulty,"none",true)){
+      resetDeadline("loadout");
+      onError("Could not start this campaign. Check the profiles and vote again.");
+      return false;
     }
-    const max=Math.max(...counts.values()), tied=loadoutKinds.filter(kind=>counts.get(kind)===max);
-    if(tied.length===1)return tied[0];
-    const index=Math.max(0,Math.min(tied.length-1,Math.floor(loadoutRandom()*tied.length)));
-    return tied[index]??tied[0]??null;
+    requestCampaignKickoff();
+    return true;
   }
   function loadoutSponsor(){
     return checkpoint?.loadout.personal?activeConnected().find(row=>profileKey(row)===checkpoint.loadout.owner):null;
@@ -660,6 +714,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   const coopView=()=>newCampaign()?{
     strategic:strategic(),
+    ...(campaignAutoFlow&&{automaticStart:true}),
     ...(strategic()&&typeof quoteLoadout==="function"&&{loadoutBallot:loadoutBallotView()}),
     collections:campaignCatalog().filter(c=>campaignUnlocked(c)).map(c=>({id:c.id,title:c.title,locked:false,procedural:Boolean(c.procedural),...(c.procedural&&{length:c.id==="route-all"?c.tracks.length:Number(c.id.slice(6))+1})})),
     ...(strategic()&&{resumable:checkpointCandidates().slice(0,4).map(row=>({id:row.id,collection:row.collection,index:row.index,
@@ -671,6 +726,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         loadoutAuthorized:loadoutAuthorized(),founderKeys:checkpoint.founders.map(row=>row.key),
         decision:checkpoint.choice&&{kind:checkpoint.choice.kind,index:checkpoint.choice.index,
           options:checkpoint.choice.options.map(row=>({id:row.id})),
+          ...(campaignAutoFlow&&{remainingMs:timeLeft(perkDeadline)}),
           votes:activeConnected().flatMap(player=>votes.has(profileKey(player))?[{seat:player.seat,id:votes.get(profileKey(player))}]:[])}}:
         {trackIds:campaignCourse.stages.map(stage=>stage.track)}),
       ...(checkpoint?.choice&&foundersPresent()&&currentStage()&&{rivalPreview:currentStage().rivals}),
@@ -694,8 +750,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     queue=found?[{id:stage.track,title:String(found.title??stage.track).slice(0,120),owner:hostSeat}]:[];
     applyQueue();
   }
-  function installCampaignCourse(from,collection,difficulty,loadout="none"){
-    if(!newCampaign()||!canAct(from)||!controlsLobby(from)||!DIFFICULTIES.includes(difficulty))return false;
+  function installCampaignCourse(from,collection,difficulty,loadout="none",automatic=false){
+    if(!newCampaign()||!canAct(from)||(!automatic&&!controlsLobby(from))||!DIFFICULTIES.includes(difficulty))return false;
     const c=campaignCatalog().find(c=>c.id===collection), playing=activeConnected();
     if(!c||!campaignUnlocked(c)||playing.length<1||!playing.every(p=>stageAccess.has(p.seat)))return false;
     const seed=campaignSeed(), key=collection+"/"+difficulty;
@@ -728,9 +784,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         eligible:playing.map(profileKey),minLevels:{},teamChanged:false,lead:null,perk:null,choice:null,loadout:{kind:loadout,owner:owner??founders[0].key,stake,used:false,...(usedBallot&&loadout!=="none"&&{funded:false}),...(sponsor&&{personal:true,offerId:sponsor.offerId})}};
       sponsoredRun=sponsor?{runId:id,seat:sponsor.seat}:null;
       previousRoutes.set(key,tracks);
-      resetLoadoutBallot();votes.clear();voteKey="";lineupKey="";revision++;unreadyCampaignPlayers();storeCheckpoint(false);showStrategicTrack();return true;
+      resetLoadoutBallot();votes.clear();resetDeadline("perk");voteKey="";lineupKey="";revision++;unreadyCampaignPlayers();storeCheckpoint(false);showStrategicTrack();return true;
     }
-    checkpoint=null;sponsoredRun=null;resetLoadoutBallot();votes.clear();
+    checkpoint=null;sponsoredRun=null;resetLoadoutBallot();votes.clear();resetDeadline("perk");
     if(c.procedural)previousRoutes.set(key,tracks);
     campaignCourse={...next,...((c.procedural||collection===BOSS_CHAPTER)&&{baseDifficulty:difficulty})};
     campaignRun={index:0,attempts:0,lastRound:0,wins:[]};
@@ -746,16 +802,19 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   const publish = () => {
     if (host) {
       if(strategic()){
+        if(maybeStartVotedLoadout())return;
         if(!checkpoint)requestCheckpoints(false);
         if(checkpoint&&!pending&&!intro&&!round){
           refreshStrategicCourse();
-          if(settleCoopVotes())refreshStrategicCourse();
+          const chosen=!loadoutBallot&&settleCoopVotes();
+          if(chosen)refreshStrategicCourse();
           const stage=!checkpoint.choice&&foundersPresent()?currentStage():null;
           const previous=track?.id??null, found=stage&&localTrack(stage.track);
           if(previous!==(found?.id??null)){
             queue=found?[{id:found.id,title:String(found.title??found.id).slice(0,120),owner:hostSeat}]:[];
             track=found;revision++;unreadyCampaignPlayers();
           }
+          if(chosen&&campaignAutoFlow)requestCampaignKickoff();
         }
       }
       const botRows = botDogAssignments();
@@ -802,7 +861,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!canAct(from)||!controlsLobby(from)||!["ffa","coop"].includes(value)||value===mode)return false;
     if(value==="coop"){for(const bot of bots.values())places.delete(bot.id);bots.clear();}
     [queue,savedQueue]=[savedQueue,queue];
-    mode=value;for(const player of members)delete player.dogId;previewTrack=null;stageAccess.clear();campaignCourse=null;campaignRun=null;checkpoint=null;coopProfiles.clear();savedCampaigns.clear();queriedPairs.clear();answeredPairs.clear();sponsoredRun=null;resetLoadoutBallot();votes.clear();
+    mode=value;for(const player of members)delete player.dogId;previewTrack=null;stageAccess.clear();campaignCourse=null;campaignRun=null;checkpoint=null;coopProfiles.clear();savedCampaigns.clear();queriedPairs.clear();answeredPairs.clear();sponsoredRun=null;resetLoadoutBallot();votes.clear();resetDeadline("perk");
     if(newCampaign())queue=[];
     if(!coop())queue=queue.filter(row=>!row.import||row.owner===0||channels.has(row.owner));
     revision++;players.clear();track=null;
@@ -1007,7 +1066,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(rivalRound){
       try{
         const {stage}=rivalRound;
-        const scoreTeam=(ids,difficulties,modifiers,augment=null)=>{
+        const scoreTeam=(ids,difficulties,modifiers,augment=undefined)=>{
           const groups=new Map();
           ids.forEach((id,index)=>{
             const difficulty=difficulties[index],modifier=modifiers[index],key=difficulty+"/"+modifier;
@@ -1053,16 +1112,19 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     publish();
   }
   function startRoundFor(from){
-    const playing=active();
+    const playing=active(), automatic=campaignAutoFlow&&newCampaign();
     if(!canAct(from) || !controlsLobby(from) || loadoutBallot || !track || newCampaign()&&!campaignTeamUnchanged() || !playing.length || (!newCampaign()&&!viable(view?.members??[])) ||
-       lobbyBuildStatus(view?.members.filter(p=>!p.bot)??[]).older.length || !playing.every(p=>p.bot ? Boolean(chartForBot()) : (p.seat===0||channels.has(p.seat)) && !shopping.has(p.seat) && canPlay(p.seat) && players.get(p.seat)?.ready))return false;
+       lobbyBuildStatus(view?.members.filter(p=>!p.bot)??[]).older.length || !playing.every(p=>p.bot ? Boolean(chartForBot()) :
+         (p.seat===0||channels.has(p.seat)) && !shopping.has(p.seat) && canPlay(p.seat) &&
+         (automatic?track.levels.includes(campaignChart(selectedCampaignLevel(p),currentStage()).difficulty):players.get(p.seat)?.ready)))return false;
+    if(automatic)for(const player of playing)if(!player.bot)players.set(player.seat,{difficulty:selectedCampaignLevel(player),ready:false,look:null});
     if(checkpoint?.loadout.funded===false&&checkpoint.loadout.personal&&!loadoutSponsor()){onError("The player who offered the winning gear must be present, or select a different run.");return false;}
     if(checkpoint?.loadout.funded===false&&checkpoint.loadout.personal&&!loadoutAuthorized()){onError("The sponsor needs to confirm their owned item for this saved run.");return false;}
     if(loadoutNeedsOriginalHost()){onError("Resume with the original host to supply the voted run gear, or choose another run.");return false;}
     cancelSwaps();
     const id=++roundSerial;
     const boss=newCampaign()&&currentStage()?.rivals.includes(BOSS_RIVAL);
-    if(boss||checkpoint){
+    if(boss||checkpoint||automatic){
       const mode=boss?"boss":"comic";
       const cast={
         players:playing.map(p=>({seat:p.seat,id:p.dogId??"beauceron",name:p.name,difficulty:campaignChart(players.get(p.seat)?.difficulty,currentStage()).difficulty})),
@@ -1072,8 +1134,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         ...(checkpoint?.index===0&&{loadout:checkpoint.loadout.kind}),
         ...(loadoutSponsor()&&{gearSponsor:{seat:loadoutSponsor().seat,name:loadoutSponsor().name}})
       };
-      intro={id,mode,cast,phase:"intro",playing,skipped:new Set(),watched:new Set(),ready:new Set()};
-      intro.timer=timers.setTimeout(()=>finishIntro(id),boss?100_000:25_000);
+      const phase=boss||checkpoint?"intro":"ready";
+      intro={id,mode,cast,phase,playing,skipped:new Set(),watched:new Set(),ready:new Set()};
+      intro.timer=phase==="intro"?timers.setTimeout(()=>finishIntro(id),boss?100_000:25_000):
+        timers.setTimeout(()=>cancelBossIntro("The players could not load this track. Try starting again."),45_000);
       publish();
       return true;
     }
@@ -1085,7 +1149,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return {id,mode,cast,phase,required:playing.map(p=>p.seat),skipNeeded:Math.floor(playing.length/2)+1,skipped:[...skipped],watched:[...watched],ready:[...ready],
       returnVote:returnVote?{proposer:returnVote.proposer,yes:[...returnVote.yes]}:null};
   }
-  function introAction(from,id,action){
+  function introAction(from,id,action,look=null){
     if(!intro||intro.id!==id||!intro.playing.some(p=>p.seat===from)||from!==0&&!channels.has(from))return false;
     const {playing,phase,skipped,watched,ready}=intro;
     if(phase==="intro"){
@@ -1111,10 +1175,20 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         }
         publish();return true;
       }
+      if(campaignAutoFlow&&action==="prepare-failed"){
+        cancelBossIntro("A player could not load this track. Try starting again.");
+        return true;
+      }
       if(action!=="ready"||intro.returnVote)return false;
+      if(campaignAutoFlow){
+        const previous=players.get(from), chosen=watchView(look), dogId=playing.find(p=>p.seat===from)?.dogId;
+        if(!previous)return false;
+        players.set(from,{...previous,look:chosen&&dogId?{...chosen,dogId}:chosen});
+      }
       ready.add(from);
       if(playing.every(p=>ready.has(p.seat))){
         const introState=introView();
+        timers.clearTimeout(intro.timer);
         intro=null;
         return syncStart(playing,id,introState);
       }
@@ -1122,23 +1196,24 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     publish();
     return true;
   }
-  function setBossIntroAction(action){
-    if(closed||!["skip","ended","ready","return","return-yes","return-no"].includes(action))return false;
+  function setBossIntroAction(action,look=null){
+    if(closed||!["skip","ended","ready","return","return-yes","return-no",...(campaignAutoFlow?["prepare-failed"]:[])].includes(action))return false;
     if(action==="ready"&&view?.bossIntro?.phase==="ready"&&!view.bossIntro.returnVote&&!approveFundingForReady())return false;
-    if(host)return introAction(seat,intro?.id,action);
+    if(host)return introAction(seat,intro?.id,action,look);
     const state=view?.bossIntro;
     if(!state?.required.includes(seat))return false;
     if(action==="return"&&(state.phase!=="ready"||state.returnVote)||action==="ready"&&state.returnVote||
       (action==="return-yes"||action==="return-no")&&!state.returnVote)return false;
-    return wire(0,"boss-intro-action",{id:state.id,action});
+    return wire(0,"boss-intro-action",{id:state.id,action,...(campaignAutoFlow&&action==="ready"&&{look:watchView(look)})});
   }
   const requestReturnToLobby=()=>setBossIntroAction("return");
   const voteReturnToLobby=confirm=>typeof confirm==="boolean"&&setBossIntroAction(confirm?"return-yes":"return-no");
   function finishIntro(id){
     if(intro?.id!==id||intro.phase!=="intro")return false;
-    if(!introLineupUnchanged()){cancelBossIntro("The team changed. Ready up again.");return false;}
+    if(!introLineupUnchanged()){cancelBossIntro("The team changed. Start the campaign again.");return false;}
     timers.clearTimeout(intro.timer);
     intro.phase="ready";
+    if(campaignAutoFlow)intro.timer=timers.setTimeout(()=>cancelBossIntro("The players could not load this track. Try starting again."),45_000);
     publish();
     return true;
   }
@@ -1169,7 +1244,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   function startRound(){
     if(host)return startRoundFor(seat);
-    if(view?.phase!=="lobby"||view.campaign?.loadoutBallot||!clientControlsLobby()||(!view.campaign&&!viable(view.members))||!activeView().length||!activeView().every(p=>p.connected&&p.ready))return false;
+    const automatic=campaignAutoFlow&&Boolean(view?.campaign?.automaticStart);
+    if(view?.phase!=="lobby"||view.campaign?.loadoutBallot||!clientControlsLobby()||(!view.campaign&&!viable(view.members))||
+      !activeView().length||!activeView().every(p=>p.connected&&(automatic?!p.inShop:p.ready))||automatic&&(!view.campaign.stage||view.campaign.teamChanged))return false;
     return wire(0,"launch",{revision:view.revision});
   }
   function beginRound(id, song, roster, deadline, roundMode="ffa", step=1, rivalRound=null, opponents=null, allies=null,funding=null){
@@ -1345,7 +1422,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       places=reconcileRoomPlaces(participants(),places);
     }
     if(host&&changed){
-      if(intro&&!introLineupUnchanged())cancelBossIntro("The team changed. Ready up again.");
+      if(intro&&!introLineupUnchanged())cancelBossIntro("The team changed. Start the campaign again.");
       if(pending)stopSync("The room changed. Ready up again.");
       if(round)checkFinish();
       else for(const row of [...queue])if(row.import&&row.owner!==0&&!list.some(p=>p.seat===row.owner))dropImports(row.owner);
@@ -1360,7 +1437,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       channels.add(remote);
       if(host){
         const member=members.find(p=>p.seat===remote);if(member)departed.delete(member.id);
-        if(intro&&!introLineupUnchanged())cancelBossIntro("The team changed. Ready up again.");
+        if(intro&&!introLineupUnchanged())cancelBossIntro("The team changed. Start the campaign again.");
         if(pending&&!pending.guests.has(remote)&&member&&isPlayerPlace(places.get(member.id)))stopSync("The room changed. Ready up again.");
       }
       if(!host)wire(0,"hello",{build:builds.get(seat)});
@@ -1377,7 +1454,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       }
       songEditors.delete(remote);coHosts.delete(remote);stageAccess.delete(remote);coopProfiles.delete(remote);
       if(hostSeat===remote){hostSeat=0;coHosts.clear();}
-      if(host&&intro?.playing.some(p=>p.seat===remote))cancelBossIntro("A player lost connection. Ready up again.");
+      if(host&&intro?.playing.some(p=>p.seat===remote))cancelBossIntro("A player lost connection. Start the campaign again.");
       if(host&&sponsoredRun?.seat===remote)sponsoredRun=null;
       if(host&&pending?.guests.get(remote)?.required)stopSync("A player lost connection. Ready up again.");
       if(host){const member=members.find(p=>p.seat===remote);if(member)cancelSwaps(member.id);}
@@ -1401,7 +1478,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       else if(m.op==="mode")applyMode(from,m.value);
       else if(m.op==="campaign-team-access")installCampaignAccess(from,m.ids,m.dogId,m.coopProfile,m.request);
       else if(m.op==="coop-resume")installCoopResume(from,m.id);
-      else if(m.op==="coop-choice-vote")installCoopVote(from,m.index,m.kind,m.id);
+      else if(m.op==="coop-choice-vote")installCoopVote(from,m.index,m.kind,m.id,m.runId);
       else if(m.op==="coop-checkpoint-found"&&strategic()&&!checkpoint){
         const {keys}=m, pair=coopPair(keys), member=members.find(p=>p.seat===from);
         if(pair&&member&&keys.includes(profileKey(member))&&keys.every(key=>activeConnected().some(p=>profileKey(p)===key))){
@@ -1423,7 +1500,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       else if(m.op==="queue")applyTrack(from,m.action,m.track,m.meta);
       else if(m.op==="manage")applyManage(from,m.action,m.target,m.id);
       else if(m.op==="launch"&&m.revision===revision)startRoundFor(from);
-      else if(m.op==="boss-intro-action")introAction(from,m.id,m.action);
+      else if(m.op==="boss-intro-action")introAction(from,m.id,m.action,m.look);
       else if(m.op==="ready")installReady(from,m.difficulty,m.ready,m.revision,m.look);
       else if(m.op==="shop-open")installShopOpen(from,m.open);
       else if(m.op==="choose-place")choosePlaceFor(from,m.place);
@@ -1492,6 +1569,8 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   function close(){
     if(closed)return;
+    resetDeadline("loadout");resetDeadline("perk");
+    timers.clearTimeout(campaignKickoff);campaignKickoff=null;
     stopSync();
     if(intro?.timer!==undefined)timers.clearTimeout(intro.timer);
     intro=null;onBossIntro(null);

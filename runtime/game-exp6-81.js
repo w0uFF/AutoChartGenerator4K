@@ -1,3 +1,4 @@
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=1";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
@@ -33877,7 +33878,7 @@ function adjacentPreview(track, direction, repeatSingle = false, commit = false)
   return neighbor;
 }
 function maybeStartOpeningTrack(){
-  if(startupPreviewHandled||!initialBannerTrack||game||busy||tab==="multiplayer"||
+  if(startupPreviewHandled||!initialBannerTrack||game||busy||tab==="multiplayer"||$("menu").hasAttribute("data-kibble-run")||
       !store.settings.startupMusic||musicMonitorSettings().previewMuted||musicMonitorSettings().previewVolume<=0)return;
   if(songPreview.state().track){startupPreviewHandled=true;return;}
   if(ctx?.state!=="running"&&!navigator.userActivation?.hasBeenActive&&navigator.getAutoplayPolicy?.("audiocontext")!=="allowed")return;
@@ -34001,14 +34002,14 @@ function revealPreviewTrack() {
   row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 function toggleBannerPreview() {
-  if (busy || game) return;
+  if (busy || game || $("menu").hasAttribute("data-kibble-run")) return;
   const state2 = songPreview.state(), track = previewTrackForBanner(state2);
   if(track)startupPreviewHandled=true;
   if (state2.playing || state2.pending) songPreview.pause();
   else songPreview.playTrack(track);
 }
 function jumpBannerPreview(direction, { from = previewTrackForBanner(), automatic = false } = {}) {
-  if (busy || game) return;
+  if (busy || game || $("menu").hasAttribute("data-kibble-run")) return;
   const track = adjacentPreview(from, direction, automatic, true);
   if (!track) return;
   startupPreviewHandled=true;
@@ -36402,6 +36403,7 @@ function renderRogueRecords(){
   };
 }
 async function startSelectedTrack(){
+  if (vrModeEntry.isSolo()) return;
   if(tab==="campaign"&&!campaignClassic)return startRogueTrack(selected,diff);
   return start();
 }
@@ -37094,7 +37096,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=892", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=984", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37231,6 +37233,7 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   if (tab === "free" && t !== "free") lastFreeSelection = { track: selected, difficulty: diff };
   trackOptions.close();
   tab = t;
+  vrModeEntry.sync({ page: t, solo: activeGameMode === VR_MODE });
   if(t==="multiplayer")campaignDevSandbox.sync();
   rememberMenuScreen(t);
   if (t !== "free") $("mobilePlayDock").hidden = true;
@@ -37316,10 +37319,10 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   }
   $("sectionIntro").dataset.section = t;
   syncLibraryMode();
-  set("sectionKicker", t === "campaign" ? (currentChapter().label??currentChapter().title).toUpperCase() : t === "free" ? "SONG LIBRARY" : "YOUR PROFILE");
+  set("sectionKicker", t === "campaign" ? (currentChapter().label??currentChapter().title).toUpperCase() : t === "free" ? (activeGameMode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY") : "YOUR PROFILE");
   set("pageTitle", t === "campaign" ? campaignClassic?"Collections":"Campaign" : t === "free" ? "Free Play" : "History");
   $("pageTitle").dataset.sceneHeading = t;
-  set("pageDescription", t === "campaign" ? campaignClassic?currentChapter().description:"Win against Stage Dogs to advance. Difficulty applies to your whole run." : t === "free" ? "Play official charts or generate your own." : "See your recent runs across all songs.");
+  set("pageDescription", t === "campaign" ? campaignClassic?currentChapter().description:"Win against Stage Dogs to advance. Difficulty applies to your whole run." : t === "free" ? (activeGameMode === VR_MODE ? "Catch kibble with both paws in VR." : "Play official charts or generate your own.") : "See your recent runs across all songs.");
   if (focus) $("pageTitle").focus({ preventScroll: true });
   if (t === "scores") {
     renderScores();
@@ -37874,7 +37877,7 @@ const compactPlayViewport=matchMedia("(max-width:860px)");
 function syncMobilePlayDock() {
   const dock=$("mobilePlayDock"),action=$("mobilePlayTrack"),play=$("play"),menu=$("menu");
   const levels=$("mobilePlayDifficulty"),mobile=menu.hasAttribute("data-mobile-device");
-  const visible=Boolean(selected)&&((tab==="free"&&(mobile||compactPlayViewport.matches))||
+  const visible=!vrModeEntry.isSolo()&&Boolean(selected)&&((tab==="free"&&(mobile||compactPlayViewport.matches))||
     (mobile&&tab==="campaign"&&!campaignClassic&&!blindCampaignRoute()));
   dock.hidden=!visible;
   if(!visible)return;
@@ -40070,17 +40073,26 @@ function mountStudio(context, draft = {}) {
 function syncLibraryMode() {
   const library = tab === "free" || tab === "campaign";
   const intro = $("sectionIntro");
-  if (library) intro.dataset.mode = activeGameMode;
+  const mode = tab === "free" ? activeGameMode : DEFAULT_GAME_MODE;
+  if (library) intro.dataset.mode = mode;
   else delete intro.dataset.mode;
   $("sectionMode").hidden = !library;
-  if (library) set("sectionModeName", GAME_MODES[activeGameMode].label);
+  if (library) set("sectionModeName", mode === VR_MODE ? "KibbleRunVR" : GAME_MODES[mode].label);
+  if (tab === "free") {
+    set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");
+    set("pageDescription", mode === VR_MODE ? "Catch kibble with both paws in VR." : "Play official charts or generate your own.");
+  }
+  const control = $("libraryGameMode");
+  const vrOption = control.querySelector('option[value="kibble-run"]');
+  vrOption.disabled = vrOption.hidden = tab !== "free";
+  control.value = mode;
+  refreshSelectMenus(control);
 }
 function setGameMode(value) {
-  activeGameMode = normalizeGameMode(value);
-  const control = $("libraryGameMode");
-  control.value = activeGameMode;
-  refreshSelectMenus(control);
+  activeGameMode = tab === "free" && value === VR_MODE ? VR_MODE : normalizeGameMode(value);
+  vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
+  syncMobilePlayDock();
 }
 function openPlayModes() {
   if (busy || game) return;
@@ -42523,7 +42535,12 @@ $("campaignExportSave").onclick = () => {
   }
 };
 for (const [id, mode] of Object.entries(GAME_MODES)) $("libraryGameMode").add(new Option(mode.label, id));
+const experimentalModes = document.createElement("optgroup");
+experimentalModes.label = "Experimental VR";
+experimentalModes.append(new Option(VR_MODE_LABEL, VR_MODE));
+$("libraryGameMode").append(experimentalModes);
 $("libraryGameMode").value = activeGameMode;
+const vrModeEntry = mountVrModeEntry({ refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause() });
 $("libraryGameMode").onchange = (e) => setGameMode(e.target.value);
 const landingPlayHasChoices = Object.keys(GAME_MODES).length > 1;
 const landingPlay = $("landingFree");
@@ -43341,7 +43358,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=971");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=984-coop-flow");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
@@ -43807,6 +43824,7 @@ async function mountFourPlayerBeta() {
       return {file,levels,audioKey:await roomAudioKey(audio),setKey:await roomChartSetKey(track)};
     },
     unpack:unpackGroupTrack,findLocal:findLocalGroupTrack,keepDownload:keepRoomDownload,
+    unlockRoomAudio:()=>{void audioContext().catch(()=>{});},
     async prepare(track,slot){
       if(!track?.charts[slot]?.notes?.length)throw Error("Download the song and select an available difficulty.");
       const [,buffer]=await Promise.all([audioContext(),decode(track),loadSkin(store.settings.skinId).catch(()=>null),loadSkin(store.settings.hudId).catch(()=>null)]);
@@ -43886,7 +43904,7 @@ async function mountFourPlayerBeta() {
         {groupQuitResult:g.group.leave});
       showResultTrack(g);
     },
-    results(rows,seat,number,{back,upNext,teamCampaign}={}){
+    results(rows,seat,number,{back,upNext,teamCampaign,campaignNext}={}){
       const g=game;
       if(!g?.group)return;
       if(g.group.spectating&&!g.ended){g.ended=true;g.clock.pause();}
@@ -43972,6 +43990,7 @@ async function mountFourPlayerBeta() {
         ${gearResultCopy(medalAward)?'<p class="campaign-run-hint">'+gearResultCopy(medalAward)+'</p>':""}
         ${medalAward?.points>0?'<p class="campaign-run-hint">+'+number.format(medalAward.points)+' medal points · ' +number.format(medalAward.balance)+' available</p>':""}
         `:""}
+        ${campaignNext?'<section id="coopResultNext" class="result-up-next" aria-label="Next Campaign track" hidden></section>':""}
         ${resultViews('<h3 class="round-scoreboard-label" id="roundScoreboardLabel">Player scoreboard</h3><ol class="round-scoreboard" id="groupResultsRows" aria-labelledby="roundScoreboardLabel"></ol>'+(teamCampaign?'<ul id="coopResultRivals" aria-label="Rival team"></ul>':""))}
         <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
@@ -44006,7 +44025,8 @@ async function mountFourPlayerBeta() {
         seat:row.seat,name:row.name,you:row.seat===myPlace,difficulty:row.difficultyLabel,result:row.result
       })),g.resultTimeline);
       const stopUpNext=mountResultUpNext($("resultUpNext"),upNext,drawArtwork);
-      modal.addEventListener("close",stopUpNext,{once:true});
+      const stopCampaignNext=campaignNext?.($("coopResultNext"));
+      modal.addEventListener("close",()=>{stopUpNext();stopCampaignNext?.();},{once:true});
     },
     abort(){
       if(game?.group){exitGame();tabTo("multiplayer");}

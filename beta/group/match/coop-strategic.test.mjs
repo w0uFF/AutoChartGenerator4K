@@ -20,7 +20,7 @@ function memory(){
 function room(stores, initial=[0,1], chargeLoadout=quote, loadoutOptions={}){
   let now=1000,serial=0;
   let active=[];
-  const clocks=new Map(), clients=new Map(), states=[], starts=[], results=[], access=[];
+  const clocks=new Map(), clients=new Map(), states=[], starts=[], results=[], access=[], errors=[];
   const timers={setTimeout(fn,delay){const id=++serial;clocks.set(id,{fn,at:now+delay});return id;},clearTimeout:id=>clocks.delete(id)};
   const advance=amount=>{
     const end=now+amount;
@@ -35,15 +35,19 @@ function room(stores, initial=[0,1], chargeLoadout=quote, loadoutOptions={}){
     const seat=active.length?Math.max(...active.map(row=>row.seat))+1:0;
     const person={seat,id:"peer-"+who,name:names[who],who};
     active.push(person);
-    const client=createGroupMatch({seat,strategicCoop:true,dogRoster:dogs,campaignCatalog:catalog,chargeLoadout,clock:()=>now,timers,...(typeof loadoutOptions==="function"?loadoutOptions(who):loadoutOptions),
+    const client=createGroupMatch({seat,strategicCoop:true,dogRoster:dogs,campaignCatalog:catalog,chargeLoadout,clock:()=>now,timers,perkRandom:()=>0,...(typeof loadoutOptions==="function"?loadoutOptions(who):loadoutOptions),
       campaignSeed:()=>"roundseed",getTrack:id=>tracks.includes(id)?{id,title:id,charts,duration:90}:null,
-      rivalScores:(_id,_level,rivals)=>rivals.map(id=>({id,finished:true,score:840000,accuracy:91,maxCombo:30})),
+      rivalScores:(_id,_level,rivals,_attempt,_modifier,options={})=>{
+        const {perk}=options; // Production scorer also destructures; null used to abort the boss.
+        void perk;
+        return rivals.map(id=>({id,finished:true,score:840000,accuracy:91,maxCombo:30}));
+      },
       send(to,data){timers.setTimeout(()=>clients.get(to)?.receive(seat,structuredClone(data)),12);return true;},
       saveCheckpoint:(snapshot,key)=>saveCoopCheckpoint(snapshot,key,stores[who]),
       readCheckpoint:keys=>readCoopCheckpoint(keys,stores[who]),
       onState:view=>states[seat]=structuredClone(view),
       onCampaignAccess:(request,status)=>access.push({seat,request,status}),
-      onStart:e=>starts.push({seat,...e}),onResults:(rows,campaignResult)=>results.push({seat,rows,campaignResult})});
+      onError:error=>errors.push({seat,error}),onStart:e=>starts.push({seat,...e}),onResults:(rows,campaignResult)=>results.push({seat,rows,campaignResult})});
     clients.set(seat,client);
     for(const c of clients.values())c.roster(active);
     if(seat!==0){clients.get(0).peerState(seat,"open");client.peerState(0,"open");}
@@ -99,7 +103,7 @@ function room(stores, initial=[0,1], chargeLoadout=quote, loadoutOptions={}){
     }
     return {perk};
   }
-  return {control, clients,states,access,advance,starts,results,stage,resolve,add,remove,close:()=>{for(const c of clients.values())c.close();}};
+  return {control, clients,states,access,advance,starts,results,errors,stage,resolve,add,remove,close:()=>{for(const c of clients.values())c.close();}};
 }
 
 test("both founders save exact offers, swap host to resume, and a fourth dog never invalidates the run",()=>{
@@ -703,5 +707,128 @@ test("resume skips an old uncast rival ballot but keeps a previously chosen riva
   r.resolve();
   assert.equal(r.states[0].campaign.stage.rivals[0],lead);
   assert.deepEqual(readCoopCheckpoint(ids.slice(0,2),stores[0]).order,originalOrder);
+  r.close();
+});
+
+function prepareAutomaticStage(r, seats=[0,1]){
+  r.advance(24);
+  const gate=r.states[0].bossIntro;
+  assert.ok(gate);assert.equal(gate.phase,"intro");
+  assert.deepEqual(gate.required,seats);
+  for(const id of seats)assert.ok(r.clients.get(id).setBossIntroAction("ended"));
+  r.advance(64);
+  assert.equal(r.states[0].bossIntro.phase,"ready");
+  const starts=r.starts.length;
+  assert.ok(r.clients.get(seats[0]).setBossIntroAction("ready",{direction:"down"}));
+  r.advance(250);
+  if(seats.length>1)assert.equal(r.starts.length,starts);
+  for(const id of seats.slice(1))assert.ok(r.clients.get(id).setBossIntroAction("ready",{direction:"down"}));
+  r.advance(6250);
+  assert.equal(r.starts.filter(entry=>entry.seat===0).at(-1).id,gate.id);
+  for(const id of seats)assert.ok(r.clients.get(id).reportResult({score:950000,accuracy:96,maxCombo:95}));
+  r.advance(64);
+  assert.equal(r.results.filter(row=>row.seat===0).at(-1).campaignResult.won,true);
+  return gate;
+}
+
+test("automatic co-op launch requires no lobby Ready, but waits for every asset-prepared client",()=>{
+  const r=room([memory(),memory()],[0,1],quote,{campaignAutoFlow:true});
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  assert.equal(r.states[0].members.some(row=>row.ready),false);
+  assert.ok(r.control.startRound());r.advance(125);
+  prepareAutomaticStage(r);
+  assert.equal(r.states[0].campaign.decision.remainingMs,null);
+  assert.equal(r.starts.filter(row=>row.seat===0).length,1);
+  assert.equal(r.errors.length,0);
+  r.close();
+});
+
+test("one fixed ten-second deadline covers Results perks; switching vote never resets it and spectators do not vote",()=>{
+  const r=room([memory(),memory(),memory()],[0,1,2],quote,{campaignAutoFlow:true,perkRandom:()=>.999});
+  assert.ok(r.clients.get(2).choosePlace(4));r.advance(125);
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  assert.ok(r.control.startRound());r.advance(125);
+  prepareAutomaticStage(r);
+  let d=r.states[0].campaign.decision;
+  r.advance(12_000);
+  assert.equal(r.states[0].campaign.decision.remainingMs,null);
+  assert.equal(r.states[0].bossIntro,null);
+  assert.ok(r.control.voteCoop(d.index,d.kind,d.options[0].id));
+  assert.equal(r.states[0].campaign.decision.remainingMs,10_000);
+  assert.ok(r.clients.get(2).voteCoop(d.index,d.kind,d.options[2].id)); // wire sent; authority ignores spectator
+  r.advance(9000);
+  assert.ok(r.control.voteCoop(d.index,d.kind,d.options[1].id));
+  assert.equal(r.states[0].campaign.decision.remainingMs,1000);
+  assert.equal(r.states[0].campaign.decision.votes.length,1);
+  r.advance(999);assert.equal(r.states[0].bossIntro,null);
+  r.advance(1);
+  assert.equal(r.states[0].bossIntro.cast.perk,d.options[1].id);
+  assert.equal(r.control.startRound(),false);
+  assert.equal(r.control.voteCoop(d.index,d.kind,d.options[0].id),false);
+  prepareAutomaticStage(r);
+  d=r.states[0].campaign.decision;
+  assert.ok(r.control.voteCoop(d.index,d.kind,d.options[0].id));
+  assert.ok(r.clients.get(1).voteCoop(d.index,d.kind,d.options[1].id));
+  r.advance(12);
+  assert.equal(r.states[0].bossIntro.cast.perk,d.options[1].id,"guest can win exact tie");
+  prepareAutomaticStage(r);
+  d=r.states[0].campaign.decision;
+  assert.ok(r.control.voteCoop(d.index,d.kind,d.options[0].id));
+  assert.ok(r.clients.get(1).voteCoop(d.index,d.kind,d.options[0].id));
+  r.advance(24);
+  assert.equal(r.states[0].bossIntro.mode,"boss");
+  const gate=prepareAutomaticStage(r);
+  assert.ok(r.results.filter(row=>row.seat===0).at(-1).campaignResult.done);
+  assert.equal(new Set(r.starts.filter(row=>row.seat===0).map(row=>row.id)).size,4);
+  assert.equal(gate.cast.stageIndex,3);
+  assert.equal(r.errors.length,0);
+  r.close();
+});
+
+test("the first loadout ballot auto-launches after ten seconds, but replacing the ballot clears its window",()=>{
+  const r=room([memory(),memory()],[0,1],quote,{campaignAutoFlow:true,quoteLoadout:fundedQuote});
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.ok(r.control.voteLoadout("none"));
+  r.advance(9000);
+  assert.ok(r.control.setLoadoutBallot("route-3","hard"));r.advance(1000);
+  assert.equal(r.states[0].campaign.loadoutBallot.remainingMs,null);
+  assert.equal(r.states[0].campaign.loadoutBallot.votes.length,0);
+  assert.equal(r.states[0].bossIntro,null);
+  assert.ok(r.control.voteLoadout("none"));
+  r.advance(9999);assert.equal(r.states[0].bossIntro,null);
+  r.advance(1);assert.equal(r.states[0].bossIntro.cast.loadout,"none");
+  r.close();
+});
+
+test("automatic vote and preparation do not consume personal gear without the sponsoring player's explicit offer",()=>{
+  const stores=[memory(),memory()], events=[], stock=[{},{"second-chance":1}];
+  const wallets=personalWallets(stock,events);
+  const r=room(stores,[0,1],quote,who=>({...wallets(who),campaignAutoFlow:true}));
+  assert.ok(r.control.setLoadoutBallot("route-3","normal"));r.advance(125);
+  assert.equal(r.control.voteLoadout("second-chance"),false);
+  assert.ok(r.clients.get(1).offerLoadout("second-chance"));r.advance(125);
+  for(const client of r.clients.values())assert.ok(client.voteLoadout("second-chance"));
+  r.advance(125);assert.ok(r.states[0].bossIntro);
+  assert.equal(events.length,0);
+  prepareAutomaticStage(r);
+  assert.equal(events.length,1);
+  assert.equal(events[0].who,1);
+  r.close();
+});
+
+test("failed asset preparation never starts and leaves the same checkpoint retryable",()=>{
+  const r=room([memory(),memory()],[0,1],quote,{campaignAutoFlow:true});
+  assert.ok(r.control.setCampaignCourse("route-3","normal"));r.advance(125);
+  assert.ok(r.control.startRound());r.advance(125);
+  const id=r.states[0].campaign.runId;
+  for(const client of r.clients.values())assert.ok(client.setBossIntroAction("ended"));
+  r.advance(125);
+  assert.ok(r.clients.get(1).setBossIntroAction("prepare-failed"));
+  r.advance(1000);
+  assert.equal(r.starts.length,0);
+  assert.equal(r.states[0].campaign.runId,id);
+  assert.equal(r.states[0].phase,"lobby");
+  assert.ok(r.errors[0].error.includes("could not load"));
+  assert.ok(r.control.startRound());
   r.close();
 });

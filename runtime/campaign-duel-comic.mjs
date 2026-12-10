@@ -512,7 +512,7 @@ export function showCampaignMatchup(options = {}) {
   let confirmed = false;
   let waiting = [], returnVote=null;
   const render = () => {
-    ready.hidden=Boolean(confirmed||options.spectator||returnVote);
+    ready.hidden=Boolean(confirmed||options.spectator||options.autoAdvance||returnVote);
     returnPrompt.hidden=!returnVote;
     if(returnVote){
       const proposer=tidy(returnVote.proposer,32)||"A teammate";
@@ -522,8 +522,9 @@ export function showCampaignMatchup(options = {}) {
       status.hidden=true;
       return;
     }
-    status.textContent = (confirmed || options.spectator) ?
-      (waiting.length ? `Waiting for ${waiting.join(", ")}` : options.spectator && !confirmed ? "Waiting for players" : "Starting…") : "";
+    status.textContent = (confirmed || options.spectator || options.autoAdvance) ?
+      (waiting.length ? `${options.autoAdvance?"Loading track for":"Waiting for"} ${waiting.join(", ")}` :
+        options.autoAdvance?"Preparing the track…":options.spectator&&!confirmed?"Waiting for players":"Starting…") : "";
     status.hidden = !status.textContent;
   };
   const updateWaiting = names => {
@@ -536,11 +537,11 @@ export function showCampaignMatchup(options = {}) {
     if(!active)return;
     render();
     if(changed&&!options.spectator){
-      (returnVote?(yes.disabled?no:yes):confirmed?panel:ready).focus({preventScroll:true});
+      (returnVote?(yes.disabled?no:yes):confirmed||options.autoAdvance?panel:ready).focus({preventScroll:true});
     }
   };
   const confirm = () => {
-    if (!active || confirmed || options.spectator || returnVote) return;
+    if (!active || confirmed || options.spectator || options.autoAdvance || returnVote) return;
     confirmed = true;
     ready.hidden = true;
     render();
@@ -553,7 +554,7 @@ export function showCampaignMatchup(options = {}) {
       if (!event.repeat && !options.spectator && !returnVote) options.onCancel?.();
       return;
     }
-    if (!keyCanReady(event) || options.spectator || returnVote) return;
+    if (!keyCanReady(event) || options.spectator || options.autoAdvance || returnVote) return;
     if ((event.key === "Enter" || space(event)) && event.target instanceof Element && event.target.closest(".duel-matchup-back")) return;
     event.preventDefault();
     event.stopImmediatePropagation();

@@ -1,17 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WuffBeat | WuffBeat VR: Kibble Run</title><link rel="stylesheet" href="style.css"><script src="vendor/aframe-moonrider-pinned.min.js"></script></head><body>
+<title>KibbleRunVR | WuffBeat</title><link rel="stylesheet" href="style.css?v=2"><script type="module" src="embedded.mjs"></script><script src="vendor/aframe-moonrider-pinned.min.js"></script></head><body>
 <main>
-<header><a href="../" class="back">← Back to WuffBeat</a><span>WUFFBEAT / EXPERIMENTAL MODE</span><h1>WuffBeat VR: Kibble Run</h1><p>Two paws. One beat.</p></header>
+<header><a href="../" class="back">← Back to WuffBeat</a><span>WUFFBEAT / EXPERIMENTAL VR</span><h1>KibbleRunVR</h1><p>Two paws. One beat.</p></header>
+<div class="controls vr-primary-actions"><button id="xr" type="button" disabled>Enter VR</button><button id="xr-fit" type="button" disabled>Calibrate VR</button><button id="preview" type="button" disabled>Watch preview</button><button id="stop" type="button" disabled>Stop</button></div>
+<p role="status" id="status">Checking WebXR…</p>
+<details id="webxr-help" class="modifiers">
+<summary>Need help getting VR to work?</summary>
+<p>Open WuffBeat in your headset’s browser. For PC VR, connect your headset and start its OpenXR runtime before opening this page. A compatible browser alone is not enough.</p>
+<ul>
+<li><strong>Meta Quest:</strong> use the built-in <a href="https://developers.meta.com/vr/documentation/web/webxr-overview/" target="_blank" rel="noopener noreferrer">Meta Quest Browser</a>. No download needed.</li>
+<li><strong>Steam Frame:</strong> update SteamOS and use <a href="https://flathub.org/apps/org.chromium.Chromium" target="_blank" rel="noopener noreferrer">Chromium from Discover</a> (version 157 or newer). <a href="https://steamcommunity.com/app/4165890/announcements" target="_blank" rel="noopener noreferrer">Valve release notes</a>.</li>
+<li><strong>Windows PC VR:</strong> with a supported headset and active OpenXR runtime, try <a href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Download Chrome</a> or <a href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener noreferrer">Download Edge</a>.</li>
+</ul>
+<p>If a headset session is still unavailable, you can watch the playfield preview without a headset. Vibration support depends on what the browser exposes.</p>
+</details>
+<section id="vr-room" aria-label="KibbleRunVR private room" hidden>
+<h2>Private VR Room</h2><p class="hint">Create a room or open your friend’s invite link. Both players enter VR and the host starts the track, without a Ready button. Built-in tracks only.</p>
+<div class="controls"><label>Nickname <input id="vr-room-name" maxlength="24" autocomplete="off"></label>
+<button id="vr-room-host" type="button">Create Room</button><button id="vr-room-join" type="button" hidden>Join Room</button>
+<button id="vr-room-leave" type="button" hidden>Leave Room</button></div>
+<div class="controls"><label id="vr-room-join-field">Friend’s invite link <input type="url" id="vr-room-join-link" maxlength="512" placeholder="Paste an invite link"></label>
+<button id="vr-room-join-pasted" type="button">Open Invite</button></div>
+<div class="controls"><input id="vr-room-link" aria-label="Private invite link" readonly hidden><button id="vr-room-copy" type="button" hidden>Copy Invite Link</button></div>
+<p class="hint" id="vr-room-peers"></p><p class="hint" id="vr-room-status" role="status"></p></section>
 <div id="stage" aria-label="Preview of the VR playfield">
 <a-scene id="world" embedded vr-mode-ui="enabled: false" loading-screen="enabled: false" keyboard-shortcuts="enterVR: false; exitVR: true" background="color: #162c38" webxr="referenceSpaceType: local">
 <a-entity id="camera-rig" position="0 0.27 1.42"><a-camera look-controls="enabled: false" wasd-controls="enabled: false" position="0 0 0" rotation="-8 0 0" near="0.03" far="35"></a-camera></a-entity>
 </a-scene></div>
 <section aria-label="VR track setup">
 <div class="track"><label class="track-picker">Track <select id="song" disabled><option>Loading the WuffBeat library…</option></select></label><label>Difficulty <select id="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard" selected>Hard</option><option value="expert">Expert</option><option value="insane">Insane</option></select></label></div>
-<details class="modifiers"><summary>Modifiers</summary><label class="companion">Note speed <input id="note-speed" type="range" min="75" max="175" step="5" value="100" aria-label="Note speed"><output id="note-speed-value" for="note-speed">100%</output></label><div class="track"><label>Song speed <select id="tempo"><option value="standard">100%</option><option value="slow">85%</option><option value="fast">120%</option></select></label><label>Arrows <select id="arrows"><option value="visible">Visible</option><option value="fade">Disappearing</option><option value="free">Any direction</option></select></label><label><input id="gates" type="checkbox" checked> Agility gates</label></div></details><label class="companion"><input type="checkbox" id="haptics" checked> Controller vibration</label> <label class="companion">Companion <select id="dog"><option value="random">Random each run</option></select></label><div class="controls"><button id="xr" disabled>Enter VR</button><button id="xr-fit" disabled>Calibrate in VR</button><button id="preview" type="button" disabled>Watch preview</button><label class="upload">Choose audio <input id="audio" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a"></label><button id="stop" type="button" disabled>Stop</button></div><p class="hint"><a class="source" href="https://github.com/supermedium/moonrider">VR runtime reference: Moon Rider by Supermedium</a></p><details id="calibration-settings" class="modifiers"><summary>VR Calibration</summary><p class="hint">Set the target height and reach in VR, or adjust each paw here. This only changes Kibble Run.</p><div id="fit-fields"></div><button id="reset-fit" type="button">Reset calibration</button></details><p id="catalog-note" class="hint" hidden></p>
-<p role="status" id="status">Checking WebXR…</p>
+<details class="modifiers"><summary>Modifiers</summary><label class="companion">Note speed <input id="note-speed" type="range" min="75" max="175" step="5" value="100" aria-label="Note speed"><output id="note-speed-value" for="note-speed">100%</output></label><div class="track"><label>Song speed <select id="tempo"><option value="standard">100%</option><option value="slow">85%</option><option value="fast">120%</option></select></label><label>Arrows <select id="arrows"><option value="visible">Visible</option><option value="fade">Disappearing</option><option value="free">Any direction</option></select></label><label><input id="gates" type="checkbox" checked> Agility gates</label></div></details><label class="companion"><input type="checkbox" id="haptics" checked> Controller vibration</label> <label class="companion">Companion <select id="dog"><option value="random">Random each run</option></select></label><div class="controls vr-local-audio"><label class="upload">Choose audio <input id="audio" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a"></label></div><p class="hint"><a class="source" href="https://github.com/supermedium/moonrider">VR runtime reference: Moon Rider by Supermedium</a></p><details id="calibration-settings" class="modifiers"><summary>VR Calibration</summary><p class="hint">Set the target height and reach in VR, or adjust each paw here. This only changes KibbleRunVR.</p><div id="fit-fields"></div><button id="reset-fit" type="button">Reset calibration</button></details><p id="catalog-note" class="hint" hidden></p>
 <p class="hint"><b>Blue: left hand. Gold: right hand.</b> Swing in the direction of the arrow. Keep your head and both paws clear when a foam hurdle approaches. The view stays still; only the notes move. Clear space around you before playing. Press either thumbstick to pause in VR. Point a controller at a menu button and press its trigger. Local files stay on this device.</p>
 </section>
-</main><script type="module" src="lab.mjs?v=22"></script>
+</main><script type="module" src="lab.mjs?v=23"></script>
 </body></html>
