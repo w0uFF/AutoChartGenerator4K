@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | **WuffMania** | Tap and hold notes across four lanes with a keyboard or controller. | Free Play, Campaign, and private multiplayer with Free-for-All or Campaign Co-op. |
 | **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | Choose **WuffHero** in Free Play or solo Campaign. |
-| **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **WuffbeatVR** in Free Play, play solo **Collections** in Campaign, or set up a private **1v1 VR** room under Multiplayer. |
+| **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a compatible browser with immersive WebXR and two motion controllers. | Choose **WuffbeatVR** in Free Play, play solo **Collections** in Campaign, or set up a private **1v1 VR** room under Multiplayer. |
 
 WuffBeat shares a music library across modes. The generator adapts the beatmaps to how each mode plays.
 
@@ -26,7 +26,7 @@ WuffBeat shares a music library across modes. The generator adapts the beatmaps 
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** Tap and hold notes in WuffMania 4K, strum your way through WuffHero (Strum 4K or 5K), or catch kibble in WuffbeatVR with a WebXR headset. WuffHero and WuffbeatVR are experimental.
+- **Play in your browser.** Play WuffMania 4K, WuffHero (Strum 4K or 5K), or WuffbeatVR. WuffHero and VR are experimental. VR needs a compatible WebXR browser and two motion controllers, for example on Steam Frame, Meta Quest, PICO 4 Ultra or VIVE Focus 3 / XR Elite.
 - **Play solo or with friends.** Play Free Play or Campaign. Take on Purrgath in WuffMania or solo WuffHero, or try solo VR Collections. Invite friends to a private 2–4-player WuffMania room for Free-for-All or Campaign Co-op, or a separate 1v1 VR room.
 - **Bring your own music.** Import local audio without installing anything, then generate a beatmap. The optional WuffBridge adds imports from supported YouTube and SoundCloud links. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Choose Classic 2D or Perspective 3D in WuffMania and WuffHero. Pick a Stage Dog and unlock cosmetics in the Medal Shop with points earned by playing, never real money.
