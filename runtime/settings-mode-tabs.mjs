@@ -15,13 +15,14 @@ export function settingsModeMarkup(category, original, { canNavigate = true } = 
   const visibleModes = category === "controls" ? modes.slice(0, 2) : modes;
   const panel = id => `settings-mode-${category}-${id}`;
   return `<div class="settings-mode-nav" data-settings-mode="${category}">
+    ${category === "controls" ? '<div class="controls-mode-caption">Game mode</div>' : ""}
     <div class="settings-mode-tabs" role="tablist" aria-label="${category === "controls" ? "Controls" : category === "speed" ? "Note scroll speed" : "Customization"} game mode">
       ${visibleModes.map(([id, name, subtitle], i) => `<button type="button" class="secondary settings-mode-tab" data-mode="${id}" role="tab" id="${panel(id)}-tab" aria-controls="${panel(id)}" aria-selected="${i===0}" tabindex="${i===0 ? "0" : "-1"}"><strong>${name}</strong><small>${subtitle}</small></button>`).join("")}
     </div>
-    <div id="${panel("mania")}" role="tabpanel" aria-labelledby="${panel("mania")}-tab">${original}</div>
+    <div id="${panel("mania")}" role="tabpanel" aria-labelledby="${panel("mania")}-tab">${category === "controls" ? '<header class="mode-controls-heading"><h4>WuffMania controls</h4><p>Tap four lanes without strumming. Choose either input below.</p></header>' : ""}${original}</div>
     ${visibleModes.slice(1).map(([id]) => {
       if (category === "speed") return `<div id="${panel(id)}" role="tabpanel" aria-labelledby="${panel(id)}-tab" data-mode-speed="${id}" hidden></div>`;
-      if (category === "controls") return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><h4>Guitar and keyboard bindings</h4><p>Strum 4K and 5K share one set of bindings. Strum 4K ignores the orange fret.</p><div data-guitar-binding-editor></div></div>`;
+      if (category === "controls") return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>WuffHero controls</h4><p>Use a guitar or keyboard. Strum 4K and 5K share the same bindings; 4K ignores the orange fret.</p></header><div data-guitar-binding-editor></div></div>`;
       const [heading, description, href, label] = info[category][id];
       const action = canNavigate
         ? `<a class="secondary settings-mode-link" href="${href}">${label}</a><p class="settings-mode-link-note">Save any WuffMania changes before opening another mode.</p>`

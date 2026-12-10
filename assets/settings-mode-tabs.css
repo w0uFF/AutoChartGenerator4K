@@ -20,10 +20,34 @@
 .hero-binding-head{color:var(--chrome-muted,#d9bcaa);font-size:.78em}
 .hero-binding-grid [data-rows]{display:grid;gap:.22rem}
 .hero-binding-grid .hero-binding-row{width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;min-height:2.55rem;font-size:.86em}
-.hero-binding-grid .hero-binding-row[data-capture]{outline:2px solid #e4b58b}
+.hero-binding-grid .hero-binding-row button[data-capture]{outline:2px solid #e4b58b}
 .hero-binding-row [data-detected]{color:#ffe0a6;font-weight:750}
 .mania-binding-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.7rem}
 .mania-binding-columns > *{min-width:0;margin:0}
 .mania-binding-columns h4{margin:0 0 .45rem}
 .settings-shell .mania-binding-columns .key-bindings{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:680px){.mania-binding-columns{grid-template-columns:minmax(0,1fr)}}
+[data-settings-mode="controls"] .controls-mode-caption{
+ margin:0 0 .4rem;color:var(--chrome-muted,#dec3ab);font-size:.76rem;font-weight:750;
+}
+[data-settings-mode="controls"] .settings-mode-tabs{
+ width:min(100%,29rem);margin-bottom:1.15rem;gap:.45rem;
+}
+[data-settings-mode="controls"] .settings-mode-tab{
+ border-radius:.6rem;min-block-size:3.1rem;padding:.5rem .65rem;
+}
+[data-settings-mode="controls"] [role="tabpanel"]{
+ margin:0;padding:clamp(.65rem,1.4vw,1.05rem);border:1px solid #80634d9c;
+ border-radius:.75rem;background:#231b17a8;min-width:0;
+}
+.settings-shell [data-settings-mode="controls"] .mode-controls-heading{
+ display:block;position:static;background:none;border:0;box-shadow:none;padding:0 0 .72rem;
+ margin:0 0 .75rem;border-bottom:1px solid #80634d71;min-width:0;
+}
+[data-settings-mode="controls"] .mode-controls-heading h4{margin:0 0 .26rem;font-size:clamp(1.02rem,1.9vw,1.24rem);color:#ffe7ce}
+[data-settings-mode="controls"] .mode-controls-heading p{margin:0;color:var(--chrome-muted,#dac5b6);line-height:1.4}
+.mania-binding-columns #gamepadSettings summary{margin-block-end:.45rem}
+.mania-binding-columns #gamepadSettings > p:first-of-type{margin-block-start:.45rem}
+
+.hero-binding-row button{min-width:0;min-height:2.55rem;padding:.38rem .48rem;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.hero-binding-tools summary{cursor:pointer;width:max-content;max-width:100%;margin-block-end:.35rem}

@@ -8,7 +8,9 @@ import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMe
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
-import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=vr-name";
+import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
+import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
+import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=campaign-modes";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -4870,7 +4872,7 @@ var markedCampaign = (row) => row?.mode === "campaign";
 var hasCampaignScores = (map) => Object.values(map ?? {}).some((rows) => list(rows).some(markedCampaign));
 function hasCampaignProgress(store2) {
   const old = store2.campaignExp58, rewards = store2.campaignRewards;
-  return Boolean(list(store2.cleared).length || list(old?.cleared).length || anyKeys(old?.medals) || list(store2.campaignSaves?.slots).some((slot) => list(slot?.cleared).length || anyKeys(slot?.medals) || anyKeys(slot?.scores) || slot?.medalEconomy?.earned > 0 || slot?.lastChapter && slot.lastChapter !== CLASSIC_CHAPTER) || list(rewards?.medals).length || list(rewards?.unlocked).length || rewards?.starterClears || hasCampaignScores(store2.leaderboardExp58) || hasCampaignScores(store2.scores));
+  return Boolean(list(store2.cleared).length || list(old?.cleared).length || anyKeys(old?.medals) || list(store2.campaignSaves?.slots).some((slot) => list(slot?.cleared).length || anyKeys(slot?.medals) || anyKeys(slot?.scores) || Object.values(slot?.roguelikeHero?.buckets??{}).some(bucket=>bucket?.run||bucket?.records?.length) || slot?.medalEconomy?.earned > 0 || slot?.lastChapter && slot.lastChapter !== CLASSIC_CHAPTER) || list(rewards?.medals).length || list(rewards?.unlocked).length || rewards?.starterClears || hasCampaignScores(store2.leaderboardExp58) || hasCampaignScores(store2.scores));
 }
 function withoutCampaignScores(map) {
   return Object.fromEntries(Object.entries(map ?? {}).flatMap(([key, rows]) => {
@@ -4881,7 +4883,7 @@ function withoutCampaignScores(map) {
 }
 function hardResetCampaign(store2, persist) {
   const previous = store2.campaignSaves ?? { slots: [], activeId: null, nextId: 1 };
-  const slots4 = list(previous.slots).map(({medalEconomy,companionMastery,bossFinaleReward,...slot}) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
+  const slots4 = list(previous.slots).map(({medalEconomy,companionMastery,bossFinaleReward,roguelikeHero,...slot}) => ({ ...slot, cleared: [], medals: {}, scores: {}, lastChapter: CLASSIC_CHAPTER, ...(slot.roguelike?{roguelike:readRogueProgress(null)}:{}) }));
   const activeId = slots4.some((slot) => slot.id === previous.activeId) ? previous.activeId : null;
   const patch = {
     campaignRewardEpoch: globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36),
@@ -25774,7 +25776,7 @@ function parseScore(score) {
   return clean4;
 }
 function parseProfile(profile) {
-  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike", "medalEconomy", "companionMastery", "bossFinaleReward"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion) || Object.hasOwn(profile,"bossFinaleReward") && !["eligible","claimed"].includes(profile.bossFinaleReward)) throw invalid("profile");
+  if (!keys2(profile, ["id", "nickname", "createdAt", "cleared", "medals", "scores", "lastChapter", "companion", "roguelike", "roguelikeHero", "medalEconomy", "companionMastery", "bossFinaleReward"]) || !matches(SLOT, profile.id) || typeof profile.nickname !== "string" || profile.nickname !== normalizeNickname(profile.nickname) || profile.createdAt != null && !textDate(profile.createdAt) || Object.hasOwn(profile, "lastChapter") && !matches(ID, profile.lastChapter) || Object.hasOwn(profile, "companion") && !validCampaignCompanionChoice(profile.companion) || Object.hasOwn(profile,"bossFinaleReward") && !["eligible","claimed"].includes(profile.bossFinaleReward)) throw invalid("profile");
   return {
     id: profile.id,
     nickname: profile.nickname,
@@ -25788,6 +25790,7 @@ function parseProfile(profile) {
     ...profile.lastChapter ? { lastChapter: profile.lastChapter } : {},
     ...profile.companion ? { companion: stageDogChoice(profile.companion) } : {},
     ...Object.hasOwn(profile,"roguelike") ? {roguelike:readRogueProgress(profile.roguelike,{strict:true})} : {},
+    ...Object.hasOwn(profile,"roguelikeHero") ? {roguelikeHero:readRogueProgress(profile.roguelikeHero,{strict:true})} : {},
     ...Object.hasOwn(profile,"medalEconomy") ? {medalEconomy:readCampaignEconomy(profile.medalEconomy,{strict:true})} : {},
     ...(profile.bossFinaleReward?{bossFinaleReward:profile.bossFinaleReward}:{}),
     ...Object.hasOwn(profile,"companionMastery") ? {companionMastery:readCompanionMastery(profile.companionMastery,{strict:true})} : {}
@@ -25827,6 +25830,7 @@ function fromStoredProfile(slot) {
     ...matches(ID, slot.lastChapter) ? { lastChapter: slot.lastChapter } : {},
     ...validCampaignCompanionChoice(slot.companion) ? { companion: stageDogChoice(slot.companion) } : {},
     ...slot.roguelike ? {roguelike:readRogueProgress(slot.roguelike)} : {},
+    ...slot.roguelikeHero ? {roguelikeHero:readRogueProgress(slot.roguelikeHero)} : {},
     ...slot.medalEconomy ? {medalEconomy:readCampaignEconomy(slot.medalEconomy)} : {},
     ...(slot.bossFinaleReward?{bossFinaleReward:slot.bossFinaleReward}:{}),
     ...slot.companionMastery ? {companionMastery:readCompanionMastery(slot.companionMastery)} : {}
@@ -25834,7 +25838,7 @@ function fromStoredProfile(slot) {
 }
 function validate(raw) {
   if (!record(raw) || raw.format !== CAMPAIGN_BACKUP_FORMAT) throw Error("Choose a WuffBeat campaign backup JSON file. No changes were made.");
-  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6) throw Error("This campaign backup version is not supported. No changes were made.");
+  if (raw.version !== 1 && raw.version !== VERSION2 && raw.version !== 3 && raw.version !== 4 && raw.version !== 5 && raw.version !== 6 && raw.version !== 7) throw Error("This campaign backup version is not supported. No changes were made.");
   if (!keys2(raw, ["format", "version", "exportedAt", "profiles", "rewards"]) || !textDate(raw.exportedAt) || !Array.isArray(raw.profiles) || raw.profiles.length > MAX_CAMPAIGN_SAVES) throw invalid("backup structure");
   const profiles = raw.profiles.map(parseProfile);
   if (unique(profiles.map((profile) => profile.id)).length !== profiles.length) throw invalid("duplicate profile ID");
@@ -25863,7 +25867,7 @@ function exportCampaignBackup(store2, now = /* @__PURE__ */ new Date()) {
   const rewards = fromStoredRewards(store2.campaignRewards);
   const backup = {
     format: CAMPAIGN_BACKUP_FORMAT,
-    version: store2.campaignSaves?.slots?.some(slot=>slot.companionMastery?.practice) ? 6 : store2.campaignSaves?.slots?.some(slot=>slot.companionMastery)||rewards.unlocked.length>64 ? 5 : store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
+    version: store2.campaignSaves?.slots?.some(slot=>slot.roguelikeHero)?7:store2.campaignSaves?.slots?.some(slot=>slot.companionMastery?.practice) ? 6 : store2.campaignSaves?.slots?.some(slot=>slot.companionMastery)||rewards.unlocked.length>64 ? 5 : store2.campaignSaves?.slots?.some(slot=>slot.medalEconomy) ? 4 : store2.campaignSaves?.slots?.some(slot=>slot.roguelike) ? 3 : store2.campaignSaves?.slots?.some((slot) => validCampaignCompanionChoice(slot.companion)) ? VERSION2 : 1,
     exportedAt: now.toISOString(),
     profiles: (store2.campaignSaves?.slots ?? []).map(fromStoredProfile),
     ...rewards.medals.length || rewards.unlocked.length ? { rewards } : {}
@@ -28785,11 +28789,12 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   if (!raw || typeof raw !== "object") return null;
   const trackId = trim(raw.trackId, 512), difficulty = trim(raw.difficulty ?? raw.diff, 32), title2 = trim(raw.title, 200) || trim(trackId, 200) || "Unknown song";
   const modifier = gameplayModifier(raw.settings?.modifier);
-  const score = clamp7(raw.score, 0, Math.max(RAW_MAX, modifierAdjustedScore(RAW_MAX, modifier)), NaN), accuracy = clamp7(raw.accuracy, 0, 100, NaN);
+  const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
+  const guitarHistory=mode==="campaign"&&raw.gameMode==="wuffhero"&&[4,5].includes(raw.frets);
+  const score = clamp7(raw.score, 0, guitarHistory?Number.MAX_SAFE_INTEGER:Math.max(RAW_MAX, modifierAdjustedScore(RAW_MAX, modifier)), NaN), accuracy = clamp7(raw.accuracy, 0, 100, NaN);
   const timestamp = raw.date == null ? isNew ? Date.now() : NaN : new Date(raw.date).getTime();
   if (!trackId || !difficulty || !Number.isFinite(timestamp) || !Number.isFinite(score) || !Number.isFinite(accuracy)) return null;
   const date = new Date(timestamp).toISOString();
-  const mode = ["campaign", "free", "multiplayer"].includes(raw.mode) ? raw.mode : "";
   const roomMetadata = mode === "multiplayer" && ["ffa", "coop"].includes(raw.roomMode) &&
     Number.isInteger(raw.playerCount) && raw.playerCount >= 1 && raw.playerCount <= 4 ?
     { roomMode: raw.roomMode, playerCount: raw.playerCount, ...(raw.practice===true&&{practice:true}) } : {};
@@ -28808,6 +28813,8 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
   const appearance = legacy ? null : normalizeReplayAppearance(raw.appearance);
   const stageCompanion = legacy ? null : normalizeReplayCompanion(raw.stageCompanion);
   const stats = normalizeHistoryStats(raw.stats ?? raw);
+  const guitarStats=guitarHistory&&["hits","misses","overstrums","completedHolds","total"].every(key=>count(raw.guitarStats?.[key]))?
+    Object.fromEntries(["hits","misses","overstrums","completedHolds","total"].map(key=>[key,raw.guitarStats[key]])):null;
   const savedResults = legacy ? null : normalizeHistoryResult(raw.savedResults);
   const id = trim(raw.historyId ?? raw.runId ?? raw.id, 128) || (legacy ? `old|${trackId}|${difficulty}|${date}|${score}|${accuracy}` : makeId());
   return {
@@ -28818,6 +28825,7 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     ...trim(raw.difficultyLabel, 100) ? { difficultyLabel: trim(raw.difficultyLabel, 100) } : {},
     mode,
     ...roomMetadata,
+    ...(guitarHistory?{gameMode:"wuffhero",frets:raw.frets,...guitarStats&&{guitarStats}}:{}),
     ...(mode==="campaign"&&raw.rivals===true ? {rivals:true,...raw.roguelike===true?{roguelike:true}:{}} : {}),
     ...raw.failed === true ? { failed: true, ...(Number.isFinite(raw.endAt) && raw.endAt >= 0 && raw.endAt <= 10800 ? {endAt:raw.endAt} : {}) } : {},
     date,
@@ -29065,7 +29073,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       if (rank) meta.append(rank);
       meta.append(badge);
       if (run.failed) meta.append(el("span", "run-history-failed", "Out of HP"));
-      if (run.mode) meta.append(el("span", "run-history-mode", run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? run.roomMode ? (run.roomMode === "coop" ? "Co-op" : run.practice ? "Bot Practice" : "FFA") + " (" + run.playerCount + " Players)" : "Multiplayer \xB7 1v1" : run.rivals && !run.roguelike ? "Rivals" : "Campaign"));
+      if (run.mode) meta.append(el("span", "run-history-mode", run.gameMode==="wuffhero" ? "Campaign · WuffHero · Strum "+run.frets+"K" : run.mode === "free" ? "Free Play" : run.mode === "multiplayer" ? run.roomMode ? (run.roomMode === "coop" ? "Co-op" : run.practice ? "Bot Practice" : "FFA") + " (" + run.playerCount + " Players)" : "Multiplayer \xB7 1v1" : run.rivals && !run.roguelike ? "Rivals" : "Campaign"));
       const credits = el("div", "run-history-credits");
       const player = el("span", "run-history-player", playerName(run.nickname));
       const playedBy = el("span", "run-history-played-by", "Played by ");
@@ -30990,14 +30998,14 @@ function mountTimingCalibration(root, { onApply = () => {
 var gamepadSettingsMarkup = `
  <details class="settings-note" id="gamepadSettings" open>
   <summary>Guitar / Controller</summary>
-  <p>Standard gamepads use the shoulder controls on lanes 1\u20134: L1, L2, R1, R2 on PlayStation, or LB, LT, RB, RT on Xbox. Press a button to connect, then select any slot to rebind it. Other controllers can be mapped manually. Keyboard and touch stay available.</p>
+  <div class="key-bindings" data-gamepad-slots></div>
+  <p>Press a button to connect your controller. Select a slot, then press the fret or button you want to bind.</p>
   <p data-gamepad-status role="status">No controller detected yet.</p>
   <button type="button" class="secondary" data-gamepad-test aria-expanded="false">Test inputs</button>
   <div data-gamepad-test-panel hidden>
    <p>Press a controller button to see what the browser sends. This test stays on this device.</p>
    <p data-gamepad-test-state></p><p data-gamepad-test-last aria-live="polite">No input received yet.</p>
   </div>
-  <div class="key-bindings" data-gamepad-slots></div>
   <div class="settings-inline-action">
    <button type="button" class="secondary" data-gamepad-reset>Reset gamepad defaults</button>
    <button type="button" class="secondary" data-gamepad-clear hidden>Clear binding</button>
@@ -31859,14 +31867,14 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
 import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=vr-name";
 import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
-import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=1";
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=vr-name";
+import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=controls-clarity";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
   ["Audio", "Set the volumes of music, previews and effects.", "M4 10v4h4l5 4V6l-5 4Zm12-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"],
   ["Timing", "Tune sync, scroll speed and the start countdown.", "M12 8v4l3 2m4-2a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"],
-  ["Controls", "Choose a mode to view its input settings.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
+  ["Controls", "Switch game modes here. Each mode has its own bindings.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
   ["Display", "Customize the playfield and visibility.", "M4 5h16v11H4Zm5 15h6m-3-4v4"],
   ["Storage", "Keep control of the library on this device.", "M4 6h16v5H4Zm0 7h16v5H4Zm3-5h1m-1 7h1"],
   ["Customization", "Make the game look and sound the way you want.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"],
@@ -33310,6 +33318,12 @@ const isModePicker=view=>view==="free-modes"||view==="campaign-mode-picker";
 function freePlaySession(){try{return window.sessionStorage;}catch{return null;}}
 const WUFFHERO_MODE = "wuffhero";
 const soloWuffHero = () => tab === "free" && activeGameMode === WUFFHERO_MODE;
+let campaignGameMode=rememberedGameMode??DEFAULT_GAME_MODE;
+const guitarCampaign=()=>tab==="campaign"&&campaignGameMode===WUFFHERO_MODE;
+const guitarSelection=()=>soloWuffHero()||guitarCampaign();
+let campaignFrets=4;
+try { campaignFrets=localStorage.getItem("wuffhero-campaign-frets")==="5"?5:4; }catch{}
+const selectedGuitarFrets=()=>guitarCampaign()?campaignFrets:wuffheroFrets;
 let wuffheroFrets = 4;
 try { wuffheroFrets = localStorage.getItem("wuffhero-freeplay-frets") === "5" ? 5 : 4; } catch {}
 let wuffheroRun = null, wuffheroStarting = false;
@@ -33327,31 +33341,38 @@ function selectedWuffHeroChart(track, difficulty, frets) {
   return cache.get(key);
 }
 function syncWuffHeroFrets() {
-  for (const id of ["wuffheroFrets", "wuffheroFretsMobile"]) {
+  for (const id of ["wuffheroFrets", "wuffheroFretsMobile", "wuffheroFretsCampaign"]) {
     const node = $(id);
-    node.hidden = !soloWuffHero();
+    node.hidden = id==="wuffheroFretsCampaign"?!guitarCampaign():!guitarSelection()||guitarCampaign()&&blindCampaignRoute();
     for (const button of node.querySelectorAll("button")) {
       button.disabled = busy;
-      button.setAttribute("aria-pressed", String(Number(button.dataset.strumFrets) === wuffheroFrets));
+      button.setAttribute("aria-pressed", String(Number(button.dataset.strumFrets) === selectedGuitarFrets()));
     }
   }
 }
 function selectWuffHeroFrets(event) {
   const button = event.target.closest("button[data-strum-frets]");
-  if (!button || !soloWuffHero() || busy) return;
+  if (!button || !guitarSelection() || busy || rogueLoading || wuffheroRun) return;
+  if(guitarCampaign()){
+    campaignFrets=button.dataset.strumFrets==="5"?5:4;
+    try{localStorage.setItem("wuffhero-campaign-frets",String(campaignFrets));}catch{}
+    syncWuffHeroFrets();renderSelection();return;
+  }
   wuffheroFrets = button.dataset.strumFrets === "5" ? 5 : 4;
   try { localStorage.setItem("wuffhero-freeplay-frets", String(wuffheroFrets)); } catch {}
   renderSelection();
 }
 function returnFromWuffHero() {
   wuffheroRun?.dispose();
+  if(guitarCampaign())closeModal();
   wuffheroRun = null;
   busy = false;
   $("game").hidden = true;
   $("menu").hidden = false;
   document.querySelector("header").hidden = false;
+  if(guitarCampaign())selected=blindCampaignRoute()?null:roguePreferred(activeCampaignSave(store));
   renderMenu();
-  ($("mobilePlayDock").hidden ? $("play") : $("mobilePlayTrack")).focus({preventScroll:true});
+  (guitarCampaign()&&blindCampaignRoute()?$("campaignBlindStart"):$("mobilePlayDock").hidden?$("play"):$("mobilePlayTrack")).focus({preventScroll:true});
 }
 async function startWuffHero() {
   if (!soloWuffHero() || !selected || busy || game || wuffheroStarting || wuffheroRun) return;
@@ -33501,6 +33522,7 @@ function dismissModal() {
     if (!cancel) toast("Still working. This will finish in the background.");
     return;
   }
+  if(wuffheroRun&&guitarCampaign()&&$("rogueOutcome"))return returnFromWuffHero();
   if (busy) return;
   if (game?.paused) {
     resume();
@@ -35574,7 +35596,10 @@ async function openLiveHudEdit({ fromPause, settingsReturn = null } = {}) {
   else if (settingsReturn) openSettings({ section: SETTINGS_SECTION.DISPLAY, returnToHud: settingsReturn });
 }
 var EMPTY_CAMPAIGN = { cleared: [], medals: {} };
-var campaignProgress = () => activeCampaignSave(store) ?? EMPTY_CAMPAIGN;
+var campaignProgress = () => {
+  const slot=activeCampaignSave(store);
+  return campaignVrActive()&&slot?{...slot,cleared:vrCollectionsClears(slot)}:slot??EMPTY_CAMPAIGN;
+};
 function isUnlocked(t) {
   if (tab !== "campaign") return tab!=="free"||freePlayTrackVisible(t);
   if(!campaignClassic)return rogueTrackStatus(t).allowed;
@@ -35600,7 +35625,7 @@ $("trackList").before(chapterPicker);
 const blindSetup=document.createElement("section");
 blindSetup.id="campaignBlindSetup";blindSetup.hidden=true;
 blindSetup.setAttribute("aria-label","Campaign run setup");
-blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div class="campaign-blind-reward-row"><div id="rogueSoloRewardMount"></div><section id="rogueSoloEffects" hidden></section></div>';
+blindSetup.innerHTML='<div class="campaign-blind-controls"><div class="campaign-blind-settings"><h3 id="campaignBlindDifficultyLabel">Your difficulty</h3><div id="campaignBlindDifficultyMount"></div></div><div class="campaign-blind-action"><p id="campaignBlindStatus" aria-live="polite"></p><div id="wuffheroFretsCampaign" class="wuffhero-fret-choice" role="group" aria-label="Campaign fret count" hidden><button type="button" class="secondary" data-strum-frets="4">Strum 4K</button><button type="button" class="secondary" data-strum-frets="5">Strum 5K</button></div><button class="primary" type="button" id="campaignBlindStart">Start run</button><button class="secondary" type="button" id="campaignBlindRevenge" hidden>Revenge</button></div></div><section id="campaignBlindCompanions" class="campaign-companion-stage"></section><section id="rogueSoloIntermission" class="rogue-intermission" aria-labelledby="rogueSoloChoiceTitle" hidden><h3 id="rogueSoloChoiceTitle" tabindex="-1"></h3><p id="rogueSoloChoiceCopy"></p><div id="rogueSoloChoices" class="rogue-choice-list" role="group" aria-labelledby="rogueSoloChoiceTitle"></div></section><div class="campaign-blind-reward-row"><div id="rogueSoloRewardMount"></div><section id="rogueSoloEffects" hidden></section></div>';
 $("rogueCampaignRecords").before(blindSetup);
 const soloActiveEffects=mountCampaignActiveEffects($("rogueSoloEffects"),{id:"rogueSoloEffectsTitle"});
 const campaignRivalMount=document.createElement("div");
@@ -35738,7 +35763,7 @@ function paintSoloIntermission({slot,run,chapter,level,index,done,lost,locked,to
   set("rogueSoloChoiceCopy","Lasts one duel. Upgrades help you win, Neutral cards offer a bonus objective, and Risks trade a tougher rival for more points.");
   for(const id of checkpoint.perks){
     const perk=roguePerk(id);
-    if(perk)choice(perk.label,roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
+    if(perk)choice(perk.label,id==="closer"&&guitarCampaign()?"Win by a margin worth at least 3% of your score":roguePerkDescription(id,level),{perk:id,kind:perk.kind,onClick:()=>{
       if(chooseSoloCheckpoint(slot,chapter,level,run.id,index,id))focusNext();
     }});
   }
@@ -35764,7 +35789,7 @@ async function launchBlindCampaign(revenge=false){
   try{await startRogueTrack(songs[index],level);}
   finally{
     blindCampaignLaunching=false;
-    if(!game&&blindCampaignRoute())renderMenu();
+    if(!game&&!wuffheroRun&&blindCampaignRoute())renderMenu();
   }
 }
 $("campaignBlindStart").onclick=()=>void launchBlindCampaign();
@@ -35806,7 +35831,7 @@ function renderCampaignChapters() {
     collections.append(name,copy);collections.onclick=()=>chooseCampaignChapter(CLASSIC_CHAPTER);routeButtons.append(collections);
   }
   if(focusRoute)[...routeButtons.children].find(b=>b.dataset.chapter===focusRoute)?.focus({preventScroll:true});
-  const chapters = publishedChapters(tracks).filter(chapter=>campaignClassic
+  const chapters = publishedChapters(tracks).filter(chapter=>!campaignVrActive()||chapter.id!==BOSS_CHAPTER).filter(chapter=>campaignClassic
     ? chapterUnlocked(chapter.id,publishedChapters(tracks),campaignProgress().cleared)
     : rogueAccess(activeCampaignSave(store),chapter.id));
   chapterPicker.hidden = tab !== "campaign" || Boolean(routeLength(activeChapter));
@@ -35993,8 +36018,52 @@ function showRivalsResult(g,arena,roster,result,bots,scoreboard,participantLabel
   mountResultLab($("resultLab"),detailedRows.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
 }
 
+
+const campaignVrActive=()=>tab==="campaign"&&campaignGameMode===VR_MODE;
+const vrCollectionDifficulty=level=>DIFF.includes(level)?level:null;
+const vrPawByCompanion={beauceron:"brahtan",corgi:"torro",collie:"bloom",husky:"gamine",beagle:"biscuit",swiss:"bleiz",aussie:"siouda",malinois:"spike",staffie:"billie"};
+function vrCollectionsClears(slot){
+  try{return readVrCollections(localStorage,slot);}catch{return [];}
+}
+function startVrCollectionStage(){
+  const slot=activeCampaignSave(store), track=selected;
+  const dialog=$("vrCollectionDialog"), frame=$("vrCollectionFrame"), nextButton=$("vrCollectionNext");
+  if(!campaignVrActive()||!slot||!track?.official||track.chapter===BOSS_CHAPTER||!isUnlocked(track)||dialog.open)return;
+  const difficulty=vrCollectionDifficulty(diff);
+  if(!difficulty)return;
+  const token=crypto.randomUUID(), url=new URL("vr-a/",document.baseURI);
+  for(const [key,value] of Object.entries({embed:"campaign",token,stage:track.id,name:track.title,chart:track.chart,audio:track.audio,difficulty,dog:slot.companion==="random"?"random":vrPawByCompanion[stageDogId(slot.companion)]??"brahtan"}))
+    url.searchParams.set(key,value);
+  set("vrCollectionTitle",track.title);
+  set("vrCollectionResult","Clear at 75% in your headset to unlock the next stage.");
+  songPreview.pause();
+  nextButton.hidden=true;
+  const gate=createVrCollectionGate({frame, origin:url.origin, stage:track.id,difficulty,token,onResult(result){
+    if(!dialog.open||!campaignVrActive()||activeCampaignSave(store)?.id!==slot.id||selected!==track||!isUnlocked(track))return;
+    const percent=(100*result.accuracy).toFixed(1)+"%";
+    let saved=false;
+    try{saved=recordVrCollection(localStorage,slot,track.id,result);}catch{}
+    set("vrCollectionResult",result.won?saved?"Stage cleared · "+percent:"Stage cleared, but this browser could not save progress · "+percent:"Stage not cleared · "+percent+" (75% needed)");
+    const next=nextTrackInChapter(tracks,track);
+    if(saved&&next&&isUnlocked(next)){
+      nextButton.hidden=false;
+      nextButton.onclick=()=>{
+        selected=next;dialog.close();renderMenu();
+        $("play").focus({preventScroll:true});
+      };
+    }
+    renderMenu();
+  }});
+  window.addEventListener("message",gate);
+  dialog.addEventListener("close",()=>{window.removeEventListener("message",gate);frame.removeAttribute("src");nextButton.onclick=null;},{once:true});
+  frame.src=url.href;
+  dialog.showModal();
+}
+
+
 let campaignClassic=false,roguePendingChapter=null;
-function rogueRunState(slot){return splitEmpireProgress(readRogueProgress(slot?.roguelike),EMPIRE_TRACK_IDS);}
+function campaignProgressField(){return campaignGameMode===WUFFHERO_MODE?"roguelikeHero":"roguelike";}
+function rogueRunState(slot, field=campaignProgressField()){return splitEmpireProgress(readRogueProgress(slot?.[field]),EMPIRE_TRACK_IDS);}
 const campaignChartInfo=new WeakMap();
 let campaignRouteCache=null;
 function proceduralCampaignCourses(){
@@ -36022,13 +36091,13 @@ function newProceduralCampaign(slot,chapter,level,previous=[],modifier="none",re
   const order=revenge?previousBucket.run?.tracks??[]:selectCampaignRoute({...course,length:routeLength(chapter),difficulty:level,seed,previous});
   if(!order.length)return false;
   const baseRun=createRogueRun(seed,order), lineup=soloProceduralRivals(order,null,STAGE_DOGS.map(([id])=>id),roguePlayerDog(slot,chapter),seed);
-  const before=slot.roguelike,run=revenge?createSoloRevenge(seed,previousBucket.run,rogueLineupFor(slot,chapter,level),modifier):
+  const before=slot[campaignProgressField()],run=revenge?createSoloRevenge(seed,previousBucket.run,rogueLineupFor(slot,chapter,level),modifier):
     baseRun?{...baseRun,expedition:{...newSoloExpedition(modifier),lineup}}:null;
   if(!run)return false;
-  slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:{...previousBucket,seed,run}}};
+  slot[campaignProgressField()]={...progress,level,buckets:{...progress.buckets,[key]:{...previousBucket,seed,run}}};
   if(modifier!=="none"){
     const purchase=typeof campaignEconomyBuy==="function"?campaignEconomyBuy(slot,seed,modifier,level,order.length):null;
-    if(!purchase?.ok){slot.roguelike=before;toast("Could not buy this loadout. Check your medal balance.");return false;}
+    if(!purchase?.ok){slot[campaignProgressField()]=before;toast("Could not buy this loadout. Check your medal balance.");return false;}
   }
   if(!save())toast("Browser storage unavailable. This change lasts for this session.");
   return true;
@@ -36057,7 +36126,7 @@ function ensureSoloCheckpoint(slot,chapter,level,course){
   if(!bucket?.run||!bucket.run.tracks.every(id=>course.tracks.includes(id)))return null;
   const run=createSoloCheckpoint(bucket.run,slot,chapter,level,course);
   if(run!==bucket.run){
-    slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run}}};
+    slot[campaignProgressField()]={...progress,buckets:{...progress.buckets,[key]:{...bucket,run}}};
     save();
   }
   return run;
@@ -36070,7 +36139,7 @@ function chooseSoloCheckpoint(slot,chapter,level,runId,index,id){
   if(!stage||stage.perk||!stage.perks.includes(id))return false;
   const next={...stage,perk:id,...(!stage.rival&&{rivals:[]})};
   const expedition={...run.expedition,stages:run.expedition.stages.map(row=>row.index===index?next:row)};
-  slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{...run,expedition}}}};
+  slot[campaignProgressField()]={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{...run,expedition}}}};
   if(!save())toast("Browser storage unavailable. This choice lasts for this session.");
   return true;
 }
@@ -36094,13 +36163,13 @@ function roguePreferred(slot,chapter=activeChapter,level=diff){
   return songs[Math.min(roguePrefix(slot,chapter,level),songs.length-1)]??null;
 }
 function initializeRogue(slot){
-  if(!slot||slot.roguelike)return;
-  const legacyCleared=[...slot.cleared];
+  if(!slot||slot[campaignProgressField()])return;
+  const legacyCleared=campaignGameMode===WUFFHERO_MODE?[]:[...slot.cleared];
   try {
     const old=JSON.parse(localStorage.getItem(RIVALS_STORE_KEY)??"{}")?.[slot.id]?.cleared;
-    if(ROGUE_LEVELS.some(level=>old?.[level]===STARTER_TRACK_IDS.length))legacyCleared.push(...STARTER_TRACK_IDS);
+    if(campaignGameMode!==WUFFHERO_MODE&&ROGUE_LEVELS.some(level=>old?.[level]===STARTER_TRACK_IDS.length))legacyCleared.push(...STARTER_TRACK_IDS);
   } catch {}
-  slot.roguelike=readRogueProgress({level:"normal",buckets:{},legacyCleared:[...new Set(legacyCleared)]});
+  slot[campaignProgressField()]=readRogueProgress({level:"normal",buckets:{},legacyCleared:[...new Set(legacyCleared)]});
 }
 function rogueAccess(slot,chapter){
   if(routeLength(chapter))return Boolean(slot&&proceduralCampaignCourses().some(c=>c.id===chapter));
@@ -36142,7 +36211,7 @@ function setRogueDifficulty(level){
   const slot=activeCampaignSave(store);
   if(!slot||!ROGUE_LEVELS.includes(level))return;
   const current=rogueRunState(slot);
-  if(level!==current.level){slot.roguelike={...current,level};save();}
+  if(level!==current.level){slot[campaignProgressField()]={...current,level};save();}
   diff=level;
 }
 function renderRogueRecords(){
@@ -36151,12 +36220,12 @@ function renderRogueRecords(){
   if(shell.hidden)return;
   const chapter=activeChapter,bucket=rogueBucket(slot,chapter,diff), ids=rogueChapterTracks(chapter).map(t=>t.id);
   const n=roguePrefix(slot,chapter,diff), complete=n===ids.length&&n>0;
-  set("rogueRecordSummary",title(diff)+" · "+(bucket.records.length?("Best full run: "+rogueRank(bucket.records[0].score)+" · "+bucket.records[0].score.toLocaleString()):"No full run yet"));
+  set("rogueRecordSummary",title(diff)+" · "+(bucket.records.length?("Best full run: "+(guitarCampaign()?bucket.records[0].accuracy.toFixed(2)+"% avg. hit accuracy":rogueRank(bucket.records[0].score)+" · "+bucket.records[0].score.toLocaleString())):"No full run yet"));
   set("rogueRunStatus",n+" / "+ids.length+" won · "+(bucket.run?.attempts??0)+" attempts"+(bucket.run?.expedition?.lost?" · Run ended":""));
   const list=$("rogueRunScores");
   list.replaceChildren(...bucket.records.map(r=>{
     const row=document.createElement("li"),rank=document.createElement("strong"),detail=document.createElement("small");
-    rank.textContent=rogueRank(r.score)+" · "+r.score.toLocaleString();
+    rank.textContent=guitarCampaign()?r.accuracy.toFixed(2)+"% hit accuracy":rogueRank(r.score)+" · "+r.score.toLocaleString();
     detail.textContent=r.stages+" songs · "+r.attempts+" attempts · "+r.accuracy.toFixed(2)+"% avg. accuracy"+
       (typeof r.assisted==="boolean"?(r.assisted?" · With aid":" · Unassisted"):"")+(r.modifier==="high-stakes"?" · High Stakes":"");
     row.append(rank,detail);return row;
@@ -36170,7 +36239,7 @@ function renderRogueRecords(){
     if(routeLength(chapter)){
       if(!newProceduralCampaign(slot,chapter,diff,current.run.tracks))return;
     }else{
-      slot.roguelike={...profile,buckets:{...profile.buckets,[key]:{...current,run:null,seed:campaignRouteSeed()}}};
+      slot[campaignProgressField()]={...profile,buckets:{...profile.buckets,[key]:{...current,run:null,seed:campaignRouteSeed()}}};
       if(!save())toast("Browser storage unavailable. This change lasts for this session.");
     }
     selected=roguePreferred(slot,chapter,diff);
@@ -36179,6 +36248,7 @@ function renderRogueRecords(){
 }
 async function startSelectedTrack(){
   if (vrModeEntry.isSolo()) return;
+  if (campaignVrActive()) return startVrCollectionStage();
   if (soloWuffHero()) return startWuffHero();
   if(tab==="campaign"&&!campaignClassic)return startRogueTrack(selected,diff);
   return start();
@@ -36187,8 +36257,9 @@ let rogueLoading=false;
 async function startRogueTrack(track,level){
   const slot=activeCampaignSave(store), chapter=routeLength(activeChapter)?activeChapter:track?.chapter??CLASSIC_CHAPTER;
   if(game||busy||rogueLoading||tab!=="campaign"||campaignClassic||!slot||chapter!==activeChapter||!ROGUE_LEVELS.includes(level))return;
+  const isGuitar=guitarCampaign(), frets=campaignFrets;
   const challenge=track?.id===BOSS_TRACK?bossChallenge(level):null, chartLevel=challenge?.difficulty??level;
-  const chart=track?.charts?.[chartLevel], songs=rogueChapterTracks(chapter,slot,level), ids=songs.map(t=>t.id);
+  const chart=isGuitar?selectedWuffHeroChart(track,chartLevel,frets):track?.charts?.[chartLevel], songs=rogueChapterTracks(chapter,slot,level), ids=songs.map(t=>t.id);
   const index=ids.indexOf(track?.id), prefix=roguePrefix(slot,chapter,level);
   if(!chart?.notes?.length||index<0||index>prefix||!rogueAccess(slot,chapter))return;
   const isExpedition=Boolean(routeLength(chapter)), current=rogueBucket(slot,chapter,level).run;
@@ -36223,12 +36294,12 @@ async function startRogueTrack(track,level){
   const risk=soloHighStakesActive(run?.expedition,index,ids.length) ? .82 : 1;
   const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
-  const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:bot.createPracticeBotRun(chart,
+  const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:isGuitar?createCampaignGuitarRival(chart,{difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel)+":"+attempt,pressure:row.ally?1:pressure,windowScale:challenge?.window??1}):bot.createPracticeBotRun(chart,
     {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk),
       scoreBonus:row.ally?undefined:combo=>rogueRivalScoreBonus(checkpoint?.perk,level,chart.notes.length,combo)},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
-  const arena={profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
-    expectedRun:bucket.run?.id??null,relaunch:()=>{if(isExpedition&&!game?.ended)return;exitGame();void startRogueTrack(track,level);}};
+  const arena={isGuitar,frets,profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
+    expectedRun:bucket.run?.id??null,relaunch:()=>{if(isGuitar){returnFromWuffHero();void startRogueTrack(track,level);return;}if(isExpedition&&!game?.ended)return;exitGame();void startRogueTrack(track,level);}};
   const showRivalTracks=campaignRivalTracks;
   const packetCache=new Map(),finishes=new Map(), round={seat:0,roster,mode:"ffa",showDogs:stageDogMode(store.settings.stageDogMotion)!=="off",countdownStep:countdownStep(chart.bpm)};
   const group={...round,rivals:arena,roguelike:true,practice:true,practiceDog:roguePlayerDog(slot,chapter),bossChallenge:challenge,botRuns,latest:()=>packetCache,progress:()=>{},
@@ -36257,12 +36328,16 @@ async function startRogueTrack(track,level){
       const cover=artworkURL(track)||(track.official&&CAMPAIGN_CHAPTERS.find(c=>c.trackCover&&c.id===track.chapter)?.cover)||null;
       if(!await new Promise(resolve=>{
         const matchup=showCampaignMatchup({title:track.title,cover,companion,rivals,
-          subtitle:challenge?"Take back the beat. Play together to shut down Purrgath’s kibble beam.":undefined,
+          subtitle:challenge?(isGuitar?"Beat Purrgath as a pack. Your score counts for half; your allies share the other half.":"Take back the beat. Play together to shut down Purrgath’s kibble beam."):undefined,
           difficulty:difficultyName(track,chartLevel),perk:roguePerk(checkpoint?.perk)?.label,boss:Boolean(challenge),
           onReady(){matchup.close();resolve(true);},onCancel(){matchup.close();resolve(false);}});
       })||!stillHere())return;
     }catch(error){console.warn("Campaign pre-match unavailable:",error);toast("The pre-match screen couldn’t load. Try again.");return;}
     finally{rogueLoading=false;}
+  }
+  if(isGuitar){
+    await playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challenge,group,roster,allyRows,botRuns,results,board});
+    return;
   }
   if(challenge){
     bossHud=mountCoopRivalHud([...roster.slice(1),...allyRows],!showRivalTracks,[0]);
@@ -36272,24 +36347,90 @@ async function startRogueTrack(track,level){
   await start({track,difficulty:chartLevel,group});
   if(!game?.group)bossHud?.destroy();
 }
+async function playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challenge,group,roster,allyRows,botRuns,results,board}){
+  let clock,hud;
+  busy=wuffheroStarting=true;
+  songPreview.release();
+  showPlayPreparation("Loading WuffHero stage…");
+  try{
+    const [buffer,guitar]=await Promise.all([decode(track),import("../wuffhero/freeplay-run.mjs?v=campaign")]);
+    if(!guitarCampaign()||activeCampaignSave(store)!==slot||activeChapter!==arena.chapter||diff!==arena.level)return;
+    const end=officialPlaybackEnd(track,buffer.duration), id=roguePlayerDog(slot,arena.chapter);
+    const companionName=STAGE_DOGS.find(([dog])=>dog===id)?.[1];
+    const beatGrid=store.settings.beatGuides?beatGuideGrid(track.charts[chartLevel],buffer):null;
+    const run={track,chart,diff:chartLevel,mode:"campaign",runStageCompanion:{id},group:{...group,practice:false},resultTimeline:null};
+    const abandon=()=>{
+      if(arena.isExpedition&&!run.ended){
+        const {chapter,level,index}=arena,progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key];
+        if(bucket?.run?.id===arena.run.id&&bucket.run.expedition&&!bucket.run.expedition.lost){
+          slot[campaignProgressField()]={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{
+            ...bucket.run,attempts:Math.min(1e6,bucket.run.attempts+1),expedition:{...bucket.run.expedition,lost:true}
+          }}}};
+          campaignEconomyAward(slot,{runId:arena.run.id,stageIndex:index,trackId:track.id,level,length:arena.run.tracks.length,won:false,boss:track.id===BOSS_TRACK,fullRun:false,ended:true,earned:[],perk:0});
+          save();
+        }
+      }
+      returnFromWuffHero();
+    };
+    const leave=()=>{if(!arena.isExpedition||run.ended){abandon();return;}
+      modalOpen('<h2>Abandon this run?</h2><p>You keep earned medals, but the run ends here.</p><div class="modal-actions"><button type="button" id="keepGuitarRun">Keep playing</button><button type="button" id="abandonGuitarRun">Abandon run</button></div>',{keepGuitarRun:closeModal,abandonGuitarRun:abandon});};
+    clock=new AudioClock(ctx,buffer,store.settings.volume);
+    $("menu").hidden=true;$("game").hidden=false;document.querySelector("header").hidden=true;
+    hud=mountGuitarCampaignHud([...roster.slice(1),...allyRows]);
+    const guitarRun=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName,
+      hitWindow:.10*(challenge?.window??1)*(arena.perk==="wide-window"?1.25:1),
+      onReturn:leave,onRetry:arena.isExpedition?null:arena.relaunch,visitBeats:beatGrid?(time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit):null,
+      onTick:now=>{if(now>=0)for(const bot of botRuns)hud.update(bot.seat,bot.run.advance(now));},
+      onCampaignFinish:stats=>{
+        run.ended=true;
+        run.group.campaignResult=guitarCampaignStats(chart,stats);
+        const botResults=new Map(botRuns.map(bot=>[bot.seat,bot.run.finish(end)]));
+        showRogueResult(run,arena,roster,run.group.campaignResult,botResults,results.roundScoreboard,board.groupParticipantLabel,allyRows);
+      }
+    });
+    wuffheroRun={dispose(){hud.destroy();guitarRun.dispose();}};
+    $("game").scrollIntoView({block:"start"});
+  }catch(error){hud?.destroy();clock?.dispose();returnFromWuffHero();toast(error?.message??"Could not start WuffHero Campaign.");}
+  finally{showPlayPreparation();wuffheroStarting=false;if(!wuffheroRun){busy=false;renderMenu();}}
+}
+function mountGuitarCampaignHud(rivals){
+  const host=document.createElement("section");host.className="guitar-campaign-rivals";host.setAttribute("aria-label","Campaign rivals");
+  const rows=new Map();
+  for(const rival of rivals){
+    const row=document.createElement("div"),name=document.createElement("span"),score=document.createElement("strong");
+    name.textContent=rival.name;score.textContent="0";row.append(name,score);host.append(row);rows.set(rival.seat,score);
+  }
+  $("renderHost").append(host);
+  return {update(seat,stats){const row=rows.get(seat);if(row&&row.textContent!==String(stats.score))row.textContent=String(stats.score);},destroy:()=>host.remove()};
+}
+function guitarResultDetails(stats){
+  if(!stats)return "";
+  const number=new Intl.NumberFormat();
+  const metrics=[["Hits",stats.hits],["Misses",stats.misses],["Extra strums",stats.overstrums],["Completed holds",stats.completedHolds]];
+  return '<dl class="failed-scoreboard-metrics">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+number.format(value)+'</dd></div>').join("")+'</dl>';
+}
 function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,allies=[]){
-  const slot=activeCampaignSave(store),{level,chapter,index,rematch,run,expectedRun,isExpedition,perk}=arena;
+  const slot=activeCampaignSave(store),{level,chapter,index,rematch,run,expectedRun,isExpedition,perk,isGuitar,frets}=arena;
   if(!g||!slot||arena.profileId!==slot.id)return;
   const progress=rogueRunState(slot),key=rogueKey(chapter,level),bucket=progress.buckets[key]??emptyRogueBucket();
   const botScores=roster.slice(1).map(row=>bots.get(row.seat)?.score),stats=g.group.campaignResult;
   const latestTrack=rogueChapterTracks(chapter,slot,level)[index]?.id;
   const stillCurrent=latestTrack===g.track.id&&(bucket.run?.id??null)===expectedRun;
   const allyScores=allies.map(row=>bots.get(row.seat)?.score);
-  const ownTeamTotal=stats.score+allyScores.reduce((sum,n)=>sum+n,0), teamSize=allies.length+1;
+  const allyTotal=allyScores.reduce((sum,n)=>sum+n,0);
+  const playerWeight=isGuitar&&allies.length?allies.length:1;
+  const ownTeamTotal=stats.score*playerWeight+allyTotal,teamSize=allies.length+playerWeight;
   const ownTeamScore=Math.round(ownTeamTotal/teamSize);
   const teamWon=allies.length&&botScores.every(target=>Number.isFinite(target)&&ownTeamTotal>target*teamSize);
-  const verdict=allies.length?Boolean(teamWon):undefined;
-  const delta=stillCurrent&&!rematch?rogueResult(bucket,run,g.track.id,g.chart,level,stats,botScores,verdict):null;
+  const verdict=allies.length?Boolean(teamWon):isGuitar?botScores.every(n=>Number.isFinite(n)&&stats.score>n):undefined;
+  const goals=isGuitar?guitarCampaignGoals(g.chart):null;
+  const guitarEarned=goals?.filter(goal=>stats[goal.metric]>=goal.target).map(goal=>goal.id);
+  const delta=stillCurrent&&!rematch?rogueResult(bucket,run,g.track.id,g.chart,level,isGuitar?{...stats,score:Math.round(stats.accuracy*10000)}:stats,isGuitar?botScores.map(()=>0):botScores,verdict):null;
   const won=Boolean(delta?.won??(stillCurrent&&rematch&&(verdict??botScores.every(n=>Number.isFinite(n)&&result.score>n))));
   const bossReward=earnBossFinaleReward(slot,g,won);
   const collectionStage=!isExpedition&&g.track.official&&g.track.id!==BOSS_TRACK;
   const prior=new Set(slot.medals[g.track.id+"/"+level]??[]);
-  const earned=collectionStage
+  const earned=isGuitar?(delta||stillCurrent&&rematch?guitarEarned:[]):collectionStage
     ?(delta||stillCurrent&&rematch?earnedCollectionObjectives(g.track.id,g.diff,g.chart,stats):[])
     :delta?.earned??(stillCurrent&&rematch?earnedCampaignGoals(g.chart,stats):[]);
   const newMedals=collectionStage?unclaimedCollectionMedals(slot,g.track.id,earned):earned.filter(medal=>!prior.has(medal));
@@ -36303,13 +36444,14 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
       proceduralCampaignCourses().find(course=>course.id===chapter));
   }
   if(collectionStage&&newMedals.length)award=campaignEconomyAward(slot,{trackId:g.track.id,level:g.diff,earned:newMedals});
-  if(delta)slot.roguelike={...progress,level,buckets:{...progress.buckets,[key]:delta.bucket}};
+  if(delta)slot[campaignProgressField()]={...progress,level,buckets:{...progress.buckets,[key]:delta.bucket}};
   if(delta&&isExpedition&&typeof campaignEconomyAward==="function"){
     const margin=(allies.length?ownTeamScore:stats.score)-Math.max(...botScores);
     award=campaignEconomyAward(slot,{runId:run.id,stageIndex:index,trackId:g.track.id,level,length:run.tracks.length,won,boss:g.track.id===BOSS_TRACK,
-      fullRun:delta.done,ended:lost,retried:retrySaved,earned,perk:won?roguePerkReward(perk,{level,accuracy:stats.accuracy,maxCombo:stats.maxCombo,notes:g.chart.notes.length,margin}):0});
+      fullRun:delta.done,ended:lost,retried:retrySaved,earned,perk:won?roguePerkReward(perk,{level,accuracy:stats.accuracy,maxCombo:stats.maxCombo,notes:g.chart.notes.length,margin:isGuitar?Math.round(margin/Math.max(1,stats.score)*1e6):margin}):0});
   }
-  if(won&&!slot.cleared.includes(g.track.id))slot.cleared.push(g.track.id);
+  if(won&&!isGuitar&&!slot.cleared.includes(g.track.id))slot.cleared.push(g.track.id);
+  if(isGuitar&&stillCurrent){const wallet=campaignSlotEconomy(slot);if(recordCampaignShopClear(wallet,g.track.id,g.diff))slot.medalEconomy=wallet;}
   const rewards=updateCampaignRewards(store,tracks).unlocked;
   const rows=roster.map(row=>({...row,result:row.bot?bots.get(row.seat):result,name:row.bot?participantLabel(row):row.name,state:row.bot&&!bots.has(row.seat)?"unfinished":"finished"}));
   const scoreRows=scoreboard(rows).players.map(row=>{
@@ -36321,10 +36463,10 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const details=scoreRows.map(row=>({...row,difficultyLabel:difficultyName(g.track,row.difficulty),
     result:row.seat===0&&row.result?{...row.result,...stats}:row.result}));
   const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),
-    mode:"campaign",rivals:true,roguelike:true,nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
+    mode:"campaign",rivals:true,roguelike:true,...(isGuitar?{gameMode:"wuffhero",frets,guitarStats:stats}:{}),nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
-  if(won&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
-  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",undefined,won):null;
+  if(won&&!isGuitar&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
+  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",isGuitar?guitarEarned:undefined,won):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
   let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
@@ -36335,49 +36477,51 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const retry=!isExpedition||retrySaved;
   const backLabel=isExpedition&&next?"Save and quit":"Back to Campaign";
   const completeExpedition=isExpedition&&delta?.done;
+  const leave=()=>isGuitar?returnFromWuffHero():leavePlaySession();
   const nextRoute=(revenge)=>{
-    leavePlaySession();
+    leave();
     if(revenge)void launchBlindCampaign(true);
     else $("campaignBlindStart")?.focus({preventScroll:true});
   };
-  modalOpen('<section class="rivals-results"><span class="eyebrow">CAMPAIGN · '+title(level).toUpperCase()+'</span><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2>'+resultTrackMarkup+
+  modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2>'+resultTrackMarkup+
    '<p id="rogueOutcome"></p>'+ (bossReward&&persisted?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':'')+'<p id="rogueEarned"></p><p id="rogueFinal"></p>'+
-   resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>')+
+   (isGuitar?guitarResultDetails(stats)+'<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>':
+     resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>'))+
    '<div class="modal-actions">'+(next?'<button id="rivalsNext" class="primary" type="button">'+(isExpedition?"Next choices":"Next track")+'</button>':'')+
    (retry?'<button id="rivalsRetry" class="'+(won?"secondary":"primary")+'" type="button">Try again</button>':'')+
    (completeExpedition?'<button id="rivalsNewRoute" class="primary" type="button">New route</button>'+
    '<button id="rivalsRevenge" class="secondary" type="button">Revenge</button>':'')+
    '<button id="rivalsReturn" class="'+(!next&&!retry&&!completeExpedition?"primary":"secondary")+'" type="button">'+backLabel+'</button></div></section>',
    {...next&&{rivalsNext:()=>{
-     exitGame();
-     if(!isExpedition){void startRogueTrack(next,level);return;}
+     if(isGuitar)returnFromWuffHero();else exitGame();
+     if(!isExpedition){if(!isGuitar)void startRogueTrack(next,level);else{$("wuffheroFrets").querySelector('[aria-pressed="true"]')?.focus();}return;}
      const choices=$("rogueSoloIntermission");
      if(choices.hidden)return;
      $("rogueSoloChoiceTitle").focus({preventScroll:true});
      const headerBottom=document.querySelector("body > header")?.getBoundingClientRect().bottom??0;
      window.scrollBy({top:choices.getBoundingClientRect().top-Math.max(0,headerBottom)-12,behavior:"instant"});
    }},
-    ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:()=>leavePlaySession()});
+    ...retry&&{rivalsRetry:arena.relaunch},...completeExpedition&&{rivalsNewRoute:()=>nextRoute(false),rivalsRevenge:()=>nextRoute(true)},rivalsReturn:leave});
   showResultTrack(g,true);
-  showCampaignRecordingResult(g, saved.run);
+  if(!isGuitar)showCampaignRecordingResult(g, saved.run);
   set("rogueOutcome",copy+(!persisted?" Progress is saved for this session only.":""));
-  set("rogueEarned",[...(collectionStage?campaignGoals(g.track.id,g.diff,g.chart):rogueGoals(level,g.chart)).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
+  set("rogueEarned",[...(goals??(collectionStage?campaignGoals(g.track.id,g.diff,g.chart):rogueGoals(level,g.chart))).filter(x=>newMedals.includes(x.id)).map(x=>"Medal: "+x.title),
     ...(award?.points>0?[award.points+" medal points"]:[]),...(gearResultCopy(award)?[gearResultCopy(award)]:[]),...(mastery?[mastery]:[]),...rewards.map(x=>"Reward: "+x.name)].join(" · "));
   const end=delta?.completion;
-  set("rogueFinal",end?(rogueRank(end.score)+" · "+end.score.toLocaleString()+" average score across "+end.stages+" tracks · "+end.attempts+" attempts"):"");
+  set("rogueFinal",end?(isGuitar?end.accuracy.toFixed(2)+"% average hits across "+end.stages+" tracks · "+end.attempts+" attempts":rogueRank(end.score)+" · "+end.score.toLocaleString()+" average score across "+end.stages+" tracks · "+end.attempts+" attempts"):"");
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
   for(const row of scoreRows){
     const dog=motion==="off"?null:row.bot?row.dogId:stageDogForGame(g);
     appendRoundPlayer($("rivalsResults"),row,0,g.track,fmtScore,dog,motion,!won&&row.seat===0);
   }
-  mountResultLab($("resultLab"),details.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
+  if(!isGuitar)mountResultLab($("resultLab"),details.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
 }
 function abandonSoloExpedition(g){
   const slot=activeCampaignSave(store),arena=g?.group?.rivals;
   if(game!==g||!arena?.isExpedition||g.ended||slot?.id!==arena.profileId)return;
   const progress=rogueRunState(slot),key=rogueKey(arena.chapter,arena.level),bucket=progress.buckets[key],run=bucket?.run;
   if(run?.id===arena.run.id&&run.expedition&&!run.expedition.lost){
-    slot.roguelike={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{
+    slot[campaignProgressField()]={...progress,buckets:{...progress.buckets,[key]:{...bucket,run:{
       ...run,attempts:Math.min(1e6,run.attempts+1),expedition:{...run.expedition,lost:true}
     }}}};
     campaignEconomyAward(slot,{runId:run.id,stageIndex:arena.index,trackId:g.track.id,level:arena.level,length:run.tracks.length,
@@ -36391,11 +36535,10 @@ function chooseCampaignChapter(chapter) {
   roguePendingChapter=null;
   if (busy || game || rogueLoading || blindCampaignLaunching || chapter===activeChapter || !routeLength(chapter)&&!chapterTracks(tracks, chapter).length) return;
   const slot = activeCampaignSave(store);
-  if (!slot || !(campaignClassic?chapterUnlocked(chapter,publishedChapters(tracks),slot.cleared):rogueAccess(slot,chapter)))return;
+  if (!slot || campaignVrActive()&&chapter===BOSS_CHAPTER || !(campaignClassic?chapterUnlocked(chapter,publishedChapters(tracks),campaignProgress().cleared):rogueAccess(slot,chapter)))return;
   activeChapter = chapter;
-  slot.lastChapter = chapter;
-  save();
-  if(campaignClassic){selected=nextCampaignTrack(available(),slot.cleared);diff="normal";}
+  if(!campaignVrActive()){slot.lastChapter = chapter;save();}
+  if(campaignClassic){selected=nextCampaignTrack(available(),campaignVrActive()?vrCollectionsClears(slot):slot.cleared);diff="normal";}
   else selected=routeLength(chapter)?null:roguePreferred(slot,chapter,diff);
   tabTo("campaign", { focus: false });
 }
@@ -36426,6 +36569,13 @@ var campaignPageChoice = createCampaignPageChoice();
 function enterCampaign(slot, view = "campaign") {
   if (!slot) return;
   campaignPageChoice.select(slot.id);
+  if(campaignGameMode===VR_MODE){
+    campaignClassic=true;roguePendingChapter=null;activeChapter=CLASSIC_CHAPTER;
+    diff="normal";closeModal();
+    if(!save())toast("Browser storage is unavailable. This profile lasts for this session only.");
+    selected=nextCampaignTrack(chapterTracks(tracks,activeChapter),vrCollectionsClears(slot));
+    tabTo("campaign");return;
+  }
   campaignClassic=false;
   initializeRogue(slot);
   const persisted=save();
@@ -36454,9 +36604,11 @@ $("openCollectionsCampaign").onclick=()=>{
 };
 $("openRivalsCampaign").onclick = () => tabTo("campaign-rivals-difficulty");
 $("campaignChangeProfile").onclick = () => openCampaignSaves();
+$("campaignSwitchGameMode").onclick=()=>showGameModePicker("campaign");
 $("campaignModesHome").onclick = () => tabTo("home");
 $("rivalsDifficultyBack").onclick=()=>tabTo("campaign-modes");
 $("campaignChangeMode").onclick=()=>{
+  if(campaignVrActive()){showGameModePicker("campaign");return;}
   if(!campaignClassic){tabTo("campaign-modes");return;}
   const slot=activeCampaignSave(store);
   if(!slot)return;
@@ -36466,12 +36618,12 @@ $("rivalsBack").onclick = () => tabTo("campaign-rivals-difficulty");
 var campaignProfilePage = mountCampaignProfilePage($("campaignWizardPanel"), {
   read: () => ({
     ...campaignSlots(),
-    total: tracks.length,
-    count: (slot) => chapterClears(tracks, slot.cleared),
+    total: rememberedGameMode===VR_MODE?tracks.filter(track=>track.chapter!==BOSS_CHAPTER).length:tracks.length,
+    count: (slot) => chapterClears(tracks, rememberedGameMode===VR_MODE?vrCollectionsClears(slot):slot.cleared),
     limit: MAX_CAMPAIGN_SAVES,
     nickname: store.settings.nickname,
     canExportBackup: hasCampaignBackupData(store),
-    canResetCampaign: hasCampaignProgress(store),
+    canResetCampaign: hasCampaignProgress(store)||(store.campaignSaves?.slots??[]).some(slot=>vrCollectionsClears(slot).length),
     backLabel: { home: "Back to main menu", free: "Back to Free Play", scores: "Back to History", multiplayer: "Back to party room", campaign: "Back to Collections", "campaign-modes": "Back to campaign modes", "campaign-rivals": "Back to Rivals" }[campaignProfileReturn()] ?? "Back to main menu"
   }),
   back: () => tabTo(campaignProfileReturn()),
@@ -36482,6 +36634,7 @@ var campaignProfilePage = mountCampaignProfilePage($("campaignWizardPanel"), {
   resetCampaign: () => {
     if (game || busy || tab !== CAMPAIGN_PROFILES_TAB) throw Error("Finish your current action before resetting.");
     hardResetCampaign(store, saveSnapshot);
+    try{for(const slot of store.campaignSaves?.slots??[])resetVrCollections(localStorage,slot);}catch{}
     if(!freePlayTrackVisible(songPreview.state().track))songPreview.pause();
     activeChapter = CLASSIC_CHAPTER;
     if (profileOrigin === "campaign") {
@@ -36531,6 +36684,7 @@ function removeSavedCampaignProfile(id){
     store.campaignSaves=previous;
     throw Error("Could not update browser storage. The profile was not deleted.");
   }
+  try{resetVrCollections(localStorage,previous?.slots.find(slot=>slot.id===id));}catch{}
   if(campaignPageChoice.id===id)campaignPageChoice.select(null);
   if(!freePlayTrackVisible(songPreview.state().track))songPreview.pause();
 }
@@ -36541,7 +36695,7 @@ function requestCampaign() {
     return;
   }
   if (tab === CAMPAIGN_PROFILES_TAB || campaignViews.has(tab)) return;
-  if(entryAcceptsMode("campaign",rememberedGameMode)) openCampaignSaves();
+  if(rememberedGameMode===VR_MODE||entryAcceptsMode("campaign",rememberedGameMode)){campaignGameMode=rememberedGameMode;openCampaignSaves();}
   else showGameModePicker("campaign");
 }
 function openCampaignSaves() {
@@ -36874,7 +37028,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=997", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=998", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37374,7 +37528,7 @@ function renderMenu() {
   const campaign = tab === "campaign";
   $("campaignSavesButton").hidden = !campaign;
   $("campaignChangeMode").hidden = !campaign||!campaignClassic;
-  $("campaignChangeMode").textContent="Back to Campaign";
+  $("campaignChangeMode").textContent=campaignVrActive()?"Change game mode":"Back to Campaign";
   const blind=blindCampaignRoute();
   $("libraryView").toggleAttribute("data-awaiting-route",blind);
   renderRogueRecords();
@@ -37432,7 +37586,7 @@ function renderTrackList(revealId = null) {
   const campaign = tab === "campaign", free2 = tab === "free", all = available(), list2 = $("trackList");
   const sourceFiltering = free2 && (librarySearchState.query.trim() !== "" || librarySearchState.scope !== "all");
   const filtering = sourceFiltering || free2 && personalPlaylists.active;
-  const guitar = soloWuffHero();
+  const guitar = guitarSelection();
   const sort = guitar && isDifficultySort(librarySearchState.sort) ? DEFAULT_LIBRARY_SORT : librarySearchState.sort;
   const starsSort = free2 && isDifficultySort(sort);
   librarySort.querySelector('[data-sort-kind="difficulty"]').hidden = guitar;
@@ -37487,7 +37641,7 @@ function renderTrackList(revealId = null) {
     if (rowStars && Number.isFinite(rowStars.stars)) button.querySelector("small").append(" \xB7 " + starsLabel(rowStars.stars) + " (Hard)");
     else if (free2 && !guitar && !hard) button.querySelector("small").append(" \xB7 No Hard chart");
     const state2 = button.querySelector(".trackstate");
-    const rank = (free2 && !guitar) || rankProfile ? rankedLibraryResult(t, rankProfile) : null;
+    const rank = !campaignVrActive() && !guitar && (free2 || rankProfile) ? rankedLibraryResult(t, rankProfile) : null;
     if (rank) {
       const difficulty = difficultyName(t, rank.difficulty), detail = document.createElement("small");
       const label2 = `Best rank ${rank.rank} \xB7 ${difficulty}`;
@@ -37571,7 +37725,7 @@ function renderCampaignRivalPreview(node, dogs, level) {
 function renderCampaignGoals(track, chart) {
   const panel2 = $("campaignGoals"), rewards = $("campaignRewards");
   const rivalPreview = $("campaignRivalPreview");
-  rewards.hidden = panel2.hidden = tab !== "campaign";
+  rewards.hidden = panel2.hidden = tab !== "campaign"||campaignVrActive();
   rivalPreview.hidden = true;
   if (panel2.hidden) return;
   const slot=activeCampaignSave(store), wallet=campaignSlotEconomy(slot);
@@ -37580,7 +37734,7 @@ function renderCampaignGoals(track, chart) {
     new Set(wallet.goals.filter(key=>key.startsWith(track.id+":")).map(key=>key.slice(track.id.length+1)));
   const list2 = $("campaignGoalList");
   list2.replaceChildren();
-  for (const goal of collectionStage?campaignGoals(track.id,diff,chart):rogueGoals(diff,chart)) {
+  for (const goal of guitarCampaign()?guitarCampaignGoals(selectedWuffHeroChart(track,diff,campaignFrets)):collectionStage?campaignGoals(track.id,diff,chart):rogueGoals(diff,chart)) {
     const item = document.createElement("li");
     const earned=prior.has(goal.id);
     item.dataset.earned = String(earned);
@@ -37645,7 +37799,7 @@ function renderDifficulties(track) {
 }
 function renderDifficultyRatings() {
   const host = $("difficulties"), hint = $("selectedChartRating");
-  const enabled = (tab === "free" || tab === "campaign") && !soloWuffHero() && !blindCampaignRoute() && Boolean(selected);
+  const enabled = (tab === "free" || tab === "campaign") && !campaignVrActive() && !guitarSelection() && !blindCampaignRoute() && Boolean(selected);
   const estimates = enabled ? ratings.get(selected)?.ratings ?? [] : [];
   host.classList.toggle("has-chart-stars", enabled);
   hint.hidden = !enabled || !estimates.length;
@@ -37706,12 +37860,13 @@ function renderPersonalBest(track, difficulty) {
 }
 function renderSelection() {
   if(blindCampaignRoute()){
+    syncWuffHeroFrets();
     songPreview.showTrack(previewTrackForBanner());
     syncMobilePlayDock();
     return;
   }
   if ($("soloGameplayModifiers")) {
-    $("soloGameplayModifiers").hidden = soloWuffHero() || tab!=="free"&&(tab!=="campaign"||!campaignClassic);
+    $("soloGameplayModifiers").hidden = campaignVrActive() || guitarSelection() || tab!=="free"&&(tab!=="campaign"||!campaignClassic);
     if (!$("soloGameplayModifiers").hidden) updateSoloModifiers();
   }
   trackOptions.update(tab === "free", selected, busy);
@@ -37747,17 +37902,17 @@ function renderSelection() {
   set("trackTitle", t.title);
   set("trackMeta", `${t.subtitle ? t.subtitle + " \xB7 " : ""}${fmt(c.duration)} \xB7 ${c.bpm} BPM estimate`);
   renderDifficulties(t);
-  set("difficultyHint", importedMaps(t) ? "Original map names" : { easy: "Core rhythm", normal: "Balanced", hard: "Fast patterns", expert: "Dense patterns" }[diff]);
-  const displayChart = soloWuffHero() ? selectedWuffHeroChart(t, diff, wuffheroFrets) : c;
+  set("difficultyHint", campaignVrActive()?"VR · "+title(vrCollectionDifficulty(diff)):importedMaps(t) ? "Original map names" : { easy: "Core rhythm", normal: "Balanced", hard: "Fast patterns", expert: "Dense patterns" }[diff]);
+  const displayChart = guitarSelection() ? selectedWuffHeroChart(t, diff, selectedGuitarFrets()) : c;
   const displayNotes = displayChart?.notes ?? [];
-  set("noteCount", displayNotes.length);
-  set("holdCount", displayNotes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
-  set("density", displayChart ? (displayNotes.length / displayChart.duration).toFixed(2) : "—");
-  if (soloWuffHero()) { set("best", "—"); $("bestRank").hidden = true; }
+  set("noteCount", campaignVrActive()?"—":displayNotes.length);
+  set("holdCount", campaignVrActive()?"VR PATTERN":displayNotes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
+  set("density", !campaignVrActive()&&displayChart ? (displayNotes.length / displayChart.duration).toFixed(2) : "—");
+  if (guitarSelection()||campaignVrActive()) { set("best", "—"); $("bestRank").hidden = true; }
   else renderPersonalBest(t, diff);
   $("play").disabled = busy || !isUnlocked(t) || !displayNotes.length;
-  $("play").innerHTML = !isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
-  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "Play Track to start \xB7 ESC for settings");
+  $("play").innerHTML = campaignVrActive()&&isUnlocked(t)?"OPEN VR STAGE":!isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
+  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : campaignVrActive()?"Open the VR stage. Reach 75% in a headset to advance.":"Play Track to start \xB7 ESC for settings");
   syncMobilePlayDock();
 }
 function replayTrack(run) {
@@ -38567,7 +38722,8 @@ function showHistoryResults(run,track,trigger) {
   modal.addEventListener("close",()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
   const displayTrack=track&&track.title===run.title?track:{title:run.title};
   showResultTrack({track:displayTrack,diff:run.difficulty});
-  set("resultTrackDifficulty",run.difficultyLabel||difficultyName(displayTrack,run.difficulty));
+  set("resultTrackDifficulty",(run.gameMode==="wuffhero"?"Strum "+run.frets+"K · ":"")+(run.difficultyLabel||difficultyName(displayTrack,run.difficulty)));
+  if(run.guitarStats)$("historyResultSummary").insertAdjacentHTML("afterend",guitarResultDetails(run.guitarStats));
   fillRankBadge("historyResultGrade",run.failed?"F":historyRunRank(run));
   const root=$("resultLab"), note=$("historyResultNote"), list=$("historyResultPlayers");
   function paint(players,ownSeat,samples,complete) {
@@ -39866,13 +40022,18 @@ function mountStudio(context, draft = {}) {
 function syncLibraryMode() {
   const library = tab === "free" || tab === "campaign";
   const intro = $("sectionIntro");
-  const mode = tab === "free" ? activeGameMode : DEFAULT_GAME_MODE;
+  const mode = tab === "free" ? activeGameMode : tab==="campaign"?campaignGameMode:DEFAULT_GAME_MODE;
   if (library) intro.dataset.mode = mode;
   else delete intro.dataset.mode;
   const banner=$("sectionPageBanner");
   if(tab==="free")banner.dataset.freePlayMode=mode;
   else delete banner.dataset.freePlayMode;
   $("sectionMode").hidden = !library;
+  const gameModeLabel=$("campaignSwitchGameMode");
+  gameModeLabel.hidden=tab!=="campaign";
+  $("libraryGameMode").closest("label").hidden=tab!=="free";
+  $("menuKeys").hidden=guitarCampaign();
+  if(tab==="campaign")gameModeLabel.textContent="Change game mode";
   if (library) set("sectionModeName", mode === VR_MODE ? VR_MODE_LABEL : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
     set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");
@@ -39880,9 +40041,11 @@ function syncLibraryMode() {
   }
   const control = $("libraryGameMode");
   const vrOption = control.querySelector('option[value="kibble-run"]');
-  vrOption.disabled = vrOption.hidden = tab !== "free";
+  vrOption.disabled = tab !== "free";
+  vrOption.hidden = tab !== "free"&&!campaignVrActive();
   const heroOption = control.querySelector('option[value="wuffhero"]');
-  heroOption.disabled = heroOption.hidden = tab !== "free";
+  heroOption.disabled = heroOption.hidden = tab !== "free" && tab!=="campaign";
+  control.disabled=tab==="campaign";
   control.value = mode;
   refreshSelectMenus(control);
 }
@@ -39903,7 +40066,7 @@ function paintFreePlayModeChoices() {
   set("modePickerKicker",campaign?"WUFFBEAT · CAMPAIGN":"WUFFBEAT · FREE PLAY");
   set("modePickerHelp",campaign?"Choose a game mode before opening your campaign profile.":"Pick how you want to play. You can switch modes from the library anytime.");
   for(const card of $("freePlayModeChoices").children){
-    const allowed=entryAcceptsMode(campaign?"campaign":"free",card.dataset.mode);
+    const allowed=campaign&&card.dataset.mode===VR_MODE||entryAcceptsMode(campaign?"campaign":"free",card.dataset.mode);
     const current=card.dataset.mode===rememberedGameMode;
     const returnToFreePlay=campaign&&current&&!allowed;
     card.disabled=!allowed&&!returnToFreePlay;
@@ -39924,7 +40087,7 @@ function closeModePicker(){
 }
 function chooseFromModePicker(value){
   if(tab!=="campaign-mode-picker"){openFreePlayMode(value);return;}
-  if(!entryAcceptsMode("campaign",value)){
+  if(value!==VR_MODE&&!entryAcceptsMode("campaign",value)){
     if(value===rememberedGameMode&&entryAcceptsMode("free",value))openFreePlayMode(value);
     return;
   }
@@ -42375,7 +42538,7 @@ const vrModeEntry = mountVrModeEntry({
 });
 $("vrMasteryProfile").onclick=()=>$("freePlayMastery").click();
 $("libraryGameMode").onchange = e => setGameMode(e.target.value);
-$("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
+$("wuffheroFretsCampaign").onclick = $("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
 landingPlay.querySelector("small").textContent = "Open Free Play in your chosen mode.";
@@ -42867,7 +43030,7 @@ for (const shortcut of document.querySelectorAll("[data-hero-controls]")) {
 }
 for (const shortcut of document.querySelectorAll("[data-pulse-controls]")) {
   shortcut.addEventListener("click", () => {
-    if (!game && !busy) openSettings({ section: SETTINGS_SECTION.CONTROLS });
+    if (!game && !busy) openSettings({ section: SETTINGS_SECTION.CONTROLS, ...(guitarCampaign()&&{controlsMode:"hero"}) });
   });
 }
 const guideTopicActions = new Map([
@@ -43569,7 +43732,7 @@ async function mountFourPlayerBeta() {
     if(!slot)return null;
     const available=tracks.filter(t=>t.official&&canPickRoomTrack(t)&&campaignPartyAccess(t,slot));
         const records=coopRecords(slot), coopCleared=new Set(Object.values(records).flatMap(rows=>Array.isArray(rows)?rows:[]));
-    const chapters=publishedChapters(tracks), progress=rogueRunState(slot);
+    const chapters=publishedChapters(tracks), progress=rogueRunState(slot,"roguelike");
     const soloComplete=c=>c.tracks.every(t=>progress.legacyCleared.includes(t.id))||ROGUE_LEVELS.some(l=>{
       const ids=c.tracks.map(t=>t.id), bucket=progress.buckets[rogueKey(c.id,l)];
       return rogueActiveIndex(bucket,ids)===ids.length||bucket?.records.some(r=>r.stages===ids.length);

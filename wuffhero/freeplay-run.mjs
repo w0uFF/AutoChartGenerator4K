@@ -18,7 +18,7 @@ const getPads=()=>{
   catch{return [];}
 };
 
-export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish}){
+export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish,onTick,onCampaignFinish,hitWindow}){
   const $=id=>document.getElementById(id);
   const root=$('game'), host=$('renderHost'), canvas=document.createElement('canvas'), context=canvas.getContext('2d');
   if(!context)throw Error('Canvas is unavailable.');
@@ -35,7 +35,9 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   const dog=$('wuffheroPerformer'),requestedDog=companionName??saved.dog,dogName=Object.hasOwn(stageDogs,requestedDog)?requestedDog:'Brahtan';
   dog.src=new URL('art/'+stageDogs[dogName]+'.webp',import.meta.url);
   dog.alt=dogName+' playing guitar';
-  const session=createGuitarSession(chart,{onEvent:e=>{
+  let completedHolds=0;
+  const session=createGuitarSession(chart,{window:hitWindow,onEvent:e=>{
+    if(e.type==="sustain-complete")completedHolds++;
     if(!['hit','miss','overstrum'].includes(e.type))return;
     text('judgment',e.type==='hit'?'Hit':e.type==='miss'?'Miss':'Extra strum');
     $('judgment').dataset.guitarJudgment=e.type;
@@ -65,7 +67,8 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     const rect=host.getBoundingClientRect(), ratio=Math.min(2,window.devicePixelRatio||1);
     const w=Math.round(rect.width*ratio),h=Math.round(rect.height*ratio);
     if(w>0&&h>0&&(canvas.width!==w||canvas.height!==h)){canvas.width=w;canvas.height=h;}
-    const now=clock.now(),state=session.state(), counted=state.hits+state.misses;
+    const now=clock.now(),state=session.state();
+    const counted=onCampaignFinish?(ended?chart.notes.length:state.hits+state.misses)+state.overstrums:state.hits+state.misses;
     paintHighway(context,{width:canvas.width,height:canvas.height,frets,view,theme,now,state,expanded:true,visitBeats,noteSpeed,notes:chart.notes,hitOpacity:session.hitOpacity,openHitOpacity:session.openHitOpacity});
     text('score',formatScore(state.score));
     text('liveScoreCompact',formatScore(state.score)+' ×'+state.multiplier);
@@ -133,8 +136,9 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   }
   function finish(now){
     ended=true;clock.pause();
-    session.advance(now+.11);
+    session.advance(now+(hitWindow??.10)+.0001);
     const s=session.state();
+    if(onCampaignFinish){pauseButton.disabled=true;paint();onCampaignFinish({...s,completedHolds});return;}
     text('wuffheroResultsScore',formatScore(s.score));
     text('wuffheroResultsMastery',onFinish?.(s)??'');
     text('wuffheroResultsStats',`${s.hits} hits · ${s.misses} misses · ${s.overstrums} extra strums · ${s.bestCombo} best combo`);
@@ -148,6 +152,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     if(!paused&&now>=end){finish(end);return;}
     if(!paused&&now>=0)session.advance(now);
     pollPad(now);
+    onTick?.(now);
     paint();
     frame=requestAnimationFrame(tick);
   }
@@ -157,7 +162,9 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   pauseButton.onclick=()=>{pauseButton.blur();togglePause();};
   $('backToSongs').onclick=onReturn;
   $('wuffheroPauseBack').addEventListener('click',onReturn,{signal});
-  $('wuffheroPauseRestart').addEventListener('click',onRetry,{signal});
+  const restart=$('wuffheroPauseRestart');
+  restart.hidden=!onRetry;
+  if(onRetry)restart.addEventListener('click',onRetry,{signal});
   $('wuffheroPauseResume').addEventListener('click',togglePause,{signal});
   pauseDialog.addEventListener('cancel',e=>{e.preventDefault();togglePause();},{signal});
   $('wuffheroResultsBack').addEventListener('click',onReturn,{signal});
@@ -177,6 +184,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     delete $('judgment').dataset.guitarJudgment;
     for(const id of ['combo','judgment','countdown','liveScoreCompact'])text(id,'');
     $('bar').style.width='';
+    restart.hidden=false;
     pauseButton.onclick=oldPause;pauseButton.disabled=false;pauseButton.textContent='Ⅱ';
     pauseButton.setAttribute('aria-label','Pause or match menu');
     $('backToSongs').onclick=oldBack;

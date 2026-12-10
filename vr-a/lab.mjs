@@ -1,6 +1,6 @@
 import {noteApproach} from './note-spacing.mjs';
 import {parseRoomFragment} from './room-invite.mjs';
-import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
+import {assetURL,loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
 import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
@@ -15,7 +15,24 @@ import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const say=text=>$('status').textContent=text;
-const embeddedFreePlay=window.parent!==window&&new URLSearchParams(location.search).get('embed')==='freeplay';
+const entryParams=new URLSearchParams(location.search);
+const embeddedFreePlay=window.parent!==window&&entryParams.get('embed')==='freeplay';
+const embeddedCampaign=window.parent!==window&&entryParams.get('embed')==='campaign';
+function collectionStage(){
+ if(!embeddedCampaign)return null;
+ try{
+  const id=entryParams.get('stage'), token=entryParams.get('token'), difficulty=entryParams.get('difficulty');
+  if(!/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(id??'')||!/^[a-f0-9-]{36}$/i.test(token??'')||!difficulties.includes(difficulty))return null;
+  return {id,token,difficulty,dog:entryParams.get('dog'),title:(entryParams.get('name')??id).slice(0,200),
+   chart:assetURL(entryParams.get('chart'),'charts','json'),audio:assetURL(entryParams.get('audio'),'audio','mp3|wav|ogg|m4a|flac')};
+ }catch{return null;}
+}
+const campaignStage=collectionStage();
+if(embeddedCampaign){
+ for(const id of ['song','difficulty','tempo','arrows','gates','audio'])$(id).closest('label').hidden=true;
+ $('dog').closest('label').hidden=true;
+ if(campaignStage)$('difficulty').value=campaignStage.difficulty;
+}
 function masteryMessage(body){if(embeddedFreePlay)window.parent.postMessage(body,location.origin);}
 window.addEventListener('message',event=>{
  if(embeddedFreePlay&&event.source===parent&&event.origin===location.origin&&event.data?.type==='wuffbeat-vr-mastery-status'&&typeof event.data.message==='string')
@@ -106,7 +123,7 @@ const blades=colors.map(color=>{
  paw.limb.visible=false;stage.add(paw.limb);return paw.limb;
 });
 for(const [id,dog] of Object.entries(dogs))$('dog').append(new Option(dog.name,id));
-$('dog').value='brahtan';
+$('dog').value=campaignStage&&[...$('dog').options].some(o=>o.value===campaignStage.dog)?campaignStage.dog:'brahtan';
 function applyDog(id){
  const dog=pickDog(id);
  for(const paw of pawMaterials)paw.setColors(dog.coat,dog.toe,dog);
@@ -237,11 +254,11 @@ function wipe(){
  parkPaws();
 }
 function makeRun(mode){
- const difficulty=$('difficulty').value;
- const modifiers=vrModifiers($('tempo').value,$('arrows').value);
+ const difficulty=campaignStage?.difficulty??$('difficulty').value;
+ const modifiers=campaignStage?vrModifiers('standard','visible'):vrModifiers($('tempo').value,$('arrows').value);
  const chart=selected.charts[sourceDifficulty[difficulty]];
  const notes=previewNotes(fitNotes(sliceChart(chart,{difficulty}),calibration),modifiers);
- const enabled=$('gates').checked;
+ const enabled=Boolean(campaignStage)||$('gates').checked;
  const duration=selected.buffer.duration/modifiers.rate;
  const sustains=chart.notes.filter(n=>Number.isFinite(n?.end)&&Number.isFinite(n?.t)&&n.end-n.t>=.8)
   .map(n=>({t:n.t/modifiers.rate,end:n.end/modifiers.rate}));
@@ -252,7 +269,7 @@ function makeRun(mode){
  const mastery=embeddedFreePlay&&mode==='xr'&&!roomRequested&&selected.id!=='local'&&enabled&&
   modifiers.rate===1&&modifiers.arrows==='visible'?{token:crypto.randomUUID(),trackId:selected.id,dog}:null;
  const approach=noteApproach(difficulty,normalizeNoteSpeed($('note-speed').value)/100);
- return {mode,notes:sequence.notes,modifiers,mastery,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
+ return {mode,notes:sequence.notes,modifiers,mastery,collectionAttempt:null,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
 function play(run,target){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
@@ -260,6 +277,11 @@ function play(run,target){
  run.start=audio.currentTime+delay;
  source.start(Math.max(audio.currentTime,run.start),Math.max(0,-delay)*run.modifiers.rate);
  run.source=source;
+ if(campaignStage&&run.mode==='xr'&&selected.id===campaignStage.id){
+  run.collectionAttempt=crypto.randomUUID();
+  parent.postMessage({type:'wuffbeat-vr-collection-start',token:campaignStage.token,stage:campaignStage.id,
+   difficulty:campaignStage.difficulty,attempt:run.collectionAttempt},location.origin);
+ }
  $('vr-mastery-status').textContent='';
  if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-start',...run.mastery});
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
@@ -360,6 +382,13 @@ void (async()=>{
  await detectXR();
  if(!importing)say('Loading the WuffBeat track library…');
  try {
+  if(embeddedCampaign){
+   if(!campaignStage)throw Error('This Collection stage could not load. Return to Collections and try again.');
+   trackOptions.set(campaignStage.id,campaignStage);
+   $('song').replaceChildren(new Option(campaignStage.title,campaignStage.id));
+   await loadTrack(campaignStage.id);
+   return;
+  }
   const {groups,partial}=await loadCatalog();
   const picker=$('song');
   const placeholder=new Option('Choose a track…','');placeholder.disabled=true;
@@ -577,7 +606,9 @@ function renderMenu(frame,space){
    {label:'Back to track setup',action:{type:'exit'}}
   ];
   if(menu.view==='ready')rows.splice(1,1);
+  if(embeddedCampaign)rows=rows.filter(row=>row.action.type!=='songs');
  }
+ if(embeddedCampaign&&menu.view==='options')rows=rows.filter(row=>!['difficulty','tempo','arrows','gates'].includes(row.action.id));
  const title=menu.view==='songs'?'Choose a song':menu.view==='options'?'Options':menu.title;
  const hint=menu.view==='options'?'Speed and chart options apply when you start or restart a track.':menu.hint;
  sessionPanel.draw(title,hint,menuBusy?[]:rows);
@@ -735,9 +766,18 @@ function step(stamp,frame){
    else if(now>=selected.buffer.duration/run.modifiers.rate+.25){
     const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.${run.gates.length?' Gates avoided: '+(run.gates.length-run.gateMisses)+'/'+run.gates.length+'.':''}`;
     if(session){
+     if(campaignStage&&run.collectionAttempt&&selected.id===campaignStage.id){
+      const won=run.hits/run.notes.length>=.75;
+      parent.postMessage({type:'wuffbeat-vr-collection-result',token:campaignStage.token,stage:campaignStage.id,
+       difficulty:campaignStage.difficulty,attempt:run.collectionAttempt,hit:run.hits,notes:run.notes.length},location.origin);
+      say(won?'Stage cleared. Leave VR and return to Collections for the next stage.':'Stage not cleared. Reach 75% to unlock the next stage.');
+     }
      if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-finish',token:run.mastery.token,hits:run.hits,notes:run.notes.length});
      const old=running.source;old.disconnect();running.source=null;wipe();
-     menu=room?.role?roomMenu(summary):{view:'ready',page:0,title:'Track complete',hint:summary};
+     const collectionWon=Boolean(run.collectionAttempt)&&run.hits/run.notes.length>=.75;
+     const collectionTitle=run.collectionAttempt?(collectionWon?'Collection stage cleared':'Collection stage not cleared'):'Track complete';
+     const collectionHint=run.collectionAttempt?summary+(collectionWon?' Return to Collections for the next stage.':' Reach 75% to unlock the next stage.'):summary;
+     menu=room?.role?roomMenu(summary):{view:'ready',page:0,title:collectionTitle,hint:collectionHint};
     }else halt(summary);
    }else if(run.mode==='preview')show('TRACK PREVIEW','LEFT / BLUE    ·    RIGHT / GOLD');
    else show(`${run.combo} COMBO`,`${run.hits} HIT   ·   ${run.misses} MISSED`);

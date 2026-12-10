@@ -1,5 +1,5 @@
 const params = new URLSearchParams(location.search);
-const embedded = ['freeplay', 'multiplayer'].includes(params.get('embed')) && window.parent !== window;
+const embedded = ['freeplay', 'multiplayer', 'campaign'].includes(params.get('embed')) && window.parent !== window;
 if (embedded) {
  document.documentElement.dataset.embed = params.get('embed');
  const main = document.querySelector('main');

@@ -23,7 +23,7 @@ test('campaign only reuses modes with a campaign build, and fresh tabs have no e
   assert.equal(readRememberedGameMode({getItem:()=>null}),null);
   assert.equal(entryAcceptsMode('free',null),false);
   assert.equal(entryAcceptsMode('free','wuffhero'),true);
-  assert.equal(entryAcceptsMode('campaign','wuffhero'),false);
+  assert.equal(entryAcceptsMode('campaign','wuffhero'),true);
   assert.equal(entryAcceptsMode('campaign','kibble-run'),false);
   assert.equal(entryAcceptsMode('campaign','pulsefour'),true);
 });

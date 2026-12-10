@@ -14,8 +14,8 @@
 | Mode | How it plays | Where to start |
 | --- | --- | --- |
 | **WuffMania** | Tap and hold notes across four lanes with a keyboard or controller. | Free Play, Campaign, and private multiplayer with Free-for-All or Campaign Co-op. |
-| **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | In Free Play, choose **WuffHero**. |
-| **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **WuffbeatVR** in Free Play, or set up a private **1v1 VR** room under Multiplayer. |
+| **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | Choose **WuffHero** in Free Play or solo Campaign. |
+| **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **WuffbeatVR** in Free Play, play solo **Collections** in Campaign, or set up a private **1v1 VR** room under Multiplayer. |
 
 WuffBeat shares a music library across modes. The generator adapts the beatmaps to how each mode plays.
 

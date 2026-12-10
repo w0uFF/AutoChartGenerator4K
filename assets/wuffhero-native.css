@@ -34,3 +34,10 @@
  #game#game[data-wuffhero] .game-side{display:none}
  #game#game[data-wuffhero] > .game-top > .game-time{width:min(65%,22rem)}
 }
+
+.guitar-campaign-rivals{position:absolute;inset:1rem auto auto 1rem;z-index:3;display:grid;gap:.3rem;max-width:min(28vw,15rem);font-size:.77rem;pointer-events:none}
+.guitar-campaign-rivals>div{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem .5rem;border-radius:.35rem;background:#231b1aeb;color:#fff4e8}
+.guitar-campaign-rivals strong{white-space:nowrap}
+@media(max-width:620px){.guitar-campaign-rivals{inset:.35rem auto auto .35rem;font-size:.62rem}
+.guitar-campaign-rivals>div{flex-wrap:wrap;gap:.2rem}
+}

@@ -63,3 +63,19 @@ body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost
 @media(max-width:570px){
  #menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) #sectionKicker{display:block;margin-block:0 5px}
 }
+#sectionPageBanner .banner-mode-controls{
+ display:flex;align-items:flex-start;justify-content:flex-end;position:absolute;z-index:5;inset-block-start:clamp(.45rem,1.4vw,1.1rem);inset-inline-end:clamp(.45rem,1.4vw,1.1rem);
+}
+#sectionPageBanner .banner-mode-controls .library-mode{
+ display:flex;align-items:center;gap:.45rem;min-width:0;padding:.24rem .32rem .24rem .57rem;
+ border-radius:.55rem;background:#231a17ed;border:1px solid #bc956f76;
+}
+#sectionPageBanner .banner-mode-controls .library-mode>span:first-child{font-size:.76rem;white-space:nowrap}
+#sectionPageBanner .banner-mode-controls .kibble-experimental{display:none}
+#sectionPageBanner .banner-mode-controls button{white-space:nowrap}
+#sectionPageBanner .banner-mode-controls #campaignSwitchGameMode{background:#231a17ed}
+#sectionPageBanner .banner-mode-controls [hidden]{display:none!important}
+@media(max-width:500px){
+ #sectionPageBanner .banner-mode-controls .library-mode{padding:.2rem .25rem}
+ #sectionPageBanner .banner-mode-controls .library-mode>span:first-child{display:none}
+}

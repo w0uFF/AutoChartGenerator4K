@@ -12,7 +12,7 @@ export function readRememberedGameMode(store) {
   }catch{return null;}
 }
 export const readFreePlayMode=store=>readRememberedGameMode(store)??FREE_PLAY_MODES[0].id;
-export const entryAcceptsMode=(entry,mode)=>Boolean(mode)&&(entry==="campaign" ? mode==="pulsefour" : FREE_PLAY_MODES.some(row=>row.id===mode));
+export const entryAcceptsMode=(entry,mode)=>Boolean(mode)&&(entry==="campaign" ? ["pulsefour","wuffhero"].includes(mode) : FREE_PLAY_MODES.some(row=>row.id===mode));
 export function saveFreePlayMode(store,value) {
   const valid=freePlayMode(value);
   try{store.setItem(key,valid);}catch{}
