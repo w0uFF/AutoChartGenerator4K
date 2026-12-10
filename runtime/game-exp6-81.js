@@ -2,7 +2,7 @@ import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=vr-name";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=room-first";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
@@ -44,7 +44,7 @@ import {officialPlaybackEnd} from "./official-outro.mjs?v=898";
 import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext, formatJudgmentCount, resultWithChartNotes } from "./result-lab-840.mjs?v=judgment-shares-1";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, loadStartChime, playStartChime} from "./countdown-815.mjs?v=6";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
-import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
+import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=hero-vr-room";
 // src/options-window.js
 var WINDOW_MARGIN = 8;
 var MIN_WIDTH = 820;
@@ -33807,7 +33807,6 @@ function syncControlBadges() {
   const labels3 = controllerLabels();
   const label2 = labels3 ? labels3.join(" \xB7 ") + " \xB7 GAMEPAD" : store.settings.keys.map(keyName).join(" ") + " \xB7 4 KEY";
   textIfChanged($("menuKeys"), label2);
-  textIfChanged($("multiplayerKeys"), label2);
   $("menu").toggleAttribute("data-gamepad-active", Boolean(labels3));
 }
 function syncGameControlHints(g) {
@@ -36630,7 +36629,7 @@ $("openCollectionsCampaign").onclick=()=>{
 };
 $("openRivalsCampaign").onclick = () => tabTo("campaign-rivals-difficulty");
 $("campaignChangeProfile").onclick = () => openCampaignSaves();
-$("campaignSwitchGameMode").onclick=()=>showGameModePicker("campaign");
+$("sectionSwitchGameMode").onclick=()=>showGameModePicker(tab==="free"?"free":"campaign");
 $("campaignModesHome").onclick = () => tabTo("home");
 $("rivalsDifficultyBack").onclick=()=>tabTo("campaign-modes");
 $("campaignChangeMode").onclick=()=>{
@@ -37054,7 +37053,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=998", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1008", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40056,22 +40055,17 @@ function syncLibraryMode() {
   if(tab==="free")banner.dataset.freePlayMode=mode;
   else delete banner.dataset.freePlayMode;
   $("sectionMode").hidden = !library;
-  const gameModeLabel=$("campaignSwitchGameMode"), campaign=tab==="campaign"||isCampaignWizardStep(tab);
+  const gameModeLabel=$("sectionSwitchGameMode"), campaign=tab==="campaign"||isCampaignWizardStep(tab);
   if(campaign)banner.dataset.campaignMode=campaignGameMode;
   else delete banner.dataset.campaignMode;
-  gameModeLabel.hidden=!campaign;
-  const control = $("libraryGameMode");
-  control.closest("label").hidden=tab!=="free";
+  gameModeLabel.hidden=!campaign&&tab!=="free";
   $("menuKeys").hidden=guitarCampaign();
-  if(campaign)gameModeLabel.textContent="Game mode: "+FREE_PLAY_MODES.find(row=>row.id===campaignGameMode).name;
+  if(!gameModeLabel.hidden)gameModeLabel.textContent="Game mode: "+FREE_PLAY_MODES.find(row=>row.id===(campaign?campaignGameMode:mode)).name;
   if (library) set("sectionModeName", mode === VR_MODE ? VR_MODE_LABEL : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
     set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");
     set("pageDescription", mode === VR_MODE ? "Catch kibble with both paws in VR." : "Play official charts or generate your own.");
   }
-  control.disabled=tab!=="free";
-  control.value = mode;
-  refreshSelectMenus(control);
 }
 function rememberFreePlayMode(value) {
   activeGameMode=rememberedGameMode=saveFreePlayMode(freePlaySession(),value);
@@ -42565,19 +42559,11 @@ $("campaignExportSave").onclick = () => {
     toast(error2.message || "Could not export this Campaign save.");
   }
 };
-for (const [id, mode] of Object.entries(GAME_MODES)) $("libraryGameMode").add(new Option(mode.label, id));
-const experimentalModes = document.createElement("optgroup");
-experimentalModes.label = "Experimental";
-experimentalModes.append(new Option("WuffHero", "wuffhero"));
-experimentalModes.append(new Option(VR_MODE_LABEL, VR_MODE));
-$("libraryGameMode").append(experimentalModes);
-$("libraryGameMode").value = activeGameMode;
 const vrModeEntry = mountVrModeEntry({
-  refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause(),
+  quietPreview: () => songPreview.pause(),
   getMasteryProfile:captureFreePlayMasteryProfile, awardMastery:awardFreePlayRank
 });
 $("vrMasteryProfile").onclick=()=>$("freePlayMastery").click();
-$("libraryGameMode").onchange = e => setGameMode(e.target.value);
 $("wuffheroFretsCampaign").onclick = $("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
@@ -43424,7 +43410,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=wuffhero-polish-1007");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=hero-vr-room");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");

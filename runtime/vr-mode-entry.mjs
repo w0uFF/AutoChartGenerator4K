@@ -2,11 +2,10 @@ import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
 export const VR_MODE_LABEL = 'WuffbeatVR';
 
-export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
+export function mountVrModeEntry({ quietPreview, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
  const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
  const byId = id => document.getElementById(id);
  const multiplayer = byId('multiplayerView');
- const multiplayerPicker = byId('multiplayerGameMode');
  const multiplayerPane = byId('multiplayerKibbleRun');
  const soloPane = byId('soloKibbleRun');
  const landing = byId('libraryView');
@@ -15,10 +14,8 @@ export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfil
  const requested = new URL(location.href);
  let invite = new URLSearchParams(requested.hash.slice(1)).get('vrroom') ?? '';
  if (!/^[A-HJ-NP-Z2-9]{6}(?:\.[A-HJ-NP-Z2-9]{6}){0,4}$/.test(invite)) invite = '';
- if (requested.searchParams.get('view') === 'multiplayer' &&
-     (requested.searchParams.get('mode') === VR_MODE || invite)) {
-  multiplayerPicker.value = VR_MODE;
- }
+ const requestedVrRoom = requested.searchParams.get('view') === 'multiplayer' &&
+  (requested.searchParams.get('mode') === VR_MODE || Boolean(invite));
  function show(pane, surface) {
   if (current === pane) return;
   mastery.clear();
@@ -33,9 +30,13 @@ export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfil
   ownUrl.searchParams.set('embed', surface);
   if (surface === 'multiplayer') {
    fallback.searchParams.set('mode', 'multiplayer');
+   const back = new URL(requested);
+   back.searchParams.delete('mode');
+   back.hash = '';
+   pane.querySelector('[data-vr-back]').href = back.href;
    if (invite) ownUrl.hash = fallback.hash = new URLSearchParams({ vrroom: invite });
   }
-  pane.querySelector('a').href = fallback.href;
+  pane.querySelector('.kibble-standalone').href = fallback.href;
   frame = document.createElement('iframe');
   frame.title = surface === 'freeplay' ? 'WuffbeatVR preview and controls' : 'WuffbeatVR private rooms';
   frame.allow = 'xr-spatial-tracking; fullscreen';
@@ -46,21 +47,15 @@ export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfil
  }
  function paint() {
   const pulseRoom = multiplayer.hasAttribute('data-group-room-active') || !byId('groupBetaPanel').hidden;
-  const multiActive = !pulseRoom && tab === 'multiplayer' && multiplayerPicker.value === VR_MODE;
+  const multiActive = !pulseRoom && tab === 'multiplayer' && requestedVrRoom;
   const soloActive = tab === 'free' && soloChoice;
   landing.toggleAttribute('data-kibble-run', soloActive);
   multiplayer.toggleAttribute('data-kibble-run', multiActive);
   byId('menu').toggleAttribute('data-kibble-run', soloActive || multiActive);
-  byId('multiplayerModeBar').hidden = pulseRoom;
   if (soloActive) show(soloPane, 'freeplay');
   else if (multiActive) show(multiplayerPane, 'multiplayer');
   else show(null);
  }
- multiplayerPicker.addEventListener('change', () => {
-  if (multiplayerPicker.value !== VR_MODE) invite = '';
-  paint();
-  refreshSelect(multiplayerPicker);
- });
  const groupPanel = byId('groupBetaPanel');
  const observer = new MutationObserver(paint);
  observer.observe(groupPanel, { attributes: true, attributeFilter: ['hidden'] });

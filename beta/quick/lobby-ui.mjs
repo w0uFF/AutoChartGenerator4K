@@ -1,3 +1,5 @@
+import {lobbyGameModeChange,VR_PLAYER_LIMIT} from "../group/match/lobby-game-mode.mjs";
+import {mountLobbyVR} from "./lobby-vr.mjs?v=1";
 import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
 import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
@@ -14,7 +16,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=hero-multi-preview";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=hero-vr-room";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -1355,10 +1357,47 @@ export function mountGroupBeta(bridge){
       },
     };
   }
+  const vrModeButton=el("groupPlayVR"), maniaModeButton=el("groupPlayMania"), vrModeHint=el("groupGameRulesStatus");
+  const vrLobby=vrModeButton&&maniaModeButton&&mountLobbyVR({section:el("groupVRLobby"),modeButton:vrModeButton,
+    coordinator:()=>coordinator,send:(to,packet)=>transport?.send(to,packet),seat:()=>seat});
+  if(el("groupVRLeave"))el("groupVRLeave").onclick=()=>leave.click();
+  const vrReasons={
+    "host-only":"Only the host can change the game mode.",
+    "round-active":"Both players must exit VR before changing modes.",
+    "campaign-active":"Switch to Free-for-All first.",
+    "roster-changing":"Wait for the room to finish connecting or moving seats.",
+    "spectators":"WuffbeatVR has no spectator seats.",
+    "too-many-players":"WuffbeatVR supports no more than two players.",
+    "practice-bots":"Remove practice bots before switching to WuffbeatVR.",
+    "update-required":"All players need the latest WuffBeat build to switch into VR."
+  };
+  function paintGameMode(view){
+    const isVR=view.gameMode==="kibble-run";
+    if(!vrLobby)return;
+    const canVR=lobbyGameModeChange(view,seat,"kibble-run"),canFlat=lobbyGameModeChange(view,seat,"wuffmania");
+    room.toggleAttribute("data-vr-mode",isVR);
+    vrModeButton.disabled=!canVR.ok||isVR;
+    vrModeButton.setAttribute("aria-pressed",String(isVR));
+    const details=el("groupVRModeHint");
+    if(details)details.textContent=vrReasons[(isVR?canFlat:canVR).reason]??(isVR?"Same room and invite. Both players enter VR to start.":"WuffbeatVR is an experimental 1v1 mode.");
+    if(isVR){
+      vrModeHint.textContent="WuffbeatVR · 2 players, no spectators.";
+      for(const button of rulesButtons){
+        button.disabled=!canFlat.ok;
+        button.setAttribute("aria-pressed","false");
+      }
+    }
+    vrLobby.paint(view);
+  }
   function paint(view=lastView){
     syncDogsToggle();
     lastView=view;
     if(!view||seat===null)return;
+    paintGameMode(view);
+    if(view.gameMode==="kibble-run"&&vrLobby){
+      clearCoopMusic();lobbyAudio?.stop();paintInvite(view);
+      return;
+    }
     if(shopSession&&view.phase!=="lobby"){bridge.closeRoomShop?.();releaseRoomShop();}
     if(roomShop)roomShop.disabled=view.phase!=="lobby"||!view.members.some(row=>row.seat===seat&&row.connected);
     updateTransfers(view);
@@ -1795,7 +1834,8 @@ export function mountGroupBeta(bridge){
   }
   function paintInvite(view=lastView){
     if(!view)return;
-    const codes=freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
+    const fullVR=view.gameMode==="kibble-run"&&view.members.length>=VR_PLAYER_LIMIT;
+    const codes=fullVR?[]:freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
     const host=(view.hostSeat??0)===seat;
     inviteRow.hidden=!host;
     const sharePath=location.hostname==="wuffbeat.org"&&["/","/index.html"].includes(location.pathname)?"/invite/":location.pathname;
@@ -1810,10 +1850,10 @@ export function mountGroupBeta(bridge){
       url.hash=params.toString();
     }
     link.value=codes.length?url.href:"";
-    link.placeholder=view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"Room full (4 players + 2 spectators)":"Preparing the next free invite…";
+    link.placeholder=fullVR?"Room full (2 VR players)":view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"Room full (4 players + 2 spectators)":"Preparing the next free invite…";
     copyInvite.disabled=!codes.length||renewingInvite;
-    if(refreshInvite)refreshInvite.disabled=renewingInvite||view.phase!=="lobby"||view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY;
-    if(inviteHint)inviteHint.textContent=view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
+    if(refreshInvite)refreshInvite.disabled=fullVR||renewingInvite||view.phase!=="lobby"||view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY;
+    if(inviteHint)inviteHint.textContent=fullVR?"Both VR player seats are occupied.":view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY?"All seats are occupied.":codes.length?"Copy the current link for anyone who joins later.":"No invite is ready yet. Try refreshing if a seat stays open.";
   }
   async function renewInvite(remote=seat){
     const view=lastView, round=epoch;
@@ -1935,6 +1975,9 @@ export function mountGroupBeta(bridge){
     });
     try{
     transport=bridge.createTransport({
+      lobbyVR:Boolean(vrLobby),
+      admission:(peers,guest)=>coordinator?.getState()?.gameMode!=="kibble-run"||
+        (guest.lobbyVR?peers.length<VR_PLAYER_LIMIT:"update"),
       onRoster(view){
         if(token!==epoch)return;
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
@@ -2046,7 +2089,7 @@ export function mountGroupBeta(bridge){
         }else if(phase==="failed")emit("A relay connection failed. Try a fresh invite link.");
       },
       onData(remote,data){
-        if(token!==epoch||coopChat.receive(remote,data))return;
+        if(token!==epoch||vrLobby?.receive(remote,data)||coopChat.receive(remote,data))return;
         if(data.op==="coop-music-choice"||data.op==="coop-music-library"){
           coopMusic.receive(remote,data);
           if(lastView?.mode==="coop")paintLobbyAudio(lastView,lastView.members.find(row=>row.seat===seat));
@@ -2086,6 +2129,7 @@ export function mountGroupBeta(bridge){
     clearCampaignIntro();
     bossCinematic?.close();bossCinematic=null;
     bridge.closeRoomShop?.();releaseRoomShop();
+    vrLobby?.close();room.removeAttribute("data-vr-mode");
     coordinator?.close();coordinator=null;
     coopChat.reset();loadoutSignature="";clearCoopMusic();lobbyAudio?.stop();previewTransfer?.close();previewTransfer=null;previewOffer=null;previewKey=null;previewRequested=false;previewMessage="";previewOffered.clear();
     transfer?.close();transfer=null;activeKey=null;restoring=null;offered.clear();downloaded.clear();queuedSources.clear();queuedFiles.clear();

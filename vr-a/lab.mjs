@@ -238,7 +238,8 @@ const triggerHeld=new WeakMap(),fallbackPress=new WeakMap(),nativePress=new Weak
 const buttonHeld=new WeakMap();
 
 const params=new URLSearchParams(location.search);
-const roomRequested=params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
+const groupRole=['host','guest'].includes(params.get('groupLobby'))&&window.parent!==window?params.get('groupLobby'):null;
+const roomRequested=Boolean(groupRole)||params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
  Boolean(parseRoomFragment(location.hash));
 let room,roomPresent=false;
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
@@ -323,7 +324,8 @@ async function openXR(fitOnly){
   session=world.xrSession;
   if(!session)throw Error('The headset did not open an immersive session.');
   const opened=session;
-  opened.addEventListener('end',()=>{if(session===opened){roomPresent=false;room?.setVR(false);session=null;cameraForXR(false);halt(endMessage||'VR session ended.');}},{once:true});
+  room?.markSession?.(true);
+  opened.addEventListener('end',()=>{if(session===opened){roomPresent=false;room?.setVR(false);room?.markSession?.(false);session=null;cameraForXR(false);halt(endMessage||'VR session ended.');}},{once:true});
   if(fitOnly){
    calibrating=true;autoStart=null;fitSamples=[];
    fitText='Choose a setting, or run Auto Calibrate.';
@@ -548,11 +550,14 @@ function roomMenu(hint='Point both controllers forward.'){
  return {view:'room',page:0,title:'WuffbeatVR · Private Room',hint};
 }
 if(roomRequested){
- $('vr-room').hidden=false;
+ $('vr-room').hidden=Boolean(groupRole);
  $('audio').closest('.upload').hidden=true;
  $('vr-room-host').disabled=true;$('vr-room-join-pasted').disabled=true;
- void import('./room-ui.mjs?v=vr-name').then(({mountVRRoom})=>{
-  room=mountVRRoom({
+ const mountOptions=groupRole
+  ?import('../beta/quick/lobby-vr.mjs?v=1').then(m=>options=>m.mountGroupVRFrame({...options,role:groupRole}))
+  :import('./room-ui.mjs?v=vr-name').then(m=>m.mountVRRoom);
+ void mountOptions.then(async mount=>{
+  room=await mount({
    async prepare(settings){
     const opened=session;
     if(!opened||running?.mode!=='xr')return false;
@@ -571,7 +576,7 @@ if(roomRequested){
     if(!session||running?.mode!=='xr')return;
     menu=null;sessionPanel.hide();play(running,target);
    },
-   onState(text){if(menu?.view==='room')menu.hint=text;refresh();},
+   onState(text){if(menu?.view==='room')menu.hint=text;if(groupRole&&!session)say(text);refresh();},
    onLeave(){if(session&&running?.mode==='xr'){endMessage='Returned to track setup.';void session.end().catch(()=>{});}refresh();}
   });
   $('vr-room-host').disabled=false;$('vr-room-join-pasted').disabled=false;refresh();

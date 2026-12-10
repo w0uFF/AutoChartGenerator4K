@@ -12,7 +12,7 @@ const pause=(ms,signal)=>new Promise((resolve,reject)=>{
 export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseFor=pause, guestLimit=ROOM_CAPACITY-1, roomKind=null}){
   const capacity=1+(Number.isInteger(guestLimit)?Math.min(ROOM_CAPACITY-1,Math.max(1,guestLimit)):ROOM_CAPACITY-1);
   const kindFields=roomKind?{roomKind}:{};
-  return ({onRoster=()=>{},onPeerState=()=>{},onData=()=>{},onError=()=>{}}={})=>{
+  return ({lobbyVR=false,admission=()=>true,onRoster=()=>{},onPeerState=()=>{},onData=()=>{},onError=()=>{}}={})=>{
     const ctrl=new AbortController(), slots=new Map();
     const id=crypto.randomUUID();
     let seat=null,nickname="",nicknameReady=null,code="",revision=0,peers=[],closed=false;
@@ -50,10 +50,10 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
       const channel=openRelay({code:link.code,token:link.token,role});link.channel=channel;
       channel.addEventListener("open",()=>{
         if(role!=="guest")return;
-        if(!nicknameReady){control(link,"hello",{id,name:nickname,...kindFields});return;}
+        if(!nicknameReady){control(link,"hello",{id,name:nickname,...kindFields,lobbyVR});return;}
         onPeerState(0,"prepared");
         void nicknameReady.then(chosen=>{
-          if(!closed&&chosen!==null)control(link,"hello",{id,name:nameOf(chosen),...kindFields});
+          if(!closed&&chosen!==null)control(link,"hello",{id,name:nameOf(chosen),...kindFields,lobbyVR});
         });
       });
       channel.addEventListener("message",e=>{
@@ -61,14 +61,25 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
         let m;
         try{m=JSON.parse(e.data);}catch{return;}
         if(!m||typeof m!=="object")return;
+        if(role==="guest"&&m.quickGroup===1&&m.op==="admission-denied"){
+          link.removed=true;channel.close();
+          onError(Error(m.reason==="update"?"Update WuffBeat to join this WuffbeatVR room.":"This room is full (WuffbeatVR supports two players)."));return;
+        }
         if(role==="guest"&&m.quickGroup===1&&m.op==="room-closed"){onPeerState(0,"closed");return;}
         if(role==="host"&&m.quickGroup===1&&m.op==="leaving"&&link.ready){dropHostLink(link,"closed");return;}
         if(role==="host"&&m.quickGroup===1&&m.op==="hello"&&!link.ready&&ID.test(m.id)&&!peers.some(p=>p.id===m.id)){
           if(roomKind&&m.roomKind!==roomKind){
             dropHostLink(link,"failed");channel.close();return;
           }
+          const denied=admission(peers,{lobbyVR:m.lobbyVR===true});
+          if(denied!==true){
+            control(link,"admission-denied",{reason:denied==="update"?"update":"full"});
+            dropHostLink(link,"failed");
+            setTimeout(()=>channel.close(),350);
+            return;
+          }
           link.ready=true;link.id=m.id;
-          peers=[...peers,{seat:link.seat,id:m.id,name:nameOf(m.name)}].sort((a,b)=>a.seat-b.seat);
+          peers=[...peers,{seat:link.seat,id:m.id,name:nameOf(m.name),lobbyVR:m.lobbyVR===true}].sort((a,b)=>a.seat-b.seat);
           control(link,"welcome",{seat:link.seat,peers,invites:availableInvites(),...kindFields});
           fanout();onPeerState(link.seat,"open");
         }else if(role==="guest"&&m.quickGroup===1&&(m.op==="welcome"||m.op==="roster")){
@@ -172,7 +183,7 @@ export function makeRelayStarFactory({signal, openRelay, makeDescription, pauseF
     return {
       async create(name){
         if(closed||seat!==null)throw Error("Close the current room first.");
-        nickname=nameOf(name);seat=0;peers=[{seat,id,name:nickname}];
+        nickname=nameOf(name);seat=0;peers=[{seat,id,name:nickname,lobbyVR}];
         hostOffer=await makeDescription("offer");
         if(closed)throw Error("The room was closed.");
         await refreshInvites();

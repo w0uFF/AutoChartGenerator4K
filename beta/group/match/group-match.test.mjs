@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createGroupMatch,campaignTeamResults,roundScoreboard} from "./group-match.mjs";
-const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,name:"Player "+seat}));
+const roster=[0,1,2,3].map(seat=>({seat,id:"player-"+seat,lobbyVR:true,name:"Player "+seat}));
 const charts=Object.fromEntries(["easy","normal","hard","expert"].map(d=>[d,{notes:[{t:1,lane:1}]}]));
 const dogRoster=["beauceron","staffie","collie","husky","beagle","swiss","aussie","malinois"].map((id,i)=>({id,name:"Dog "+i}));
 function seed(offsets=[0,130,-210,480], opts={}){
@@ -21,7 +21,7 @@ function seed(offsets=[0,130,-210,480], opts={}){
   getTrack:id=>["test","first","final","encore","cat-boss-finale"].includes(id)?{charts,duration:20}:null,
   send(to,data){timers.setTimeout(()=>players[to]?.receive(seat,structuredClone(data)),30+Math.max(seat,to)*10);return true;},
   onStart:e=>starts.push({seat,...e}),onProgress:(from,val)=>progress.push({seat,from,val}),onResults:(rows,campaignResult)=>results.push({seat,rows,campaignResult}),onDeparture:(player,reason)=>departures.push({seat,player:player.seat,reason})}));
- const members=Array.from({length:players.length},(_,seat)=>roster[seat]??{seat,id:"player-"+seat,name:"Player "+seat});
+ const members=Array.from({length:players.length},(_,seat)=>({...(roster[seat]??{seat,id:"player-"+seat,lobbyVR:true,name:"Player "+seat}),lobbyVR:true}));
  players.forEach(p=>p.roster(members));
  for(let s=1;s<players.length;s++){players[0].peerState(s,"open");players[s].peerState(0,"open");}
  advance(100);
@@ -443,7 +443,7 @@ test("a human takes precedence when the lobby fills without breaking the current
  assert.ok(p.chooseTrack("test"));
  assert.ok(p.startRound());advance(5000);
  assert.equal(starts[0].roster.length,4);
- const arrivals=Array.from({length:6},(_,seat)=>({seat,id:"player-"+seat,name:"A "+seat}));
+ const arrivals=Array.from({length:6},(_,seat)=>({seat,id:"player-"+seat,lobbyVR:true,name:"A "+seat}));
  assert.ok(p.roster(arrivals));
  assert.equal(p.getState().members.filter(m=>m.bot).length,0);
  for(const bot of starts[0].roster)assert.ok(p.finishBot(bot.seat,{score:100,accuracy:90,maxCombo:1}));
@@ -729,3 +729,33 @@ test("WuffHero refuses to start while a connected peer lacks guitar multiplayer 
  assert.equal(host.getState().guitarReady,true);
  host.close();
  });
+test("room host switches into and out of VR without replacing room members or the WuffMania playlist",()=>{
+ const {players:p,advance}=seed([0,24]);
+ const host=p[0], guest=p[1];
+ host.chooseTrack("test");advance(100);
+ assert.equal(guest.changeGameMode("kibble-run"),false);
+ assert.equal(host.changeGameMode("kibble-run"),true);advance(100);
+ assert.equal(guest.getState().gameMode,"kibble-run");
+ assert.equal(guest.choosePlace(4),true);advance(100);
+ assert.equal(host.getState().members.find(row=>row.seat===1).place,1);
+ assert.equal(host.addBot(2),false);
+ assert.equal(host.startRound(),false);
+ guest.setVRPresence(true);advance(100);
+ assert.equal(host.changeGameMode("wuffmania"),false);
+ guest.setVRPresence(false);advance(100);
+ assert.equal(host.changeGameMode("wuffmania"),true);advance(100);
+ assert.equal(guest.getState().gameMode,"wuffmania");
+ assert.deepEqual(guest.getState().members.map(row=>row.id),["player-0","player-1"]);
+ assert.equal(guest.getState().queue[0].id,"test");
+ p.forEach(c=>c.close());
+});
+test("transferred host can switch room modes while the connection owner cannot",()=>{
+ const {players:p,advance}=seed([0,24]);
+ assert.equal(p[0].manage("transfer",1),true);advance(100);
+ assert.equal(p[0].changeGameMode("kibble-run"),false);
+ assert.equal(p[1].changeGameMode("kibble-run"),true);advance(100);
+ assert.ok(p.every(room=>room.getState().gameMode==="kibble-run"&&room.getState().hostSeat===1));
+ assert.equal(p[1].changeGameMode("wuffmania"),true);advance(100);
+ assert.ok(p.every(room=>room.getState().gameMode==="wuffmania"));
+ p.forEach(c=>c.close());
+});

@@ -130,3 +130,23 @@ const wait=async(predicate,label)=>{
   assert.equal(rooms.size,0);
  }
 }
+{
+ let vr=false,lastRoster,full;
+ const host=factory({lobbyVR:true,onRoster:data=>{lastRoster=data;},admission:peers=>!vr||peers.length<2});
+ const guest=factory({lobbyVR:true});
+ const overflow=factory({lobbyVR:true,onError:error=>{full=error.message;}});
+ try{
+  const {code}=await host.create('Host');
+  await guest.join(code,'Guest');
+  await wait(()=>host.getOpenSeats().length===1,'first guest paired');
+  vr=true;
+  await overflow.join(code,'Overflow');
+  await wait(()=>Boolean(full),'VR room refuses additional guests');
+  assert.match(full,/room is full/);
+  assert.deepEqual(lastRoster.peers.map(row=>[row.name,row.lobbyVR]),[['Host',true],['Guest',true]]);
+  assert.equal(guest.send(0,{protocol:"wuffbeat-group-1",op:"keep-existing-link"}),true);
+ }finally{
+  await overflow.close();await guest.close();await host.close();
+  assert.equal(rooms.size,0);
+ }
+}

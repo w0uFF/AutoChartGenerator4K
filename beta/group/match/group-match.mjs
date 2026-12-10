@@ -1,3 +1,4 @@
+import {lobbyGameModeChange} from "./lobby-game-mode.mjs";
 import {campaignRivalTeam} from "../../../runtime/campaign-rival-variety.mjs?v=910";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD} from "../../../runtime/scroll-speed.mjs?v=905";
 import {cleanCoopCheckpoint,coopProfileKeyOK,coopPair,newerCoopCheckpoint} from "./coop-checkpoint.mjs?v=hero-multi-preview";
@@ -126,6 +127,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   let view = null, hostSeat = 0, gameMode = "wuffmania", frets = null;
   const guitarPeers=new Set();
   const guitarPeersReady=()=>[...channels].every(peer=>guitarPeers.has(peer));
+  const vrPresent = new Set();
   let places = new Map(), swapSerial = 0, botSerial = 0;
   const dogs = [...new Map(dogRoster.filter(dog=>mapIdOk(dog?.id)&&typeof dog.name==="string"&&dog.name.trim()).map(dog=>[dog.id,dog])).values()];
   const bots = new Map();
@@ -153,7 +155,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return assigned;
   };
   function addBot(place,strength="normal",dogId=null){
-    if(!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength)||
+    if(gameMode==="kibble-run"||!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength)||
        [...places.values()].includes(place)||bots.size>=PLAYER_PLACES)return false;
     const id = "practice-bot-"+(++botSerial);
     let virtual=ROOM_CAPACITY;
@@ -174,7 +176,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return true;
   }
   function setBotStrength(place,id,strength){
-    if(!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength))return false;
+    if(gameMode==="kibble-run"||!host||hostSeat!==seat||!canAct(seat)||coop()||!isPlayerPlace(place)||!PRACTICE_BOT_STRENGTHS.includes(strength))return false;
     const bot=[...bots.values()].find(p=>p.id===id&&places.get(p.id)===place);
     if(!bot)return false;
     if(bot.strength!==strength){
@@ -195,7 +197,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     publish();
   };
   function choosePlaceFor(from, place){
-    if(!canAct(from)||!isRoomPlace(place))return false;
+    if(gameMode==="kibble-run"||!canAct(from)||!isRoomPlace(place))return false;
     const member=members.find(p=>p.seat===from);
     const fromPlace=places.get(member.id);
     if(fromPlace===place||!isRoomPlace(fromPlace))return false;
@@ -828,7 +830,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       }
       const botRows = botDogAssignments();
       for(const row of botRows.values())bots.get(row.seat).dogId=row.dogId;
-      view = { version:++lobbyVersion, revision, hostSeat, mode, gameMode, frets, guitarReady:guitarPeersReady(), teamScoring:true, campaign:coopView(), track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
+      view = { version:++lobbyVersion, revision, hostSeat, mode, gameMode, frets, vrPresent:[...vrPresent], guitarReady:guitarPeersReady(), teamScoring:true, campaign:coopView(), track:track?.id ?? null, previewTrack, queue:queue.map(p=>({...p})),
         swaps:[...swaps.values()].map(({timer,...request})=>request),
         members:members.map(p=>({ ...p, place:places.get(p.id), build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null,...(strategic()&&{coopProfile:profileKey(p)})}), canPickSong:mayChooseSongs(p.seat), coHost:isCoHost(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true, inShop:shopping.has(p.seat) })).concat(
@@ -867,7 +869,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     publish();
   }
   function applyMode(from,value){
-    if(!canAct(from)||!controlsLobby(from)||!["ffa","coop"].includes(value)||value===mode)return false;
+    if(gameMode==="kibble-run"||!canAct(from)||!controlsLobby(from)||!["ffa","coop"].includes(value)||value===mode)return false;
     if(value==="coop"){for(const bot of bots.values())places.delete(bot.id);bots.clear();}
     [queue,savedQueue]=[savedQueue,queue];
     mode=value;for(const player of members)delete player.dogId;previewTrack=null;stageAccess.clear();campaignCourse=null;campaignRun=null;checkpoint=null;coopProfiles.clear();savedCampaigns.clear();queriedPairs.clear();answeredPairs.clear();sponsoredRun=null;resetLoadoutBallot();votes.clear();resetDeadline("perk");
@@ -877,12 +879,29 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     applyQueue();
     return true;
   }
+  function applyVRPresence(from,active){
+    if(gameMode!=="kibble-run"||typeof active!=="boolean"||
+       !view.members.some(row=>row.seat===from&&row.connected)||vrPresent.has(from)===active)return false;
+    if(active)vrPresent.add(from);else vrPresent.delete(from);
+    publish();
+    return true;
+  }
+  function setVRPresence(active){
+    return host?applyVRPresence(seat,active):wire(0,"group-vr-presence",{active});
+  }
   function changeMode(value){
     if(host)return applyMode(seat,value);
     if(view?.phase!=="lobby"||!clientControlsLobby())return false;
     return wire(0,"mode",{value});
   }
   function applyGameMode(from,game,count){
+    if(game==="kibble-run"||gameMode==="kibble-run"){
+      if(game===gameMode||!lobbyGameModeChange(view,from,game).ok||
+         (game!=="kibble-run"&&(!guitarRoomOptions(game,count)||(game==="wuffhero"&&!guitarMultiplayer))))return false;
+      gameMode=game;frets=count;vrPresent.clear();players.clear();cancelSwaps();revision++;
+      publish();
+      return true;
+    }
     if(!guitarMultiplayer||!canAct(from)||from!==hostSeat||!guitarRoomOptions(game,count)||
        game===gameMode&&count===frets||coop()&&game!==gameMode&&(campaignCourse||loadoutBallot))return false;
     const changed=gameMode!==game;
@@ -894,7 +913,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return true;
   }
   function changeGameMode(game,count=null){
-    if(!guitarMultiplayer||!guitarRoomOptions(game,count))return false;
+    if(game==="kibble-run"||view?.gameMode==="kibble-run"){
+      if(!lobbyGameModeChange(view,seat,game).ok)return false;
+    }else if(!guitarMultiplayer||!guitarRoomOptions(game,count))return false;
     if(host)return applyGameMode(seat,game,count);
     if(view?.phase!=="lobby"||view.hostSeat!==seat)return false;
     return wire(0,"game-mode",{game,frets:count});
@@ -994,6 +1015,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(!canAct(from)||from!==hostSeat||target===from||!members.some(p=>p.seat===target&&p.id===id)||
        (target!==0&&!channels.has(target)))return false;
     if(action==="transfer"){
+      if(vrPresent.size)return false;
       hostSeat=target;
       coHosts.clear();
       songEditors.delete(target);
@@ -1141,7 +1163,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   function startRoundFor(from){
     const playing=active(), automatic=campaignAutoFlow&&newCampaign();
     if(gameMode==="wuffhero"&&!guitarPeersReady()){onError("Everyone needs a build that supports WuffHero multiplayer. Ask the other players to refresh.");return false;}
-    if(!canAct(from) || !controlsLobby(from) || loadoutBallot || !track || newCampaign()&&!campaignTeamUnchanged() || !playing.length || (!newCampaign()&&!viable(view?.members??[])) ||
+    if(gameMode==="kibble-run"||!canAct(from) || !controlsLobby(from) || loadoutBallot || !track || newCampaign()&&!campaignTeamUnchanged() || !playing.length || (!newCampaign()&&!viable(view?.members??[])) ||
        lobbyBuildStatus(view?.members.filter(p=>!p.bot)??[]).older.length || !playing.every(p=>p.bot ? Boolean(chartForBot()) :
          (p.seat===0||channels.has(p.seat)) && !shopping.has(p.seat) && canPlay(p.seat) &&
          (automatic?track.levels.includes(campaignChart(selectedCampaignLevel(p),currentStage()).difficulty):players.get(p.seat)?.ready)))return false;
@@ -1434,10 +1456,10 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   function roster(next){
     if(closed||!rosterOk(next)||!next.some(p=>p.seat===seat))return false;
-    const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name,...(members.find(old=>old.id===p.id)?.dogId&&{dogId:members.find(old=>old.id===p.id).dogId})})).sort((a,b)=>a.seat-b.seat);
+    const list=next.filter(p=>!removed.has(p.id)).map(p=>({seat:p.seat,id:p.id,name:p.name,lobbyVR:p.lobbyVR===true,...(members.find(old=>old.id===p.id)?.dogId&&{dogId:members.find(old=>old.id===p.id).dogId})})).sort((a,b)=>a.seat-b.seat);
     for(const old of members)if(!list.some(p=>p.seat===old.seat&&p.id===old.id)){
       if(host&&channels.has(old.seat))announceDeparture(old,"connection");
-      channels.delete(old.seat);guitarPeers.delete(old.seat);cancelSwaps(old.id);
+      channels.delete(old.seat);guitarPeers.delete(old.seat);vrPresent.delete(old.seat);cancelSwaps(old.id);
       players.delete(old.seat);shopping.delete(old.seat);builds.delete(old.seat);
       songEditors.delete(old.seat);coHosts.delete(old.seat);stageAccess.delete(old.seat);coopProfiles.delete(old.seat);
       if(hostSeat===old.seat){hostSeat=0;coHosts.clear();}
@@ -1477,6 +1499,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     else if(state==="closed"||state==="failed"){
       if(!channels.delete(remote))return;
       guitarPeers.delete(remote);
+      vrPresent.delete(remote);
       if(host)announceDeparture(members.find(p=>p.seat===remote),"connection");
       players.delete(remote);shopping.delete(remote);builds.delete(remote);
       const player=members.find(p=>p.seat===remote);if(player)delete player.dogId;
@@ -1513,6 +1536,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       else if(m.op==="choose"&&m.revision===revision)applyTrack(from,"add",m.track,null);
       else if(m.op==="mode")applyMode(from,m.value);
       else if(m.op==="game-mode")applyGameMode(from,m.game,m.frets);
+      else if(m.op==="group-vr-presence")applyVRPresence(from,m.active);
       else if(m.op==="campaign-team-access")installCampaignAccess(from,m.ids,m.dogId,m.coopProfile,m.request);
       else if(m.op==="coop-resume")installCoopResume(from,m.id);
       else if(m.op==="coop-choice-vote")installCoopVote(from,m.index,m.kind,m.id,m.runId);
@@ -1620,5 +1644,5 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   const reportBotProgress = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&relayProgress(virtual,value,round.id);
   const finishBot = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&receiveResult(virtual,value,round.id);
-  return {addBot,removeBot,setBotStrength,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, changeGameMode, setCampaignAccess, setCampaignCourse, setLoadoutBallot, cancelLoadoutBallot, refreshLoadoutBallot, voteLoadout, offerLoadout, authorizeLoadout, resumeCoop, voteCoop, manage, startRound, setReady, setShopOpen, setBossIntroAction, requestReturnToLobby, voteReturnToLobby, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {addBot,removeBot,setBotStrength,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, changeGameMode, setVRPresence, setCampaignAccess, setCampaignCourse, setLoadoutBallot, cancelLoadoutBallot, refreshLoadoutBallot, voteLoadout, offerLoadout, authorizeLoadout, resumeCoop, voteCoop, manage, startRound, setReady, setShopOpen, setBossIntroAction, requestReturnToLobby, voteReturnToLobby, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }

@@ -34,8 +34,8 @@ button.free-mode-card:disabled{opacity:.68}
  #freePlayModesTitle.has-mode-wordmark>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}
  #freePlayModesTitle img:not([hidden]){display:none}
 }
-#sectionPageBanner[data-page-banner="free"][data-free-play-mode="pulsefour"]{--free-banner-mode-art:url("freeplay-mode-art/pulsefour.webp?v=text-free");--banner-left-subject:29%}
-#sectionPageBanner[data-page-banner="free"][data-free-play-mode="wuffhero"]{--free-banner-mode-art:url("freeplay-mode-art/wuffhero.webp?v=text-free");--banner-left-subject:50%;--banner-right-subject:85%}
+#sectionPageBanner[data-free-play-mode="pulsefour"]{--free-banner-mode-art:url("freeplay-mode-art/pulsefour.webp?v=text-free");--banner-left-subject:29%}
+#sectionPageBanner[data-free-play-mode="wuffhero"]{--free-banner-mode-art:url("freeplay-mode-art/wuffhero.webp?v=text-free");--banner-left-subject:50%}
 #sectionPageBanner[data-page-banner="free"][data-free-play-mode="kibble-run"]{--free-banner-mode-art:url("freeplay-mode-art/kibble-run.webp?v=text-free");--banner-left-subject:28%;--banner-right-subject:91%}
 .free-play-banner-scene{display:none;position:absolute;inset:0;pointer-events:none}
 #sectionPageBanner[data-page-banner="free"]:is([data-free-play-mode="pulsefour"],[data-free-play-mode="wuffhero"],[data-free-play-mode="kibble-run"]) .page-banner-art:has(>[data-ready]) .free-play-banner-scene{display:block}
@@ -47,7 +47,7 @@ body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost
  #sectionPageBanner .free-play-banner-scene{display:none!important}
 }
 
-#sectionPageBanner[data-free-play-mode]:not([data-free-play-mode="kibble-run"]) .free-play-banner-scene span:last-child{display:none}
+#sectionPageBanner:is([data-free-play-mode="pulsefour"],[data-free-play-mode="wuffhero"],[data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"]) .free-play-banner-scene span:last-child{display:none}
 
 .kibble-mastery-links{display:grid;justify-items:end;gap:.45rem;min-width:0}
 @media(max-width:620px){.kibble-mastery-links{justify-items:start}}
@@ -66,61 +66,66 @@ body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost
 #sectionPageBanner .banner-mode-controls{
  display:flex;align-items:flex-start;justify-content:flex-end;position:absolute;z-index:5;inset-block-start:clamp(.45rem,1.4vw,1.1rem);inset-inline-end:clamp(.45rem,1.4vw,1.1rem);
 }
-#sectionPageBanner .banner-mode-controls .library-mode{
- display:flex;align-items:center;gap:.45rem;min-width:0;padding:.24rem .32rem .24rem .57rem;
- border-radius:.55rem;background:#231a17ed;border:1px solid #bc956f76;
-}
-#sectionPageBanner .banner-mode-controls .library-mode>span:first-child{font-size:.76rem;white-space:nowrap}
-#sectionPageBanner .banner-mode-controls .kibble-experimental{display:none}
-#sectionPageBanner .banner-mode-controls button{white-space:nowrap}
-#sectionPageBanner .banner-mode-controls #campaignSwitchGameMode{background:#231a17ed}
+#sectionPageBanner .banner-mode-controls #sectionSwitchGameMode{white-space:nowrap;background:#231a17ed}
 #sectionPageBanner .banner-mode-controls [hidden]{display:none!important}
-@media(max-width:500px){
- #sectionPageBanner .banner-mode-controls .library-mode{padding:.2rem .25rem}
- #sectionPageBanner .banner-mode-controls .library-mode>span:first-child{display:none}
-}
 
 /* Campaign keeps its original wordmark, frame and mode control. */
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] {
- --campaign-mode-art:url("freeplay-mode-art/pulsefour.webp?v=text-free");
- --campaign-left-subject:29%;--campaign-shadow:#23180f;
-}
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] .free-play-banner-scene span:last-child{display:none}
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="wuffhero"] {
- --campaign-mode-art:url("freeplay-mode-art/wuffhero.webp?v=text-free");
- --campaign-left-subject:42%;--campaign-right-subject:100%;--campaign-shadow:#29170d;
-}
 #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] {
  --campaign-mode-art:url("freeplay-mode-art/kibble-run.webp?v=text-free");
  --campaign-left-subject:24%;--campaign-right-subject:94%;--campaign-shadow:#102542;
 }
-#sectionPageBanner[data-page-banner="campaign"]:is([data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"],[data-campaign-mode="kibble-run"]) .page-banner-art:has(>[data-ready]) .free-play-banner-scene {
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .page-banner-art:has(>[data-ready]) .free-play-banner-scene {
  display:block;
 }
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span {
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span {
  width:27%;
  background-image:linear-gradient(180deg,var(--campaign-shadow) 0%,transparent 34%,transparent 78%,var(--campaign-shadow) 100%),var(--campaign-mode-art);
  background-size:cover,auto 100%;
 }
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:first-child {
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span:first-child {
  background-position:center,var(--campaign-left-subject) center;
  mask-image:linear-gradient(to right,#000 46%,transparent 95%);
 }
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:last-child {
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span:last-child {
  background-position:center,var(--campaign-right-subject) center;
  mask-image:linear-gradient(to left,#000 46%,transparent 95%);
 }
 @media (max-width:570px) {
- #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span {
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span {
   width:21%;
  }
- #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:first-child {
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span:first-child {
   mask-image:linear-gradient(to right,#000 42%,transparent 78%);
  }
- #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode] .free-play-banner-scene span:last-child {
+ #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="kibble-run"] .free-play-banner-scene span:last-child {
   mask-image:linear-gradient(to left,#000 42%,transparent 78%);
  }
 }
-#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="wuffhero"] .free-play-banner-scene span:last-child{
- mask-image:linear-gradient(to left,#000 38%,transparent 68%);
+
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] {
+ --campaign-scene:url("campaign-mode-art/wuffmania.webp");
+}
+#sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="wuffhero"] {
+ --campaign-scene:url("campaign-mode-art/wuffhero.webp");
+}
+#menu #sectionIntro #sectionPageBanner[data-page-banner="campaign"]:is([data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"]) {
+ .page-banner-art {
+  background:#281913 var(--campaign-scene) center 55% / cover no-repeat;
+ }
+ .page-banner-art::before,.page-banner-art >[data-page-banner-image] {visibility:hidden;}
+ .page-banner-art #pageTitle {
+  clip-path:none;z-index:1;inset:0 12% 0 23%;
+  font-family:var(--menu-display,system-ui,sans-serif);
+  font-style:italic;font-weight:900;letter-spacing:-.025em;text-transform:uppercase;
+  color:#ffd69e;text-shadow:0 .08em .2em #211008;
+ }
+}
+@media (max-width:570px) {
+ #menu #sectionIntro #sectionPageBanner[data-page-banner="campaign"]:is([data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"]) {
+  .page-banner-art {background-image:linear-gradient(90deg,transparent 33%,#25150b52 60%,#25150b8c),var(--campaign-scene);background-position:center,left 60%;}
+  .page-banner-art #pageTitle {inset:12% 2% 0 40%;font-size:clamp(1.55rem,7.4vw,2.4rem);}
+ }
+}
+@media (forced-colors:active) {
+ #menu #sectionIntro #sectionPageBanner[data-page-banner="campaign"]:is([data-campaign-mode="pulsefour"],[data-campaign-mode="wuffhero"]) .page-banner-art #pageTitle {color:CanvasText;text-shadow:none;}
 }
