@@ -1,17 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {duelComicScript} from "./campaign-duel-comic.mjs";
-import {rivalSubtitle} from "./cinematic-rival-locales.mjs";
+import {rivalSubtitle, LEGACY_RIVAL_LINES} from "./cinematic-rival-locales.mjs";
 
 test("all 28 rival dialogue lines have distinct localized coverage in nine languages",()=>{
-  const quotes=new Set();
-  for(const [stageIndex,pack] of [[0,false],[1,false],[3,true],[5,false],[6,true]]){
-    for(let i=0;i<100;i++){
-      const rows=duelComicScript({companions:[{id:"beagle"},{id:"corgi"}].slice(0,pack?2:1),
-        rivals:[{id:"staffie"}],stageIndex,stageCount:7,runId:"script-"+i});
-      for(const row of rows)quotes.add(row.quote);
-    }
-  }
+  const quotes=new Set(LEGACY_RIVAL_LINES);
   assert.equal(quotes.size,28);
   for(const lang of ["fr","es","de","it","pt","zh","ja","ko","ru"]){
     const translations=new Set();

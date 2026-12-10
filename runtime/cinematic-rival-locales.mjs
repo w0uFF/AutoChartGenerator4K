@@ -302,7 +302,8 @@ ru: lines(`
 `)
 };
 
-const indices=new Map(english.map((line,index)=>[line,index]));
+export const LEGACY_RIVAL_LINES=Object.freeze(english);
+const indices=new Map(LEGACY_RIVAL_LINES.map((line,index)=>[line,index]));
 
 export function rivalSubtitle(english,lang){
   const locale=typeof lang==="string"?lang.toLowerCase().split(/[-_]/u,1)[0]:"";

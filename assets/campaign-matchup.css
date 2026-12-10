@@ -8,7 +8,7 @@ dialog.campaign-theater::backdrop {background:#0d0a08}
 .campaign-theater [hidden] {display:none!important}
 .duel-scene-camera {
   position:absolute;inset:0;isolation:isolate;overflow:hidden;
-  transform-origin:50% 65%;transition:transform 670ms cubic-bezier(.15,.73,.27,1),opacity .38s ease;
+  transform-origin:50% 65%;transition:transform 350ms cubic-bezier(.15,.73,.27,1),opacity .24s ease;
   background:linear-gradient(to bottom,#130d0955,transparent 35%),
     var(--duel-scene-image) center 56%/cover no-repeat,
     url("./wuffbeat/master-scene-569.webp") center/cover no-repeat #4e291e;

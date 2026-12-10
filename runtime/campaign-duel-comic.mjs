@@ -1,8 +1,5 @@
-import {rivalSubtitle} from "./cinematic-rival-locales.mjs?v=963";
-export const DUEL_COMIC_MS = 8500;
-export const DUEL_COMIC_ASK_MS = 900;
-export const DUEL_COMIC_REPLY_MS = 4250;
-export const DUEL_COMIC_RETURN_MS = 7650;
+import {rivalSubtitle} from "./cinematic-rival-locales.mjs?v=rival-dialogue";
+import {pickRivalExchange,rivalStoryBeat,rivalComicTiming} from "./rival-dialogue.mjs";
 export const DUEL_COMIC_HOLD_MS = 850;
 
 const DOG_IDS = new Set(["beauceron", "corgi", "collie", "husky", "beagle", "swiss", "aussie", "malinois", "staffie"]);
@@ -43,20 +40,23 @@ function cast(list, single, fallback) {
   }));
 }
 
-export function duelComicScript({companion, rival, companions, rivals, stageIndex = 0, stageCount, runId = ""} = {}) {
+export function duelComicScript({companion, rival, companions, rivals, stageIndex = 0, stageCount, runId = "",subtitleLanguage} = {}) {
   const players = cast(companions, companion, "Companion"), challengers = cast(rivals, rival, "Rival");
   if (!players.length || !challengers.length) return [];
   let hash = 0;
   for (const char of String(runId).slice(0, 128)) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
   const index = Number.isSafeInteger(stageIndex) && stageIndex >= 0 ? stageIndex : 0;
   const last = Number.isSafeInteger(stageCount) && stageCount >= 3 ? stageCount - 1 : 2;
-  const lines = index === 0 ? LEAD_EXCHANGES : index >= last ? TOGETHER_EXCHANGES :
-    index >= Math.ceil(last * .72) ? FOLLOW_EXCHANGES :
-    index >= Math.max(1, Math.floor(last * .5)) ? SIGNAL_EXCHANGES : MISSING_EXCHANGES;
-  const exchange = lines[(hash + index) % lines.length];
+  const {phase,slot}=rivalStoryBeat(index,last);
+  const seed=String(runId).slice(0,128);
+  const variant=pickRivalExchange(phase,slot,seed,subtitleLanguage);
+  const legacy={lead:LEAD_EXCHANGES,missing:MISSING_EXCHANGES,signal:SIGNAL_EXCHANGES,follow:FOLLOW_EXCHANGES,together:TOGETHER_EXCHANGES}[phase];
+  const exchange=legacy[(hash+index)%legacy.length];
+  const quotes=variant?.quotes??exchange.slice(0,2).map(text=>rivalSubtitle(text,subtitleLanguage));
+  const effects=variant?.effects??exchange.slice(2);
   return [
-    {kind:"companion", cast:players, speaker:(hash + index) % players.length, quote:exchange[0],effect:exchange[2]??null},
-    {kind:"rival", cast:challengers, speaker:(hash + index + 1) % challengers.length, quote:exchange[1],effect:exchange[3]??null}
+    {kind:"companion", cast:players, speaker:(hash + index) % players.length, quote:quotes[0],effect:effects[0]??null},
+    {kind:"rival", cast:challengers, speaker:(hash + index + 1) % challengers.length, quote:quotes[1],effect:effects[1]??null}
   ];
 }
 
@@ -150,7 +150,7 @@ function dialogue(frame,subtitleLanguage) {
   const bubble = element("blockquote","duel-ink-bubble");
   const tail = element("span","duel-ink-tail");
   tail.setAttribute("aria-hidden","true");
-  const quote=element("p","duel-scene-quote",rivalSubtitle(frame.quote,subtitleLanguage));
+  const quote=element("p","duel-scene-quote",frame.quote);
   if(subtitleLanguage)quote.lang=subtitleLanguage;
   bubble.append(tail,element("cite","duel-scene-speaker",row.name),quote);
   if(FOLEY_INK[frame.effect]){
@@ -327,35 +327,36 @@ export function playCampaignDuelComic(options = {}) {
       votes.textContent = have > 0 && need ? `${have}/${need} skip votes` : "";
     });
     const elapsed = now() - started;
+    const timing = rivalComicTiming(script.map(frame=>frame.quote),options.subtitleLanguage);
     const schedule = (at, action) => {
       if (elapsed >= at) action(); else timers.push(setTimeout(action, at - elapsed));
     };
     const shot = (index) => {
       dialog.dataset.shot = script[index].kind;
       captions.replaceChildren(dialogue(script[index],options.subtitleLanguage));
-      if(script[index].effect&&now()-started < (index===0?DUEL_COMIC_ASK_MS:DUEL_COMIC_REPLY_MS)+400){
+      if(script[index].effect&&now()-started < (index===0?timing.ask:timing.reply)+400){
         timers.push(setTimeout(()=>foley.play(script[index].effect),180));
       }
     };
     if(elapsed<120){
-      schedule(185,()=>foley.play("step-a"));
-      schedule(410,()=>foley.play("step-b"));
+      schedule(80,()=>foley.play("step-a"));
+      schedule(260,()=>foley.play("step-b"));
     }
-    schedule(DUEL_COMIC_ASK_MS,()=>shot(0));
-    schedule(DUEL_COMIC_REPLY_MS,()=>shot(1));
-    schedule(DUEL_COMIC_RETURN_MS,()=>{
+    schedule(timing.ask,()=>shot(0));
+    schedule(timing.reply,()=>shot(1));
+    schedule(timing.clear,()=>{
       dialog.dataset.shot = "return";
       captions.replaceChildren();
     });
     if (options.voteToSkip && typeof options.onEnded === "function") {
-      schedule(DUEL_COMIC_MS,()=>{
+      schedule(timing.end,()=>{
         dialog.dataset.shot = "establish";
         waiting.textContent = "Waiting for the pack…";
         options.onEnded();
       });
     } else {
-      schedule(DUEL_COMIC_MS - 300,()=>{dialog.dataset.shot = "fade";});
-      schedule(DUEL_COMIC_MS,()=>finish("finished"));
+      schedule(timing.end - 300,()=>{dialog.dataset.shot = "fade";});
+      schedule(timing.end,()=>finish("finished"));
     }
   });
 }
