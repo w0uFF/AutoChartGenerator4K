@@ -4,6 +4,8 @@ const levels = ["easy","normal","hard","expert"];
 const statuses = ["active","failed","complete"];
 const loadouts = ["none","second-chance","high-stakes"];
 const prefix = "wuffbeat:coop-checkpoint:v1:";
+const guitarPrefix = prefix+"hero:";
+const runPrefix = gameMode => gameMode==="wuffhero"?guitarPrefix:prefix;
 const number = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 const cleanName = name => typeof name === "string" ? name.normalize("NFC").replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0,32) : "";
 export const coopProfileKeyOK = key => typeof key === "string" && identity.test(key);
@@ -27,6 +29,7 @@ export function localCoopProfileKey(profile, storage, uuid = () => crypto.random
 export function cleanCoopCheckpoint(raw) {
   if (!raw || raw.v !== 1 || !coopProfileKeyOK(raw.id) || !number(raw.created, 1, Number.MAX_SAFE_INTEGER) ||
       !number(raw.version, 0, 1000000) || !slug.test(raw.collection ?? "") || !levels.includes(raw.difficulty) ||
+      (raw.gameMode!==undefined&&(raw.gameMode!=="wuffhero"||![4,5].includes(raw.frets))) ||
       !slug.test(raw.seed ?? "") || !statuses.includes(raw.status) ||
       !Array.isArray(raw.founders) || !coopPair(raw.founders.map(row=>row?.key)) ||
       !raw.founders.every(row=>cleanName(row.name)) ||
@@ -34,7 +37,7 @@ export function cleanCoopCheckpoint(raw) {
       !raw.order.every(id=>typeof id==="string"&&slug.test(id)) || new Set(raw.order).size!==raw.order.length ||
       !number(raw.index,0,raw.order.length) || !number(raw.attempts,0,1000000) ||
       !number(raw.lastRound,0,1000000) || !Array.isArray(raw.wins) || raw.wins.length!==raw.index ||
-      !raw.wins.every((win,i)=>win?.track===raw.order[i]&&number(win.score,0,1000000)&&Number.isFinite(win.accuracy)&&win.accuracy>=0&&win.accuracy<=100) ||
+      !raw.wins.every((win,i)=>win?.track===raw.order[i]&&number(win.score,0,raw.gameMode==="wuffhero"?100_000_000:1_000_000)&&Number.isFinite(win.accuracy)&&win.accuracy>=0&&win.accuracy<=100) ||
       (raw.status==="complete")!==(raw.index===raw.order.length) ||
       typeof raw.teamChanged!=="boolean" ||
       !Array.isArray(raw.eligible) || !number(raw.eligible.length,0,4) || !raw.eligible.every(coopProfileKeyOK) ||
@@ -64,6 +67,7 @@ export function cleanCoopCheckpoint(raw) {
   const perk = typeof raw.perk==="string"&&slug.test(raw.perk) ? raw.perk : null;
   return {v:1,id:raw.id,created:raw.created,version:raw.version,
     founders:raw.founders.map(row=>({key:row.key,name:cleanName(row.name)})),
+    ...(raw.gameMode==="wuffhero"&&{gameMode:raw.gameMode,frets:raw.frets}),
     collection:raw.collection,difficulty:raw.difficulty,seed:raw.seed,status:raw.status,
     order:[...raw.order],index:raw.index,attempts:raw.attempts,lastRound:raw.lastRound,
     wins:raw.wins.map(row=>({track:row.track,score:row.score,accuracy:row.accuracy})),
@@ -80,11 +84,11 @@ export function newerCoopCheckpoint(candidate, previous) {
   if(candidate.id===previous.id)return candidate.version>previous.version?candidate:previous;
   return candidate.created>previous.created||candidate.created===previous.created&&candidate.id>previous.id?candidate:previous;
 }
-export function readCoopCheckpoint(keys, storage) {
+export function readCoopCheckpoint(keys, storage, gameMode) {
   const pair=coopPair(keys);
   if (!pair) return null;
   try {
-    const snapshot=cleanCoopCheckpoint(JSON.parse(storage.getItem(prefix+"pair:"+pair)));
+    const snapshot=cleanCoopCheckpoint(JSON.parse(storage.getItem(runPrefix(gameMode)+"pair:"+pair)));
     return snapshot&&coopPair(snapshot.founders.map(row=>row.key))===pair?snapshot:null;
   } catch { return null; }
 }
@@ -93,18 +97,18 @@ export function saveCoopCheckpoint(checkpoint, ownKey, storage) {
   if (!snapshot?.founders.some(row=>row.key===ownKey)) return false;
   const keys=snapshot.founders.map(row=>row.key), pair=coopPair(keys);
   try {
-    const previous=readCoopCheckpoint(keys,storage);
+    const previous=readCoopCheckpoint(keys,storage,snapshot.gameMode);
     if (newerCoopCheckpoint(snapshot, previous)!==snapshot) return previous?.id===snapshot.id&&previous.version===snapshot.version;
-    storage.setItem(prefix+"pair:"+pair,JSON.stringify(snapshot));
+    storage.setItem(runPrefix(snapshot.gameMode)+"pair:"+pair,JSON.stringify(snapshot));
     return true;
   } catch { return false; }
 }
 
-export function listCoopCheckpoints(ownKey, storage) {
+export function listCoopCheckpoints(ownKey, storage, gameMode) {
   if (!coopProfileKeyOK(ownKey)) return [];
   try {
     return Array.from({length:storage.length},(_,i)=>storage.key(i))
-      .filter(key=>key?.startsWith(prefix+"pair:"))
+      .filter(key=>key?.startsWith(runPrefix(gameMode)+"pair:"))
       .flatMap(key=>{
         const row=cleanCoopCheckpoint(JSON.parse(storage.getItem(key)));
         return row?.status==="active"&&row.founders.some(founder=>founder.key===ownKey)?[row]:[];

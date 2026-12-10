@@ -18,7 +18,7 @@ const getPads=()=>{
   catch{return [];}
 };
 
-export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish,onTick,onCampaignFinish,hitWindow}){
+export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onReturn,onRetry,visitBeats,companionName,onFinish,onTick,onCampaignFinish,hitWindow,roomDeadline,onRoomTick,roomSpectator=false,showRoomDog=true}){
   const $=id=>document.getElementById(id);
   const root=$('game'), host=$('renderHost'), canvas=document.createElement('canvas'), context=canvas.getContext('2d');
   if(!context)throw Error('Canvas is unavailable.');
@@ -27,6 +27,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   const view=highwaySettings(saved.highway),theme=themeId(saved['highway-theme:'+frets]);
   const end=Math.min(clock.buffer.duration,playEnd??Infinity);
   const controller=new AbortController(), {signal}=controller, held=new Set();
+  const room=Number.isFinite(roomDeadline);
   const label=`WuffHero · Strum ${frets}K`, startDelay=Math.max(0,Number(countdown)||0);
   let frame=0,ended=false,dead=false,paused=false,judgmentUntil=-Infinity, motion;
   let padId=null,bindings=[],guitarInput=null,padMask=0,pauseDown=false,boostDown=false;
@@ -57,8 +58,8 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   text('total',formatTime(end));
   $('wuffheroGameBoost').hidden=false;
   $('wuffheroGuitarHelp').hidden=false;
-  $('wuffheroPerformer').hidden=false;
-  $('wuffheroGameBoostButton').onclick=()=>{if(!paused&&!ended){session.boost(clock.now());$('wuffheroGameBoostButton').blur();}};
+  $('wuffheroPerformer').hidden=!showRoomDog;
+  $('wuffheroGameBoostButton').onclick=()=>{if(!paused&&!ended&&!roomSpectator){session.boost(clock.now());$('wuffheroGameBoostButton').blur();}};
   const keyboardMask=()=>keys.slice(0,frets).reduce((mask,key,i)=>mask|(held.has(key.code)?1<<i:0),0);
   const live=now=>now>=0&&now<end;
   const pauseButton=$('pause'),oldPause=pauseButton.onclick,oldBack=$('backToSongs').onclick;
@@ -69,7 +70,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     if(w>0&&h>0&&(canvas.width!==w||canvas.height!==h)){canvas.width=w;canvas.height=h;}
     const now=clock.now(),state=session.state();
     const counted=onCampaignFinish?(ended?chart.notes.length:state.hits+state.misses)+state.overstrums:state.hits+state.misses;
-    paintHighway(context,{width:canvas.width,height:canvas.height,frets,view,theme,now,state,expanded:true,visitBeats,noteSpeed,notes:chart.notes,hitOpacity:session.hitOpacity,openHitOpacity:session.openHitOpacity});
+    if(!roomSpectator)paintHighway(context,{width:canvas.width,height:canvas.height,frets,view,theme,now,state,expanded:true,visitBeats,noteSpeed,notes:chart.notes,hitOpacity:session.hitOpacity,openHitOpacity:session.openHitOpacity});
     text('score',formatScore(state.score));
     text('liveScoreCompact',formatScore(state.score)+' ×'+state.multiplier);
     text('accuracy',counted?(state.hits/counted*100).toFixed(1)+'%':'—');
@@ -81,11 +82,11 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     $('wuffheroBoostMeter').value=state.charge;
     text('wuffheroBoostLabel','×'+state.multiplier+' · '+(state.boostActive?'Boost active':state.boostReady?'Boost ready':'Boost charging'));
     $('wuffheroGameBoostButton').disabled=paused||ended||!state.boostReady;
-    text('countdown',paused?'Paused':now<0?String(Math.ceil(-now)):'');
+    text('countdown',paused?'Paused':now<0?String(Math.min(3,Math.ceil(-now))):'');
     text('wuffheroGuitarHelp',`Frets: ${keys.slice(0,frets).map(k=>k.label).join(' / ')} · Strum: ${keys[5].label} / ${keys[6].label} · Pause: ${keys[7].label}`);
   }
   function togglePause(){
-    if(dead||ended)return;
+    if(dead||ended||room)return;
     paused=!paused;
     if(paused){
       clock.pause();held.clear();padMask=0;guitarInput?.(null);
@@ -118,7 +119,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     session.whammy(Math.max(Number(held.has(keys[WHAMMY].code)),axisAmount(bindings[WHAMMY],snap)),now);
   }
   function keyboard(event,down){
-    if(dead||ended||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return;
+    if(dead||ended||roomSpectator||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return;
     const i=keys.findIndex(key=>key.code===event.code);
     if(i<0||i===4&&frets===4)return;
     if(down&&i!==PAUSE&&event.target.closest?.('button,a,input,select,textarea'))return;
@@ -150,8 +151,9 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
     if(dead)return;
     const now=clock.now();
     if(!paused&&now>=end){finish(end);return;}
-    if(!paused&&now>=0)session.advance(now);
-    pollPad(now);
+    if(!paused&&now>=0&&!roomSpectator)session.advance(now);
+    if(!roomSpectator)pollPad(now);
+    onRoomTick?.(now,session.state());
     onTick?.(now);
     paint();
     frame=requestAnimationFrame(tick);
@@ -160,6 +162,8 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   window.addEventListener('keyup',e=>keyboard(e,false),{capture:true,signal});
   window.addEventListener('blur',()=>{if(!paused&&!ended)togglePause();},{signal});
   pauseButton.onclick=()=>{pauseButton.blur();togglePause();};
+  if(room)pauseButton.disabled=true;
+  if(roomSpectator){canvas.hidden=true;dog.hidden=true;$('wuffheroGameBoost').hidden=$('wuffheroGuitarHelp').hidden=true;}
   $('backToSongs').onclick=onReturn;
   $('wuffheroPauseBack').addEventListener('click',onReturn,{signal});
   const restart=$('wuffheroPauseRestart');
@@ -171,7 +175,7 @@ export function mountGuitarFreePlay({track,chart,clock,playEnd,countdown=3,onRet
   $('wuffheroRetry').addEventListener('click',onRetry,{signal});
   mediaDialog.addEventListener('cancel',e=>{e.preventDefault();onReturn();},{signal});
   void prepareHighwayTheme(theme,frets,document).then(paint).catch(()=>{});
-  clock.start(-startDelay);
+  clock.start(room?(performance.now()-roomDeadline)/1000:-startDelay);
   tick();
   return {dispose(){
     if(dead)return;

@@ -27,7 +27,7 @@ WuffBeat shares a music library across modes. The generator adapts the beatmaps 
 <summary>Read the recap as text</summary>
 
 - **Play in your browser.** Play WuffMania 4K, WuffHero (Strum 4K or 5K), or WuffbeatVR. WuffHero and VR are experimental. VR needs a compatible WebXR browser and two motion controllers, for example on Steam Frame, Meta Quest, PICO 4 Ultra or VIVE Focus 3 / XR Elite.
-- **Play solo or with friends.** Play Free Play or Campaign. Take on Purrgath in WuffMania or solo WuffHero, or try solo VR Collections. Invite friends to a private 2–4-player WuffMania room for Free-for-All or Campaign Co-op, or a separate 1v1 VR room.
+- **Play solo or with friends.** Play Free Play or Campaign, or try solo VR Collections. Host a private 2–4-player Free-for-All or Campaign Co-op room in WuffMania or experimental WuffHero. VR uses separate 1v1 rooms.
 - **Bring your own music.** Import local audio without installing anything, then generate a beatmap. The optional WuffBridge adds imports from supported YouTube and SoundCloud links. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Choose Classic 2D or Perspective 3D in WuffMania and WuffHero. Pick a Stage Dog and unlock cosmetics in the Medal Shop with points earned by playing, never real money.
 - **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible WuffMania runs.

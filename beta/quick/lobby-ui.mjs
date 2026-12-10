@@ -1,7 +1,7 @@
 import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
 import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
-import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=905";
+import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=hero-multi-preview";
 import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=944";
 import {mountCampaignActiveEffects} from "../../runtime/campaign-active-effects.mjs?v=968";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=viewport-dock";
@@ -14,7 +14,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=984-coop-flow";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=hero-multi-preview";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -684,6 +684,12 @@ export function mountGroupBeta(bridge){
     sortFilter.addEventListener("catalogupdate",()=>paint());
     sortFilter.addEventListener("ratingsupdate",()=>{if(room&&!room.hidden)paint();});
   }
+  const ruleset=el("groupGameRules");
+  const rulesButtons=[...ruleset?.querySelectorAll("[data-game-rules]")??[]];
+  for(const button of rulesButtons)button.onclick=()=>{
+    const game=button.dataset.gameRules, count=Number(button.dataset.frets)||null;
+    if(!coordinator?.changeGameMode(game,count))emit("The room is not accepting a different game mode.");
+  };
   ffa.onclick=()=>coordinator?.changeMode("ffa");
   coop.onclick=()=>coordinator?.changeMode("coop");
   const volatileProfileKeys=new Map();
@@ -727,7 +733,7 @@ export function mountGroupBeta(bridge){
     });
   }
   const pickProfile=()=>bridge.chooseProfile?.({
-    claim:submitRoomProfile,taken:takenDogs,
+    gameMode:lastView?.gameMode,claim:submitRoomProfile,taken:takenDogs,
     onProfileRemoved:id=>{
       if(selectedProfile?.id!==id)return;
       selectedProfile=null;roomDog=null;
@@ -927,6 +933,15 @@ export function mountGroupBeta(bridge){
   function mountCampaignResult(container){
     if(!container)return ()=>{};
     const cards=document.createElement("section"),outcome=document.createElement("p"),action=document.createElement("button");
+    const fretChoice=document.createElement("div");
+    fretChoice.className="wuffhero-fret-choice";
+    fretChoice.setAttribute("role","group");fretChoice.setAttribute("aria-label","Next track fret count");
+    for(const count of [4,5]){
+      const button=document.createElement("button");
+      button.type="button";button.className="secondary";button.dataset.frets=String(count);button.textContent="Strum "+count+"K";
+      button.onclick=()=>{if(!coordinator?.changeGameMode("wuffhero",count))emit("The room is already preparing the next track.");};
+      fretChoice.append(button);
+    }
     cards.className="rogue-intermission";
     outcome.setAttribute("role","status");
     action.type="button";action.className="primary";
@@ -934,11 +949,17 @@ export function mountGroupBeta(bridge){
       bridge.unlockRoomAudio?.();
       if(!coordinator?.startRound())outcome.textContent="The room isn’t ready to load this track. Check the players and try again.";
     };
-    container.append(cards,outcome,action);
+    container.append(fretChoice,cards,outcome,action);
     activeResultStatus=outcome;
     const show=(view)=>{
       const course=view?.campaign, hasChoice=Boolean(course?.decision), active=view?.phase==="lobby";
       paintPerkChoice(cards,view);
+      fretChoice.hidden=view?.gameMode!=="wuffhero"||!active;
+      for(const button of fretChoice.children){
+        const selected=Number(button.dataset.frets)===view?.frets;
+        button.setAttribute("aria-pressed",String(selected));
+        button.disabled=selected||(view?.hostSeat??0)!==seat;
+      }
       const canStart=active&&course?.stage&&!course?.teamChanged&&!course?.loadoutBallot&&controlsLobby(view)&&!versionStatus(view).older.length&&
         view.members.filter(row=>isPlayerPlace(row.place)).every(row=>row.connected&&!row.inShop&&Array.isArray(row.unlockedStages));
       action.hidden=hasChoice||!canStart;
@@ -957,7 +978,7 @@ export function mountGroupBeta(bridge){
     const c=view.campaign, decision=c?.decision, own=view.members.find(row=>row.seat===seat);
     const candidates=c?.resumable??[], myKey=own?.coopProfile;
     const keys=new Set(view.members.filter(row=>row.connected&&isPlayerPlace(row.place)).map(row=>row.coopProfile));
-    const waiting=!c?.collection&&myKey?listCoopCheckpoints(myKey,roomTabStorage).find(row=>row.founders.some(founder=>!keys.has(founder.key))):null;
+    const waiting=!c?.collection&&myKey?listCoopCheckpoints(myKey,roomTabStorage,view.gameMode).find(row=>row.founders.some(founder=>!keys.has(founder.key))):null;
     const checkpointSignature=JSON.stringify([candidates,waiting?.id,controls,myKey]);
     if(checkpointPanel.dataset.key!==checkpointSignature){
       checkpointPanel.dataset.key=checkpointSignature;
@@ -1033,7 +1054,7 @@ export function mountGroupBeta(bridge){
           if(!send("ready",bridge.watchLook?.()))send("prepare-failed");
         }
       };
-      void Promise.resolve().then(()=>bridge.prepare(resolveTrack(view.track),own?.difficulty)).then(()=>{
+      void Promise.resolve().then(()=>bridge.prepare(resolveTrack(view.track),own?.difficulty,view)).then(()=>{
         prepared=true;
         scene.tryPrepared();
       }).catch(error=>{
@@ -1361,6 +1382,18 @@ export function mountGroupBeta(bridge){
     }
     if(localRevision!==view.revision){localPick=own?.difficulty??"";localRevision=view.revision;}
     const campaign=view.mode==="coop", course=view.campaign;
+    if(ruleset){
+      ruleset.hidden=!bridge.guitarMultiplayer;
+      const guitar=view.gameMode==="wuffhero";
+      el("groupManiaControls").hidden=guitar;el("groupGuitarControls").hidden=!guitar;
+      for(const button of rulesButtons){
+        const mode=button.dataset.gameRules, count=Number(button.dataset.frets)||null;
+        const current=(view.gameMode??"wuffmania")===mode&&(view.frets??null)===count;
+        button.setAttribute("aria-pressed",String(current));
+        button.disabled=current||view.phase!=="lobby"||(view.hostSeat??0)!==seat||(campaign&&mode!==(view.gameMode??"wuffmania")&&Boolean(course?.collection||course?.loadoutBallot));
+      }
+      el("groupGameRulesStatus").textContent=view.gameMode==="wuffhero"?view.guitarReady===false?"Waiting for WuffHero multiplayer support from everyone in the room.":"Everyone plays the same fret count. Track difficulty is set per player.":"WuffMania uses four keys, without strumming.";
+    }
     if(mapHeading)mapHeading.textContent=campaign?"Selected campaign":"Selected map";
     const courseTitle=course?.collections?.find(row=>row.id===course.collection)?.title;
     title.textContent=campaign?(courseTitle?"Campaign · "+courseTitle:"Campaign Co-op"):activeSong()?.title??track?.title??"Nothing selected yet";
@@ -1409,6 +1442,7 @@ export function mountGroupBeta(bridge){
       if(mark.textContent!==estimate)mark.textContent=estimate;
     }
     const isHost=(view.hostSeat??0)===seat, canControlLobby=controlsLobby(view);
+
     const missingSong=Boolean(!campaign&&activeSong()?.import&&!track);
     const chooseSong=campaign
       ? !selectedProfile?"Choose your Campaign profile.":canControlLobby?"Choose a stage to see its difficulties.":"Waiting for a host or co-host to choose a stage."
@@ -1910,8 +1944,8 @@ export function mountGroupBeta(bridge){
           if(own)rememberMultiplayerNickname(own.name);
           bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,subtitleLanguage:bridge.campaignSubtitleLanguage,onAction:action=>coordinator?.setBossIntroAction(action)});
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
-            strategicCoop:bridge.coopStrategic===true,campaignAutoFlow:true,
-            readCheckpoint:keys=>readCoopCheckpoint(keys,roomTabStorage),
+            guitarMultiplayer:bridge.guitarMultiplayer===true,strategicCoop:bridge.coopStrategic===true,campaignAutoFlow:true,
+            readCheckpoint:(keys,gameMode)=>readCoopCheckpoint(keys,roomTabStorage,gameMode),
             saveCheckpoint:(snapshot,ownKey)=>saveCoopCheckpoint(snapshot,ownKey,roomTabStorage),
             quoteLoadout:(kind,level,length,ownedRunId)=>{
               const quote=selectedProfile&&bridge.coopLoadoutQuote?.(selectedProfile.id,kind,level,length,ownedRunId);
@@ -1951,13 +1985,14 @@ export function mountGroupBeta(bridge){
                 });
               }catch(e){if(token===epoch){if(round.spectating)emit(e.message);else await disconnect(e.message);}}
             },
-            onProgress(from,p){latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);},
+            onProgress(from,p){if(lastView?.gameMode==="wuffhero")bridge.guitarUpdate?.(from,p);else{latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);}},
             onResults(rows,teamCampaign){
               latestResults=rows;
               resultsNext?.close();
               resultsNext=openResultsNext({track:startedTrack,version:lastView?.version??0});
               lobbyAudio?.stop();
               bridge.results(rows,seat,number,{
+                gameMode:lastView?.gameMode,frets:lastView?.frets,
                 upNext:lastView?.mode==="coop"?null:resultsNext.adapter,teamCampaign,
                 campaignNext:teamCampaign&&!teamCampaign.done&&!teamCampaign.failed&&(teamCampaign.won||teamCampaign.retried)?
                   container=>mountCampaignResult(container):null,
@@ -1969,7 +2004,7 @@ export function mountGroupBeta(bridge){
                     return;
                   }
                   if(lastView?.mode==="coop"&&selectedProfile){
-                    const latest=bridge.profileSnapshot?.(selectedProfile.id);
+                    const latest=bridge.profileSnapshot?.(selectedProfile.id,lastView.gameMode);
                     if(latest&&(lastView.campaign?latest.collections?.join()!==selectedProfile.collections?.join():latest.stages.join()!==selectedProfile.stages.join())){
                       selectedProfile=latest;
                       coordinator?.setCampaignAccess(lastView.campaign?latest.collections??[]:latest.stages,roomDog??latest.dogId,coopProfileKey(latest));
@@ -2167,7 +2202,7 @@ export function mountGroupBeta(bridge){
     opening=true;paint();
     try{
       const preparing=view.campaign?.stage?.rivals?.includes(BOSS_RIVAL)?bossChallenge(selected)?.difficulty??selected:selected;
-      await bridge.prepare(resolveTrack(view.track),preparing);
+      await bridge.prepare(resolveTrack(view.track),preparing,view);
       const look=bridge.watchLook?.();
       if(view.mode!=="coop")requestedFfaDog=look?.dogId;
       if(token===epoch&&lastView?.revision===view.revision&&!coordinator.setReady(selected,true,look)){

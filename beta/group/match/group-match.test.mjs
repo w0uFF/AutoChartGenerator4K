@@ -697,3 +697,35 @@ test("Campaign Co-op boss applies each player's chart increase and timing separa
  }
  p.forEach(c=>c.close());
 });
+
+test("WuffHero host selects one fret count, readiness resets and raw guitar scores survive the wire",()=>{
+ const {players:p,starts,results,advance}=seed([0,24],{guitarMultiplayer:true});
+ p[0].chooseTrack("test");advance(100);p.forEach(x=>x.setReady("normal",true));advance(100);
+ assert.equal(p[1].changeGameMode("wuffhero",5),false);
+ assert.equal(p[0].changeGameMode("wuffhero",6),false);
+ assert.ok(p[0].changeGameMode("wuffhero",5));advance(100);
+ assert.ok(p.every(x=>x.getState().frets===5&&x.getState().members.every(m=>!m.ready)));
+ p.forEach(x=>x.setReady("normal",true));advance(100);
+ assert.ok(p[0].startRound());advance(800);
+ assert.ok(starts.length===2&&starts.every(s=>s.gameMode==="wuffhero"&&s.frets===5));
+ advance(4000);
+ assert.ok(p[0].reportResult({score:1200000,accuracy:99,maxCombo:100}));
+ assert.ok(p[1].reportResult({score:1100000,accuracy:98,maxCombo:90}));
+ advance(250);
+ assert.ok(results.length===2&&results.every(r=>r.rows[0].result.score===1200000));
+ assert.equal(roundScoreboard(results[0].rows,{guitar:true}).players[0].place,1);
+ p.forEach(c=>c.close());
+});
+
+test("WuffHero refuses to start while a connected peer lacks guitar multiplayer support",()=>{
+ const timers=globalThis, roster=[{seat:0,id:"a",name:"Host"},{seat:1,id:"b",name:"Guest"}];
+ const host=createGroupMatch({seat:0,guitarMultiplayer:true,timers,getTrack:()=>({charts}),send:()=>true});
+ host.roster(roster);
+ host.peerState(1,"open");
+ host.changeGameMode("wuffhero",4);
+ assert.equal(host.getState().guitarReady,false);
+ assert.equal(host.startRound(),false);
+ host.receive(1,{protocol:"wuffbeat-group-1",op:"hello",guitarMultiplayer:true});
+ assert.equal(host.getState().guitarReady,true);
+ host.close();
+ });

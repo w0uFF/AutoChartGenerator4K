@@ -2,7 +2,7 @@ import {bossChallenge,BOSS_CHAPTER,BOSS_RIVAL} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS, rogueLineup} from "./campaign-roguelike-860.mjs";
 
 const validId = id => typeof id === "string" && /^[a-z0-9][a-z0-9_-]{0,95}$/u.test(id);
-const validScore = score => Number.isSafeInteger(score) && score >= 0 && score <= 1_000_000;
+const validScore = (score,gameMode) => Number.isSafeInteger(score) && score >= 0 && score <= (gameMode==="wuffhero"?100_000_000:1_000_000);
 const validAccuracy = accuracy => Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 100;
 
 export function coopCampaignCourse({collection, tracks, difficulty, players, dogs, seed}) {
@@ -34,13 +34,13 @@ export function coopCampaignCourse({collection, tracks, difficulty, players, dog
   };
 }
 
-export function coopCampaignStageResult(stage, team, scores, rivals, allies=[]) {
+export function coopCampaignStageResult(stage, team, scores, rivals, allies=[], gameMode) {
   if (!stage || !Array.isArray(stage.rivals) || !stage.rivals.length ||
       !Array.isArray(team) || !team.length || !Array.isArray(scores) || !Array.isArray(rivals)) return null;
   function collect(expected, rows) {
     if (new Set(expected).size !== expected.length || rows.length !== expected.length) return null;
     const complete = new Map(rows.filter(r => r?.finished === true &&
-      validScore(r.score) && validAccuracy(r.accuracy)).map(r => [r.id, r]));
+      validScore(r.score,gameMode) && validAccuracy(r.accuracy)).map(r => [r.id, r]));
     return expected.every(id => complete.has(id)) ? expected.map(id => complete.get(id)) : null;
   }
   const humans = collect(team, scores), pack = collect(stage.allies??[],allies??[]);
@@ -64,8 +64,8 @@ export function coopCampaignAdvance(course, run, round) {
       !round || !Number.isSafeInteger(round.id) || round.id <= run.lastRound ||
       round.track !== course.stages[run.index]?.track || round.difficulty !== (course.stages[run.index]?.difficulty??course.difficulty)) return null;
   const stage = course.stages[run.index];
-  if (!stage || run.wins.some((w,i) => w?.track !== course.stages[i].track || !validScore(w.score))) return null;
-  const result = coopCampaignStageResult(stage, course.team, round.players, round.rivals, round.allies);
+  if (!stage || run.wins.some((w,i) => w?.track !== course.stages[i].track || !validScore(w.score,round.gameMode))) return null;
+  const result = coopCampaignStageResult(stage, course.team, round.players, round.rivals, round.allies, round.gameMode);
   if (!result) return null;
   const wins = result.won ? [...run.wins, {track:stage.track, score:result.score, accuracy:result.accuracy}] : run.wins;
   const done = wins.length === course.stages.length;
