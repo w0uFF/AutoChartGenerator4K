@@ -1,0 +1,36 @@
+.wuffhero-fret-choice{display:flex;align-items:center;justify-content:center;gap:.45rem;margin:.5rem 0 .7rem;flex-wrap:wrap}
+.wuffhero-fret-choice :is(button,a){font:inherit;font-size:.81rem}
+.wuffhero-fret-choice button[aria-pressed=true]{border-color:#e4b98e;color:#ffe8ce;background:#6c4a35a8}
+#mobilePlayDock .wuffhero-fret-choice{grid-column:1/-1;margin:0}
+#game[data-wuffhero] .game-layout{grid-template-columns:minmax(8rem,13rem) minmax(0,35rem) minmax(8rem,13rem);justify-content:center;align-items:center}
+#game[data-wuffhero="5"] .game-layout{grid-template-columns:minmax(8rem,13rem) minmax(0,43.75rem) minmax(8rem,13rem)}
+#game[data-wuffhero] #stageSlot{width:100%;min-width:0}
+#game[data-wuffhero] #stage{width:100%;height:min(75dvh,46rem);min-height:0}
+#game[data-wuffhero] #renderHost{position:absolute;inset:0}
+.wuffhero-native-canvas{display:block;width:100%;height:100%}
+#game[data-wuffhero] :is(#liveGrade,#liveGradeCompact,#keyLegend,#holdStatus,#gameHints,#speedLabel,#rendererStatus){display:none}
+#game[data-wuffhero] #judgment{font-size:clamp(1rem,3vw,2.1rem);color:#e8ffed;text-shadow:0 2px 6px #000}
+#game[data-wuffhero] #judgment[data-guitar-judgment=miss]{color:#ffb4a9}
+#game[data-wuffhero] #judgment[data-guitar-judgment=overstrum]{color:#ffd69a}
+#game[data-wuffhero] #wuffheroPerformer{display:block;width:100%;max-width:13rem;aspect-ratio:1;object-fit:contain}
+#wuffheroGameBoost:not([hidden]){display:grid;gap:.25rem;color:#ffe3a2}
+#wuffheroBoostMeter{max-width:100%;accent-color:#75e6fa}
+.wuffhero-game-dialog{max-width:min(36rem,calc(100vw - 2rem));padding:1.5rem;color:#fff4e2;background:#211b1a;border:1px solid #977858;border-radius:1rem}
+.wuffhero-game-dialog::backdrop{background:#080809cc}
+@media(max-width:700px){
+ #game:is([data-wuffhero],[data-wuffhero="5"]) .game-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+ #game[data-wuffhero] .game-side{display:none}
+ #game[data-wuffhero] #stage{height:min(70dvh,36rem)}
+ #game[data-wuffhero] .game-live-rank{display:flex}
+}
+#game#game[data-wuffhero] > .game-layout{align-items:center;height:calc(100dvh - 9rem);min-height:0}
+#game#game[data-wuffhero] #stageSlot{grid-area:1/2;align-self:stretch}
+#game#game[data-wuffhero] #stage{position:absolute;inset:0;translate:none;transform:none;width:100%;height:100%;margin:0}
+#game#game[data-wuffhero] > .game-top > .game-time{position:static;inset:auto;translate:none;transform:none;min-width:0;z-index:auto}
+#game#game[data-wuffhero] .rightside{display:grid;align-content:center;justify-items:center;gap:.45rem}
+#game#game[data-wuffhero] :is(#liveGrade,#liveGradeCompact,#judges){display:none}
+@media(max-width:700px){
+ #game#game[data-wuffhero] #stageSlot{grid-area:1/1}
+ #game#game[data-wuffhero] .game-side{display:none}
+ #game#game[data-wuffhero] > .game-top > .game-time{width:min(65%,22rem)}
+}

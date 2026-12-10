@@ -103,6 +103,7 @@ export const FRET_RING = Array.from({length:12}, (_,i) => [Math.cos((i + .5) * M
 const BACKSTAGE_SHAPE = [[-.44,.5],[.44,.5],[.5,.4],[.5,-.4],[.44,-.5],[-.44,-.5],[-.5,-.4],[-.5,.4]];
 const PAW_RING = [[-.29,.46],[.29,.46],[.48,.19],[.48,-.14],[.28,-.48],[-.28,-.48],[-.48,-.14],[-.48,.19]];
 const FRET_FINISH = [["#233a1c","#4f6526","#92bd48","#d6ec83","#f5ffd9"],["#422329","#8f3442","#de6574","#f69c94","#ffe8df"],["#463519","#87651f","#d5a841","#ffe3a2","#fff6da"],["#213547","#365f88","#549ccc","#a8d7f0","#e6faff"],["#4c2819","#9a4f24","#ec8839","#ffc081","#fff2dc"]];
+export const HOPO_RING_LIGHT = "#f8fbff", HOPO_RING_DARK = "#10151e";
 export const perspectiveNoteFinish = (style, lane) => (style === "stadium-frets-3d" ? FRET_FINISH : finishes)[lane];
 export function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed, style, { lanes = 4, kind = "strum", finish = null } = {}) {
   const fret = style === "stadium-frets-3d", paw = style === "pawprint-3d";
@@ -141,7 +142,9 @@ export function drawAlt3DMarker(painter, field, u, p, lane, role, alpha, pressed
     painter.poly(ring(FRET_RING,0,0,.73,.72,z+.001), dark ? satin : light, alpha);
     shade(painter,ring(FRET_RING,0,0,.52,.52,z+.004),dark?"#1b2431":satin,dark?shell:light,alpha);
     if (kind === "hopo" && !receptor) {
-      painter.poly(ring(FRET_RING,0,0,.46,.43,z+.005),"#1b2431",alpha);
+      painter.poly(ring(FRET_RING,0,0,.86,.82,z+.005),HOPO_RING_DARK,alpha);
+      painter.poly(ring(FRET_RING,0,0,.72,.69,z+.006),HOPO_RING_LIGHT,alpha);
+      painter.poly(ring(FRET_RING,0,0,.38,.35,z+.007),HOPO_RING_DARK,alpha);
     } else if (kind === "tap" && !receptor) {
       painter.poly(ring([[0,.5],[.5,0],[0,-.5],[-.5,0]],0,0,.55,.57,z+.006),ink,alpha);
     } else if (!dark) painter.poly(ring(FRET_RING,0,.05,.22,.18,z+.005),ink,alpha*.9);

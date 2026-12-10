@@ -1,3 +1,4 @@
+import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
 import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=1";
@@ -33255,6 +33256,84 @@ var tracks = [];
 var custom = [];
 var tab = "home";
 var activeGameMode = DEFAULT_GAME_MODE;
+const WUFFHERO_MODE = "wuffhero";
+const soloWuffHero = () => tab === "free" && activeGameMode === WUFFHERO_MODE;
+let wuffheroFrets = 4;
+try { wuffheroFrets = localStorage.getItem("wuffhero-freeplay-frets") === "5" ? 5 : 4; } catch {}
+let wuffheroRun = null, wuffheroStarting = false;
+const wuffheroCharts = new WeakMap();
+function selectedWuffHeroChart(track, difficulty, frets) {
+  const base = track?.charts?.[difficulty];
+  if (!base?.notes?.length) return null;
+  let cache = wuffheroCharts.get(base);
+  if (!cache) { cache=new Map(); wuffheroCharts.set(base, cache); }
+  const key = difficulty+":"+frets;
+  if (!cache.has(key)) {
+    try { cache.set(key,generateGuitarChart(track.charts,{difficulty,frets})); }
+    catch { cache.set(key,null); }
+  }
+  return cache.get(key);
+}
+function syncWuffHeroFrets() {
+  for (const id of ["wuffheroFrets", "wuffheroFretsMobile"]) {
+    const node = $(id);
+    node.hidden = !soloWuffHero();
+    for (const button of node.querySelectorAll("button")) {
+      button.disabled = busy;
+      button.setAttribute("aria-pressed", String(Number(button.dataset.strumFrets) === wuffheroFrets));
+    }
+  }
+}
+function selectWuffHeroFrets(event) {
+  const button = event.target.closest("button[data-strum-frets]");
+  if (!button || !soloWuffHero() || busy) return;
+  wuffheroFrets = button.dataset.strumFrets === "5" ? 5 : 4;
+  try { localStorage.setItem("wuffhero-freeplay-frets", String(wuffheroFrets)); } catch {}
+  renderSelection();
+}
+function returnFromWuffHero() {
+  wuffheroRun?.dispose();
+  wuffheroRun = null;
+  busy = false;
+  $("game").hidden = true;
+  $("menu").hidden = false;
+  document.querySelector("header").hidden = false;
+  renderMenu();
+  ($("mobilePlayDock").hidden ? $("play") : $("mobilePlayTrack")).focus({preventScroll:true});
+}
+async function startWuffHero() {
+  if (!soloWuffHero() || !selected || busy || game || wuffheroStarting || wuffheroRun) return;
+  const track = selected, difficulty = diff, frets = wuffheroFrets;
+  let clock;
+  busy = wuffheroStarting = true;
+  songPreview.release();
+  renderSelection();
+  showPlayPreparation("Loading WuffHero track…");
+  try {
+    const [buffer, guitar] = await Promise.all([decode(track), import("../wuffhero/freeplay-run.mjs?v=1")]);
+    if (!soloWuffHero()) return;
+    const chart = selectedWuffHeroChart(track, difficulty, frets);
+    if (!chart?.notes?.length) throw Error("This chart has no playable guitar notes.");
+    const beatGrid = store.settings.beatGuides ? beatGuideGrid(track.charts[difficulty], buffer) : null;
+    clock = new AudioClock(ctx, buffer, store.settings.volume);
+    $("menu").hidden = true;
+    $("game").hidden = false;
+    document.querySelector("header").hidden = true;
+    wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),
+      onReturn:returnFromWuffHero,
+      visitBeats:beatGrid ? (time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit) : null,
+      onRetry:()=>{returnFromWuffHero();void startWuffHero();}});
+    $("game").scrollIntoView({block:"start"});
+  } catch (error) {
+    clock?.dispose();
+    returnFromWuffHero();
+    toast(error?.message ?? "Could not start WuffHero.");
+  } finally {
+    showPlayPreparation();
+    wuffheroStarting = false;
+    if (!wuffheroRun) { busy = false; renderSelection(); }
+  }
+}
 var selected = null;
 var diff = "normal";
 var ctx = null;
@@ -36040,6 +36119,7 @@ function renderRogueRecords(){
 }
 async function startSelectedTrack(){
   if (vrModeEntry.isSolo()) return;
+  if (soloWuffHero()) return startWuffHero();
   if(tab==="campaign"&&!campaignClassic)return startRogueTrack(selected,diff);
   return start();
 }
@@ -36732,7 +36812,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=991", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=992", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -36832,7 +36912,7 @@ function tabTo(t, { focus = true, restoreFree = false, returnTop = null, remembe
 }
 function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   if (t === "multiplayer" && !multiplayerDraft) return;
-  if (game || busy && t !== "home") return;
+  if (game || wuffheroRun || wuffheroStarting || busy && t !== "home") return;
   if (campaignViews.has(t) && (!activeCampaignSave(store) || activeCampaignSave(store).id !== campaignPageChoice.id)) {
     openCampaignSaves();
     return;
@@ -37492,7 +37572,7 @@ function renderDifficulties(track) {
 }
 function renderDifficultyRatings() {
   const host = $("difficulties"), hint = $("selectedChartRating");
-  const enabled = (tab === "free" || tab === "campaign") && !blindCampaignRoute() && Boolean(selected);
+  const enabled = (tab === "free" || tab === "campaign") && !soloWuffHero() && !blindCampaignRoute() && Boolean(selected);
   const estimates = enabled ? ratings.get(selected)?.ratings ?? [] : [];
   host.classList.toggle("has-chart-stars", enabled);
   hint.hidden = !enabled || !estimates.length;
@@ -37516,6 +37596,7 @@ function syncMobilePlayDock() {
   const visible=!vrModeEntry.isSolo()&&Boolean(selected)&&((tab==="free"&&(mobile||compactPlayViewport.matches))||
     (mobile&&tab==="campaign"&&!campaignClassic&&!blindCampaignRoute()));
   dock.hidden=!visible;
+  syncWuffHeroFrets();
   if(!visible)return;
   action.disabled=play.disabled;
   textIfChanged(action,busy?"Loading…":tab==="campaign"?(play.disabled?"Locked":"Challenge"):"Play Track");
@@ -37557,7 +37638,7 @@ function renderSelection() {
     return;
   }
   if ($("soloGameplayModifiers")) {
-    $("soloGameplayModifiers").hidden = tab!=="free"&&(tab!=="campaign"||!campaignClassic);
+    $("soloGameplayModifiers").hidden = soloWuffHero() || tab!=="free"&&(tab!=="campaign"||!campaignClassic);
     if (!$("soloGameplayModifiers").hidden) updateSoloModifiers();
   }
   trackOptions.update(tab === "free", selected, busy);
@@ -37594,11 +37675,14 @@ function renderSelection() {
   set("trackMeta", `${t.subtitle ? t.subtitle + " \xB7 " : ""}${fmt(c.duration)} \xB7 ${c.bpm} BPM estimate`);
   renderDifficulties(t);
   set("difficultyHint", importedMaps(t) ? "Original map names" : { easy: "Core rhythm", normal: "Balanced", hard: "Fast patterns", expert: "Dense patterns" }[diff]);
-  set("noteCount", c.notes.length);
-  set("holdCount", c.notes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
-  set("density", (c.notes.length / c.duration).toFixed(2));
-  renderPersonalBest(t, diff);
-  $("play").disabled = busy || !isUnlocked(t) || !c.notes.length;
+  const displayChart = soloWuffHero() ? selectedWuffHeroChart(t, diff, wuffheroFrets) : c;
+  const displayNotes = displayChart?.notes ?? [];
+  set("noteCount", displayNotes.length);
+  set("holdCount", displayNotes.reduce((n, x) => n + Number(x.end > x.t), 0) + " HOLDS");
+  set("density", displayChart ? (displayNotes.length / displayChart.duration).toFixed(2) : "—");
+  if (soloWuffHero()) { set("best", "—"); $("bestRank").hidden = true; }
+  else renderPersonalBest(t, diff);
+  $("play").disabled = busy || !isUnlocked(t) || !displayNotes.length;
   $("play").innerHTML = !isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
   set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : "Play Track to start \xB7 ESC for settings");
   syncMobilePlayDock();
@@ -39713,7 +39797,7 @@ function syncLibraryMode() {
   if (library) intro.dataset.mode = mode;
   else delete intro.dataset.mode;
   $("sectionMode").hidden = !library;
-  if (library) set("sectionModeName", mode === VR_MODE ? "KibbleRunVR" : GAME_MODES[mode].label);
+  if (library) set("sectionModeName", mode === VR_MODE ? "KibbleRunVR" : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
     set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");
     set("pageDescription", mode === VR_MODE ? "Catch kibble with both paws in VR." : "Play official charts or generate your own.");
@@ -39727,10 +39811,11 @@ function syncLibraryMode() {
   refreshSelectMenus(control);
 }
 function setGameMode(value) {
-  activeGameMode = tab === "free" && value === VR_MODE ? VR_MODE : normalizeGameMode(value);
+  activeGameMode = tab === "free" && [VR_MODE, WUFFHERO_MODE].includes(value) ? value : normalizeGameMode(value);
   vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
-  syncMobilePlayDock();
+  if (tab === "free") renderSelection();
+  else syncMobilePlayDock();
 }
 function openPlayModes() {
   if (busy || game) return;
@@ -42180,16 +42265,8 @@ experimentalModes.append(new Option(VR_MODE_LABEL, VR_MODE));
 $("libraryGameMode").append(experimentalModes);
 $("libraryGameMode").value = activeGameMode;
 const vrModeEntry = mountVrModeEntry({ refreshSelect: refreshSelectMenus, quietPreview: () => songPreview.pause() });
-$("libraryGameMode").onchange = (e) => {
-  if (tab === "free" && e.target.value === "wuffhero") {
-    e.target.value = activeGameMode;
-    refreshSelectMenus(e.target);
-    songPreview.pause();
-    location.assign(new URL("wuffhero/", document.baseURI).href);
-    return;
-  }
-  setGameMode(e.target.value);
-};
+$("libraryGameMode").onchange = e => setGameMode(e.target.value);
+$("wuffheroFrets").onclick = $("wuffheroFretsMobile").onclick = selectWuffHeroFrets;
 const landingPlayHasChoices = Object.keys(GAME_MODES).length > 1;
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
@@ -42428,7 +42505,7 @@ function handleMenuMusicKey(event){
   return true;
 }
 window.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.isComposing) return;
+  if (e.defaultPrevented || e.isComposing || wuffheroRun || wuffheroStarting) return;
   if (e.code === "Escape") {
     e.preventDefault();
     if (e.repeat) return;
@@ -42584,7 +42661,7 @@ for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) $("stag
 });
 enhanceSelectMenus(document);
 if (!rendererToken) mountGamepadMenu({
-  canNavigate: () => !game || settingsModal.open || modal.open && (game.paused || game.liveMenuOpen || game.ended),
+  canNavigate: () => (!wuffheroRun && !wuffheroStarting || $("wuffheroResults").open || $("wuffheroPause").open) && (!game || settingsModal.open || modal.open && (game.paused || game.liveMenuOpen || game.ended)),
   onActive: setActiveController,
   onBack: (scope2) => {
     if (scope2 === settingsModal) {

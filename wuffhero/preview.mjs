@@ -1,4 +1,4 @@
-import {highwaySettings,paintHighway} from './highway.mjs?v=hit991';
+import {highwaySettings,paintHighway} from './highway.mjs?v=hopo992';
 import {highwayThemes,prepareHighwayTheme,themeId} from './highway-themes.mjs?v=1';
 import {loadCatalog,stageDogs} from './catalog.mjs?v=989';
 import {analyzeGuitarAudio} from './local-audio.mjs';
