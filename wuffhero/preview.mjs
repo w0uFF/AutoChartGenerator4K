@@ -1,5 +1,5 @@
 import {highwaySettings,paintHighway} from './highway.mjs?v=1';
-import {loadCatalog,stageDogs} from './catalog.mjs';
+import {loadCatalog,stageDogs} from './catalog.mjs?v=989';
 import {analyzeGuitarAudio} from './local-audio.mjs';
 import {generateGuitarChart} from './chart.mjs';
 import {createGuitarSession} from './engine.mjs';
@@ -16,7 +16,8 @@ function toggleControls(open) {
 $('toggleControls').onclick=()=>toggleControls($('guitar-setup').hidden);
 const colors=['#73dc80','#f3716e','#f8d466','#7bbffe','#ffa15e'];
 
-const guitar=document.querySelector('.guitar');
+const performer=$('performer');
+let guitarMotion=null;
 let tracks=new Map(), imported=null, importTask=null, chart=null, session=null, animation=0, generation=0, preparing=false;
 const cache=new Map();
 const held=new Set();
@@ -157,6 +158,7 @@ function pollGuitar(){
 }
 
 for(const dog of Object.keys(stageDogs)) $('dog').add(new Option(dog));
+if(Object.hasOwn(stageDogs,saved.dog)) $('dog').value=saved.dog;
 $('cancelImport').addEventListener('click',()=>importTask?.abort());
 $('localSong').addEventListener('change',async()=>{
   const [file]=$('localSong').files;
@@ -191,10 +193,11 @@ $('localSong').addEventListener('change',async()=>{
   }
 });
 function setDog() {
-  $('portrait').src=new URL('../assets/side-stage/'+stageDogs[$('dog').value]+'.webp',import.meta.url);
-  $('portrait').alt=$('dog').selectedOptions[0].textContent;
+  guitarMotion?.cancel();
+  $('portrait').src=new URL('art/'+stageDogs[$('dog').value]+'.webp',import.meta.url);
+  $('portrait').alt=$('dog').selectedOptions[0].textContent+' playing guitar';
 }
-$('dog').addEventListener('change',setDog);
+$('dog').addEventListener('change',()=>{saved.dog=$('dog').value;writeControls(saved);setDog();});
 setDog();
 function fretCount(){return Number($('frets').value);}
 function paintKeys(){
@@ -208,14 +211,16 @@ function paint(){
   paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,
     now:audio.currentTime,state:session?.state(),notes:chart?.notes});
 }
-$('highway').value=highwaySettings(saved.highway);
+function syncHighwayLayout(){document.querySelector('.stage').dataset.view=$('highway').value;}
+$('highway').value=highwaySettings(saved.highway);syncHighwayLayout();
 $('highway').onchange=()=>{
-  saved.highway=highwaySettings($('highway').value);writeControls(saved);paint();
+  saved.highway=highwaySettings($('highway').value);writeControls(saved);syncHighwayLayout();paint();
 };
 function updateScore(){
   if(!session)return;
   const {hits,combo,misses,overstrums}=session.state();
-  $('score').textContent=hits+' hits · '+combo+' combo';
+  const score=hits+' hits · '+combo+' combo';
+  if($('score').textContent!==score)$('score').textContent=score;
   return {hits,misses,overstrums};
 }
 function tick(){
@@ -248,7 +253,12 @@ async function start(){
     if(!chart.notes.length)throw Error('No playable notes');
     audio.src=track.audio;audio.currentTime=0;
     session=createGuitarSession(chart,{onEvent:e=>{
-      if(e.type==='hit'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)guitar.animate([{transform:'rotate(-23deg)'},{transform:'rotate(-18deg)'}],{duration:125});
+      if(e.type!=='hit'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      guitarMotion?.cancel();
+      guitarMotion=performer.animate([
+        {transform:e.input==='strum'?'translateY(-3px) rotate(-1.7deg)':'translateY(-1px) rotate(-.6deg)'},
+        {transform:'none'}
+      ],{duration:145,easing:'ease-out'});
     }});
     await audio.play();
     if(token!==generation)return;

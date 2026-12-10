@@ -7,9 +7,8 @@ const groups=[
 const chartPath=/^assets\/charts\/[\w/-]+\.json$/i;
 const audioPath=/^assets\/audio\/[\w/-]+\.(?:mp3|wav|ogg|m4a|flac)$/i;
 export const stageDogs=Object.freeze({
-  'Brahtan':'stance/beauceron', 'Torro':'stance/corgi', 'Bloom':'stance/collie',
-  'Gamine':'gamine/idle', 'Biscuit':'stance/beagle', 'Bleiz':'stance/swiss',
-  'Siouda':'stance/aussie', 'Spike':'stance/malinois', 'Billie':'stance/staffie'
+  Brahtan:'brahtan', Torro:'torro', Bloom:'bloom', Gamine:'gamine',
+  Biscuit:'biscuit', Bleiz:'bleiz', Siouda:'siouda', Spike:'spike', Billie:'billie'
 });
 export async function loadCatalog(){
   const manifests=await Promise.allSettled(groups.map(async ([label,path])=>{
