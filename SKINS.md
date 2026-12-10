@@ -1,4 +1,4 @@
-# 4K skins in PulseFour
+# 4K skins in Wuffmania4K
 
 Open **Settings → Skins**. Ethereal Prism is the default for new profiles. Existing selections and Arrow Neon remain available. Choose the **Notes & receptors** and **HUD & judgments** independently. Hallway brightness stays in **Display**. Click **Save settings** to equip the choices.
 
@@ -22,9 +22,9 @@ Native **.wbskin** exports can include the image assigned to the exported skin. 
 
 ## Import, create and export
 
-- **Import:** select an osu!mania 4K `.osk`, `.zip`, or an extracted skin folder. PulseFour reads the 4-key Mania section of `skin.ini`, common lane sprite names, static PNGs and @2x variants. Notes, hold parts, receptors and supported judgment sprites are mapped where available; missing parts get readable fallbacks. The exact osu! HUD layout and animated assets do not transfer. Skins and edits are saved in the current browser profile and never uploaded.
+- **Import:** select an osu!mania 4K `.osk`, `.zip`, or an extracted skin folder. Wuffmania4K reads the 4-key Mania section of `skin.ini`, common lane sprite names, static PNGs and @2x variants. Notes, hold parts, receptors and supported judgment sprites are mapped where available; missing parts get readable fallbacks. The exact osu! HUD layout and animated assets do not transfer. Skins and edits are saved in the current browser profile and never uploaded.
 - **Create:** choose a sprite-based skin, set lane colors or replace selected tap, hold or receptor sprites with PNGs. Preview your changes, then save as a local skin. Saving a remix or exporting a skin does not give you rights to redistribute someone else's art.
-- **Export:** click **Download .osk** and open the file with osu!. The package has a 4-key Mania section, PNG sprites and selected judgment images when available. It does not export the PulseFour hallway or UI layout. The package was structurally validated and re-imported in PulseFour; native osu! import was not part of this verification.
+- **Export:** click **Download .osk** and open the file with osu!. The package has a 4-key Mania section, PNG sprites and selected judgment images when available. It does not export the Wuffmania4K hallway or UI layout. The package was structurally validated and re-imported in Wuffmania4K; native osu! import was not part of this verification.
 
 Choose **osu!stable** or **osu!lazer** before exporting an .osk. Notes and hold art are the same in both variants; receptor and judgment dimensions are adjusted for the selected client. In osu!, select the newly exported copy.
 

@@ -1,4 +1,4 @@
-# Personalize PulseFour
+# Personalize Wuffmania4K
 
 - **Settings → Controls:** assign one primary key and optionally a second key per lane. Both keys act on the same lane. Releasing one while the other is held does not end a long note. A physical key can be assigned only once. To clear a second key, select its slot and press Delete.
 - **Settings → Timing:** start calibration and tap along with the click. The first clicks are warm-up; steady taps produce a timing-offset suggestion. Use the suggested offset and save. This estimates audio-to-input timing, not display latency in isolation.

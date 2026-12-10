@@ -1,4 +1,4 @@
-# PulseFour on GitHub Pages
+# Wuffmania4K on GitHub Pages
 
 Season 02 bundles the creator's approved campaign audio and four difficulty charts per track. The engine is fixed at Audited Holds 5.5 for this campaign. The game is hosted as static files; player imports, settings, medals and scores stay in the current browser profile. Season 02 has its own personal scoreboard.
 

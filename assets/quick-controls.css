@@ -1,0 +1,4 @@
+#menu .quick-controls {min-block-size:2.4rem; inline-size:auto; white-space:nowrap; align-self:end;}
+#multiplayerModeBar {display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .7rem;}
+:is(#libraryView,#multiplayerView)[data-kibble-run] .quick-controls {display:none!important;}
+#campaignRivalsView .quick-controls {justify-self:start; margin-block:.35rem;}

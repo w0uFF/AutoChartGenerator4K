@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WuffHero | WuffBeat</title><link rel="icon" href="../favicon.ico">
-<link rel="stylesheet" href="style.css">
-<script type="module" src="preview.mjs"></script>
+<link rel="stylesheet" href="style.css?v=988">
+<script type="module" src="preview.mjs?v=988"></script>
 </head>
 <body>
 <main>
@@ -13,19 +13,19 @@
 <label>Track<select id="track" disabled></select></label>
 <label>Frets<select id="frets"><option value="4">Strum 4K</option><option value="5">Strum 5K</option></select></label>
 <label>Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
+<label>Highway<select id="highway"><option value="perspective">3D Perspective</option><option value="2d">Classic 2D</option></select></label>
 <label>Stage Dog<select id="dog"></select></label>
-<button id="play" disabled>Start track</button><button id="pause" disabled>Pause</button>
+<button id="toggleControls" type="button" aria-expanded="false" aria-controls="guitar-setup">Controls</button><button id="play" disabled>Start track</button><button id="pause" disabled>Pause</button>
 </section>
 <div class="local-import"><label>Or use your own audio<input id="localSong" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a" disabled></label><button id="cancelImport" hidden>Cancel</button></div>
-<details id="guitar-setup">
-<summary>Controls</summary>
-<p>Edit any fret, strum direction or pause action. Bindings are saved separately for Strum 4K and 5K.</p>
+<section id="guitar-setup" aria-label="WuffHero controls" hidden>
+<p>Use the Keyboard column for keys or the Guitar column for your controller. Select any action to change it, or use Map guitar to set them all. Both fret counts use the same bindings; Strum 4K ignores orange.</p>
 <div class="control-device"><label>Guitar / controller<select id="device"><option value="">Press a button on your controller</option></select></label>
 <button id="bind" type="button">Map guitar</button><button id="resetKeys" type="button">Reset keyboard</button></div>
-<div class="binding-list" id="bindingRows"></div>
+<div class="binding-list"><div class="binding-head"><span>Action</span><span>Keyboard</span><span>Guitar</span></div><div class="binding-rows" id="bindingRows"></div></div>
 <p id="bindStatus" role="status">No guitar mapped</p>
 <button id="cancelBinding" type="button" hidden>Cancel binding</button>
-</details>
+</section>
 <p id="status" role="status">Loading tracks…</p>
 <div class="stage">
   <div class="highway">

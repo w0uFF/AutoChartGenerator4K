@@ -34,7 +34,11 @@ figure img{display:block; width:100%; aspect-ratio:1; object-fit:contain}
 .control-device{display:flex;align-items:end;gap:.45rem;flex-wrap:wrap}
 .control-device label{flex:1;min-width:0}
 .binding-list{display:grid;gap:.3rem;margin-top:.7rem;max-width:640px}
-.binding-list>div{display:grid;grid-template-columns:1fr minmax(5rem,1fr) minmax(6rem,1fr);align-items:center;gap:.45rem}
+.binding-rows{display:grid;gap:.3rem}
+.binding-head,.binding-rows>div{display:grid;grid-template-columns:1fr minmax(5rem,1fr) minmax(6rem,1fr);align-items:center;gap:.45rem}
 .binding-list button{font-size:.87rem;overflow-wrap:anywhere;min-height:2.4rem}
 .colored-fret::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:.45em;border-radius:50%;background:var(--fret)}
 #keys kbd{font-size:clamp(.8rem,3vw,1.15rem);text-align:center;min-width:0;overflow-wrap:anywhere}
+#guitar-setup:not([hidden]){padding:.75rem 1rem;margin-top:.7rem;border:1px solid #6f5164;border-radius:.7rem;background:#1f1826}
+
+.binding-head{padding-block:.25rem;color:#f6dfbb;font-weight:750}

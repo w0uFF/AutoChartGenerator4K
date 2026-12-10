@@ -1,8 +1,8 @@
 # Player library and osu!mania export
 
-From the WuffBeat home screen, choose **Play**, then select **PulseFour · 4K Mania**. The mode picker is also at the top of the song list in Free Play and Campaign. PulseFour is the only mode currently available.
+From the WuffBeat home screen, choose **Free Play**. **Wuffmania4K** is the default four-key rhythm mode (formerly PulseFour). The **Game mode** picker also offers experimental WuffHero and KibbleRunVR. Campaign uses Wuffmania4K. In Free Play or Campaign, choose **Controls** to open the key bindings directly.
 
-Use **Free Play** to open the PulseFour library. Search by title or artist, filter by source or estimated star range, and compare the estimated stars beside each chart. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
+Use **Free Play** to open the Wuffmania4K library. Search by title or artist, filter by source or estimated star range, and compare the estimated stars beside each chart. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
 
 Use **Save name** on the main menu to keep a nickname in this browser between sessions. You can change it at any time. Existing replays keep the name recorded with the run; no account or sign-in is needed.
 
@@ -27,7 +27,7 @@ In **Chart Studio**, press **Space** on the timeline or workspace to play or pau
 
 ## Import osu!mania 4K maps
 
-In **Free Play → Import or generate → Import a map → Choose map files**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. PulseFour plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
+In **Free Play → Import or generate → Import a map → Choose map files**, select an `.osz` pack with audio or a standalone `.osu` file and its original audio. Wuffmania4K plays the original chart, including chords, holds, and difficulty names. Compatible extra difficulties are grouped into additional library rows rather than dropped. Unsupported modes and key counts are skipped. The maps, audio, available cover, scores, and replays remain local.
 
 ## Bulk import and local sharing
 

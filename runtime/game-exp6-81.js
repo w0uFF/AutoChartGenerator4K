@@ -1,3 +1,4 @@
+import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
 import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=1";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
@@ -2744,7 +2745,7 @@ async function exportManiaSkin(skin, { name, author, hudSkin = skin, target } = 
   if (!skin || skin.native || !skin.sprites) throw Error("Choose a sprite-based note skin such as Arrow Neon to export.");
   const profile = maniaTarget(target ?? "stable");
   const targetLabel = target == null ? "" : ` (${profile.label})`;
-  const iniName = cleanMetadata(name, skin.name || "PulseFour 4K"), iniAuthor = cleanMetadata(author, "PulseFour");
+  const iniName = cleanMetadata(name, skin.name || "Wuffmania4K 4K"), iniAuthor = cleanMetadata(author, "Wuffmania4K");
   const rows = [
     "[General]",
     `Name: ${iniName}${targetLabel}`,
@@ -2794,7 +2795,7 @@ async function exportManiaSkin(skin, { name, author, hudSkin = skin, target } = 
     const stockBody = role === "body" && skin.id === "arrow-neon";
     for (const scale of [1, 2]) files.push([`${stub}${scale === 2 ? "@2x" : ""}.png`, await encode2(maniaRaster(source2, geometry, scale, stockBody))]);
   }
-  const filename = iniName.normalize("NFKD").replace(/[^a-zA-Z\d._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 80) || "PulseFour-4K";
+  const filename = iniName.normalize("NFKD").replace(/[^a-zA-Z\d._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "").slice(0, 80) || "Wuffmania4K-4K";
   return { blob: new Blob([storeZip(files)], { type: MIME }), filename: filename + (target == null ? "" : "-" + target) + ".osk" };
 }
 
@@ -3820,7 +3821,7 @@ function database3() {
       resolve(db);
     };
     request3.onerror = () => reject(request3.error);
-    request3.onblocked = () => reject(Error("Close other PulseFour tabs before importing a skin."));
+    request3.onblocked = () => reject(Error("Close other Wuffmania4K tabs before importing a skin."));
   }).catch((e) => {
     connection3 = null;
     throw e;
@@ -4795,7 +4796,7 @@ var within = (n, min, max) => typeof n === "number" && Number.isFinite(n) && n >
 var ascii2 = (b, p, s2) => b && b.length >= p + s2.length && [...s2].every((c, i) => b[p + i] === c.charCodeAt(0));
 var safeText = (s2, max = 120) => typeof s2 === "string" && s2.length <= max && !/[\x00-\x1f\x7f]/.test(s2);
 var clean2 = (value, fallback = "", max = 120) => String(value ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max) || fallback;
-var nameForZip = (value) => clean2(value, "PulseFour 4K", 80).replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "PulseFour 4K";
+var nameForZip = (value) => clean2(value, "Wuffmania4K 4K", 80).replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "Wuffmania4K 4K";
 var fileName = (value, fallback) => clean2(value, "", 160).replaceAll("\\", "/").split("/").filter(Boolean).at(-1)?.replace(/[<>:"|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || fallback;
 function strictly(o, required, allowed = required) {
   return plain(o) && required.every((k) => has(o, k)) && Object.keys(o).every((k) => allowed.includes(k));
@@ -4911,7 +4912,7 @@ async function createNativeMapPack({ title: title2, artist, audio, artwork, char
   if (!count2) throw Error("This song does not have any notes to package.");
   const sample2 = await bytes(audio);
   const extension = sniffAudio(sample2);
-  if (!extension) throw Error("This audio format is not supported by PulseFour map packages.");
+  if (!extension) throw Error("This audio format is not supported by Wuffmania4K map packages.");
   const audioPath = "audio." + extension;
   const descAudio = { path: audioPath, name: fileName(audio.name, audioPath), type: audioMime[extension] };
   const sourceTitle = clean2(title2, "Untitled song"), sourceArtist = clean2(artist);
@@ -4943,7 +4944,7 @@ async function createNativeMapPack({ title: title2, artist, audio, artwork, char
 async function importNativeMapPack(file) {
   const index = await readOszDirectory(file, { format: "pfmap", maxEntries: 3, maxBytes: NATIVE_MAP_LIMITS.pack, accept: directoryFile, strictEntries: true });
   const entry = index.get("manifest.json");
-  if (!entry) throw Error("The PulseFour map package has no manifest.");
+  if (!entry) throw Error("The Wuffmania4K map package has no manifest.");
   let manifest;
   try {
     manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await entry.read(NATIVE_MAP_LIMITS.manifest)));
@@ -4951,7 +4952,7 @@ async function importNativeMapPack(file) {
     throw Error("The map manifest could not be read: " + e.message);
   }
   if (!strictly(manifest, ["format", "version", "mode", "title", "artist", "audio", "artwork", "charts"]) || manifest.format !== format || manifest.version !== 1 || manifest.mode !== "4k")
-    throw Error("This is not a supported PulseFour 4K map package.");
+    throw Error("This is not a supported Wuffmania4K 4K map package.");
   if (!safeText(manifest.title) || !manifest.title.trim() || !safeText(manifest.artist))
     throw Error("The map title or artist is invalid.");
   const { audio: audioRef, artwork: coverRef } = manifest, ext = checkAudioRef(audioRef);
@@ -7144,7 +7145,7 @@ function sortLibraryRows(rows, sort, ratingFor = () => null) {
 
 // src/game-modes.js
 var GAME_MODES = Object.freeze({
-  pulsefour: Object.freeze({ name: "PulseFour", art: "assets/wuffbeat/pulsefour-mode.webp", label: "PulseFour \xB7 4K Mania", description: "Four-key rhythm charts. Play ready-made maps or turn your own music into a chart." })
+  pulsefour: Object.freeze({ name: "Wuffmania4K", art: "assets/wuffbeat/pulsefour-mode.webp", label: "Wuffmania4K", description: "Four-key rhythm charts. Play ready-made maps or turn your own music into a chart." })
 });
 var DEFAULT_GAME_MODE = "pulsefour";
 function normalizeGameMode(mode) {
@@ -22638,7 +22639,7 @@ function csv(line2) {
 function isPlayableManiaLine(parts) {
   const x = number3(parts[0]), t = number3(parts[2]), type = number3(parts[3]);
   if (!Number.isSafeInteger(x) || !Number.isFinite(t) || !Number.isSafeInteger(type) || type < 1 || type > 255) return null;
-  if (t < 0) throw error("A note starts before the audio. PulseFour cannot import it without changing its timing.", "time");
+  if (t < 0) throw error("A note starts before the audio. Wuffmania4K cannot import it without changing its timing.", "time");
   if (t > MAX_MS) throw error("The chart exceeds the 30-minute import limit.", "size");
   const lane = Math.max(0, Math.min(3, Math.floor(x / 128))), kind = type & 139;
   if (kind === 1) return { t: t / 1e3, lane };
@@ -22699,7 +22700,7 @@ function parseMania4K(source2) {
   let requiredDuration = 0;
   for (const n of notes) {
     if (n.t <= lastStart[n.lane] || n.t < lastEnd[n.lane])
-      throw error("Two objects overlap on the same lane. PulseFour cannot keep both objects playable.", "overlap");
+      throw error("Two objects overlap on the same lane. Wuffmania4K cannot keep both objects playable.", "overlap");
     lastStart[n.lane] = n.t;
     lastEnd[n.lane] = n.end ?? n.t;
     requiredDuration = Math.max(requiredDuration, lastEnd[n.lane]);
@@ -23047,7 +23048,7 @@ function descriptor(entry, i) {
 function checkAbort2(signal) {
   if (signal?.aborted) throw signal.reason ?? new DOMException("The bulk export was cancelled.", "AbortError");
 }
-async function exportBulkMaps(archives, { filename = "PulseFour Maps.zip", signal } = {}) {
+async function exportBulkMaps(archives, { filename = "Wuffmania4K Maps.zip", signal } = {}) {
   checkAbort2(signal);
   if (!Array.isArray(archives) || archives.length === 0) throw Error("Select at least one map to export.");
   if (archives.length > 65535) throw Error("Too many maps for one ZIP.");
@@ -23083,7 +23084,7 @@ async function exportBulkMaps(archives, { filename = "PulseFour Maps.zip", signa
   const archive = storeZip(entries2, { maxBytes: MAX_BULK_MAP_BYTES, label: "bulk map" });
   return {
     blob: new Blob([archive], { type: "application/zip" }),
-    filename: fullName({ ...splitName(filename, "PulseFour-Maps"), ext: ".zip" }),
+    filename: fullName({ ...splitName(filename, "Wuffmania4K-Maps"), ext: ".zip" }),
     count: entries2.length
   };
 }
@@ -24531,7 +24532,7 @@ function openChartStudio({ modal: modal2, show, close, title: title2, difficulty
   let editedRange = model.range, playbackBuffer = bufferFor(editedRange), duration = playbackBuffer.duration, peaks = makeWaveform(playbackBuffer);
   show(`<section class="chart-studio" aria-labelledby="chartStudioTitle">
   <div class="studio-header">
-   <div><span class="eyebrow">PULSEFOUR \xB7 4K MAP EDITOR</span><h2 id="chartStudioTitle" data-dialog-title>Chart Studio</h2><p id="studioTrack"></p><span class="studio-experimental">Experimental \xB7 Under development</span></div>
+   <div><span class="eyebrow">WUFFMANIA4K \xB7 4K MAP EDITOR</span><h2 id="chartStudioTitle" data-dialog-title>Chart Studio</h2><p id="studioTrack"></p><span class="studio-experimental">Experimental \xB7 Under development</span></div>
    ${onMapAction ? studioMapActionsMarkup("studioEdit") : ""}
    <button type="button" class="secondary studio-window-move" aria-label="Move Chart Studio with arrow keys. Press Enter to recenter." title="Drag to move \xB7 Double-click the title to reset"><span aria-hidden="true">\u2725</span></button>
    <div class="studio-metrics" aria-label="Chart statistics"><span id="studioCount"></span><span id="studioHoldCount"></span></div>
@@ -26676,52 +26677,7 @@ function normalizeScrollDirection2(value) {
 }
 var clamp6 = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 var HIT = 0.82;
-var PERSPECTIVE_HIT = 0.875;
-var PERSPECTIVE_LANE_SPAN = 0.94;
 var COLORS3 = ["#77ddf7", "#a59bff", "#a59bff", "#77ddf7"];
-var DEFAULT_PERSPECTIVE_CAMERA = Object.freeze({ tilt: 80, depth: 80, width: 120 });
-const PERSPECTIVE_DEMO_WIDTH = 360, PERSPECTIVE_DEMO_HEIGHT = 525, PERSPECTIVE_PREVIEW_WIDTH = 480;
-function perspectiveFrame(width,height,widthScale = 1, referenceWidth = width) {
-  const scale = Math.min(width / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
-  const w = Math.min(width * (.97 / PERSPECTIVE_LANE_SPAN), PERSPECTIVE_DEMO_WIDTH * scale * widthScale);
-  const h = PERSPECTIVE_DEMO_HEIGHT * Math.min(referenceWidth / PERSPECTIVE_DEMO_WIDTH, height / PERSPECTIVE_DEMO_HEIGHT);
-  return { w, h, x:(width-w)*.5, y:(height-h)*.8 };
-}
-function normalizePerspectiveCamera(value) {
-  const num = (v, base) => typeof v === "number" && Number.isFinite(v) ? clamp6(Math.round(v), -100, 200) : base;
-  const width = typeof value?.width === "number" && Number.isFinite(value.width) ? clamp6(Math.round(value.width), 75, 145) : DEFAULT_PERSPECTIVE_CAMERA.width;
-  return { tilt: num(value?.tilt, DEFAULT_PERSPECTIVE_CAMERA.tilt), depth: num(value?.depth, DEFAULT_PERSPECTIVE_CAMERA.depth), width };
-}
-function perspectiveCameraSpec(value) {
-  const { tilt, depth, width } = normalizePerspectiveCamera(value);
-  const convergence = depth < 0 ? 1.5 + 1.1 * depth / 100 : depth <= 100 ? 1.5 + 2.1 * depth / 100 : 3.6 + 1.05 * (depth - 100) / 100;
-  const horizon = tilt < 0 ? .17 + .11 * tilt / 100 : tilt <= 100 ? .17 + .33 * tilt / 100 : .5 + .17 * (tilt - 100) / 100;
-  return { convergence, horizon, spanY: PERSPECTIVE_HIT - horizon, farScale: 1 / (1 + convergence), widthScale: width / 100, key: tilt + ":" + depth };
-}
-function projectedPlayfield(width, height, direction, camera, referenceWidth) {
-  const mode = normalizeScrollDirection2(direction);
-  const horizontal = mode === "left" || mode === "right", perspective = mode === "perspective";
-  const spec = perspectiveCameraSpec(camera);
-  const frame = perspective ? perspectiveFrame(width,height,spec.widthScale,referenceWidth) : {x:0,y:0,w:width,h:height};
-  const travel = horizontal ? width : frame.h, span = horizontal ? height : frame.w;
-  const depthScale = (p) => 1 / Math.max(.45, 1 + spec.convergence * (1 - clamp6(p, -0.2, 1.205)));
-  const project = (u, p, elevation = 0) => {
-    if (perspective) {
-      const ratio = depthScale(p);
-      const into = (ratio - spec.farScale) / (1 - spec.farScale);
-      return [frame.x + frame.w * 0.5 + (u - 0.5) * frame.w * PERSPECTIVE_LANE_SPAN * ratio, frame.y + frame.h * (spec.horizon + spec.spanY * into - elevation * ratio)];
-    }
-    if (mode === "up") return [u * width, height * (1 - HIT * p)];
-    if (mode === "left") return [width * (1 - HIT * p), u * height];
-    if (mode === "right") return [width * HIT * p, u * height];
-    return [u * width, height * HIT * p];
-  };
-  const bounds = perspective ? [-0.03, 1.105] : [0, 1 / HIT];
-  // Damp the horizontal growth of notes while leaving their lane centers and depth unchanged.
-  const neutralWidth = perspective ? perspectiveFrame(width,height,DEFAULT_PERSPECTIVE_CAMERA.width / 100).w : 0;
-  const noteWidthScale = frame.w > 0 && neutralWidth > 0 ? clamp6(Math.pow(neutralWidth / frame.w, .6), .87, 1.08) : 1;
-  return { project, depthScale, span, travel, horizontal, perspective, bounds, spec, frame, noteWidthScale };
-}
 function playfieldLaneAt(x, y, width, height, direction, camera, referenceWidth) {
   const mode = normalizeScrollDirection2(direction);
   let across = x / width;
@@ -28691,7 +28647,7 @@ function database5() {
       resolve(db);
     };
     request3.onerror = () => reject(request3.error);
-    request3.onblocked = () => reject(new Error("Close other PulseFour tabs and retry."));
+    request3.onblocked = () => reject(new Error("Close other Wuffmania4K tabs and retry."));
   }).catch((e) => {
     connection5 = null;
     throw e;
@@ -28777,7 +28733,7 @@ var columns = [64, 192, 320, 448];
 var utf83 = new TextEncoder();
 var limit2 = 96 * 1024 * 1024;
 var text2 = (value, fallback) => String(value ?? "").replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/gu, " ").trim().slice(0, 100) || fallback;
-var nameForZip2 = (value) => text2(value, "PulseFour 4K").replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "PulseFour 4K";
+var nameForZip2 = (value) => text2(value, "Wuffmania4K 4K").replace(/[<>:"/\\|?*]/g, "-").replace(/^[. ]+|[. ]+$/g, "") || "Wuffmania4K 4K";
 var ms = (t) => Math.round(t * 1e3);
 function detectOsuAudioType(bytes3) {
   const match = (offset, words) => offset + words.length <= bytes3.length && [...words].every((c, i) => bytes3[offset + i] === c.charCodeAt(0));
@@ -28795,7 +28751,7 @@ function serializeManiaDifficulty({ chart, difficulty, audioName, title: title2,
   if (!Object.hasOwn(diffNames, difficulty) || !/^audio\.(ogg|mp3)$/.test(audioName)) throw Error("Invalid beatmap export options.");
   if (!Array.isArray(chart?.notes) || !chart.notes.length) throw Error(`No notes for ${diffNames[difficulty]}.`);
   const bpm = Number.isFinite(chart.bpm) && chart.bpm > 0 ? chart.bpm : 120;
-  const sourceTitle = text2(title2, "Untitled"), sourceArtist = text2(artist, "Unknown Artist"), mapper = text2(creator, "PulseFour");
+  const sourceTitle = text2(title2, "Untitled"), sourceArtist = text2(artist, "Unknown Artist"), mapper = text2(creator, "Wuffmania4K");
   const rows = [
     "osu file format v14",
     "",
@@ -28854,7 +28810,7 @@ function createOsuArchive({ charts, audio, type, title: title2, artist, creator 
   const entries2 = [[audioName, audio]];
   for (const [difficulty, label2] of Object.entries(diffNames)) {
     if (!charts?.[difficulty]?.notes?.length) continue;
-    entries2.push([`PulseFour-${label2}.osu`, utf83.encode(serializeManiaDifficulty({ chart: charts[difficulty], difficulty, audioName, title: title2, artist, creator }))]);
+    entries2.push([`Wuffmania4K-${label2}.osu`, utf83.encode(serializeManiaDifficulty({ chart: charts[difficulty], difficulty, audioName, title: title2, artist, creator }))]);
   }
   if (entries2.length < 2) throw Error("This song does not have any notes to export.");
   return { filename: nameForZip2(title2) + ".osz", count: entries2.length - 1, bytes: storeZip(entries2, { maxBytes: limit2, label: "beatmap" }) };
@@ -29868,7 +29824,7 @@ function drawVideoIntro(ctx2, { title: title2, difficulty, nickname, kind }, int
   ctx2.textBaseline = "middle";
   ctx2.fillStyle = "#f0bb9b";
   ctx2.font = "700 18px system-ui";
-  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 PulseFour  /  LIVE RUN" : "WuffBeat \xB7 PulseFour  /  REPLAY", 640, 146);
+  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 Wuffmania4K  /  LIVE RUN" : "WuffBeat \xB7 Wuffmania4K  /  REPLAY", 640, 146);
   ctx2.fillStyle = "#fff4e8";
   ctx2.font = "750 50px system-ui";
   ctx2.fillText(shortText(ctx2, String(title2 || "Untitled replay"), 864), 640, 228);
@@ -29906,7 +29862,7 @@ function paintReplayVideoFrame(ctx2, { stageCanvas, art, hallway, title: title2,
   drawLabels(ctx2, state2, keys3, difficulty, hudSkin, hudVisibility);
   ctx2.fillStyle = "#f0bb9b";
   ctx2.font = "650 14px system-ui";
-  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 PulseFour  /  LIVE RUN" : "WuffBeat \xB7 PulseFour  /  REPLAY", 37, 41);
+  ctx2.fillText(kind === "run" ? "WuffBeat \xB7 Wuffmania4K  /  LIVE RUN" : "WuffBeat \xB7 Wuffmania4K  /  REPLAY", 37, 41);
   ctx2.textAlign = "right";
   ctx2.fillStyle = "#e9d5e0";
   ctx2.font = "650 16px system-ui";
@@ -30423,7 +30379,7 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
    <div class="song-import-sources" role="group" aria-labelledby="importSourceHeading">
     <button id="importYouTube" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z M10 9l5 3-5 3z"/></svg></span><span><strong>Import from YouTube or SoundCloud</strong><small>Paste a link to a public track or video from a supported platform.</small></span><span aria-hidden="true">\u2192</span></button>
     <button id="chooseImportFile" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z M3 7V5h7l2 2h7v2"/></svg></span><span><strong id="importLocalLabel">Import files</strong><small id="importLocalHelp"></small></span><span aria-hidden="true">\u2192</span></button>
-    <button id="chooseOsuPackage" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z M9 5v14 M12 5v14 M15 5v14"/></svg></span><span><strong>Choose map files</strong><small>PulseFour (.pfmap), osu!mania 4K (.osz), or one .osu with its original audio.</small></span><span aria-hidden="true">\u2192</span></button>
+    <button id="chooseOsuPackage" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z M9 5v14 M12 5v14 M15 5v14"/></svg></span><span><strong>Choose map files</strong><small>Wuffmania4K (.pfmap), osu!mania 4K (.osz), or one .osu with its original audio.</small></span><span aria-hidden="true">\u2192</span></button>
     <button id="chooseOsuFolder" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z M9 13l3 3 3-3 M12 11v5"/></svg></span><span><strong>Choose osu! Songs folder</strong><small>Find existing 4K osu!mania maps in a folder you select.</small></span><span aria-hidden="true">\u2192</span></button>
    </div>
    <div class="modal-actions"><button type="button" class="secondary" id="cancelSongImport"><span data-wordmark="cancel"><span class="word-copy">Cancel</span></span></button></div>`, {
@@ -32212,12 +32168,13 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
 }
 
 // src/settings-menu.js
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=1";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
   ["Audio", "Set the volumes of music, previews and effects.", "M4 10v4h4l5 4V6l-5 4Zm12-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"],
   ["Timing", "Tune sync, scroll speed and the start countdown.", "M12 8v4l3 2m4-2a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"],
-  ["Controls", "Assign the four keys you play with.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
+  ["Controls", "Choose a mode to view its input settings.", "M3 7h18v10H3Zm3 3h1m2 0h1m2 0h1m2 0h1m2 0h1M7 14h10"],
   ["Display", "Customize the playfield and visibility.", "M4 5h16v11H4Zm5 15h6m-3-4v4"],
   ["Storage", "Keep control of the library on this device.", "M4 6h16v5H4Zm0 7h16v5H4Zm3-5h1m-1 7h1"],
   ["Customization", "Make the game look and sound the way you want.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"],
@@ -32280,11 +32237,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       </div>
       ${timingCalibrationMarkup}
      `)}
-     ${settingsPane(3, `
+     ${settingsPane(3, settingsModeMarkup("controls", `
       <div id="bindKeys" class="key-bindings"></div>
       <p class="settings-note">Choose a primary and optional second input per lane. Select a slot, then press a key or click the highlighted slot with the mouse button you want to bind. Left, middle, right, Back (MB4), and Forward (MB5) are supported when the browser reports them. Delete clears a second input; Escape cancels.</p>
       ${gamepadSettingsMarkup}
-     `)}
+     `, { canNavigate: !fromPause && !onlineMatch }))}
      ${settingsPane(4, `
       <div class="settings-group">
        <label class="settingrow"><span class="settings-label">Input overlay<small>Show key presses in gameplay. Replays always show the recorded keys.</small></span><input id="optInputOverlay" type="checkbox" class="settings-switch"></label>
@@ -32302,7 +32259,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <div class="settings-note"><strong>Your library stays on this device.</strong><p>Imported audio and charts are stored in this browser profile for this address. There is no account, upload or sync. Clearing site data removes them; keep your original files.</p></div>
       <button id="keepLibrary" class="secondary settings-inline-action" type="button">Request persistent storage</button><p id="storageNotice" role="status"></p>
      `)}
-     ${settingsPane(6, `
+     ${settingsPane(6, settingsModeMarkup("customization", `
       <div class="customization-tabs" role="tablist" aria-label="Customization categories">
        <button id="customizationSkins" type="button" class="secondary" role="tab" aria-selected="true" aria-controls="customizationSkinPane">Appearance</button>
        <button id="customizationPerspective" type="button" class="secondary" role="tab" aria-selected="false" aria-controls="customizationPerspectivePane" tabindex="-1">3D Perspective (GH Style)</button>
@@ -32380,7 +32337,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       <section id="customizationDogsPane" role="tabpanel" aria-labelledby="customizationDogs" hidden>
        ${stageDogStudioMarkup}
       </section>
-     `)}
+     `, { canNavigate: !fromPause && !onlineMatch }))}
      ${settingsPane(7,`
       <div class="settings-song-folders">
        <section class="settings-group settings-song-card">
@@ -32975,10 +32932,23 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     }, { once: true });
     let sectionPath = [directSection ? section : 0];
     let active = 0, activeCustomization = 0;
+    const modeSettings = mountSettingsModeTabs(modal2, (isMain) => {
+      closeReset();
+      updateResetButtons();
+      el("settingsResetStatus").textContent = "";
+      awaiting = null;
+      renderKeys();
+      padEditor.setActive(active === 3 && isMain);
+      dogStudio.active(active === 6 && activeCustomization === 3 && isMain);
+      if (active === 6 && isMain && [0,4].includes(activeCustomization)) panel2.updateHighway();
+      if (active === 6 && isMain && activeCustomization === 4) startCameraByDefault();
+      else stopCameraPreview();
+    });
     const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization","Song"];
     let resetScope = null;
     const resetDialog = el("settingsResetConfirm");
-    const noTabDefaults = () => active === 5 || active === 7 || active === 6 && activeCustomization === 2;
+    const browsingOtherMode = () => [3,6].includes(active) && !modeSettings.isMain();
+    const noTabDefaults = () => browsingOtherMode() || active === 5 || active === 7 || active === 6 && activeCustomization === 2;
     function askReset(scope2) {
       if (!canRestore() || scope2 === "tab" && noTabDefaults()) return;
       resetScope = scope2;
@@ -32998,6 +32968,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     });
     function updateResetButtons() {
       el("resetOpts").hidden = noTabDefaults();
+      el("resetAllOpts").hidden = browsingOtherMode();
       el("resetOpts").setAttribute("aria-label", `Restore ${resetName()} defaults`);
     }
     function resetName() {
@@ -33087,7 +33058,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       updateResetButtons();
       el("settingsResetStatus").textContent = "";
       directionAlert.replaceChildren();
-      padEditor.setActive(i === 3);
+      padEditor.setActive(i === 3 && modeSettings.isMain());
       awaiting = null;
       renderKeys();
       for (const [index, tab2] of tabs.entries()) {
@@ -33097,9 +33068,9 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       }
       el("settingsScroll").scrollTop = 0;
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
-      dogStudio.active(i === 6 && activeCustomization === 3);
-      if (i === 6 && [0,4].includes(activeCustomization)) panel2.updateHighway();
-      if (i === 6 && activeCustomization === 4) startCameraByDefault();
+      dogStudio.active(i === 6 && activeCustomization === 3 && modeSettings.isMain());
+      if (i === 6 && modeSettings.isMain() && [0,4].includes(activeCustomization)) panel2.updateHighway();
+      if (i === 6 && modeSettings.isMain() && activeCustomization === 4) startCameraByDefault();
       else stopCameraPreview();
       if (focus) tabs[i].focus({ preventScroll: true });
       const rail = tablist.getBoundingClientRect(), selected2 = tabs[i].getBoundingClientRect();
@@ -37098,7 +37069,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=987", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=988", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -39813,7 +39784,7 @@ $("retrySaveSong").onclick = async () => {
 };
 $("downloadImportedAudio").onclick = () => {
   const file = selected?.sourceFile;
-  if (file && !busy) downloadLocalFile({ blob: file, filename: file.name || "PulseFour audio" });
+  if (file && !busy) downloadLocalFile({ blob: file, filename: file.name || "Wuffmania4K audio" });
 };
 function offerGeneratePreview() {
   if (!selected?.official || busy || game || tab !== "free") return;
@@ -40789,7 +40760,7 @@ async function start(options2 = {}) {
     if (options2.campaignHandoff) closeModal();
     if(offline && rendererToken){busy=false;if(e.name!=="AbortError")throw e;return;}
     if(offline && e.name==="AbortError"){busy=false;toExportHistory();return;}
-    console.error("PulseFour could not start the play session:", e);
+    console.error("Wuffmania4K could not start the play session:", e);
     if (videoFormat) {
       busy = false;
       videoFailure(e.message || "Could not start the video recording.", replay, videoFormat);
@@ -42391,7 +42362,7 @@ async function runBulkMapExport(tracks2, format2) {
       bar.value = index + 1;
     }
     if (packs.length) {
-      const archive = await exportBulkMaps(packs, { filename: format2 === "osz" ? "PulseFour osu!mania maps.zip" : "PulseFour shareable maps.zip" });
+      const archive = await exportBulkMaps(packs, { filename: format2 === "osz" ? "Wuffmania4K osu!mania maps.zip" : "Wuffmania4K shareable maps.zip" });
       downloadLocalFile(archive);
     }
     modalOpen('<section class="library-modal"><span class="eyebrow">FREE PLAY \xB7 EXPORT</span><h2>Map export complete</h2><p id="packExportResult" role="status"></p><ul id="packExportFailures" class="batch-import-errors"></ul><div class="modal-actions"><button class="primary" id="donePackExport" type="button">Done</button></div></section>', { donePackExport: closeModal });
@@ -43021,6 +42992,11 @@ $("historyBack").onclick = returnFromUtility;
 $("patchNotesBack").onclick = returnFromUtility;
 $("guideScrollSpeed").onclick = () => openSettings({ section: SETTINGS_SECTION.TIMING });
 $("guidePlay").onclick = () => tabTo("free", { restoreFree: true });
+for (const shortcut of document.querySelectorAll("[data-pulse-controls]")) {
+  shortcut.addEventListener("click", () => {
+    if (!game && !busy) openSettings({ section: SETTINGS_SECTION.CONTROLS });
+  });
+}
 const guideTopicActions = new Map([
   ["free", () => tabTo("free", { restoreFree: true })],
   ["campaign", requestCampaign],

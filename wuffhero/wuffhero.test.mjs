@@ -109,3 +109,42 @@ test('controller mapping recognizes opposing axes and rejects duplicate sides',a
   assert.equal(active(a,{buttons:[],axes:[0]}),false);
   assert.equal(active(a,{buttons:[],axes:[-1]}),true);
 });
+
+test('WuffHero reuses the WuffBeat camera and supports a fully parallel 2D highway',async()=>{
+  const {createHighway,highwaySettings}=await import('./highway.mjs');
+  const {projectedPlayfield}=await import('../runtime/stage-camera.mjs');
+  assert.equal(highwaySettings(undefined),'perspective');
+  const old=projectedPlayfield(640,760,'perspective');
+  for(const count of [4,5]){
+    const perspective=createHighway(640,760,count);
+    assert.deepEqual(perspective.lane(count-1,1),old.project((count-.5)/count,1));
+    assert.ok(perspective.widthAt(0)<perspective.widthAt(1)*.35);
+    const flat=createHighway(640,760,count,'2d');
+    assert.equal(flat.widthAt(0),flat.widthAt(1));
+    assert.equal(flat.lane(0,0)[0],flat.lane(0,1)[0]);
+  }
+});
+
+test('legacy 4K keyboard and guitar bindings migrate without moving strum or pause',async()=>{
+  const {keyboardDefaults,sharedKeyboard,sharedPad}=await import('./bindings.mjs');
+  const {sameControl}=await import('./controller.mjs');
+  const old=keyboardDefaults(4);
+  old[0]={code:'KeyG',label:'G'};
+  old[4]={code:'KeyZ',label:'Z'};
+  const keyboard=sharedKeyboard({'keys:4':old});
+  assert.equal(keyboard.length,8);
+  assert.notEqual(keyboard[4].code,'KeyG');
+  assert.equal(keyboard[5].code,'KeyZ');
+  assert.equal(keyboard[7].code,'Escape');
+  const pad=Array.from({length:7},(_,index)=>({kind:'button',index}));
+  const next=sharedPad({'pad:4:Mock':pad},'Mock',sameControl);
+  assert.deepEqual(next,[...pad.slice(0,4),null,...pad.slice(4)]);
+});
+test('existing 5K bindings take precedence; vacant slots borrow compatible 4K controls',async()=>{
+  const {sharedPad}=await import('./bindings.mjs');
+  const {sameControl}=await import('./controller.mjs');
+  const four=Array.from({length:7},(_,index)=>({kind:"button",index}));
+  const five=[null,four[0],null,null,{kind:"button",index:8},null,null,null];
+  assert.deepEqual(sharedPad({"pad:4:Mock":four,"pad:5:Mock":five},"Mock",sameControl),
+    [null,four[0],four[2],four[3],five[4],four[4],four[5],four[6]]);
+});

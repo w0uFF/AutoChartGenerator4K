@@ -1,0 +1,13 @@
+.settings-mode-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin:0 0 1rem}
+.settings-mode-tabs .settings-mode-tab {min-inline-size:0;min-block-size:3.75rem;padding:.65rem .55rem;display:grid;align-content:center;gap:.22rem;text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.settings-mode-tabs .settings-mode-tab strong {font-size:clamp(.79rem,2.1vw,1.08rem)}
+.settings-mode-tabs .settings-mode-tab small {font-size:.72rem;color:inherit;opacity:.82}
+.settings-mode-tabs .settings-mode-tab[aria-selected="true"] {background:#3d3028;border-color:#e4b58b;color:#fff4e8;box-shadow:inset 0 -2px #e4b58b}
+.settings-mode-tabs .settings-mode-tab:focus-visible {outline:2px solid #f3cb92;outline-offset:2px}
+.settings-mode-nav [hidden] {display:none!important}
+.settings-mode-panel h4,.settings-mode-panel p {margin:0}
+.settings-mode-panel p {line-height:1.45}
+.settings-mode-panel .settings-mode-link {width:max-content;max-width:100%;display:inline-block;color:inherit;border:1px solid #977358;border-radius:.5rem;padding:.55rem .7rem;text-decoration:none}
+.settings-mode-panel .settings-mode-link:hover {border-color:#e4b58b}
+.settings-mode-link-note {font-size:.8em;opacity:.84}
+@media(max-width:520px){.settings-mode-tabs{gap:.3rem}.settings-mode-tabs .settings-mode-tab{padding:.52rem .37rem}.settings-mode-tabs .settings-mode-tab small{font-size:.66rem}}

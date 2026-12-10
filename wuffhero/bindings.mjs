@@ -31,3 +31,25 @@ export function validPad(saved,count){
   return Array.isArray(saved)&&saved.length===count+3&&saved.every(x=>x===null||
     Number.isInteger(x?.index)&&x.index>=0&&(x.kind==='button'||x.kind==='axis'&&Number.isFinite(x.value)));
 }
+
+export function sharedKeyboard(saved){
+  if(validKeyboard(saved.keys,5))return saved.keys;
+  if(validKeyboard(saved['keys:5'],5))return saved['keys:5'];
+  const old=saved['keys:4'];
+  if(!validKeyboard(old,4))return keyboardDefaults(5);
+  const choices=['G','H','J','L',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const orangeCode=choices.map(key=>'Key'+key).find(code=>!old.some(x=>x.code===code));
+  const orange={code:orangeCode,label:keyLabel(orangeCode)};
+  return [...old.slice(0,4),orange,...old.slice(4)];
+}
+export function sharedPad(saved,id,equal){
+  if(validPad(saved['pad:'+id],5))return saved['pad:'+id];
+  const old5=saved['pad:5:'+id],old4=saved['pad:4:'+id];
+  const a=validPad(old5,5)?old5.slice():Array(8).fill(null);
+  if(!validPad(old4,4))return a;
+  const b=[...old4.slice(0,4),null,...old4.slice(4)];
+  for(let i=0;i<a.length;i++){
+    if(!a[i]&&b[i]&&!a.some(x=>x&&equal(x,b[i])))a[i]=b[i];
+  }
+  return a;
+}

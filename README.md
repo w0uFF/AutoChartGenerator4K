@@ -16,7 +16,7 @@
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** PulseFour is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental KibbleRunVR mode on a WebXR headset.
+- **Play in your browser.** Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental KibbleRunVR mode on a WebXR headset.
 - **Play with friends.** Invite friends to a private 2–4-player room. Pick your own difficulty in Free-for-All or share a Campaign route with friends in Co-op while playing at your own level.
 - **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Play in Classic 2D or Perspective 3D and pick a Stage Dog that reacts to your hits and misses. Unlock cosmetics in the Medal Shop with points earned by playing, never real money.
@@ -53,7 +53,7 @@ No. You can play, generate charts, and import local audio without it. The option
 
 ## Development and feedback
 
-Read the **[public patch notes](https://wuffbeat.org/?view=patch-notes)** for shipped changes. PulseFour is the current focus. The [mobile and crossplay plan](MOBILE-CROSSPLAY.md) describes work in progress, not a release promise.
+Read the **[public patch notes](https://wuffbeat.org/?view=patch-notes)** for shipped changes. Wuffmania4K (formerly PulseFour) is the default four-key mode. Try [WuffHero](https://wuffbeat.org/wuffhero/) for experimental four- or five-fret guitar play, or choose KibbleRunVR for experimental WebXR play. The [mobile and crossplay plan](MOBILE-CROSSPLAY.md) describes work in progress, not a release promise.
 
 For a bug report, include the game version, browser and OS, the steps to reproduce it, and what you expected to happen. Please don’t attach private saves or recordings unless you mean to share them publicly. For code changes, use a focused pull request with a short summary and what you tested.
 

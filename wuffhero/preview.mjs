@@ -1,12 +1,19 @@
+import {highwaySettings,paintHighway} from './highway.mjs?v=1';
 import {loadCatalog,stageDogs} from './catalog.mjs';
 import {analyzeGuitarAudio} from './local-audio.mjs';
 import {generateGuitarChart} from './chart.mjs';
 import {createGuitarSession} from './engine.mjs';
-import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,validKeyboard,validPad,writeControls} from './bindings.mjs';
+import {actions,assignBinding,keyLabel,keyboardDefaults,readControls,sharedKeyboard,sharedPad,writeControls} from './bindings.mjs?v=988';
 import {active,createGuitarInput,findControl,padSnapshot,sameControl} from './controller.mjs';
 const $=id=>document.getElementById(id);
 const audio=$('audio'), canvas=$('board'), ctx=canvas.getContext('2d');
 const controls=['track','frets','difficulty','dog'].map($);
+function toggleControls(open) {
+  $('guitar-setup').hidden=!open;
+  $('toggleControls').setAttribute('aria-expanded',String(open));
+  if(!open&&(capture||keyCaptureActive()))finishCapture('Binding cancelled.');
+}
+$('toggleControls').onclick=()=>toggleControls($('guitar-setup').hidden);
 const colors=['#73dc80','#f3716e','#f8d466','#7bbffe','#ffa15e'];
 
 const guitar=document.querySelector('.guitar');
@@ -17,12 +24,12 @@ const saved=readControls();
 let activeDevice=null, deviceCache='', bindings=[], guitarInput=null, capture=null, keyCapture=-1;
 let padMask=0, padPause=false;
 const pads=()=>Array.from(navigator.getGamepads?.()??[]).filter(Boolean);
-const keyboard=()=>{
-  const keys=saved['keys:'+fretCount()];
-  return validKeyboard(keys,fretCount())?keys:keyboardDefaults(fretCount());
-};
+const ACTION_FRETS=5;
+const labels=actions(ACTION_FRETS);
+saved.keys=sharedKeyboard(saved);
+const keyboard=()=>saved.keys;
 const keyboardMask=()=>keyboard().slice(0,fretCount()).reduce((mask,key,i)=>mask|(held.has(key.code)?1<<i:0),0);
-const padKey=()=>activeDevice?'pad:'+fretCount()+':'+activeDevice.id:'';
+const padKey=()=>activeDevice?'pad:'+activeDevice.id:'';
 const labelForPad=input=>!input?'Not set':input.kind==='button'?'Button '+(input.index+1):
   'Axis '+(input.index+1)+' · '+Number(input.value.toFixed(2));
 function persist(message){
@@ -32,11 +39,11 @@ function renderBindings(){
   if(keyCapture>=0||capture)return;
   $('bind').disabled=!activeDevice;
   const keys=keyboard();
-  $('bindingRows').replaceChildren(...actions(fretCount()).map((label,i)=>{
+  $('bindingRows').replaceChildren(...labels.map((label,i)=>{
     const row=document.createElement('div'), title=document.createElement('span');
     const key=document.createElement('button'), pad=document.createElement('button');
     title.textContent=label;
-    if(i<fretCount()){title.className='colored-fret';title.style.setProperty('--fret',colors[i]);}
+    if(i<ACTION_FRETS){title.className='colored-fret';title.style.setProperty('--fret',colors[i]);}
     key.type=pad.type='button';
     key.textContent=keys[i].label;pad.textContent=labelForPad(bindings[i]);pad.disabled=!activeDevice;
     key.setAttribute('aria-label','Rebind keyboard: '+label+' ('+keys[i].label+')');
@@ -47,9 +54,8 @@ function renderBindings(){
   paintKeys();
 }
 function resetPad(){
-  const previous=saved[padKey()];
-  bindings=validPad(previous,fretCount())?previous.slice():Array(actions(fretCount()).length).fill(null);
-  guitarInput=createGuitarInput({frets:bindings.slice(0,fretCount()),strum:bindings.slice(fretCount(),fretCount()+2)});
+  bindings=activeDevice?sharedPad(saved,activeDevice.id,sameControl).slice():Array(labels.length).fill(null);
+  guitarInput=createGuitarInput({frets:bindings.slice(0,fretCount()),strum:bindings.slice(ACTION_FRETS,ACTION_FRETS+2)});
   padMask=0;padPause=Boolean(active(bindings.at(-1),activeDevice ? padSnapshot(activeDevice) : null));
 }
 function syncDevices(){
@@ -76,7 +82,7 @@ function beginKey(index){
   if(capture)finishCapture('Mapping cancelled.');
   stopForBinding();keyCapture=index;
   $('cancelBinding').hidden=false;
-  $('bindStatus').textContent='Press a key for '+actions(fretCount())[index]+'.';
+  $('bindStatus').textContent='Keyboard: press a key for '+labels[index]+'.';
 }
 function finishCapture(message){
   capture=null;keyCapture=-1;$('bind').textContent='Map guitar';$('cancelBinding').hidden=true;
@@ -90,11 +96,11 @@ function beginPad(index=null){
   capture={index,neutral:padSnapshot(activeDevice),entries:[],release:null};
   $('bind').textContent='Cancel mapping';
   $('cancelBinding').hidden=false;
-  $('bindStatus').textContent='Press '+actions(fretCount())[index??0]+'.';
+  $('bindStatus').textContent='Guitar: use '+labels[index??0]+' on your controller.';
 }
 function captureTick(){
   if(!capture||!activeDevice)return;
-  const sample=padSnapshot(activeDevice), labels=actions(fretCount());
+  const sample=padSnapshot(activeDevice);
   if(capture.release){
     if(active(capture.release,sample)||findControl(capture.neutral,sample))return;
     if(capture.index!==null){
@@ -106,10 +112,10 @@ function captureTick(){
     capture.release=null;
     if(capture.entries.length===labels.length){
       saved[padKey()]=capture.entries;
-      resetPad();const message='Guitar mapped for Strum '+fretCount()+'K.';
+      resetPad();const message='Guitar mapped for Strum 4K and 5K.';
       finishCapture(message);persist(message);return;
     }
-    $('bindStatus').textContent='Press '+labels[capture.entries.length]+'.';
+    $('bindStatus').textContent='Guitar: use '+labels[capture.entries.length]+' on your controller.';
     return;
   }
   const control=findControl(capture.neutral,sample);
@@ -130,7 +136,7 @@ $('device').onchange=()=>{
 $('bind').onclick=()=>beginPad();
 $('cancelBinding').onclick=()=>finishCapture('Binding cancelled.');
 $('resetKeys').onclick=()=>{
-  stopForBinding();delete saved['keys:'+fretCount()];
+  stopForBinding();saved.keys=keyboardDefaults(ACTION_FRETS);
   finishCapture('Keyboard defaults restored.');persist('Keyboard defaults restored.');
 };
 function pauseEdge(snapshot){
@@ -195,50 +201,17 @@ function paintKeys(){
   $('keys').replaceChildren(...keyboard().slice(0,fretCount()).map((key,i)=>{
     const cap=document.createElement('kbd'); cap.textContent=key.label; cap.style.borderColor=colors[i];return cap;
   }));
-  const keys=keyboard().slice(fretCount());
+  const keys=keyboard().slice(ACTION_FRETS);
   $('playHint').textContent='Strum: '+keys[0].label+' / '+keys[1].label+' · Pause: '+keys[2].label;
 }
 function paint(){
-  const {width:w,height:h}=canvas, f=fretCount(), state=session?.state();
-  ctx.clearRect(0,0,w,h);
-  const x=(lane,scale)=>w/2+(lane-f/2+.5)*w/f*.90*scale;
-  const line=h*.855;
-  for(let i=0;i<f;i++){
-    ctx.fillStyle=colors[i]+'19';
-    ctx.beginPath();ctx.moveTo(x(i,.35)-w/f*.16,0);ctx.lineTo(x(i,.35)+w/f*.16,0);
-    ctx.lineTo(x(i,1)+w/f*.42,line);ctx.lineTo(x(i,1)-w/f*.42,line);ctx.fill();
-    ctx.fillStyle=state?.held & (1<<i)?colors[i]:colors[i]+'50';
-    ctx.beginPath();ctx.ellipse(x(i,1),line,w/f*.34,14,0,0,Math.PI*2);ctx.fill();
-  }
-  ctx.strokeStyle='#b7a59e';ctx.beginPath();ctx.moveTo(0,line);ctx.lineTo(w,line);ctx.stroke();
-  if(!state)return;
-  const now=audio.currentTime, horizon=1.65;
-  const glyph=(n,px,y,r,color)=>{
-    ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=4;ctx.beginPath();
-    if(n.kind==='tap'){ctx.moveTo(px,y-r*.60);ctx.lineTo(px+r,y);ctx.lineTo(px,y+r*.60);ctx.lineTo(px-r,y);ctx.closePath();}
-    else ctx.ellipse(px,y,r,r*.44,0,0,2*Math.PI);
-    if(n.kind==='hopo')ctx.stroke();else ctx.fill();
-  };
-  const topAt=t=>line-(t-now)*line/horizon;
-  const scaleAt=y=>.35+.65*Math.max(0,Math.min(1,y/line));
-  for (const n of [state.sustain,...chart.notes.slice(state.index,state.index+48)].filter(Boolean).reverse()){
-    const y=topAt(n.t);
-    if(y<0||y>line+50&&(!n.end||n!==state.sustain))continue;
-    const scale=scaleAt(y), r=w/f*.29*scale;
-    if(!n.frets.length){
-      ctx.fillStyle='#be95ec';ctx.fillRect(w*.08,y-4,w*.84,8);continue;
-    }
-    for(const lane of n.frets){
-      const px=x(lane,scale);
-      if(n.end){
-        const tail=Math.max(0,topAt(n.end));
-        ctx.lineWidth=Math.max(3,r*.28);ctx.strokeStyle=colors[lane]+'b0';
-        ctx.beginPath();ctx.moveTo(x(lane,scaleAt(tail)),tail); ctx.lineTo(px,Math.min(line,y));ctx.stroke();
-      }
-      if(n!==state.sustain)glyph(n,px,y,r,colors[lane]);
-    }
-  }
+  paintHighway(ctx,{width:canvas.width,height:canvas.height,frets:fretCount(),view:$('highway').value,
+    now:audio.currentTime,state:session?.state(),notes:chart?.notes});
 }
+$('highway').value=highwaySettings(saved.highway);
+$('highway').onchange=()=>{
+  saved.highway=highwaySettings($('highway').value);writeControls(saved);paint();
+};
 function updateScore(){
   if(!session)return;
   const {hits,combo,misses,overstrums}=session.state();
@@ -305,16 +278,17 @@ function input(event,down){
     event.preventDefault();
     const entry={code,label:keyLabel(code,event.key)};
     const {next,duplicate}=assignBinding(keyboard(),keyCapture,entry,(a,b)=>a.code===b.code);
-    saved['keys:'+fretCount()]=next;
+    saved.keys=next;
     const message=duplicate<0?'Keyboard binding saved.':'Keyboard bindings swapped.';
     finishCapture(message);persist(message);return;
   }
   if(!session||capture||event.ctrlKey||event.metaKey||event.altKey)return;
   const slot=keyboard().findIndex(key=>key.code===code), count=fretCount();
   if(slot<0)return;
-  const strum=slot===count||slot===count+1;
+  if(slot===4&&count===4)return;
+  const strum=slot===ACTION_FRETS||slot===ACTION_FRETS+1;
   if(event.target instanceof HTMLElement&&/^(BUTTON|SELECT|INPUT|A|SUMMARY)$/.test(event.target.tagName)&&down)return;
-  if(slot===count+2){
+  if(slot===ACTION_FRETS+2){
     event.preventDefault();if(down&&!event.repeat)pause();return;
   }
   if(audio.paused)return;
@@ -339,12 +313,19 @@ audio.addEventListener('ended',()=>{
   $('status').textContent='Track complete · '+score.hits+' hits · '+score.misses+' misses · '+score.overstrums+' extra strums';
   $('pause').disabled=true;paint();
 });
-$('frets').addEventListener('change',()=>{resetPad();finishCapture(bindings.some(Boolean)?'Saved bindings loaded.':'No guitar mapped for this fret count.');});
+$('frets').addEventListener('change',()=>{resetPad();finishCapture(bindings.some(Boolean)?'Same bindings in Strum 4K and 5K.':'No guitar mapped.');});
 controls.slice(0,3).forEach(el=>el.addEventListener('change',()=>{
   generation++;preparing=false;audio.pause();session=null;chart=null;freeze();paintKeys();
   $('status').textContent='Ready to start.';$('play').disabled=false;$('pause').disabled=true;
 }));
 resetPad();renderBindings();paint();animateControls();
+const requestedSettings=new URLSearchParams(location.search).get('settings');
+if(requestedSettings==='controls'){
+  toggleControls(true);$('toggleControls').focus({preventScroll:true});
+  $('toggleControls').scrollIntoView({block:'center'});
+} else if(requestedSettings==='highway') {
+  $('highway').focus({preventScroll:true});$('highway').scrollIntoView({block:'center'});
+}
 try {
   const groups=await loadCatalog();
   for(const group of groups){
