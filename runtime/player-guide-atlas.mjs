@@ -34,6 +34,26 @@ if (root) {
   };
   const measure=new ResizeObserver(measureGuide);
   measure.observe(form);measure.observe(nav);
+  const scoreTabs = [...root.querySelectorAll(".guide-score-tabs [role=tab]")];
+  const scorePanels = scoreTabs.map(tab => find(tab.getAttribute("aria-controls")));
+  function selectScoringTab(index, {focus=false} = {}) {
+    scoreTabs.forEach((tab,i) => {
+      tab.setAttribute("aria-selected", String(i===index));
+      tab.tabIndex = i === index ? 0 : -1;
+      scorePanels[i].hidden = i !== index;
+    });
+    if (focus) scoreTabs[index]?.focus();
+  }
+  scoreTabs.forEach((tab,i) => {
+    tab.addEventListener("click", () => selectScoringTab(i));
+    tab.addEventListener("keydown", event => {
+      const n = scoreTabs.length;
+      const next = {ArrowRight:(i+1)%n, ArrowLeft:(i+n-1)%n, Home:0, End:n-1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectScoringTab(next,{focus:true});
+    });
+  });
   const chapters = [...root.querySelectorAll("[data-guide-chapter]")];
   const overview = chapters[0];
   const entries = [...root.querySelectorAll("[data-guide-entry]")].map(node => {
@@ -55,7 +75,7 @@ if (root) {
     const outline = document.createElement("ul");
     outline.className = "guide-chapter-outline";
     outline.setAttribute("aria-label", "In this chapter");
-    const preferred = entries.filter(entry => entry.chapter === chapter && !entry.node.matches("h3"));
+    const preferred = entries.filter(entry => entry.chapter === chapter && !entry.node.matches("h3,[role=tabpanel]"));
     for (const entry of preferred) {
       const row = document.createElement("li");
       const link = document.createElement("a");
@@ -128,6 +148,9 @@ if (root) {
       url.hash = target === overview ? "" : target.id;
       if (url.href !== location.href) history.pushState(history.state, "", url);
     }
+    const scorePanel = target.closest("[role=tabpanel]");
+    const panelIndex = scorePanels.indexOf(scorePanel);
+    if (panelIndex >= 0) selectScoringTab(panelIndex);
     if (target !== chapter) {
       for (let ancestor = target; ancestor && ancestor !== chapter; ancestor = ancestor.parentElement) {
         if (ancestor.matches("details")) ancestor.open = true;

@@ -123,3 +123,23 @@ html:has(#playerGuideView:not([hidden])) {scroll-padding-block-start:var(--quick
 .guide-chapter-outline a:hover {background:#4b3324;}
 .guide-example a {text-decoration:none;}
 .guide-example a:focus-visible {outline-offset:3px!important;}
+
+.guide-score-tabs {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .45rem;
+  margin: .8rem 0 1rem;
+}
+.guide-score-tabs .secondary {
+  min-height: 42px;
+  min-width: 0;
+  padding: .48rem .25rem;
+  font-size: clamp(.74rem,2.7vw,.96rem);
+  border-color: #6a5949;
+  background: #2b231c;
+}
+.guide-score-tabs [aria-selected="true"] {
+  background: #e8c39c;
+  border-color: #e8c39c;
+  color: #281d14;
+}

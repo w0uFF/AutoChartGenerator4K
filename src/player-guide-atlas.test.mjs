@@ -23,3 +23,16 @@ test("every chapter and topic is uniquely linkable; existing Guide actions still
   for (const id of ["guideBack", "guidePlay", "guideScrollSpeed", "guideHighway", "guide-bots", "guide-campaign-runs", "guide-holds"]) assert.ok(identifiers.includes(id), id);
   for (const [, id] of markup.matchAll(/href="#([^"]+)" data-guide-link/g)) assert.ok(identifiers.includes(id), id);
 });
+
+test("each scoring mode has a distinct tab, searchable target and verified rule", async () => {
+  const guide=readFileSync(new URL("../index.html",import.meta.url),"utf8").split('id="guide-mode-scoring"')[1].split('id="guide-calibration"')[0];
+  const {timingWindow}=await import("../vr-a/chart.mjs");
+  const tabs=[["mania","million","1,000,000"],["hero","hero-score","±100 ms"],["vr","vr-score",`±${timingWindow*1000} ms`]];
+  for(const [tab,id,rule] of tabs){
+    assert(guide.includes(`id="guide-tab-${tab}" aria-controls="guide-${id}"`));
+    const panel=guide.split(`id="guide-${id}"`)[1].split("</section>")[0];
+    assert(panel.includes(rule),id);
+    assert(panel.includes('data-guide-entry'),id);
+  }
+  assert.equal((guide.match(/aria-selected="true"/g)??[]).length,1);
+});
