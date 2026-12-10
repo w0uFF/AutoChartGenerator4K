@@ -12,7 +12,7 @@ export function createSessionMenu(T,stage){
   last=state;buttons=[];
   ctx.fillStyle='#132426';ctx.fillRect(0,0,width,height);
   ctx.strokeStyle='#8cc1a3';ctx.lineWidth=5;ctx.strokeRect(4,4,952,692);
-  ctx.fillStyle='#e2f1e7';ctx.font='700 36px system-ui';ctx.fillText('WUFFBEAT / WUFFSABERVR',48,62);
+  ctx.fillStyle='#e2f1e7';ctx.font='700 36px system-ui';ctx.fillText('WUFFBEAT / WuffbeatVR',48,62);
   ctx.font='700 34px system-ui';ctx.fillText(title,48,109);
   ctx.fillStyle='#b8cdc2';ctx.font='23px system-ui';ctx.fillText(subtitle,48,151,864);
   const pitch=rows.length>7?60:71;

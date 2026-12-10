@@ -104,7 +104,7 @@ export function mountVRRoom({prepare,launch,onState,onLeave}){
  pasteButton.onclick=()=>{
   requestedCode=parseRoomInvite(pasted.value,location.href);
   if(requestedCode)void open('guest');
-  else say('Enter a six-character KibbleRunVR code or paste its invite link.');
+  else say('Enter a six-character WuffbeatVR code or paste its invite link.');
  };
  pasted.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();pasteButton.click();}});
  renew.onclick=async()=>{

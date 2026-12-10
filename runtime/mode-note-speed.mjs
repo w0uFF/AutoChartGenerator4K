@@ -41,7 +41,7 @@ function vrPreview(ctx,w,h,notes,phase,value){
 
 export function mountModeSpeedPreview(root,mode){
   const win=root.ownerDocument.defaultView;
-  const title=mode==="hero"?"WuffHero 5-fret speed preview":"KibbleRunVR two-hand speed preview";
+  const title=mode==="hero"?"WuffHero 5-fret speed preview":"WuffbeatVR two-hand speed preview";
   root.innerHTML=`<section class="scroll-speed-control" aria-label="Note scroll speed">
     <div class="scroll-speed-copy"><label for="speed-${mode}">Note scroll speed</label><p>Changes how quickly notes approach. It does not change song tempo or hit timing.</p>
     <div class="scroll-speed-fields"><input id="speed-${mode}" type="range" min="75" max="175" step="5" aria-label="Note scroll speed"><output for="speed-${mode}"></output></div><p>Applies to this mode only. Changes save immediately.</p></div>

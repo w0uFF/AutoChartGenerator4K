@@ -40,7 +40,7 @@
       <div class="patch-meta"><span class="patch-tag patch-tag-recap">Game recap</span></div>
       <h2 id="patch-recap-title">What’s playable today</h2>
       <div class="patch-grid patch-detail-body">
-        <section><h3>Play in your browser</h3><p>Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental KibbleRunVR mode on a WebXR headset.</p></section>
+        <section><h3>Play in your browser</h3><p>Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental WuffbeatVR mode on a WebXR headset.</p></section>
         <section><h3>Play with friends</h3><p>Invite friends to a private 2–4-player room. Pick your own difficulty in Free-for-All or share a Campaign route with friends in Co-op while playing at your own level.</p></section>
         <section><h3>Bring your own music</h3><p>Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.</p></section>
         <section><h3>Make it yours</h3><p>Play in Classic 2D or Perspective 3D and pick a Stage Dog that reacts to your hits and misses. Unlock cosmetics in the Medal Shop with points earned by playing, never real money.</p></section>
@@ -49,7 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
-      <a href="#v9-87">9.87–9.96 Beta</a>
+      <a href="#v9-87">9.87–9.97 Beta</a>
       <a href="#v9-84">9.84–9.86 Beta</a>
       <a href="#v9-80">9.80–9.83 Beta</a>
       <a href="#v9-71">9.71–9.79 Beta</a>
@@ -135,7 +135,8 @@
       <span id="v9-94" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-95" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-96" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
-      <div class="patch-meta"><span class="patch-version">9.87–9.96 Beta</span><time datetime="2026-12-10">10 December 2026</time></div>
+      <span id="v9-97" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
+      <div class="patch-meta"><span class="patch-version">9.87–9.97 Beta</span><time datetime="2026-12-10">10 December 2026</time></div>
       <h2 id="patch-9-87-title">Playtest WuffHero</h2>
       <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
         <li><span class="patch-tag patch-tag-added">Added</span><span>Experimental WuffHero: strum on four or five frets with a keyboard or a compatible guitar controller.</span></li>
@@ -144,11 +145,12 @@
         <li><span class="patch-tag patch-tag-changed">Changed</span><span>Open Controls from the song list or lobby. Options separates mode-specific settings into tabs. WuffHero shares six built-in 3D highway styles with Wuffmania4K, with native five-lane versions. Classic 2D remains available.</span></li>
       </ul></div>
       <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
-        <h3>Choose your Free Play mode</h3><p>Choose WuffMania, WuffHero or KibbleRunVR from the illustrated mode picker, or jump straight to a mode from Free Play in quick navigation. WuffMania is still four-key in this build. Free Play and Campaign reuse the mode selected in this tab when it is supported. If the selected mode is not available in Campaign, the picker stays open. Each Free Play mode has its own banner artwork in the same frame. The KibbleRunVR page also uses the WuffBeat interface palette.</p>
-        <h3>Set controls and note speed in Options</h3><p>WuffMania and WuffHero show keyboard and controller bindings together. WuffHero now captures inputs in Options, and Map Guitar learns the physical fret labels. WuffMania does not require strumming. VR calibration remains in KibbleRunVR. Timing has a separate note speed and preview for each mode without changing the song tempo or hit window.</p>
-        <h3>Multiplayer and KibbleRunVR fixes</h3><p>Room Chat stays in the bottom-right corner of the screen when the match menu opens or moves. The Multiplayer tile uses its original artwork again. Bleiz’s white paws have softer highlights in KibbleRunVR.</p>
+        <h3>Choose your Free Play mode</h3><p>Choose WuffMania, WuffHero or WuffbeatVR from the illustrated mode picker, or jump straight to a mode from Free Play in quick navigation. WuffMania is still four-key in this build. Free Play and Campaign reuse the mode selected in this tab when it is supported. If the selected mode is not available in Campaign, the picker stays open. Each Free Play mode has its own banner artwork in the same frame. The WuffbeatVR page also uses the WuffBeat interface palette.</p>
+        <h3>WuffbeatVR and mode art</h3><p>The experimental browser VR mode is now called WuffbeatVR. Existing links and settings still work. The three mode illustrations no longer contain embedded titles.</p>
+        <h3>Set controls and note speed in Options</h3><p>WuffMania and WuffHero show keyboard and controller bindings together. WuffHero now captures inputs in Options, and Map Guitar learns the physical fret labels. WuffMania does not require strumming. VR calibration remains in WuffbeatVR. Timing has a separate note speed and preview for each mode without changing the song tempo or hit window.</p>
+        <h3>Multiplayer and WuffbeatVR fixes</h3><p>Room Chat stays in the bottom-right corner of the screen when the match menu opens or moves. The Multiplayer tile uses its original artwork again. Bleiz’s white paws have softer highlights in WuffbeatVR.</p>
         <h3>Free Play navigation and results</h3><p>Free Play opens directly through the mode picker or your remembered selection, without a dropdown in Quick Navigation. WuffHero no longer shows WuffMania ranks or star ratings. From the Campaign picker, click your current Free Play mode to return to it if it isn’t available in Campaign.</p>
-        <h3>Earn Companion Mastery in more modes</h3><p>Finish official tracks in WuffMania, WuffHero or KibbleRunVR Free Play to earn Mastery at a new rank of A or higher. Each track keeps one best rank per dog across modes. Defeat the final boss in Campaign for a one-time bonus for that dog.</p>
+        <h3>Earn Companion Mastery in more modes</h3><p>Finish official tracks in WuffMania, WuffHero or WuffbeatVR Free Play to earn Mastery at a new rank of A or higher. Each track keeps one best rank per dog across modes. Defeat the final boss in Campaign for a one-time bonus for that dog.</p>
         <h3>Find your controls before playing</h3><p>Use Controls in the Wuffmania4K song list, campaign setup or Multiplayer lobby to open the existing bindings. In WuffHero, use Controls next to Start track to edit the bindings shared by both fret counts.</p>
         <h3>See each hit on the highway</h3><p>WuffHero now flashes the matching frets when a note lands, in either highway view. Hits, missed notes and extra strums have distinct feedback. HOPOs now have a bright white ring, distinct from solid strum notes and diamond taps, including during Boost. Scoring and timing are unchanged.</p>
         <h3>Build a streak and charge Boost</h3><p>Every ten consecutive hits raise your score multiplier, up to ×4. Complete star-marked phrases to fill the Boost meter. At half charge, tilt a compatible guitar or use the configured Boost input to double the current multiplier. Marked sustains can earn extra charge with the whammy bar.</p>
@@ -161,16 +163,16 @@
       <span id="v9-85" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v9-86" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <div class="patch-meta"><span class="patch-version">9.84–9.86 Beta</span><time datetime="2026-12-10">10 December 2026</time></div>
-      <h2 id="patch-9-84-title">Try KibbleRunVR and keep Co-op Campaign moving</h2>
+      <h2 id="patch-9-84-title">Try WuffbeatVR and keep Co-op Campaign moving</h2>
       <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
-        <li><span class="patch-tag patch-tag-changed">Changed</span><span>KibbleRunVR 1v1 rooms now have short, renewable invite codes. The room reuses your last multiplayer nickname, and Watch preview sits beside Difficulty.</span></li>
-        <li><span class="patch-tag patch-tag-added">Added</span><span>KibbleRunVR is an experimental Game mode in Free Play and Multiplayer, with private VR rooms separate from PulseFour.</span></li>
+        <li><span class="patch-tag patch-tag-changed">Changed</span><span>WuffbeatVR 1v1 rooms now have short, renewable invite codes. The room reuses your last multiplayer nickname, and Watch preview sits beside Difficulty.</span></li>
+        <li><span class="patch-tag patch-tag-added">Added</span><span>WuffbeatVR is an experimental Game mode in Free Play and Multiplayer, with private VR rooms separate from PulseFour.</span></li>
         <li><span class="patch-tag patch-tag-changed">Changed</span><span>Vote for Co-op Campaign upgrades on the Results screen and start the next track without returning to the lobby.</span></li>
         <li><span class="patch-tag patch-tag-fixed">Fixed</span><span>The Co-op finale could return to the lobby instead of starting after the cinematic.</span></li>
         <li><span class="patch-tag patch-tag-added">Added</span><span>Judgment counts show each player’s share of their chart in solo, multiplayer and History.</span></li>
       </ul></div>
       <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
-        <h3>Two paws, one beat</h3><p>Choose KibbleRunVR in Free Play to preview a track, calibrate or enter VR. The page shows browser setup help if immersive VR is unavailable. In Multiplayer, share a private invite; the host starts once both players enter VR and the track is loaded. These experimental rooms use built-in songs only. Haptics depend on the browser and headset.</p>
+        <h3>Two paws, one beat</h3><p>Choose WuffbeatVR in Free Play to preview a track, calibrate or enter VR. The page shows browser setup help if immersive VR is unavailable. In Multiplayer, share a private invite; the host starts once both players enter VR and the track is loaded. These experimental rooms use built-in songs only. Haptics depend on the browser and headset.</p>
         <h3>Vote and get back to playing</h3><p>Co-op Campaign no longer needs a separate Ready step. Approve an upgrade on Results: the next track prepares when everyone has voted or ten seconds after the first vote. The same timer applies to the starting gear vote, and ties are drawn at random. The cinematic and synchronized countdown still play.</p>
         <h3>Read your judgments at a glance</h3><p>In Details, percentages use every note in the player’s chart. Miss percentages exclude empty keypresses, and older attempts without a saved chart total keep their original counts.</p>
       </div></details>

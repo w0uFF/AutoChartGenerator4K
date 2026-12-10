@@ -18,7 +18,7 @@ test('controls always embed guitar bindings and omit the VR mode', () => {
   for (const canNavigate of [false,true]) {
     const html=settingsModeMarkup('controls','',{canNavigate});
     assert.match(html,/data-guitar-binding-editor/);
-    assert.doesNotMatch(html,/<a |KibbleRunVR/);
+    assert.doesNotMatch(html,/<a |WuffbeatVR/);
   }
 });
 test('timing has independent inline speed surfaces', () => {

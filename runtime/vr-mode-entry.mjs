@@ -1,6 +1,6 @@
 import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
-export const VR_MODE_LABEL = 'KibbleRunVR';
+export const VR_MODE_LABEL = 'WuffbeatVR';
 
 export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
  const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
@@ -37,7 +37,7 @@ export function mountVrModeEntry({ refreshSelect, quietPreview, getMasteryProfil
   }
   pane.querySelector('a').href = fallback.href;
   frame = document.createElement('iframe');
-  frame.title = surface === 'freeplay' ? 'KibbleRunVR VR preview and controls' : 'KibbleRunVR VR private rooms';
+  frame.title = surface === 'freeplay' ? 'WuffbeatVR preview and controls' : 'WuffbeatVR private rooms';
   frame.allow = 'xr-spatial-tracking; fullscreen';
   frame.allowFullscreen = true;
   frame.src = ownUrl.href;

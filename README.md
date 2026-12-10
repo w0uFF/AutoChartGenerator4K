@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | **WuffMania** | Tap and hold notes across four lanes with a keyboard or controller. | Free Play, Campaign, and private multiplayer with Free-for-All or Campaign Co-op. |
 | **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | In Free Play, choose **WuffHero**. |
-| **KibbleRunVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **KibbleRunVR** in Free Play, or set up a private **1v1 VR** room under Multiplayer. |
+| **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **WuffbeatVR** in Free Play, or set up a private **1v1 VR** room under Multiplayer. |
 
 WuffBeat shares a music library across modes. The generator adapts the beatmaps to how each mode plays.
 
@@ -26,7 +26,7 @@ WuffBeat shares a music library across modes. The generator adapts the beatmaps 
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental KibbleRunVR mode on a WebXR headset.
+- **Play in your browser.** Wuffmania4K is a free four-key rhythm game with taps and holds. Play built-in or imported songs in Free Play, progress through Collections, or pick a 3-, 5-, 7- or all-track run before facing Purrgath. See your progress and active perks between tracks. Try the experimental WuffbeatVR mode on a WebXR headset.
 - **Play with friends.** Invite friends to a private 2–4-player room. Pick your own difficulty in Free-for-All or share a Campaign route with friends in Co-op while playing at your own level.
 - **Bring your own music.** Import local audio without installing anything, then generate a chart. The optional WuffBridge adds supported YouTube and SoundCloud imports. Chart Studio’s manual editor is experimental.
 - **Make it yours.** Play in Classic 2D or Perspective 3D and pick a Stage Dog that reacts to your hits and misses. Unlock cosmetics in the Medal Shop with points earned by playing, never real money.

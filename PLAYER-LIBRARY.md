@@ -1,6 +1,6 @@
 # Player library and osu!mania export
 
-From the WuffBeat home screen, choose **Free Play**. **Wuffmania4K** is the default four-key rhythm mode (formerly PulseFour). The **Game mode** picker also offers experimental WuffHero and KibbleRunVR. Campaign uses Wuffmania4K. In Free Play or Campaign, choose **Controls** to open the key bindings directly.
+From the WuffBeat home screen, choose **Free Play**. **Wuffmania4K** is the default four-key rhythm mode (formerly PulseFour). The **Game mode** picker also offers experimental WuffHero and WuffbeatVR. Campaign uses Wuffmania4K. In Free Play or Campaign, choose **Controls** to open the key bindings directly.
 
 Use **Free Play** to open the Wuffmania4K library. Search by title or artist, filter by source or estimated star range, and compare the estimated stars beside each chart. Imported music, covers, scores and run history stay in the current browser profile. Removing a local import never changes the original file. History keeps prior results; watching a replay still needs the original audio and the exact chart on that device.
 

@@ -8,7 +8,7 @@ import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalib
 import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=soft-paws';
 import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,gateTouchesPaw,hurdleBounds} from './agility.mjs?v=5';
 import {rumble,contactPulse} from './haptics.mjs?v=2';
-import {createSessionMenu} from './session-menu.mjs?v=3';
+import {createSessionMenu} from './session-menu.mjs?v=vr-name';
 import {createFitPanel} from './fit-panel.mjs?v=3';
 import {dogs,pickDog} from './dogs.mjs?v=soft-paws';
 import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
@@ -94,7 +94,7 @@ function show(text,sub=''){
  context.textAlign='center';context.fillStyle='#c1e0cf';context.font='700 36px system-ui';context.fillText(text,384,62);
  context.fillStyle='#ebcc8d';context.font='24px system-ui';context.fillText(sub,384,108);texture.needsUpdate=true;
 }
-show('KIBBLERUNVR','LEFT / BLUE    ·    RIGHT / GOLD');
+show('WuffbeatVR','LEFT / BLUE    ·    RIGHT / GOLD');
 const pool=[[],[]], biscuitTarget=kibbleModel(T,colors);
 function makeTarget(hand){
  const target=biscuitTarget(hand);stage.add(target.root);return target;
@@ -269,7 +269,7 @@ function halt(message){
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
- say(message??xrHint);refresh();show('KIBBLERUNVR','LEFT / BLUE    ·    RIGHT / GOLD');
+ say(message??xrHint);refresh();show('WuffbeatVR','LEFT / BLUE    ·    RIGHT / GOLD');
 }
 $('stop').onclick=()=>{if(session)void session.end().catch(()=>{});else halt();};
 $('preview').onclick=async()=>{
@@ -507,13 +507,13 @@ function drawFit(run,stamp,frame){
  updateTriggers(frame,space,fitPanel,runFitAction);
 }
 function roomMenu(hint='Point both controllers forward.'){
- return {view:'room',page:0,title:'KibbleRunVR · Private Room',hint};
+ return {view:'room',page:0,title:'WuffbeatVR · Private Room',hint};
 }
 if(roomRequested){
  $('vr-room').hidden=false;
  $('audio').closest('.upload').hidden=true;
  $('vr-room-host').disabled=true;$('vr-room-join-pasted').disabled=true;
- void import('./room-ui.mjs?v=2').then(({mountVRRoom})=>{
+ void import('./room-ui.mjs?v=vr-name').then(({mountVRRoom})=>{
   room=mountVRRoom({
    async prepare(settings){
     const opened=session;

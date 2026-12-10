@@ -1,13 +1,13 @@
 const modes = [
   ["mania", "WuffMania", "Four-key gameplay"],
   ["hero", "WuffHero", "Strum 4K &amp; 5K"],
-  ["vr", "KibbleRunVR", "Motion controllers"]
+  ["vr", "WuffbeatVR", "Motion controllers"]
 ];
 
 const info = {
   customization: {
     hero: ["Choose your WuffHero highway", "Switch between 3D Perspective and Classic 2D in WuffHero without changing your WuffMania appearance.", "wuffhero/?settings=highway", "Open WuffHero highway"],
-    vr: ["Choose your VR companion", "KibbleRunVR has its own companion and gameplay modifiers.", "vr-a/#dog", "Open VR customization"]
+    vr: ["Choose your VR companion", "WuffbeatVR has its own companion and gameplay modifiers.", "vr-a/#dog", "Open VR customization"]
   }
 };
 

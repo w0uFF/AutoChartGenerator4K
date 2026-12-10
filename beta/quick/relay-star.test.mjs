@@ -124,7 +124,7 @@ const wait=async(predicate,label)=>{
   await wait(()=>Boolean(rejection),'wrong mode refusal');
   assert.deepEqual(hostType.getOpenSeats(),[]);
   assert.equal(rejection,'This invite is not for the same game mode.');
-  console.log('PASS KibbleRunVR refuses a PulseFour room handshake and vice versa.');
+  console.log('PASS WuffbeatVR refuses a PulseFour room handshake and vice versa.');
  }finally{
   for(const client of [isolated,different,generalGuest,hostType])await client.close();
   assert.equal(rooms.size,0);
