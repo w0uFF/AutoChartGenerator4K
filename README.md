@@ -1,13 +1,23 @@
 <div align="center">
   <img src="assets/wuffbeat/dog-mark-664.png" width="72" height="72" alt="WuffBeat dog logo">
   <h1>WuffBeat: Rhythm Lab</h1>
-  <h2>4K Rhythm Game</h2>
-  <p>Four keys. Play in your browser and turn your own music into beatmaps.</p>
+  <h2>Browser Rhythm Game &amp; Beatmap Generator</h2>
+  <p>Turn your music into playable beatmaps. Tap lanes, strum a guitar, or catch kibble in VR.</p>
   <p><strong><a href="https://wuffbeat.org/">Play WuffBeat</a></strong> · <strong><a href="https://wuffbeat.org/?view=patch-notes">Patch Notes</a></strong> · <a href="#player-guides">Player Guides</a></p>
   <p>Free to play · In beta · No installation required</p>
   <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-brahtan-holds.jpg" width="760" alt="Brahtan dances beside a four-lane pattern with two pink hold notes on the Ethereal Prism highway"></a>
   <p><sub>Chart shown: <a href="https://github.com/stepmania/stepmania/tree/5_1-new/Songs/StepMania%205/Goin'%20Under">Goin’ Under (Hard)</a> · Music by NegaRen · Steps by Fraxtil, from StepMania.</sub></p>
 </div>
+
+## Game modes
+
+| Mode | How it plays | Where to start |
+| --- | --- | --- |
+| **WuffMania** | Tap and hold notes across four lanes with a keyboard or controller. | Free Play, Campaign, and private multiplayer with Free-for-All or Campaign Co-op. |
+| **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | In Free Play, choose **WuffHero**. |
+| **KibbleRunVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a browser with immersive WebXR. | Choose **KibbleRunVR** in Free Play, or set up a private **1v1 VR** room under Multiplayer. |
+
+WuffBeat shares a music library across modes. The generator adapts the beatmaps to how each mode plays.
 
 ## What’s playable today
 
@@ -27,7 +37,7 @@
 
 ## Get started
 
-1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Play** for Free Play or **Campaign** for progression.
+1. Open **[WuffBeat.org](https://wuffbeat.org/)** and choose **Free Play** to pick a game mode, or **Campaign** for WuffMania progression.
 2. Pick a built-in song, or import your own audio in **Free Play** or **Chart Studio**.
 3. To play with a friend, open **Multiplayer**, create a private lobby, and share the invite link.
 
@@ -53,7 +63,7 @@ No. You can play, generate charts, and import local audio without it. The option
 
 ## Development and feedback
 
-Read the **[public patch notes](https://wuffbeat.org/?view=patch-notes)** for shipped changes. Wuffmania4K (formerly PulseFour) is the default four-key mode. Try [WuffHero](https://wuffbeat.org/wuffhero/) for experimental four- or five-fret guitar play, or choose KibbleRunVR for experimental WebXR play. The [mobile and crossplay plan](MOBILE-CROSSPLAY.md) describes work in progress, not a release promise.
+Read the **[public patch notes](https://wuffbeat.org/?view=patch-notes)** for shipped changes. The [mobile and crossplay plan](MOBILE-CROSSPLAY.md) describes work in progress, not a release promise.
 
 For a bug report, include the game version, browser and OS, the steps to reproduce it, and what you expected to happen. Please don’t attach private saves or recordings unless you mean to share them publicly. For code changes, use a focused pull request with a short summary and what you tested.
 
