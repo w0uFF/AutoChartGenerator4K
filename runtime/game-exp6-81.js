@@ -32,9 +32,9 @@ import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
 import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mjs?v=849";
-import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=856";
+import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=judgment-shares-1";
 import {officialPlaybackEnd} from "./official-outro.mjs?v=898";
-import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext } from "./result-lab-840.mjs?v=898";
+import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext, formatJudgmentCount, resultWithChartNotes } from "./result-lab-840.mjs?v=judgment-shares-1";
 import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, loadStartChime, playStartChime} from "./countdown-815.mjs?v=6";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=839";
@@ -1718,6 +1718,7 @@ var JudgeEngine = class {
       accuracy: this.accuracy,
       maxCombo: this.maxCombo,
       counts: { ...this.counts },
+      noteMisses: this.counts.Miss - this.emptyPresses,
       meanOffset: this.offsets.length ? this.offsets.reduce((a, b) => a + b, 0) / this.offsets.length * 1e3 : 0,
       total: this.notes.length,
       completedHolds: this.completedHolds
@@ -29063,6 +29064,7 @@ function normalizeHistoryStats(raw) {
   if (!raw?.counts || !JUDGES.every((j) => count(raw.counts[j]))) return null;
   const counts = Object.fromEntries(JUDGES.map((j) => [j, raw.counts[j]]));
   const stats = { counts };
+  if (count(raw.noteMisses) && raw.noteMisses <= counts.Miss) stats.noteMisses = raw.noteMisses;
   if (count(raw.completedHolds)) stats.completedHolds = raw.completedHolds;
   if (count(raw.total)) stats.total = raw.total;
   if (JUDGES.some((j) => j !== "Miss" && counts[j] > 0) && Number.isFinite(raw.meanOffset) && Math.abs(raw.meanOffset) <= 1e3) stats.meanOffset = raw.meanOffset;
@@ -37096,7 +37098,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=984", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=985", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38790,7 +38792,7 @@ function showHistoryResults(run,track,trigger) {
       : !local?.counts || !Object.keys(local.counts).length ? "Detailed judgments were not saved for this attempt." : "";
     mountResultLab(root,players.map(row=>({
       seat:row.seat,name:row.name,you:row.seat===ownSeat,difficulty:row.difficultyLabel||difficultyName(track,row.difficulty),
-      result:row.result
+      result:resultWithChartNotes(row.result,row.result?.total,row.seat!==ownSeat?row.state==="finished":!run.failed)
     })),samples);
   }
   function paintArchive(saved) {
@@ -41786,7 +41788,7 @@ function failSoloLife(g) {
     score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score,
     accuracy: g.engine.accuracy, maxCombo: g.engine.maxCombo, settings: g.prefs,
     savedResults: captureSoloHistoryResult(g,g.engine.result(false)),
-    stats: { counts: g.engine.counts, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
+    stats: { counts: g.engine.counts, noteMisses: g.engine.counts.Miss - g.engine.emptyPresses, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
       meanOffset: offsets.length ? offsets.reduce((a,b)=>a+b,0)/offsets.length*1000 : undefined }
   });
   freeRankRuns = null;
@@ -41821,11 +41823,11 @@ function failSoloLife(g) {
          <div><dt>Score</dt><dd>${number.format(finalScore)}</dd></div>
          <div><dt>Accuracy</dt><dd>${result.accuracy.toFixed(2)}%</dd></div>
          <div><dt>Max combo</dt><dd>${number.format(result.maxCombo)}</dd></div>
-         <div><dt>Misses</dt><dd>${number.format(result.counts.Miss)}</dd></div>
+         <div><dt>Misses</dt><dd>${formatJudgmentCount(result,"Miss")}</dd></div>
         </dl>
       </div>
       <dl class="failed-judgment-strip" aria-label="Judgment breakdown">
-        ${JUDGES.map(j=>`<div data-judgment="${j.toLowerCase()}"><dt>${j}</dt><dd>${number.format(result.counts[j])}</dd></div>`).join("")}
+        ${JUDGES.map(j=>`<div data-judgment="${j.toLowerCase()}"><dt>${j}</dt><dd>${formatJudgmentCount(result,j)}</dd></div>`).join("")}
       </dl>`)}
       <div class="failed-scoreboard-note">${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}<p>${historyNote} ${where}</p></div>
       <div class="modal-actions failed-scoreboard-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>
@@ -41949,7 +41951,7 @@ function finish() {
   const campaignDefeat=g.mode==="campaign"&&!g.studioReturn&&!cleared;
   const defeatDog=campaignDefeat&&stageDogMode(g.replayDogLook?.motion??store.settings.stageDogMotion)!=="off"?stageDogForGame(g):null;
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${campaignDefeat?'<div class="campaign-defeat-line"><strong>Defeat</strong><small>Reach 75% accuracy to clear this stage.</small>'+ (seatedResultDogFrame(defeatDog)?'<div id="campaignDefeatDog" class="solo-hp-fall" aria-hidden="true"></div>':'')+'</div>':""}${resultTrackMarkup} ${resultViews(`<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${r.counts.Miss}</b></div><div><small>Average timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div>`)}${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${campaignDefeat?'<div class="campaign-defeat-line"><strong>Defeat</strong><small>Reach 75% accuracy to clear this stage.</small>'+ (seatedResultDogFrame(defeatDog)?'<div id="campaignDefeatDog" class="solo-hp-fall" aria-hidden="true"></div>':'')+'</div>':""}${resultTrackMarkup} ${resultViews(`<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${formatJudgmentCount(r,"Miss")}</b></div><div><small>Average timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div>`)}${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
     { back: g.replay?.failed ? leaveFailedRunForSongs : leavePlaySession, again: restart, resultOptions: () => openSettings(),
       ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
@@ -43917,10 +43919,13 @@ async function mountFourPlayerBeta() {
       const passed=team?.passed===true;
       const scoreboard=teamCampaign?coopHumanAwards(rows,roundScoreboard,passed):team??roundScoreboard(rows);
       sampleResultTimeline(g,g.clock.now(),true);
-      const resultDetails=scoreboard.players.map(row=>({...row,
-        difficultyLabel:difficultyName(g.track,row.difficulty),
-        result:row.seat===myPlace&&row.result?{...row.result,...g.group.campaignResult}:row.result
-      }));
+      const resultDetails=scoreboard.players.map(row=>{
+        const local=row.seat===myPlace;
+        const result=local&&row.result?{...row.result,...g.group.campaignResult}:row.result;
+        const total=local?g.chart.notes.length:g.track.charts[row.difficulty]?.notes?.length;
+        return {...row,difficultyLabel:difficultyName(g.track,row.difficulty),
+          result:resultWithChartNotes(result,total,row.state==="finished")};
+      });
       if(mine&&!g.group.personalRunSaved){
         g.group.personalRunSaved=true;
         const id=g.track.sourceId??g.track.id;

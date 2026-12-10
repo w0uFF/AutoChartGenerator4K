@@ -1,6 +1,8 @@
 const number = new Intl.NumberFormat("en");
 const percent = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const grades = ["Marvelous", "Perfect", "Great", "Good", "Bad", "Miss"];
+const share = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+const isNoteCount = n => Number.isSafeInteger(n) && n >= 0;
 const colors = ["#7fe4cf", "#fac37d", "#a2b9ff", "#efa7d9"];
 const maximumSamples = 420;
 const minimumStep = 500;
@@ -10,6 +12,29 @@ const metrics = {
   score: { label: "Cumulative raw score", show: n => number.format(n) }
 };
 const timestamp = ms => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0");
+
+export function resultWithChartNotes(result, total = result?.total, finished = false) {
+  if (!result || !isNoteCount(total) || total < 1) return result;
+  const counts = result.counts;
+  const rawMisses = counts?.Miss;
+  if (!isNoteCount(rawMisses) || isNoteCount(result.noteMisses)) return {...result, total};
+  if (!finished || !grades.slice(0, -1).every(grade => isNoteCount(counts[grade]))) return {...result, total};
+  const missed = total - grades.slice(0, -1).reduce((sum, grade) => sum + counts[grade], 0);
+  return {...result, total, ...(missed >= 0 && missed <= rawMisses && {noteMisses: missed})};
+}
+
+export function formatJudgmentCount(result, judgment) {
+  const raw = result?.counts?.[judgment];
+  if (!isNoteCount(raw)) return "—";
+  const count = judgment === "Miss" && isNoteCount(result.noteMisses) && result.noteMisses <= raw ? result.noteMisses : raw;
+  const total = result.total;
+  const known = isNoteCount(total) && total > 0 && count <= total && (judgment !== "Miss" || count === result.noteMisses);
+  if (!known) return number.format(count);
+  const fraction = count / total;
+  const ratio = fraction > 0 && fraction < 0.001 ? "under 0.1%"
+    : fraction > 0.999 && fraction < 1 ? "over 99.9%" : share.format(fraction);
+  return number.format(count) + " (" + ratio + ")";
+}
 
 export function createResultTimeline(duration, count = 4) {
   const end = Math.round(duration * 1000);
@@ -83,13 +108,13 @@ export function mountResultLab(root, players, samples) {
       for(const value of [
         Number.isFinite(r?.accuracy)?percent.format(r.accuracy)+"%":"—",
         Number.isFinite(r?.maxCombo)?number.format(r.maxCombo):"—",
-        ...grades.map(judgment=>Number.isFinite(r?.counts?.[judgment])?number.format(r.counts[judgment]):"—"),
+        ...grades.map(judgment=>formatJudgmentCount(r,judgment)),
         Number.isFinite(r?.completedHolds)?number.format(r.completedHolds):"—",
         Number.isFinite(r?.total)?number.format(r.total):"—",
         grades.some(judgment=>judgment!=="Miss"&&r?.counts?.[judgment]>0)&&Number.isFinite(r?.meanOffset)?(r.meanOffset>=0?"+":"") + r.meanOffset.toFixed(1)+" ms":"—"
       ])row.append(cell("td",value));
     }
-    const tip=make("p","Negative timing means early; positive means late. A dash means the stat is unavailable. Counts can differ by chart and difficulty.");
+    const tip=make("p","Percentages use each player’s full chart. Miss percentages exclude extra keypress penalties. Older runs may only have counts. Negative timing means early; positive means late. A dash means the stat is unavailable.");
     panel.append(outer,tip);
   }
   function timeline(panel) {

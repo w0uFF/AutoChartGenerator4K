@@ -12,6 +12,7 @@ function stats(raw) {
   return {score:raw.score,maxCombo:raw.maxCombo,accuracy:raw.accuracy,counts,
     ...(finite(raw.completedHolds,0,1e6)&&{completedHolds:raw.completedHolds}),
     ...(finite(raw.total,0,1e6)&&{total:raw.total}),
+    ...(Number.isSafeInteger(raw.noteMisses)&&finite(raw.noteMisses,0,counts.Miss)&&{noteMisses:raw.noteMisses}),
     ...(Object.keys(counts).some(k=>k!=="Miss"&&counts[k]>0)&&finite(raw.meanOffset,-1000,1000)&&{meanOffset:raw.meanOffset})};
 }
 function timelineArchive(raw, seats) {
