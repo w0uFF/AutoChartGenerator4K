@@ -62,5 +62,5 @@ test('a paired hurdle stays on the closed side and never moves a crossover',asyn
   assert.equal(gateTouchesHead(gate,gate.t,-.27,0),false);
   assert.equal(gateTouchesHead(gate,gate.t,1.10,0),false);
   assert.equal(gateTouchesHead(gate,gate.t-.50,0,0),false);
-  assert.equal(planGateSwipes(notes,solo,{difficulty:'easy',enabled:true}).gates,solo);
+  assert.deepEqual(planGateSwipes(notes,solo,{difficulty:'easy',enabled:true}).gates,solo);
 });

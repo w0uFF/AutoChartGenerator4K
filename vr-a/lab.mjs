@@ -1,13 +1,14 @@
+import {noteApproach} from './note-spacing.mjs';
 import {loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
-import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=10';
+import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
-import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs';
+import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs?v=2';
 import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=3';
-import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,hurdleBounds} from './agility.mjs?v=2';
+import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,gateTouchesPaw,hurdleBounds} from './agility.mjs?v=5';
 import {rumble,contactPulse} from './haptics.mjs?v=2';
 import {createSessionMenu} from './session-menu.mjs?v=3';
-import {createFitPanel} from './fit-panel.mjs?v=2';
+import {createFitPanel} from './fit-panel.mjs?v=3';
 import {dogs,pickDog} from './dogs.mjs';
 import {vrModifiers,previewNotes,normalizeNoteSpeed} from './modifiers.mjs?v=2';
 
@@ -40,6 +41,7 @@ function box(color,x,y,z,w,h,d){
 }
 const strikeLine=box(0xb8a993,0,-.959,hitDepth,1.30,.004,.021);
 const fitPanel=createFitPanel(T,stage);
+let fitVibration='',fitVibrationAttempt=0;
 const sessionPanel=createSessionMenu(T,stage);
 function groundTexture(base,colors,repeatX,repeatY){
  const surface=document.createElement('canvas');surface.width=surface.height=128;
@@ -70,10 +72,10 @@ function loadParkSky(filename,fallback){
  },undefined,fallback);
 }
 const loadOriginalSky=()=>loadParkSky('moonlit-park.webp',()=>{});
-if(renderer.capabilities.maxTextureSize>=2048)loadParkSky('moonlit-park-hd.webp',loadOriginalSky);
-else loadOriginalSky();
-const moon=new T.Mesh(new T.SphereGeometry(.48,16,10),mat(0xffdfaa));
-moon.position.set(2.5,2.85,-10);stage.add(moon);
+const loadHD=()=>renderer.capabilities.maxTextureSize>=2048
+ ?loadParkSky('moonlit-park-hd.webp',loadOriginalSky):loadOriginalSky();
+if(renderer.capabilities.maxTextureSize>=4096)loadParkSky('moonlit-park-detail.webp',loadHD);
+else loadHD();
 const canvas=document.createElement('canvas');canvas.width=768;canvas.height=144;
 const context=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
 const sign=new T.Mesh(new T.PlaneGeometry(.72,.135),new T.MeshBasicMaterial({map:texture,transparent:true}));
@@ -137,7 +139,7 @@ function gateView(side){
  return mesh;
 }
 function releaseGate(view){view.mesh.visible=false;gatePool.push(view.mesh);}
-function drawGates(run,now,frame){
+function drawGates(run,now,frame,poses,dt){
  while(run.gateCursor<run.gates.length&&run.gates[run.gateCursor].t<=now+2.35){
   const gate=run.gates[run.gateCursor++];viewGates.push({gate,mesh:gateView(gate.side),hit:false});
  }
@@ -147,7 +149,8 @@ function drawGates(run,now,frame){
  for(let i=viewGates.length-1;i>=0;i--){
   const item=viewGates[i],{gate,mesh}=item;
   mesh.position.z=gateDepth(gate,now);
-  if(!item.hit&&head&&gateTouchesHead(gate,now,head.x,head.z,head.y)){
+  if(!item.hit&&((head&&gateTouchesHead(gate,now,head.x,head.z,head.y))||
+     poses?.some((paw,index)=>gateTouchesPaw(gate,now,paw,previousBlade[index],dt)))){
    item.hit=true;run.gateMisses++;
   }
   if(mesh.position.z>1.3){releaseGate(item);viewGates.splice(i,1);}
@@ -180,6 +183,9 @@ $('reset-fit').onclick=()=>saveFit(null);
 saveFit(calibration);
 let calibrating=false,autoStart=null,fitSamples=[],fitText='Choose a setting, or run Auto Calibrate.';
 const wristSamples=[null,null],handInputs=[null,null];
+const gateKey='wuffbeat.kibble-run.gates';
+try{$('gates').checked=localStorage.getItem(gateKey)!=='off';}catch{}
+$('gates').onchange=()=>{try{localStorage.setItem(gateKey,$('gates').checked?'on':'off');}catch{}};
 const vibrationKey='wuffbeat.kibble-run.haptics';
 try{$('haptics').checked=localStorage.getItem(vibrationKey)!=='off';}catch{}
 $('haptics').onchange=()=>{try{localStorage.setItem(vibrationKey,$('haptics').checked?'on':'off');}catch{}};
@@ -223,12 +229,15 @@ function makeRun(mode){
  const chart=selected.charts[sourceDifficulty[difficulty]];
  const notes=previewNotes(fitNotes(sliceChart(chart,{difficulty}),calibration),modifiers);
  const enabled=$('gates').checked;
- const baseGates=planAgilityGates(notes,{duration:selected.buffer.duration/modifiers.rate,bpm:chart.bpm,rate:modifiers.rate,enabled});
- const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled});
+ const duration=selected.buffer.duration/modifiers.rate;
+ const sustains=chart.notes.filter(n=>Number.isFinite(n?.end)&&Number.isFinite(n?.t)&&n.end-n.t>=.8)
+  .map(n=>({t:n.t/modifiers.rate,end:n.end/modifiers.rate}));
+ const baseGates=planAgilityGates(notes,{duration,bpm:chart.bpm,rate:modifiers.rate,enabled,difficulty,sustains});
+ const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled,duration,sustains});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  applyDog($('dog').value);
- const noteSpeed=normalizeNoteSpeed($('note-speed').value)/100;
- return {mode,notes:sequence.notes,modifiers,noteSpeed,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
+ const approach=noteApproach(difficulty,normalizeNoteSpeed($('note-speed').value)/100);
+ return {mode,notes:sequence.notes,modifiers,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
 }
 function play(run){
  const source=audio.createBufferSource();source.buffer=selected.buffer;source.playbackRate.value=run.modifiers.rate;source.connect(master);
@@ -236,7 +245,7 @@ function play(run){
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
 function halt(message){
- calibrating=false;autoStart=null;fitPanel.hide();menu=null;sessionPanel.hide();pawContact=null;
+ calibrating=false;autoStart=null;fitVibration='';fitVibrationAttempt++;fitPanel.hide();menu=null;sessionPanel.hide();pawContact=null;
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
  running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
@@ -409,14 +418,21 @@ function handleFitSelect(event){
 function runFitAction(selected,source){
  if(!calibrating||!running?.centered)return;
  if(selected.type==='rumble'){
-  const opened=session;
-  fitText='Testing controller vibration…';
-  void rumble(source,.68,150).then(result=>{
-   if(session!==opened||!calibrating)return;
-   fitText=result==='sent'?'Pulse sent. Did this controller vibrate?':
-    result==='unavailable'?'This browser does not expose vibration for this controller.':
-    'The browser rejected the vibration request.';
-  });
+  const opened=session,attempt=++fitVibrationAttempt;
+  const label=source?.handedness==='left'?'Left':source?.handedness==='right'?'Right':'Controller';
+  fitVibration=label+': trigger registered. Testing vibration…';
+  let timer;
+  const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve('timeout'),1200);});
+  void Promise.race([rumble(source,.68,150),deadline]).then(result=>{
+   if(session!==opened||!calibrating||attempt!==fitVibrationAttempt)return;
+   const description={
+    sent:'Pulse sent. Did you feel it?',
+    unavailable:'No vibration motor exposed by the browser.',
+    rejected:'Browser rejected the pulse.',
+    timeout:'No response from the browser.'
+   };
+   fitVibration=label+': '+description[result];
+  }).finally(()=>clearTimeout(timer));
   return;
  }
  if(selected.type==='done'){endMessage='VR calibration saved.';void session.end().catch(()=>{});}
@@ -455,7 +471,7 @@ function drawFit(run,stamp,frame){
    autoStart=null;fitText='Both tracked controllers are needed. Try again.';
   }
  }
- fitPanel.draw(calibration,fitText);
+ fitPanel.draw(calibration,fitText,fitVibration);
  fitPanel.update(frame,space);
  updateTriggers(frame,space,fitPanel,runFitAction);
 }
@@ -619,8 +635,8 @@ function step(stamp,frame){
   if(run.source){
    if(menuBusy)return;
    const now=audio.currentTime-run.start,dt=(stamp-run.last)/1000;run.last=stamp;
-   drawGates(run,now,frame);
-   while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+2.35/run.noteSpeed){
+   drawGates(run,now,frame,poses,dt);
+   while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+run.noteHorizon){
     const note=run.notes[run.cursor++];
     if(note.t<now-timingWindow){run.combo=0;run.misses++;continue;}
     const item=pool[note.hand].pop()??makeTarget(note.hand);item.root.visible=true;

@@ -1,5 +1,5 @@
 const reach=.125;
-const diagonalByTier={easy:0,normal:22.5,hard:30,expert:38,insane:38};
+const diagonalByTier={easy:0,normal:30,hard:45,expert:45,insane:45};
 
 function transition(previous,current,dt){
   const sec=Math.max(.16,dt);
@@ -10,6 +10,7 @@ function transition(previous,current,dt){
 }
 
 function options(note,anchor,beat,angle,recentGap){
+  if(note.horizontal)return [{note:{...note,dx:note.horizontal,dy:0},deviation:0}];
   const grooveBeat=(note.t-anchor)/beat;
   const phase=Math.floor(grooveBeat/2+1e-6);
   const accent=grooveBeat-phase*2<1.10;
@@ -19,7 +20,7 @@ function options(note,anchor,beat,angle,recentGap){
   return shifts.map(side=>{
     const dx=Math.sin(rad)*side;
     const dy=note.dy*(side?Math.cos(rad):1);
-    const x=note.x+side*.035;
+    const x=note.row==null?note.x+side*.035:note.x;
     const deviation=side===sway?0:side===0?.025:.075;
     return {note:{...note,x,dx,dy},deviation};
   });

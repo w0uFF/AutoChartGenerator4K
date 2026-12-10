@@ -1,6 +1,7 @@
 export const calibrationKey='wuffbeat.kibble-run.calibration.v1';
 export const calibrationFields=Object.freeze({
   reach:{label:'Target distance',min:42,max:82,step:2,defaultValue:58,unit:'cm'},
+  width:{label:'Playfield width',min:80,max:115,step:5,defaultValue:100,unit:'%'},
   height:{label:'Target height',min:-20,max:20,step:2,defaultValue:0,unit:'cm'},
   diagonal:{label:'Diagonal angle',min:0,max:100,step:25,defaultValue:100,unit:'%'},
   leftX:{label:'Left paw X',min:-12,max:12,step:1,defaultValue:0,unit:'cm'},
@@ -35,7 +36,10 @@ export function autoCalibration(samples,previous){
 export function fitNotes(notes,fit){
   const radians=fit.diagonal/100;
   return notes.map(note=>{
-    const angle=Math.asin(note.dx??0)*radians;
-    return {...note,y:note.y+fit.height/100,depth:-fit.reach/100,dx:Math.sin(angle),dy:Math.sign(note.dy)*Math.cos(angle)};
+    const horizontal=note.dy===0;
+    const angle=Math.asin(Math.max(-1,Math.min(1,note.dx??0)))*radians;
+    const x=note.x*(fit.width??100)/100;
+    if(horizontal)return {...note,x,y:note.y+fit.height/100,depth:-fit.reach/100};
+    return {...note,x,y:note.y+fit.height/100,depth:-fit.reach/100,dx:Math.sin(angle),dy:Math.sign(note.dy)*Math.cos(angle)};
   });
 }

@@ -1,5 +1,7 @@
+import {placeGridNotes} from './note-grid.mjs';
+import {spaceAttacks} from './note-spacing.mjs';
 import {planHands,placeNormalCrossovers,placeAdvancedCrossovers} from './movement.mjs?v=2';
-import {phraseFlow} from './flow.mjs?v=2';
+import {phraseFlow} from './flow.mjs?v=3';
 const columns = [-.54,-.18,.18,.54];
 import {hitDepth} from './paw-fit.mjs';
 export {hitDepth};
@@ -22,9 +24,9 @@ export function sliceChart(chart,{difficulty='normal'}={}){
     notes.push({t:n.t,hand,x:columns[n.lane],y:up?-.49:-.21,dy:up?1:-1});
   }
   const settings={difficulty,bpm};
-  const planned=planHands(notes,settings);
+  const planned=planHands(spaceAttacks(notes,difficulty),settings);
   const positioned=difficulty==='normal'?placeNormalCrossovers(planned,settings):placeAdvancedCrossovers(planned,settings);
-  return phraseFlow(positioned,settings);
+  return phraseFlow(placeGridNotes(positioned,settings),settings);
 }
 export function noteDepth(t,now,plane=hitDepth,speed=1){return plane+(now-t)*2.65*speed;}
 export function intersectsBox(a,b,center,radius=.13){

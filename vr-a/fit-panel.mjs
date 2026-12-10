@@ -1,5 +1,5 @@
 import {createPanelPointer} from './panel-pointer.mjs?v=2';
-import {calibrationFields} from './calibration.mjs';
+import {calibrationFields} from './calibration.mjs?v=2';
 export function createFitPanel(T,stage){
   const canvas=document.createElement('canvas');canvas.width=960;canvas.height=624;
   const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
@@ -8,8 +8,8 @@ export function createFitPanel(T,stage){
   const labels=['reach','height','diagonal','leftPitch','rightPitch'];
   let zones=[],previous='';
   const {select,update,clear,hovered}=createPanelPointer(T,stage,mesh,960,624,()=>zones);
-  function draw(fit,status){
-    const key=JSON.stringify([fit,status,[...hovered]]);
+  function draw(fit,status,vibrationStatus){
+    const key=JSON.stringify([fit,status,vibrationStatus,[...hovered]]);
     if(key===previous)return;
     previous=key;zones=[];
     ctx.fillStyle='#132426';ctx.fillRect(0,0,960,624);
@@ -23,9 +23,10 @@ export function createFitPanel(T,stage){
       ctx.fillText(label,x+w/2,y+h/2);ctx.textAlign='start';ctx.textBaseline='alphabetic';
       zones.push({x,y,w,h,action});
     }
-    button(48,124,352,55,'Auto Calibrate',{type:'auto'});
-    button(421,124,209,55,'Recenter',{type:'center'});
-    button(654,124,258,55,'Save & Exit',{type:'done'});
+    button(48,124,232,55,'Auto Calibrate',{type:'auto'});
+    button(292,124,164,55,'Recenter',{type:'center'});
+    button(468,124,228,55,'Test Vibration',{type:'rumble'});
+    button(708,124,204,55,'Save & Exit',{type:'done'});
     labels.forEach((name,index)=>{
       const y=205+index*73,field=calibrationFields[name];
       ctx.fillStyle='#e3eee6';ctx.font='25px system-ui';ctx.fillText(field.label,50,y+30);
@@ -33,9 +34,9 @@ export function createFitPanel(T,stage){
       button(671,y,105,48,'−',{type:'step',name,delta:-field.step});
       button(807,y,105,48,'+',{type:'step',name,delta:field.step});
     });
-    button(48,566,278,42,'Test Vibration',{type:'rumble'});
-    ctx.fillStyle='#b8cdc2';ctx.font='20px system-ui';
-    ctx.fillText('Point with either controller and press its trigger.',353,594);
+    ctx.fillStyle='#243a32';ctx.fillRect(48,560,864,48);
+    ctx.fillStyle=vibrationStatus?'#fff5d8':'#c2d7cd';ctx.font='700 21px system-ui';
+    ctx.fillText(vibrationStatus||'Vibration test: point at Test Vibration with either controller.',64,590,830);
     texture.needsUpdate=true;
   }
   function hide(){mesh.visible=false;clear();}
