@@ -1,4 +1,4 @@
-import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=chart-workspace";
+import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=native-editor";
 import {noteApproach} from './note-spacing.mjs';
 import {parseRoomFragment} from './room-invite.mjs';
 import {assetURL,loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=display-title';
@@ -6,7 +6,7 @@ import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
 import {autoCalibration,calibrationKey,calibrationFields,fitNotes,normalizeCalibration} from './calibration.mjs?v=2';
-import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=soft-paws';
+import {parkDetails,pawModel,kibbleModel,foamHurdleModel} from './park-art.mjs?v=hand-bracelets';
 import {planAgilityGates,planGateSwipes,gateDepth,gateTouchesHead,gateTouchesPaw,hurdleBounds} from './agility.mjs?v=5';
 import {rumble,contactPulse} from './haptics.mjs?v=2';
 import {createSessionMenu} from './session-menu.mjs?v=vr-name';
@@ -40,7 +40,7 @@ window.addEventListener('message',event=>{
  if(embeddedFreePlay&&event.source===parent&&event.origin===location.origin&&event.data?.type==='wuffbeat-vr-mastery-status'&&typeof event.data.message==='string')
   $('vr-mastery-status').textContent=event.data.message.slice(0,200);
 });
-const colors=[0x3e9fd6,0xc58a27];
+const colors=[0xc58a27,0x3e9fd6];
 const audio=new AudioContext(), master=audio.createGain();
 master.gain.value=.65;master.connect(audio.destination);
 const world=$('world');
@@ -113,7 +113,7 @@ function show(text,sub=''){
  context.textAlign='center';context.fillStyle='#c1e0cf';context.font='700 36px system-ui';context.fillText(text,384,62);
  context.fillStyle='#ebcc8d';context.font='24px system-ui';context.fillText(sub,384,108);texture.needsUpdate=true;
 }
-show('WuffbeatVR','LEFT / BLUE    ·    RIGHT / GOLD');
+show('WuffbeatVR','LEFT / GOLD    ·    RIGHT / BLUE');
 const pool=[[],[]], biscuitTarget=kibbleModel(T,colors);
 function makeTarget(hand){
  const target=biscuitTarget(hand);stage.add(target.root);return target;
@@ -253,12 +253,12 @@ function refresh(){
  $('xr').disabled=!xr||!selected||importing||starting||Boolean(running||session)||(roomRequested&&!room?.connected);
  $('xr-fit').disabled=!xr||importing||starting||Boolean(running||session);
  $('preview').disabled=!selected||importing||starting||Boolean(running||session);
- $('audio').disabled=importing||starting||Boolean(running||session);$('difficulty').disabled=$('audio').disabled;
+ $('audio').disabled=importing||starting||Boolean(running||session);$('difficulty').disabled=$('audio').disabled||Boolean(selected?.manualDifficulty);
  $('song').disabled=!trackOptions.size||$('audio').disabled;
  $('dog').disabled=$('tempo').disabled=$('arrows').disabled=$('note-speed').disabled=$('audio').disabled;
  $('stop').disabled=!running&&!session;
  for(const {input} of fitInputs.values())input.disabled=$('audio').disabled;
- $('reset-fit').disabled=$('gates').disabled=$('audio').disabled;
+ $('reset-fit').disabled=$('audio').disabled;$('gates').disabled=$('audio').disabled||Boolean(selected?.manualDifficulty);
 }
 function release(view){view.item.root.visible=false;pool[view.note.hand].push(view.item);}
 function wipe(){
@@ -273,12 +273,12 @@ function makeRun(mode){
  const modifiers=campaignStage?vrModifiers('standard','visible'):vrModifiers($('tempo').value,$('arrows').value);
  const chart=selected.charts[sourceDifficulty[difficulty]];
  const notes=previewNotes(fitNotes(selected.vrCharts?.[difficulty]??sliceChart(chart,{difficulty}),calibration),modifiers);
- const enabled=Boolean(campaignStage)||$('gates').checked;
+ const enabled=!selected.manualDifficulty&&(Boolean(campaignStage)||$('gates').checked);
  const duration=selected.buffer.duration/modifiers.rate;
  const sustains=chart.notes.filter(n=>Number.isFinite(n?.end)&&Number.isFinite(n?.t)&&n.end-n.t>=.8)
   .map(n=>({t:n.t/modifiers.rate,end:n.end/modifiers.rate}));
  const baseGates=planAgilityGates(notes,{duration,bpm:chart.bpm,rate:modifiers.rate,enabled,difficulty,sustains});
- const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled,duration,sustains});
+ const sequence=selected.manualDifficulty?{notes,gates:[]}:planGateSwipes(notes,baseGates,{difficulty,enabled,duration,sustains});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  const dog=applyDog($('dog').value);
  const mastery=embeddedFreePlay&&mode==='xr'&&!roomRequested&&!selected.local&&enabled&&
@@ -301,24 +301,42 @@ function play(run,target){
  if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-start',...run.mastery});
  say(run.mode==='xr'?'VR session active.':'Preview only. Enter VR to play.');refresh();
 }
+let menuAudioRequest=0;
+function notifyMenuAudio(active,request){
+ masteryMessage({type:'wuffbeat-vr-audio-activity',active,request});
+}
+function awaitMenuMusicPause(){
+ if(!embeddedFreePlay)return Promise.resolve();
+ const request=++menuAudioRequest;
+ return new Promise((resolve,reject)=>{
+  const finish=error=>{window.removeEventListener('message',onReply);clearTimeout(timer);if(error)reject(error);else resolve();};
+  const timer=setTimeout(()=>finish(Error('Could not pause the music player. Reload this page and try again.')),1600);
+  function onReply(event){
+   if(event.origin===location.origin&&event.source===parent&&event.data?.type==='wuffbeat-vr-audio-paused'&&event.data.request===request)finish();
+  }
+  window.addEventListener('message',onReply);
+  notifyMenuAudio(true,request);
+ });
+}
 function halt(message){
  calibrating=false;autoStart=null;fitVibration='';fitVibrationAttempt++;fitPanel.hide();menu=null;sessionPanel.hide();pawContact=null;
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
- running=null;wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
- say(message??xrHint);refresh();show('WuffbeatVR','LEFT / BLUE    ·    RIGHT / GOLD');
+ running=null;notifyMenuAudio(false);wipe();stage.position.set(0,0,0);stage.rotation.set(0,0,0);
+ say(message??xrHint);refresh();show('WuffbeatVR','LEFT / GOLD    ·    RIGHT / BLUE');
 }
 $('stop').onclick=()=>{if(session)void session.end().catch(()=>{});else halt();};
 $('preview').onclick=async()=>{
  if(running||starting||!selected)return;
  starting=true;refresh();
- try{await audio.resume(); running=makeRun('preview');play(running);}
+ try{await Promise.all([audio.resume(),awaitMenuMusicPause()]);running=makeRun('preview');play(running);}
  catch(error){halt(error.message);}finally{starting=false;refresh();}
 };
 async function openXR(fitOnly){
  if(!xr||starting||running||session||(!fitOnly&&(!selected||(roomRequested&&!room?.connected))))return;
  starting=true;refresh();
  try{
+  notifyMenuAudio(true);
   endMessage='';cameraForXR(true);
   const open=world.enterVR(false);
   if(!fitOnly)void audio.resume().catch(()=>{});
@@ -387,7 +405,9 @@ async function loadTrack(id,{fromSession=null}={}) {
    if(!record)throw Error('This saved VR song is no longer available.');
    const buffer=await audio.decodeAudioData(await record.file.arrayBuffer());
    if(fromSession&&session!==fromSession)return false;
-   selected={...track,charts:record.charts,vrCharts:record.vrCharts,buffer};say(xrHint);return true;
+   selected={...track,charts:record.charts,vrCharts:record.vrCharts,manualDifficulty:record.manualDifficulty,buffer};
+   if(record.manualDifficulty)$('difficulty').value=record.manualDifficulty;
+   say(xrHint);return true;
   }
   const [chartResponse,audioResponse]=await Promise.all([fetch(track.chart),fetch(track.audio)]);
   if(!chartResponse.ok||!audioResponse.ok)throw Error('This track could not load. Try again or pick another track.');
@@ -477,6 +497,7 @@ void (async()=>{
   syncSong();refresh();
   if(!selected&&!importing)await loadTrack(trackOptions.has('dog-force')?'dog-force':trackOptions.keys().next().value);
  }catch(error){if(!selected&&!importing)say(error.message);}
+ masteryMessage({type:'wuffbeat-vr-import-ready'});
  refresh();
 })();
 function generate(pcm){
@@ -529,14 +550,17 @@ $('audio').onchange=()=>{
 };
 if(embeddedFreePlay){
  window.addEventListener('message',async event=>{
-  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='wuffbeat-vr-open-saved'||!/^vr-local-[a-f0-9]{64}$/.test(event.data.track))return;
+  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='wuffbeat-vr-open-track'||!(/^[a-z0-9-]{1,80}$/).test(event.data.track))return;
   try{
-   await syncLocalTracks();
-   const yours=document.querySelector('[data-vr-scope=local]');yours.click();
-   await loadTrack(event.data.track);
-  }catch{say("Couldn't open this saved VR chart.");}
+   const id=event.data.track, local=/^vr-local-[a-f0-9]{64}$/.test(id);
+   if(local)await syncLocalTracks();
+   const track=(local?localOptions:trackOptions).get(id);
+   if(!track)throw Error('This VR song is no longer available.');
+   if(!await loadTrack(id))return;
+   $('vr-library-search').value=track.title;
+   document.querySelector(local?'[data-vr-scope=local]':'[data-vr-scope=built-in]').click();
+  }catch(error){say(error.message);}
  });
- masteryMessage({type:'wuffbeat-vr-import-ready'});
 }
 
 function center(frame,space){
@@ -870,7 +894,7 @@ function step(stamp,frame){
      if(hit){run.hits++;run.combo++;collect(note);if($('haptics').checked)rumble(handInputs[note.hand],.43,42);}else{run.misses++;run.combo=0;}}
    }
    for(let i=0;i<2;i++)previousBlade[i]=poses?.[i]??null;
-   if(now<0)show(String(Math.ceil(-now)),'LEFT / BLUE    ·    RIGHT / GOLD');
+   if(now<0)show(String(Math.ceil(-now)),'LEFT / GOLD    ·    RIGHT / BLUE');
    else if(now>=selected.buffer.duration/run.modifiers.rate+.25){
     const summary=run.mode==='preview'?'Preview complete.':`Track complete. ${run.hits}/${run.notes.length} kibble hits.${run.gates.length?' Gates avoided: '+(run.gates.length-run.gateMisses)+'/'+run.gates.length+'.':''}`;
     if(session){
@@ -887,7 +911,7 @@ function step(stamp,frame){
      const collectionHint=run.collectionAttempt?summary+(collectionWon?' Return to Collections for the next stage.':' Reach 75% to unlock the next stage.'):summary;
      menu=room?.role?roomMenu(summary):{view:'ready',page:0,title:collectionTitle,hint:collectionHint};
     }else halt(summary);
-   }else if(run.mode==='preview')show('TRACK PREVIEW','LEFT / BLUE    ·    RIGHT / GOLD');
+   }else if(run.mode==='preview')show('TRACK PREVIEW','LEFT / GOLD    ·    RIGHT / BLUE');
    else show(`${run.combo} COMBO`,`${run.hits} HIT   ·   ${run.misses} MISSED`);
   }
  }

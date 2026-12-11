@@ -22,3 +22,19 @@
 .chart-queue-destinations:not([hidden]){display:flex;flex-wrap:wrap;gap:.35rem}
 
 .chart-workspace-library-jump:not([hidden]){margin:0 0 .75rem}
+.native-chart-editor{display:grid;gap:.8rem}
+.native-chart-editor h2,.native-chart-editor p{margin:0}
+.native-chart-editor audio{width:100%;margin-block:.22rem}
+.native-chart-fields{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end}
+.native-chart-fields label{display:grid;flex:1 1 7rem;grid-template-columns:minmax(0,1fr);gap:.25rem;font-size:.86rem}
+.native-chart-fields :is(input,select){min-width:0;width:100%}
+.native-chart-frets{display:flex;flex-wrap:wrap;gap:.55rem;border:1px solid var(--ui-border, #735842);border-radius:.5rem;margin:.75rem 0 0;padding:.6rem}
+.native-chart-frets label{display:flex;gap:.35rem;align-items:center}
+.native-chart-frets label:has(input:disabled){opacity:.45}
+.native-chart-events{margin:0;max-height:14rem;overflow:auto;padding:0;list-style:none}
+.native-chart-events li{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--ui-border,#735842);padding:.35rem 0}
+.native-chart-events li span{flex:1 1 12rem}
+.native-chart-editor [role=status]{min-height:1.35em}
+.native-chart-timeline{border:1px solid var(--ui-border,#735842);border-radius:.5rem;overflow:hidden}
+.native-chart-timeline canvas{display:block;width:100%;height:4.4rem;cursor:crosshair}
+.native-chart-timeline input{display:block;width:calc(100% - 1rem);margin:.35rem auto;accent-color:#e1ae78}

@@ -2,7 +2,7 @@ import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
 export const VR_MODE_LABEL = 'WuffbeatVR';
 
-export function mountVrModeEntry({ quietPreview, onAudio=()=>{}, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
+export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, onAudio=()=>{}, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
  const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
  const byId = id => document.getElementById(id);
  const multiplayer = byId('multiplayerView');
@@ -22,13 +22,15 @@ export function mountVrModeEntry({ quietPreview, onAudio=()=>{}, getMasteryProfi
   frame?.remove();
   frame = null;
   importReady=false;queuedTrack=null;
+  if (current === soloPane) onAudioActivity(false);
   if (current) current.hidden = true;
   current = pane;
   if (!pane) return;
-  quietPreview();
+  if(surface==="multiplayer")quietPreview();
   const fallback = new URL(modeUrl);
   const ownUrl = new URL(modeUrl);
   ownUrl.searchParams.set('embed', surface);
+  ownUrl.searchParams.set('content','studio-catalog');
   if (surface === 'multiplayer') {
    fallback.searchParams.set('mode', 'multiplayer');
    const back = new URL(requested);
@@ -61,15 +63,20 @@ export function mountVrModeEntry({ quietPreview, onAudio=()=>{}, getMasteryProfi
  const observer = new MutationObserver(paint);
  observer.observe(groupPanel, { attributes: true, attributeFilter: ['hidden'] });
  observer.observe(multiplayer, { attributes: true, attributeFilter: ['data-group-room-active'] });
- function deliverSavedTrack(){
+ function deliverTrack(){
   if(!importReady||!queuedTrack||current!==soloPane||!frame?.contentWindow)return;
-  frame.contentWindow.postMessage({type:'wuffbeat-vr-open-saved',track:queuedTrack},modeUrl.origin);
+  frame.contentWindow.postMessage({type:'wuffbeat-vr-open-track',track:queuedTrack},modeUrl.origin);
   queuedTrack=null;
  }
  window.addEventListener('message', event => {
   if (!frame || event.origin !== modeUrl.origin || event.source !== frame.contentWindow) return;
+  if(current===soloPane&&event.data?.type==='wuffbeat-vr-audio-activity'&&typeof event.data.active==='boolean'){
+   onAudioActivity(event.data.active);
+   if(event.data.active&&Number.isSafeInteger(event.data.request))frame.contentWindow?.postMessage({type:'wuffbeat-vr-audio-paused',request:event.data.request},modeUrl.origin);
+   return;
+  }
   if (current===soloPane&&event.data?.type==='wuffbeat-vr-audio-picked'&&event.data.file instanceof File){onAudio(event.data.file);return;}
-  if (current===soloPane&&event.data?.type==='wuffbeat-vr-import-ready'){importReady=true;deliverSavedTrack();return;}
+  if (current===soloPane&&event.data?.type==='wuffbeat-vr-import-ready'){importReady=true;deliverTrack();return;}
   if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-start'){mastery.start(event.data);return;}
   if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-finish'){
    const message=mastery.finish(event.data);
@@ -82,7 +89,7 @@ export function mountVrModeEntry({ quietPreview, onAudio=()=>{}, getMasteryProfi
  window.addEventListener('pagehide', event => { if (!event.persisted) show(null); });
  return {
   sync({ page, solo }) { tab = page; soloChoice = solo; paint(); },
-  selectSavedTrack(id){ if(current!==soloPane||!/^vr-local-[a-f0-9]{64}$/.test(id))return false;queuedTrack=id;deliverSavedTrack();return true; },
+  selectTrack(id){ if(current!==soloPane||!(/^[a-z0-9-]{1,80}$/).test(id))return false;queuedTrack=id;deliverTrack();return true; },
   isSolo() { return tab === 'free' && soloChoice; }
  };
 }

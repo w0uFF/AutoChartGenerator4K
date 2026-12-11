@@ -34,7 +34,6 @@ button.free-mode-card:disabled{opacity:.68}
  #freePlayModesTitle.has-mode-wordmark>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}
  #freePlayModesTitle img:not([hidden]){display:none}
 }
-body:has(#libraryView[data-kibble-run]:not([hidden])) > header #quickPreviewHost{display:block!important;visibility:hidden;pointer-events:none}
 
 .kibble-mastery-links{display:grid;justify-items:end;gap:.45rem;min-width:0}
 @media(max-width:620px){.kibble-mastery-links{justify-items:start}}

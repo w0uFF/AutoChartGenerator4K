@@ -1,12 +1,13 @@
-import {saveVrTrack,savedVrTrack} from "../vr-a/local-library.mjs?v=chart-workspace";
+import {mountNativeEditor} from "./native-chart-editor.mjs?v=1";
+import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?v=native-editor";
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
-import {sourceDifficulty as vrSourceDifficulty} from "../vr-a/catalog.mjs?v=display-title";
-import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=1";
+import {loadCatalog as loadVrCatalog,sourceDifficulty as vrSourceDifficulty} from "../vr-a/catalog.mjs?v=display-title";
+import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=native-editor";
 import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=chart-workspace";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=editor-vr-audio";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
@@ -1231,7 +1232,7 @@ function roomDifficulties(track) {
   return ids.filter((level) => track?.charts?.[level]?.notes?.length);
 }
 function canPickRoomTrack(track) {
-  return Boolean((track?.audio || track?.sourceFile || track?.persisted) && roomDifficulties(track).length);
+  return Boolean(track?.source!=="editor"&&(track?.audio || track?.sourceFile || track?.persisted) && roomDifficulties(track).length);
 }
 async function digest(bytes3) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes3)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -6135,7 +6136,7 @@ function searchLibrary(tracks2, { query: query4 = "", scope: scope2 = "all" } = 
 }
 
 // src/studio-library-list.js
-function createStudioLibraryList(root, { difficultyName: difficultyName2, drawArtwork: drawArtwork2, onEdit, canRemove = () => false, onRemove = () => {} }) {
+function createStudioLibraryList(root, { difficultyName: difficultyName2, drawArtwork: drawArtwork2, onEdit, onOpen, canRemove = () => false, onRemove = () => {} }) {
   const doc = root.ownerDocument;
   const toolbar = root.querySelector("#studioLibraryToolbar"), sortBar = toolbar.querySelector(".library-sort");
   const sourceBar = toolbar.querySelector(".library-filters"), query = toolbar.querySelector("#studioLibraryQuery");
@@ -6145,7 +6146,7 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
   const directions = Object.fromEntries(Object.entries(sortDirections).map(([key, rule]) => [key, { ...rule, current: 0 }]));
   const state = { query: "", scope: "all", sort: DEFAULT_LIBRARY_SORT };
   const pageSize = 24;
-  let tracks2 = [], limit3 = pageSize;
+  let tracks2 = [], limit3 = pageSize, mode = "pulsefour";
   const observeToolbar = new ResizeObserver(() => root.style.setProperty("--studio-toolbar-height", toolbar.offsetHeight + "px"));
   observeToolbar.observe(toolbar);
   function render() {
@@ -6154,7 +6155,7 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
     syncLibrarySortButtons(sortBar, state.sort, directions);
     const candidates = searchLibrary(tracks2, state).map((row) => ({
       ...row, slots: Object.keys(row.track.charts ?? {}).filter((key) => Boolean(row.track.charts[key]))
-    })).filter(({ slots }) => slots.length);
+    })).filter(({ slots }) => mode !== "pulsefour" || slots.length);
     const byDifficulty = isDifficultySort(state.sort);
     if (byDifficulty) for (const { track } of candidates) ratings.ensure(track);
     const rows = sortLibraryRows(candidates, state.sort, (track) => libraryRatingsUnavailable ? null : libraryReferenceRating(track, ratings.get(track)?.ratings, true));
@@ -6178,7 +6179,7 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
       drawArtwork2(art, art.querySelector("img"), track);
       const actions = row.querySelector(".studio-library-charts");
       actions.setAttribute("aria-label", `Charts for ${track.title}`);
-      for (const slot of slots4) {
+      for (const slot of mode === "pulsefour" ? slots4 : []) {
         const button = doc.createElement("button"), label2 = difficultyName2(track, slot);
         button.type = "button";
         button.className = "secondary";
@@ -6189,7 +6190,23 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
         button.onclick = () => onEdit(track, slot);
         actions.append(button);
       }
-      if (!track.official && canRemove(track)) {
+      if (mode !== "pulsefour") {
+        const open = doc.createElement("button");
+        open.type = "button";
+        open.className = "secondary";
+        open.dataset.studioSlot = "open";
+        open.textContent = "Open in Free Play";
+        open.setAttribute("aria-label", `Open ${track.title} in ${chartTargetLabel(mode)} Free Play`);
+        open.onclick = () => onOpen(track, mode);
+        actions.append(open);
+        const edit = doc.createElement("button");
+        edit.type="button";edit.className="secondary";edit.dataset.studioSlot="edit";
+        edit.textContent="Edit a copy";
+        edit.setAttribute("aria-label",`Edit a ${chartTargetLabel(mode)} copy of ${track.title}`);
+        edit.onclick=()=>onEdit(track,"normal",mode);
+        actions.append(edit);
+      }
+      if (mode === "pulsefour" && !track.official && canRemove(track)) {
         const remove = doc.createElement("button");
         remove.type = "button";
         remove.className = "secondary studio-library-remove";
@@ -6243,9 +6260,16 @@ function createStudioLibraryList(root, { difficultyName: difficultyName2, drawAr
     results.children[firstNew]?.querySelector("button")?.focus();
   };
   return {
-    render(next) {
+    render(next, target = "pulsefour") {
       tracks2 = next;
-      renderOfficialFilters(sourceBar, results.id);
+      const editable = target === "pulsefour";
+      if (target !== mode) { limit3 = pageSize; state.scope = "all"; }
+      mode = target;
+      const ratingButton = sortBar.querySelector('[data-sort-kind="difficulty"]');
+      ratingButton.hidden = !editable;
+      ratingButton.disabled = !editable;
+      if (!editable && isDifficultySort(state.sort)) state.sort = DEFAULT_LIBRARY_SORT;
+      renderOfficialFilters(sourceBar, results.id, next);
       if (state.scope.startsWith("chapter:") && ![...sourceBar.querySelectorAll("[data-library-scope]")].some((button) => button.dataset.libraryScope === state.scope)) state.scope = "all";
       render();
     },
@@ -24368,7 +24392,7 @@ function openChartStudio({ modal: modal2, show, close, title: title2, difficulty
   let editedRange = model.range, playbackBuffer = bufferFor(editedRange), duration = playbackBuffer.duration, peaks = makeWaveform(playbackBuffer);
   show(`<section class="chart-studio" aria-labelledby="chartStudioTitle">
   <div class="studio-header">
-   <div><span class="eyebrow">WUFFMANIA4K \xB7 4K MAP EDITOR</span><h2 id="chartStudioTitle" data-dialog-title>Chart Studio</h2><p id="studioTrack"></p><span class="studio-experimental">Experimental \xB7 Under development</span></div>
+   <div><span class="eyebrow">WUFFMANIA \xB7 4K MAP EDITOR</span><h2 id="chartStudioTitle" data-dialog-title>Chart Studio</h2><p id="studioTrack"></p><span class="studio-experimental">Experimental \xB7 Under development</span></div>
    ${onMapAction ? studioMapActionsMarkup("studioEdit") : ""}
    <button type="button" class="secondary studio-window-move" aria-label="Move Chart Studio with arrow keys. Press Enter to recenter." title="Drag to move \xB7 Double-click the title to reset"><span aria-hidden="true">\u2725</span></button>
    <div class="studio-metrics" aria-label="Chart statistics"><span id="studioCount"></span><span id="studioHoldCount"></span></div>
@@ -25474,6 +25498,7 @@ function buildStudioCopy(source2, difficulty, edited) {
   ]));
 }
 function studioDifficulty(track, selected2) {
+  if(track?.source==="editor")return STUDIO_DIFFICULTIES.find(level=>track.charts[level]?.notes?.length)??selected2;
   if (track?.source !== "studio" && track?.source !== "osu" && track?.source !== "native" || track.charts[selected2]?.notes?.length) return selected2;
   return STUDIO_DIFFICULTIES.find((level) => track.charts[level]?.notes?.length) ?? selected2;
 }
@@ -28345,7 +28370,7 @@ function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, s
     charts,
     file,
     embeddedArtwork,
-    source: source2 === "youtube" || source2 === "link" || source2 === "studio" || source2 === "osu" || source2 === "native" ? source2 : "file",
+    source: source2 === "editor" || source2 === "youtube" || source2 === "link" || source2 === "studio" || source2 === "osu" || source2 === "native" ? source2 : "file",
     artScanned: true,
     ...(chartTarget ? { chartTarget:chartTargetMode(chartTarget) } : {}),
     ...(guitarCharts ? { guitarCharts } : {}),
@@ -30138,7 +30163,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
         return value && value !== defaultTitles[i] ? value : null;
       });
       if(intent==="auto"&&!targets.length){button.disabled=false;return;}
-      const next = { ...options2, chartTarget:targets[0], chartTargets:intent==="manual"?["pulsefour"]:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
+      const next = { ...options2, chartTarget:targets[0], chartTargets:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
@@ -30176,12 +30201,12 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   function sync() {
     const auto=intent==="auto", mode=CHART_MODES[engine], vrOnly=targets.length===1&&targets[0]===VR_MODE;
     for(const input of el("importChartTarget").querySelectorAll("input")){
-      input.disabled=!auto&&input.value!=="pulsefour";
-      input.checked=auto?targets.includes(input.value):input.value==="pulsefour";
+      input.disabled=!auto&&input.value!==targets[0];
+      input.checked=targets.includes(input.value);
     }
     const manualRadio=el("importIntent")?.querySelector("[value=manual]");
-    if(manualRadio)manualRadio.disabled=auto&&!(targets.length===1&&targets[0]==="pulsefour");
-    el("importChartTargetHelp").textContent=auto?(targets.length?"Each selected mode gets its own chart set. osu!mania imports are WuffMania only.":"Select at least one mode."):"The manual editor currently supports WuffMania 4K. Switch to Auto to generate charts for other modes.";
+    if(manualRadio)manualRadio.disabled=auto&&targets.length!==1;
+    el("importChartTargetHelp").textContent=auto?(targets.length?"Each selected mode gets its own chart set. osu!mania imports are WuffMania only.":"Select at least one mode."):"Experimental editor for "+chartTargetLabel(targets[0])+". Switch to Auto to select multiple modes.";
     el("continueSongImport").disabled=auto&&!targets.length;
     el("importModeSummary").textContent = mode.label;
     el("importChartOptions").hidden = !auto || vrOnly;
@@ -33332,6 +33357,7 @@ function selectedWuffHeroChart(track, difficulty, frets) {
   if(!trackSupportsMode(track,"wuffhero")&&!track?.roomGuitarAudio)return null;
   const saved=track?.guitarCharts?.[frets]?.[difficulty];
   if(saved?.version==="wuffhero-2"&&saved.frets===frets&&saved.notes?.length)return saved;
+  if(track?.source==="editor")return null;
   const base = track?.charts?.[difficulty];
   if (!base?.notes?.length) return null;
   let cache = wuffheroCharts.get(base);
@@ -33348,7 +33374,7 @@ function syncWuffHeroFrets() {
     const node = $(id);
     node.hidden = id==="wuffheroFretsCampaign"?!guitarCampaign():!guitarSelection()||guitarCampaign()&&blindCampaignRoute();
     for (const button of node.querySelectorAll("button")) {
-      button.disabled = busy;
+      button.disabled = busy || soloWuffHero()&&selected?.source==="editor"&&!selectedWuffHeroChart(selected,diff,Number(button.dataset.strumFrets));
       button.setAttribute("aria-pressed", String(Number(button.dataset.strumFrets) === selectedGuitarFrets()));
     }
   }
@@ -33702,6 +33728,7 @@ function armOpeningTrack(event){
 }
 document.addEventListener("click",armOpeningTrack,{capture:true});
 document.addEventListener("keydown",armOpeningTrack,{capture:true});
+var menuAudioHeldByVR = false;
 function updateBannerPreview(state2 = songPreview.state()) {
   const track = previewTrackForBanner(state2);
   if(menuMusicReady&&!game&&!busy&&!(tab==="multiplayer"&&$("multiplayerView")?.hasAttribute("data-group-room-active"))&&
@@ -33715,7 +33742,7 @@ function updateBannerPreview(state2 = songPreview.state()) {
     track,
     canPrevious: !!adjacentPreview(track, -1),
     canNext: !!adjacentPreview(track, 1),
-    disabled: !!(busy || game),
+    disabled: !!(busy || game || menuAudioHeldByVR),
     muted,
     volume: muted ? 0 : mix2.previewVolume
   });
@@ -33803,14 +33830,14 @@ function revealPreviewTrack() {
   row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 function toggleBannerPreview() {
-  if (busy || game || $("menu").hasAttribute("data-kibble-run")) return;
+  if(busy||game||menuAudioHeldByVR||tab==="multiplayer"&&$("menu").hasAttribute("data-kibble-run"))return;
   const state2 = songPreview.state(), track = previewTrackForBanner(state2);
   if(track)startupPreviewHandled=true;
   if (state2.playing || state2.pending) songPreview.pause();
   else songPreview.playTrack(track);
 }
 function jumpBannerPreview(direction, { from = previewTrackForBanner(), automatic = false } = {}) {
-  if (busy || game || $("menu").hasAttribute("data-kibble-run")) return;
+  if(busy||game||menuAudioHeldByVR||tab==="multiplayer"&&$("menu").hasAttribute("data-kibble-run"))return;
   const track = adjacentPreview(from, direction, automatic, true);
   if (!track) return;
   startupPreviewHandled=true;
@@ -37082,7 +37109,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1010", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1011", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37564,8 +37591,8 @@ sourceFilters.addEventListener("click", (event) => {
   librarySearchState.scope = button.dataset.libraryScope;
   renderFreeFilterChange({preserveScroll:true});
 });
-function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList") {
-  const chapters = publishedChapters(filterBar===sourceFilters?tracks.filter(freePlayTrackVisible):tracks);
+function renderOfficialFilters(filterBar = sourceFilters, controlled = "trackList", source = tracks.filter(freePlayTrackVisible)) {
+  const chapters = publishedChapters(source.filter(track=>track.official));
   const current = Array.from(filterBar.querySelectorAll("[data-official-chapter]"));
   if (chapters.length === current.length && chapters.every((chapter, i) => current[i].dataset.officialChapter === chapter.id)) return;
   current.forEach((button) => button.remove());
@@ -37842,7 +37869,7 @@ function renderDifficulties(track) {
       b.innerHTML = `<span data-wordmark="${d}"><span class="word-copy">${title(d)}</span></span>`;
       b.dataset.diff = d;
       b.dataset.uiHover = "";
-      b.disabled = busy;
+      b.disabled = busy || track.source==="editor"&&!track.charts[d]?.notes?.length;
       b.setAttribute("aria-pressed", String(d === diff));
       b.className = d === diff ? "active" : "";
       b.onclick = () => choose2(d);
@@ -37935,15 +37962,19 @@ function renderSelection() {
   }
   const t = selected;
   diff = studioDifficulty(t, diff);
+  if(soloWuffHero()&&t.source==="editor"){
+    wuffheroFrets=[4,5].find(frets=>selectedWuffHeroChart(t,diff,frets))??wuffheroFrets;
+    syncWuffHeroFrets();
+  }
   const c = t.charts[tab==="campaign"&&t.chapter===BOSS_CHAPTER?bossChallenge(diff).difficulty:diff];
   renderSessionImport(t);
   $("removeSong").hidden = !t.imported && !t.persisted;
   $("removeSong").disabled = busy;
   $("renameSong").hidden = tab !== "free" || !removableLocalSong(t);
   $("renameSong").disabled = busy;
-  $("exportOsu").hidden = $("removeSong").hidden;
+  $("exportOsu").hidden = $("removeSong").hidden||!trackSupportsMode(t,"pulsefour");
   $("exportOsu").disabled = busy;
-  $("exportNative").hidden = tab !== "free" || t.official || !t.audio && !t.imported && !t.persisted;
+  $("exportNative").hidden = tab !== "free" || !canExportMap(t);
   $("exportNative").disabled = busy;
   $("coverActions").hidden = $("removeSong").hidden;
   $("changeCover").disabled = busy;
@@ -37953,7 +37984,7 @@ function renderSelection() {
   $("cover").style.setProperty("--c", t.color);
   drawArtwork($("cover"), $("coverImage"), t);
   set("coverLabel", t.official ? `STAGE ${String(chapterTracks(tracks, t.chapter ?? CLASSIC_CHAPTER).indexOf(t) + 1).padStart(2, "0")}` : "CUSTOM TRACK");
-  set("trackSource", t.official ? "OFFICIAL / FIXED CHART" : t.source === "studio" ? "LOCAL / STUDIO CHART" : t.source === "osu" ? "LOCAL / OSU!MANIA 4K" : t.source === "native" ? "LOCAL / SHARED MAP" : "LOCAL / GENERATED");
+  set("trackSource", t.official ? "OFFICIAL / FIXED CHART" : (t.source === "studio" || t.source === "editor") ? "LOCAL / STUDIO CHART" : t.source === "osu" ? "LOCAL / OSU!MANIA 4K" : t.source === "native" ? "LOCAL / SHARED MAP" : "LOCAL / GENERATED");
   set("trackTitle", t.title);
   set("trackMeta", `${t.subtitle ? t.subtitle + " \xB7 " : ""}${fmt(c.duration)} \xB7 ${c.bpm} BPM estimate`);
   renderDifficulties(t);
@@ -39039,7 +39070,7 @@ let studioChartTarget="pulsefour";
 let sourceChartTarget=null;
 function chartWorkMode(){return tab==="studio"?studioChartTarget:tab==="free"?activeGameMode:"pulsefour";}
 function setChartWorkMode(target){
-  if(tab==="studio"){studioChartTarget=target;renderStudioModePicker();}
+  if(tab==="studio"){studioChartTarget=target;renderStudioLauncher();}
   else if(tab==="free")setGameMode(target);
 }
 function rejectMapMode(){toast(MANIA_MAP_ONLY);return false;}
@@ -39163,7 +39194,7 @@ async function importWithIntent(file, options2 = {}) {
   if(!targets.length)return;
   if(options2.trim && !options2.manual){await prepareTrimmedImport(file,{...options2,chartTargets:targets});return;}
   if (options2.manual && targets.length===1 && canEditChart(targets[0])) {
-    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle || options2.sourceTitle || await resolveAudioImportTitle(file));
+    await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle || options2.sourceTitle || await resolveAudioImportTitle(file),targets[0]);
     return;
   }
   closeModal();
@@ -39595,7 +39626,7 @@ function openFolderGenerationSetup(files,{returnToSettings=true,chartTarget=char
 }
 function openGeneratedFolderTrack(id, playlistId) {
   if(game||busy)return false;
-  if(id.startsWith("vr-local-")){openFreePlayMode(VR_MODE);vrModeEntry.selectSavedTrack(id);return true;}
+  if(id.startsWith("vr-local-")){openFreePlayMode(VR_MODE);vrModeEntry.selectTrack(id);return true;}
   const track=custom.find(song=>song.id===id);
   if(!track){toast("This song is no longer in your library.");return false;}
   rememberFreePlayMode(track.chartTarget??"pulsefour");
@@ -40238,7 +40269,19 @@ function openPlayModes(){
 var studioLibrary = createStudioLibraryList($("studioLaunchLibrary"), {
   difficultyName,
   drawArtwork,
-  onEdit: (track, slot) => void prepareStudio(track, null, void 0, slot),
+  onEdit: (track, slot, mode="pulsefour") => void prepareStudio(track, null, void 0, slot, undefined, undefined, mode),
+  onOpen(track, mode) {
+    if (busy || game || wuffheroRun) return;
+    openFreePlayMode(mode);
+    if (tab !== "free") return;
+    if (mode === VR_MODE) { vrModeEntry.selectTrack(track.id); return; }
+    clearLibraryQuery(true);
+    selected=track;
+    diff=studioDifficulty(track,diff);
+    lastFreeSelection={track,difficulty:diff};
+    renderTrackList(track.id);
+    renderSelection();
+  },
   canRemove: removableLocalSong,
   onRemove: (track) => confirmSongRemoval([track], { studio: true })
 });
@@ -40247,22 +40290,60 @@ function renderStudioModePicker(){
   mount.innerHTML=chartTargetPicker("studioChartTarget",studioChartTarget);
   mount.onchange=event=>{studioChartTarget=chartTargetMode(event.target.value);renderStudioLauncher();
     mount.querySelector("input:checked")?.focus({preventScroll:true});};
-  $("studioLaunchAudio").disabled=!canEditChart(studioChartTarget);
+  $("studioLaunchAudio").disabled=false;
   $("studioLaunchMapMenu").querySelector("[data-map-action=import]").disabled=!canImportChart(studioChartTarget);
-  $("studioLaunchLibrary").hidden=!canEditChart(studioChartTarget);
+  set("studioLibraryHeading", chartTargetLabel(studioChartTarget)+" chart library");
+  set("studioLibraryHelp", studioChartTarget==="pulsefour"
+    ? "Choose a difficulty to edit a copy. The original stays unchanged. You can remove your own songs here."
+    : "Edit a playable copy in the experimental editor, or open a song in Free Play.");
   const libraryButton=$("studioModeLibrary");
-  libraryButton.hidden=canEditChart(studioChartTarget);
+  libraryButton.hidden=studioChartTarget==="pulsefour";
   libraryButton.textContent="Open "+chartTargetLabel(studioChartTarget)+" Free Play";
   libraryButton.onclick=()=>openFreePlayMode(studioChartTarget);
 }
+let studioVrRequest = 0, studioVrOfficial, studioVrLibrary = [];
+const studioVrCards = new Map();
+function renderStudioSongLibrary() {
+  const mode=studioChartTarget, request=++studioVrRequest;
+  if(mode!==VR_MODE){
+    studioLibrary.render([...tracks, ...custom].filter(track=>trackSupportsMode(track,mode)&&(mode==="pulsefour"||freePlayTrackVisible(track))),mode);
+    return;
+  }
+  studioLibrary.render(studioVrLibrary,mode);
+  if(!studioVrLibrary.length)set("studioLibraryCount","Loading the WuffbeatVR song library…");
+  const official=studioVrOfficial??=loadVrCatalog().then(({groups})=>groups.flatMap(({tracks:songs})=>songs));
+  official.catch(()=>{if(studioVrOfficial===official)studioVrOfficial=null;});
+  void Promise.allSettled([official,savedVrTracks()]).then(([catalog,local])=>{
+    if(request!==studioVrRequest||studioChartTarget!==VR_MODE||tab!=="studio")return;
+    const theseTracks=new Set();
+    const localCards=(local.value??[]).map(({id,title,addedAt,cover})=>{
+      theseTracks.add(id);
+      const card=studioVrCards.get(id)??{id,official:false};
+      Object.assign(card,{title,addedAt,sourceArtwork:cover});
+      studioVrCards.set(id,card);
+      return card;
+    });
+    for(const [id,card] of studioVrCards)if(!theseTracks.has(id)){dropArtwork(card);studioVrCards.delete(id);}
+    const mainTracks=new Map(tracks.map(track=>[track.id,track]));
+    studioVrLibrary=[...(catalog.value??[]).map(track=>({
+      ...mainTracks.get(track.id),...track,official:true,charts:undefined
+    })),...localCards];
+    studioLibrary.render(studioVrLibrary,mode);
+    if(catalog.status==="rejected"||local.status==="rejected"){
+      const unavailable=catalog.status==="rejected"&&local.status==="rejected"?"Built-in and saved VR songs":catalog.status==="rejected"?"Built-in VR songs":"Saved VR songs";
+      $("studioLibraryCount").append(" "+unavailable+" could not load.");
+    }
+  });
+}
 function renderStudioLauncher({ focus = false } = {}) {
   renderStudioModePicker();
-  studioLibrary.render([...tracks, ...custom].filter(t=>trackSupportsMode(t,"pulsefour")));
+  renderStudioSongLibrary();
   if (focus) $("studioLauncherTitle").focus({ preventScroll: true });
-  if(canEditChart(studioChartTarget))showStudioDrafts($("studioDrafts"));else $("studioDrafts").hidden=true;
+  if(studioChartTarget==="pulsefour")showStudioDrafts($("studioDrafts"));else $("studioDrafts").hidden=true;
 }
-async function prepareStudio(track, file = null, artworkOverride, preferredDifficulty = diff, retryLink, songTitle) {
+async function prepareStudio(track, file = null, artworkOverride, preferredDifficulty = diff, retryLink, songTitle, mode = "pulsefour") {
   if (busy || game) return;
+  if(mode!=="pulsefour")return prepareNativeStudio(mode,track,file,artworkOverride,songTitle,retryLink,preferredDifficulty);
   if(track&&!trackSupportsMode(track,"pulsefour")){toast("This chart is not editable in the WuffMania editor.");return;}
   songPreview.release();
   busy = true;
@@ -40293,6 +40374,58 @@ async function prepareStudio(track, file = null, artworkOverride, preferredDiffi
     renderSelection();
     $("file").value = "";
   }
+}
+async function prepareNativeStudio(mode,track,file,artwork,songTitle,retryLink,preferredDifficulty){
+  const hero=mode===WUFFHERO_MODE;
+  songPreview.release();
+  busy=true;
+  const progress=openSongWork("studio");
+  try{
+    let initial={};
+    const cover=artwork??track?.artworkOverride??track?.sourceArtwork??track?.embeddedArtwork;
+    if(track){
+      if(hero){
+        const level=studioDifficulty(track,STUDIO_DIFFICULTIES.includes(preferredDifficulty)?preferredDifficulty:"normal");
+        const frets=selectedWuffHeroChart(track,level,wuffheroFrets)?wuffheroFrets:(wuffheroFrets===4?5:4);
+        const chart=selectedWuffHeroChart(track,level,frets);
+        if(!chart)throw Error("This song has no WuffHero chart to edit.");
+        initial={level,lanes:frets,bpm:chart.bpm,notes:chart.notes};
+      }else{
+        const saved=await savedVrTrack(track.id);
+        file=saved?.file??file;
+        const charts=saved?.charts??await fetch(track.chart).then(r=>{if(!r.ok)throw Error("This chart could not load.");return r.json();});
+        const level=saved?.manualDifficulty??"normal", chart=charts[vrSourceDifficulty[level]];
+        initial={level,bpm:chart.bpm,notes:saved?.vrCharts?.[level]??buildVrNotes(chart,{difficulty:level})};
+      }
+      file??=await studioSourceFile(track);
+    }
+    const audio=await (await audioContext()).decodeAudioData(await file.arrayBuffer());
+    if(audio.duration<.25||audio.duration>1800)throw Error("Choose a song between a quarter second and 30 minutes.");
+    if(!progress.open())return;
+    progress.step("ready");
+    activeStudio=mountNativeEditor({modal,show:modalOpen,close:closeModal,mode,file,duration:audio.duration,initial,
+      title:track?track.title+" · Studio":songTitle||defaultAudioImportTitle(file),
+      onSave:async({title,difficulty,chart,bpm})=>{
+        const duration=audio.duration, addedAt=Date.now();
+        const art=cover??await extractTrackArtwork(file);
+        if(hero){
+          const charts=Object.fromEntries(STUDIO_DIFFICULTIES.map(level=>[level,blankStudioChart(duration,bpm)]));
+          charts[difficulty].notes=chart.notes.map(note=>({t:note.t,end:note.end??note.t,lane:Math.min(3,note.frets[0]??0)}));
+          const copy={id:"hero-editor-"+crypto.randomUUID(),title,customTitle:title,color:track?.color??"#b5905d",charts,
+            source:"editor",chartTarget:WUFFHERO_MODE,guitarCharts:{[chart.frets]:{[difficulty]:chart}},sourceArtwork:art,
+            official:false,persisted:true,addedAt};
+          await saveSong(copy,file);custom.push(copy);
+        }else{
+          const id="vr-local-"+Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+          const charts=Object.fromEntries(STUDIO_DIFFICULTIES.map(level=>[level,blankStudioChart(duration,bpm)]));
+          await saveVrTrack({id,title,charts,vrCharts:{[difficulty]:chart},manualDifficulty:difficulty,file,addedAt,cover:art});
+        }
+        if(tab==="studio")renderStudioSongLibrary();
+        else if(tab==="free")renderMenu();
+        toast("Chart saved to "+chartTargetLabel(mode)+" · My songs.");
+      }});
+  }catch(error){if(progress.open())progress.fail(error,retryLink);}
+  finally{busy=false;renderSelection();$("file").value="";}
 }
 function leavePlaySession() {
   const g = game, restore2 = g?.studioReturn, online = g?.online;
@@ -42282,7 +42415,7 @@ function confirmSongRemoval(songs, { studio = false } = {}) {
         busy = false;
         if (studio && tab === "studio") {
           if (removedSongs) {
-            studioLibrary.render([...tracks, ...custom]);
+            renderStudioSongLibrary();
             renderSelection();
             studioLibrary.focusSearch();
           }
@@ -42437,7 +42570,7 @@ async function scanExistingCovers(items2) {
   if (tab === "free" && !game && !busy) renderMenu();
 }
 function canExportMap(track) {
-  return Boolean(track && !track.official && (track.audio || track.imported || track.persisted) && DIFF.some((level) => track.charts[level]?.notes?.length));
+  return Boolean(track && !track.official && trackSupportsMode(track,"pulsefour") && (track.audio || track.imported || track.persisted) && DIFF.some((level) => track.charts[level]?.notes?.length));
 }
 async function mapArchive(track, format2) {
   const audio = await studioSourceFile(track);
@@ -42672,6 +42805,11 @@ $("campaignExportSave").onclick = () => {
 };
 const vrModeEntry = mountVrModeEntry({
   quietPreview: () => songPreview.pause(),
+  onAudioActivity(active){
+    menuAudioHeldByVR=active;
+    if(active) songPreview.pause();
+    updateBannerPreview();
+  },
   onAudio:file=>showAudioImportOptions([file],{chartTarget:VR_MODE}),
   getMasteryProfile:captureFreePlayMasteryProfile, awardMastery:awardFreePlayRank
 });
@@ -42724,7 +42862,7 @@ $("studioLaunchMapMenu").onclick = (event) => {
   if (action) openSongImport(action === "import" ? "import" : "generate", action === "create" ? "manual" : "auto");
 };
 modal.addEventListener("close", () => {
-  if (tab === "studio" && canEditChart(studioChartTarget) && !modal.open && !game) showStudioDrafts($("studioDrafts"));
+  if (tab === "studio" && studioChartTarget==="pulsefour" && !modal.open && !game) showStudioDrafts($("studioDrafts"));
 });
 $("landingOptions").onclick = () => openSettings();
 $("landingCalibration").onclick = () => {
@@ -42741,7 +42879,7 @@ $("landingHelper").onclick = () => {
 };
 syncLandingProfile();
 $("openChartStudio").onclick = () => {
-  if (selected && tab === "free") void prepareStudio(selected);
+  if (selected && tab === "free") void prepareStudio(selected,null,undefined,diff,undefined,undefined,soloWuffHero()?WUFFHERO_MODE:"pulsefour");
 };
 $("file").addEventListener("cancel", () => {
   pendingLocalImport = null;

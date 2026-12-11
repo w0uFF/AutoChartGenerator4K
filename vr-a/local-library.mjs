@@ -6,7 +6,10 @@ export const VR_LIBRARY_CHANNEL = 'wuffbeat-vr-library-updates';
 
 export const validLocalTrack = row => typeof row?.id === 'string' &&
     /^vr-local-[a-f0-9]{64}$/.test(row.id) && typeof row.title === 'string' && row.file instanceof Blob &&
-    difficulties.every(level => Array.isArray(row.charts?.[level]?.notes) && row.charts[level].notes.length > 0);
+    (row.manualDifficulty
+      ? ['easy','normal','hard','expert','insane'].includes(row.manualDifficulty) && row.vrCharts?.[row.manualDifficulty]?.length>0 &&
+        difficulties.every(level=>Number.isFinite(row.charts?.[level]?.duration)&&Array.isArray(row.charts[level].notes))
+      : difficulties.every(level => Array.isArray(row.charts?.[level]?.notes) && row.charts[level].notes.length > 0));
 
 function database() {
   return new Promise((resolve,reject) => {

@@ -10,7 +10,7 @@ export const MANIA_MAP_ONLY = "osu!mania maps (.osu / .osz) and WuffBeat .pfmap 
 export const gameMode = value => WORKSPACE_MODES.some(mode => mode.id === value) ? value : MANIA;
 export const gameModeLabel = value => WORKSPACE_MODES.find(mode => mode.id === gameMode(value)).label;
 export const canImportChart = value => gameMode(value) === MANIA;
-export const canEditChart = value => gameMode(value) === MANIA;
+export const canEditChart = value => WORKSPACE_MODES.some(mode=>mode.id===value);
 
 export function trackSupportsMode(track, target) {
   if (!track) return false;
@@ -21,9 +21,9 @@ export function trackSupportsMode(track, target) {
 
 export function targetHelp(target, batch = false) {
   switch (gameMode(target)) {
-    case HERO: return "Generate guitar charts from audio. Manual guitar chart editing is not available yet.";
-    case VR: return "Generate from audio in WuffbeatVR. The chart is saved only in your WuffbeatVR library.";
-    default: return "Generate or edit 4-key charts. osu!mania imports work only in WuffMania.";
+    case HERO: return "Generate or manually edit Strum 4K and 5K charts. The manual editor is Experimental.";
+    case VR: return "Generate or manually place left and right paw notes. The manual editor is Experimental.";
+    default: return "Generate or edit 4-key charts. The manual editor is Experimental.";
   }
 }
 

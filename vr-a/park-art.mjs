@@ -101,8 +101,21 @@ export function pawModel(T,color){
   const nail=oval(claw,x,y+.026,.021,.0085,.016,.009);nail.rotation.x=.43;
   oval(pad,x,y,-.014,.015,.022,.008);
  }
- const handCue=new T.Mesh(new T.SphereGeometry(.006,8,6),new T.MeshBasicMaterial({color}));
- handCue.position.set(0,-.077,.040);limb.add(handCue);
+ const wristband=new T.Group();
+ wristband.position.set(0,-.133,-.008);
+ const hue=new T.Color(color);
+ const band=new T.Mesh(new T.CylinderGeometry(.062,.066,.059,28,1,true),
+  new T.MeshStandardMaterial({color:hue.clone().multiplyScalar(.50),emissive:hue,emissiveIntensity:.24,metalness:.27,roughness:.48,side:T.DoubleSide}));
+ band.scale.z=.85;wristband.add(band);
+ const edgeMaterial=new T.MeshBasicMaterial({color:hue.clone().lerp(new T.Color(0xffffff),.31)});
+ for(const [y,radius] of [[-.028,.065],[.028,.062]]){
+  const edge=new T.Mesh(new T.TorusGeometry(radius,.0024,6,28),edgeMaterial);
+  edge.rotation.x=-Math.PI/2;edge.scale.y=.85;edge.position.y=y;wristband.add(edge);
+ }
+ const print=artTexture(T,96,96,ctx=>{ctx.fillStyle='#fff4dc';pawPrint(ctx,48,50,31);});
+ const emblem=new T.Mesh(new T.PlaneGeometry(.044,.044),new T.MeshBasicMaterial({map:print,transparent:true,alphaTest:.20,depthWrite:false}));
+ emblem.position.z=.057;wristband.add(emblem);
+ limb.add(wristband);
  function setColors(coatColor,toeColor,{exposure=1,toeTint=.23,toeExposure=1}={}){
   const dark=new T.Color(coatColor).multiplyScalar(.78*exposure);
   const tan=new T.Color(toeColor).lerp(new T.Color(0xe4a45a),toeTint).multiplyScalar(exposure);

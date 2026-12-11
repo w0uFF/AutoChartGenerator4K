@@ -9,4 +9,4 @@
 .kibble-run-pane { margin-top: .8rem; }
 .kibble-run-pane .kibble-standalone { display:block; width:fit-content; margin:0 0 .6rem auto; color:inherit; font-size:.8rem; text-decoration:underline; text-underline-offset:.2em; }
 .kibble-run-pane iframe { display:block; width:100%; min-width:0; height:680px; border:1px solid #554740; border-radius:14px; background:#0d1416; }
-body:has(#menu[data-kibble-run]) #quickPreviewHost { display:none !important; }
+body:has(#multiplayerView[data-kibble-run]:not([hidden])) #quickPreviewHost { display:none !important; }

@@ -9,7 +9,7 @@ test('existing charts stay WuffMania-only; previews and controls cannot enable i
   assert.equal(canEditChart(MANIA),true);
   for(const mode of [HERO,VR]){
     assert.equal(canImportChart(mode),false);
-    assert.equal(canEditChart(mode),false);
+    assert.equal(canEditChart(mode),true);
     assert.equal(trackSupportsMode({source:'osu',chartTarget:mode},mode),false);
     assert.equal(trackSupportsMode({source:'native'},mode),false);
   }
