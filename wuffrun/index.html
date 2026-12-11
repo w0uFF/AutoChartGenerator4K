@@ -7,7 +7,7 @@
   <title>WuffRun | WuffBeat</title>
   <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=full-tab">
+  <link rel="stylesheet" href="./wuffrun.css?v=crisp-cues">
 </head>
 <body>
 <header class="top">
@@ -23,7 +23,7 @@
   <div class="run-layout">
     <div class="stage">
       <div class="view">
-        <canvas id="yard" tabindex="-1" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas>
+        <div class="run-paint"><canvas id="yard" tabindex="-1" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas><canvas id="yardCues" class="input-overlay" width="960" height="540" aria-hidden="true"></canvas></div>
         <div class="hud" id="hud" hidden>
           <div class="stat"><span>SCORE</span><strong id="score">0</strong></div>
           <div class="stat"><span>COMBO</span><strong id="combo">0</strong></div>
@@ -66,15 +66,20 @@
       <div class="progress" aria-label="Track progress"><progress id="progressBar" value="0" max="1"></progress><span id="time">0:00</span></div>
       <div id="runInputDock"><div id="runInputControls">
       <div class="controls" aria-label="WuffRun controls">
-        <button type="button" class="control-action control-jump" data-action="jump" data-bind="jump" aria-label="Change Jump input"><span aria-hidden="true">↑</span><strong>Jump</strong><kbd>Space</kbd></button>
-        <button type="button" class="control-action control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
-        <button type="button" class="control-action control-paw" data-action="paw" data-bind="paw" aria-label="Change Paw input"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>F</kbd></button>
+        <div class="control-unit control-jump">
+          <button type="button" class="control-action control-main control-jump" data-action="jump" data-bind="jump" aria-label="Change Jump input"><span aria-hidden="true">↑</span><strong>Jump</strong><kbd>W</kbd></button>
+          <button type="button" class="control-action control-alt control-jump" data-alt-bind="jump" aria-label="Add alternate Jump input"><kbd>+</kbd></button>
+        </div>
+        <div class="control-unit control-slide">
+          <button type="button" class="control-action control-main control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>S</kbd></button>
+          <button type="button" class="control-action control-alt control-slide" data-alt-bind="slide" aria-label="Add alternate Slide input"><kbd>+</kbd></button>
+        </div>
+        <div class="control-unit control-paw">
+          <button type="button" class="control-action control-main control-paw" data-action="paw" data-bind="paw" aria-label="Change Paw input"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>→</kbd></button>
+          <button type="button" class="control-action control-alt control-paw" data-alt-bind="paw" aria-label="Add alternate Paw input"><kbd>+</kbd></button>
+        </div>
       </div>
-      <div class="controls alternate-controls" aria-label="Alternate WuffRun controls">
-        <button type="button" class="control-action control-alt control-jump" data-alt-bind="jump" aria-label="Add alternate Jump input"><strong>Alt</strong><kbd>+</kbd></button>
-        <button type="button" class="control-action control-alt control-slide" data-alt-bind="slide" aria-label="Add alternate Slide input"><strong>Alt</strong><kbd>+</kbd></button>
-        <button type="button" class="control-action control-alt control-paw" data-alt-bind="paw" aria-label="Add alternate Paw input"><strong>Alt</strong><kbd>+</kbd></button>
-      </div>
+      <label id="runPresetRow" class="control-presets"><span>Keyboard presets</span><select id="runKeyPreset"><option value="keyboard">Keyboard</option><option value="keyboard-mouse">Keyboard + mouse</option><option value="custom" disabled>Custom</option></select></label>
       <div class="control-footer">
         <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
         <label class="hint-setting"><input id="showInputHints" type="checkbox" checked> Show input hints</label>
@@ -98,6 +103,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=full-tab"></script>
+<script type="module" src="./app.mjs?v=crisp-cues"></script>
 </body>
 </html>

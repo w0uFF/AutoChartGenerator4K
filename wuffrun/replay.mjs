@@ -48,7 +48,7 @@ export function canRecordVideo(canvas){
   return typeof canvas?.captureStream==="function"&&typeof globalThis.MediaRecorder==="function";
 }
 
-export function startVideoCapture(playfield,context){
+export function startVideoCapture(playfield,context,cueCanvas=null){
   if(!canRecordVideo(playfield)||typeof context.createMediaStreamDestination!=="function")
     throw Error("Video export is not supported by this browser.");
   const frame=document.createElement("canvas");
@@ -84,6 +84,7 @@ export function startVideoCapture(playfield,context){
     draw({score,title,t,countdown}){
       if(recorder.state==="paused")return;
       graphics.drawImage(playfield,0,0);
+      if(cueCanvas)graphics.drawImage(cueCanvas,0,0,frame.width,frame.height);
       graphics.fillStyle="#151918dc";graphics.fillRect(12,12,frame.width-24,42);
       graphics.fillStyle="#fff6e8";graphics.font="bold 17px system-ui";graphics.textBaseline="middle";
       graphics.fillText(title,26,34,frame.width*.55);

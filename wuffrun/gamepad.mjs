@@ -1,4 +1,4 @@
-import {assignInput,readAlternates} from "./controls.mjs?v=dual-bindings";
+import {assignInput,readAlternates} from "./controls.mjs?v=layout-presets";
 
 const ACTIONS=["jump","slide","paw"];
 const DEFAULTS=Object.freeze({jump:"b0",slide:"b1",paw:"b2"});

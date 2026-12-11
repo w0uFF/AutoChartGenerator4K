@@ -1,4 +1,16 @@
-export const DEFAULT_BINDINGS=Object.freeze({jump:"Space",slide:"ArrowDown",paw:"KeyF"});
+export const CONTROL_PRESETS=Object.freeze({
+  keyboard:Object.freeze({jump:"KeyW",slide:"KeyS",paw:"ArrowRight"}),
+  "keyboard-mouse":Object.freeze({jump:"Space",slide:"KeyD",paw:"Mouse0"})
+});
+export const DEFAULT_BINDINGS=CONTROL_PRESETS.keyboard;
+export function presetFor(bindings){
+  return Object.entries(CONTROL_PRESETS).find(([,preset])=>Object.keys(preset).every(action=>bindings[action]===preset[action]))?.[0]??"custom";
+}
+const writingKey=/^(Key[A-Z]|Digit[0-9]|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
+export function visibleWritingKey(code,key){
+  if(!writingKey.test(code)||typeof key!=="string"||[...key].length!==1||/\s|\p{C}/u.test(key))return null;
+  return key.toUpperCase();
+}
 export const BINDING_NAMES=Object.freeze({jump:"Jump",slide:"Slide",paw:"Paw"});
 const LABELS=Object.freeze({
   Space:"Space",ArrowUp:"↑",ArrowDown:"↓",ArrowLeft:"←",ArrowRight:"→",Enter:"Enter",
@@ -12,8 +24,8 @@ export function mouseInput(button){
 export function bindable(code){
   return typeof code==="string"&&(Object.hasOwn(LABELS,code)||/^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(code));
 }
-export function keyLabel(code){
-  return LABELS[code]??code.replace(/^Key|^Digit/,"").replace(/^Numpad/,"Num ");
+export function keyLabel(code,layout){
+  return visibleWritingKey(code,layout?.get(code))??LABELS[code]??code.replace(/^Key|^Digit/,"").replace(/^Numpad/,"Num ");
 }
 export function readBindings(saved){
   const values=Object.keys(DEFAULT_BINDINGS).map(action=>saved?.[action]??DEFAULT_BINDINGS[action]);
@@ -33,9 +45,9 @@ const MOUSE_CUES=Object.freeze({
   Mouse3:{button:"back",label:"M4"},
   Mouse4:{button:"forward",label:"M5"}
 });
-export function bindingCue(code){
+export function bindingCue(code,layout){
   const shape=keyboardShape(code);
-  return Object.hasOwn(MOUSE_CUES,code)?MOUSE_CUES[code]:shape?{shape,label:keyLabel(code)}:{button:null,label:keyLabel(code)};
+  return Object.hasOwn(MOUSE_CUES,code)?MOUSE_CUES[code]:shape?{shape,label:keyLabel(code,layout)}:{button:null,label:keyLabel(code,layout)};
 }
 
 export const INPUT_SHAPES=Object.freeze({

@@ -1,3 +1,4 @@
+import {cueBackingSize} from "./cue-pixels.mjs";
 import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=repeat-limit-1026";
 
 import {INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
@@ -82,9 +83,28 @@ export function routePose(route=straight,time){
   return onDeck(route.at(-1),route.length-1);
 }
 
-export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null}={}){
+export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null,cueCanvas=null}={}){
   const gfx=canvas.getContext("2d",{alpha:false});
   if(!gfx)throw Error("This browser could not open the playfield.");
+  const cues=cueCanvas?.getContext("2d")??gfx;
+  let cueDirty=true,cueDpr,lastFrame=null,resizeFrame=0;
+  const cueDamage=[];
+  const markCue=(left,top,right,bottom)=>{if(cues!==gfx)cueDamage.push([left-3,top-3,right-left+6,bottom-top+6]);};
+  function clearCues(){
+    if(cues===gfx)return;
+    const dpr=window.devicePixelRatio||1;
+    if(cueDirty||cueDpr!==dpr){
+      const size=cueBackingSize(cueCanvas.clientWidth,cueCanvas.clientHeight,dpr,getComputedStyle(cueCanvas).objectFit);
+      if(cueCanvas.width!==size.width||cueCanvas.height!==size.height){
+        cueCanvas.width=size.width;
+        cueCanvas.height=size.height;
+      }
+      cueDpr=dpr;cueDirty=false;
+    }
+    cues.setTransform(cueCanvas.width/W,0,0,cueCanvas.height/H,0,0);
+    for(const box of cueDamage)cues.clearRect(...box);
+    cueDamage.length=0;
+  }
   const decor=THEMES[theme],sprites=COMPANIONS[companion];
   if(!decor||!sprites)throw Error("This world or companion is not available in the preview.");
   const assetNames=[...[decor.background,decor.ground,decor.jump,decor.slide,decor.paw],...Object.values(decor.connectors),...Object.values(decor.holds),...sprites.runs,...sprites.climb,...sprites.hang,...sprites.push,sprites.jump,sprites.slide,sprites.paw,sprites.miss];
@@ -201,28 +221,28 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     gfx.beginPath();gfx.ellipse(x,floor+1,19,5,0,0,Math.PI*2);gfx.stroke();gfx.restore();
   }
   function mouseGlyph(x,y,button,ink){
-    gfx.save();gfx.translate(x-7,y-9);
-    gfx.fillStyle="#22292a";gfx.strokeStyle="#f1dcca";gfx.lineWidth=1.15;
-    gfx.beginPath();gfx.roundRect(0,0,14,18,6);gfx.fill();gfx.stroke();
+    cues.save();cues.translate(x-7,y-9);
+    cues.fillStyle="#22292a";cues.strokeStyle="#f1dcca";cues.lineWidth=1.15;
+    cues.beginPath();cues.roundRect(0,0,14,18,6);cues.fill();cues.stroke();
     if(button==="left"||button==="right"){
-      gfx.fillStyle=ink;
-      gfx.beginPath();gfx.roundRect(button==="left"?1.5:7.5,1.5,5,6.6,2);gfx.fill();
+      cues.fillStyle=ink;
+      cues.beginPath();cues.roundRect(button==="left"?1.5:7.5,1.5,5,6.6,2);cues.fill();
     }
-    gfx.strokeStyle="#f1dcca9c";gfx.beginPath();gfx.moveTo(1,8.5);gfx.lineTo(13,8.5);gfx.stroke();
-    gfx.fillStyle=button==="wheel"?ink:"#f4ddcabb";
-    gfx.beginPath();gfx.roundRect(6.1,2.4,1.8,5,1);gfx.fill();
+    cues.strokeStyle="#f1dcca9c";cues.beginPath();cues.moveTo(1,8.5);cues.lineTo(13,8.5);cues.stroke();
+    cues.fillStyle=button==="wheel"?ink:"#f4ddcabb";
+    cues.beginPath();cues.roundRect(6.1,2.4,1.8,5,1);cues.fill();
     for(const [which,at] of [["back",10.5],["forward",14]]){
-      gfx.fillStyle=button===which?ink:"#7c725f";
-      gfx.fillRect(1,at,2.8,2);
+      cues.fillStyle=button===which?ink:"#7c725f";
+      cues.fillRect(1,at,2.8,2);
     }
-    gfx.restore();
+    cues.restore();
   }
   const paths=Object.fromEntries(Object.entries(INPUT_SHAPES).map(([name,d])=>[name,new Path2D(d)]));
   function inputShape(x,y,name,ink){
-    gfx.save();gfx.translate(x-9,y-9);gfx.scale(.75,.75);
-    gfx.fillStyle=ink;gfx.strokeStyle=ink;gfx.lineWidth=2.8;gfx.lineCap="round";gfx.lineJoin="round";
-    if(shapeIsFilled(name))gfx.fill(paths[name]);else gfx.stroke(paths[name]);
-    gfx.restore();
+    cues.save();cues.translate(x-9,y-9);cues.scale(.75,.75);
+    cues.fillStyle=ink;cues.strokeStyle=ink;cues.lineWidth=2.8;cues.lineCap="round";cues.lineJoin="round";
+    if(shapeIsFilled(name))cues.fill(paths[name]);else cues.stroke(paths[name]);
+    cues.restore();
   }
   function cueBadge(x,y,action,alpha){
     if(x<-45||x>W+45)return;
@@ -230,68 +250,71 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     const label=hint?.label??glyph;
     const separate=Boolean(hint&&(hint.shape||hint.pad||label!==glyph));
     const stick=hint?.shape&&hint.pad&&/^[LR]S$/.test(hint.label??"");
-    gfx.save();gfx.globalAlpha=alpha;
-    gfx.font="850 15px system-ui";
-    const text=separate&&!hint.button&&!hint.shape?Math.min(83,gfx.measureText(label).width):0;
+    cues.save();cues.globalAlpha=alpha;
+    cues.font="850 15px system-ui";
+    const text=separate&&!hint.button&&!hint.shape?Math.min(83,cues.measureText(label).width):0;
     const width=separate?(hint.button||hint.shape?(stick?74:55):41+text):28;
     const center=clamp(x,width/2+3,W-width/2-3),left=center-width/2;
-    gfx.fillStyle="#101413d6";gfx.beginPath();gfx.roundRect(left,y-12,width,29,8);gfx.fill();
-    const shade=gfx.createLinearGradient(0,y-14,0,y+14);
+    markCue(left,y-15,left+width,y+18);
+    cues.fillStyle="#101413d6";cues.beginPath();cues.roundRect(left,y-12,width,29,8);cues.fill();
+    const shade=cues.createLinearGradient(0,y-14,0,y+14);
     shade.addColorStop(0,"#41352bea");shade.addColorStop(.24,"#242321fa");shade.addColorStop(1,"#181b1cfa");
-    gfx.fillStyle=shade;gfx.strokeStyle=accent;gfx.lineWidth=1.25;
-    gfx.beginPath();gfx.roundRect(left,y-14,width,27,8);gfx.fill();gfx.stroke();
+    cues.fillStyle=shade;cues.strokeStyle=accent;cues.lineWidth=1.25;
+    cues.beginPath();cues.roundRect(left,y-14,width,27,8);cues.fill();cues.stroke();
     const sx=separate?left+14:center;
     if(separate){
-      gfx.fillStyle=accent+"36";gfx.beginPath();gfx.roundRect(left+3,y-10,23,19,5);gfx.fill();
+      cues.fillStyle=accent+"36";cues.beginPath();cues.roundRect(left+3,y-10,23,19,5);cues.fill();
     }
-    gfx.font="950 17px system-ui";gfx.fillStyle=accent;gfx.textAlign="center";gfx.textBaseline="middle";
-    gfx.fillText(glyph,sx,y);
+    cues.font="950 17px system-ui";cues.fillStyle=accent;cues.textAlign="center";cues.textBaseline="middle";
+    cues.fillText(glyph,sx,y);
     if(separate){
       if(hint.button)mouseGlyph(left+39,y,hint.button,accent);
       else if(hint.shape){
         if(stick){
-          gfx.fillStyle="#fff6e8";gfx.font="850 11px system-ui";gfx.fillText(hint.label,left+39,y);
+          cues.fillStyle="#fff6e8";cues.font="850 11px system-ui";cues.fillText(hint.label,left+39,y);
         }
         inputShape(left+(stick?59:40),y,hint.shape,hint.ink??"#fff6e8");
       }else{
-        gfx.font="850 15px system-ui";gfx.fillStyle=hint.ink??"#fff6e8";gfx.textAlign="left";
-        gfx.fillText(label,left+32,y,83);
+        cues.font="850 15px system-ui";cues.fillStyle=hint.ink??"#fff6e8";cues.textAlign="left";
+        cues.fillText(label,left+32,y,83);
       }
     }
-    gfx.restore();
+    cues.restore();
   }
   function holdBadge(x,y,action,alpha,{progress=null,end=null,dir=1}={}){
     if(x<-49||x>W+49)return;
     const accent=color[action],width=105,mid=clamp(x,width/2+4,W-width/2-4),left=mid-width/2;
-    gfx.save();gfx.globalAlpha=alpha;
+    const tail=end==null?mid:clamp(end,-20,W+20);
+    markCue(Math.min(left,tail-7),y-17,Math.max(left+width,tail+7),y+17);
+    cues.save();cues.globalAlpha=alpha;
     if(end!=null){
       const edge=mid+dir*(width/2-2);
       if((end-edge)*dir>1){
         const tail=Math.max(-20,Math.min(W+20,end)),lineY=y-2;
-        gfx.lineCap="round";
+        cues.lineCap="round";
         for(const [stroke,size,offset] of [["#151616ef",12,0],[accent,7,0],["#fff6e8aa",2,-1]]){
-          gfx.strokeStyle=stroke;gfx.lineWidth=size;gfx.beginPath();
-          gfx.moveTo(edge,lineY+offset);gfx.lineTo(tail,lineY+offset);gfx.stroke();
+          cues.strokeStyle=stroke;cues.lineWidth=size;cues.beginPath();
+          cues.moveTo(edge,lineY+offset);cues.lineTo(tail,lineY+offset);cues.stroke();
         }
-        gfx.fillStyle="#171816";gfx.strokeStyle=accent;gfx.lineWidth=2;
-        gfx.beginPath();gfx.arc(tail,lineY,5,0,Math.PI*2);gfx.fill();gfx.stroke();
+        cues.fillStyle="#171816";cues.strokeStyle=accent;cues.lineWidth=2;
+        cues.beginPath();cues.arc(tail,lineY,5,0,Math.PI*2);cues.fill();cues.stroke();
       }
     }
-    gfx.fillStyle="#151616e8";gfx.beginPath();gfx.roundRect(left,y-14,width,31,8);gfx.fill();
-    gfx.fillStyle="#282521";gfx.strokeStyle=accent;gfx.lineWidth=2;
-    gfx.beginPath();gfx.roundRect(left,y-16,width,29,8);gfx.fill();gfx.stroke();
-    gfx.fillStyle=accent;gfx.beginPath();gfx.roundRect(left+4,y-12,31,21,5);gfx.fill();
-    gfx.strokeStyle="#22251f";gfx.lineWidth=2;gfx.lineCap="round";
-    gfx.beginPath();gfx.moveTo(left+11,y-1);gfx.lineTo(left+28,y-1);
-    gfx.moveTo(left+11,y-5.5);gfx.lineTo(left+11,y+3.5);
-    gfx.moveTo(left+28,y-5.5);gfx.lineTo(left+28,y+3.5);gfx.stroke();
-    gfx.font="950 17px system-ui";gfx.fillStyle="#fff6e8";gfx.textAlign="center";gfx.textBaseline="middle";
-    gfx.fillText("HOLD",left+68,y-2);
+    cues.fillStyle="#151616e8";cues.beginPath();cues.roundRect(left,y-14,width,31,8);cues.fill();
+    cues.fillStyle="#282521";cues.strokeStyle=accent;cues.lineWidth=2;
+    cues.beginPath();cues.roundRect(left,y-16,width,29,8);cues.fill();cues.stroke();
+    cues.fillStyle=accent;cues.beginPath();cues.roundRect(left+4,y-12,31,21,5);cues.fill();
+    cues.strokeStyle="#22251f";cues.lineWidth=2;cues.lineCap="round";
+    cues.beginPath();cues.moveTo(left+11,y-1);cues.lineTo(left+28,y-1);
+    cues.moveTo(left+11,y-5.5);cues.lineTo(left+11,y+3.5);
+    cues.moveTo(left+28,y-5.5);cues.lineTo(left+28,y+3.5);cues.stroke();
+    cues.font="950 17px system-ui";cues.fillStyle="#fff6e8";cues.textAlign="center";cues.textBaseline="middle";
+    cues.fillText("HOLD",left+68,y-2);
     if(progress!=null){
-      gfx.fillStyle="#302e28";gfx.fillRect(left+5,y+11,width-10,4);
-      gfx.fillStyle=accent;gfx.fillRect(left+5,y+11,(width-10)*clamp(progress,0,1),4);
+      cues.fillStyle="#302e28";cues.fillRect(left+5,y+11,width-10,4);
+      cues.fillStyle=accent;cues.fillRect(left+5,y+11,(width-10)*clamp(progress,0,1),4);
     }
-    gfx.restore();
+    cues.restore();
   }
   function heldObstacle(note,t,verdict,activeHold,pose,route){
     const type=holdObstacle(note);
@@ -478,6 +501,8 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     gfx.strokeText(text,x,y);gfx.fillText(text,x,y);gfx.restore();
   }
   function draw(t,session,{idle=false,paused=false,fall=null}={}){
+    lastFrame=[t,session,{idle,paused,fall}];
+    clearCues();
     const route=session?.chart.route??straight,pose=routePose(route,t);
     const vicinity=session?.notes.slice(Math.max(0,session.cursor-3),session.cursor+2)??[];
     const overPit=vicinity.some(note=>holdObstacle(note)?.kind==="pit"&&t>note.t+.06&&t<note.t+note.hold-.06);
@@ -507,8 +532,22 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
       title(message.kind.toUpperCase(),pose.x+6,pose.floor-162-delta*27,{size:27,fill:message.kind==="miss"?"#ffc4b2":"#fff0bd"});
     }
   }
+  let destroy=()=>{};
+  if(cues!==gfx){
+    const changed=()=>{
+      cueDirty=true;
+      if(lastFrame&&!resizeFrame)resizeFrame=requestAnimationFrame(()=>{
+        resizeFrame=0;
+        if(cueDirty&&lastFrame)draw(...lastFrame);
+      });
+    };
+    const watch=typeof ResizeObserver==="function"?new ResizeObserver(changed):null;
+    watch?.observe(cueCanvas);
+    window.addEventListener("resize",changed);
+    destroy=()=>{watch?.disconnect();window.removeEventListener("resize",changed);cancelAnimationFrame(resizeFrame);};
+  }
   return {
-    draw,
+    draw,destroy,
     reset(){move=null;message=null;sparks.length=0;},
     move(action,at){move={action,at};},
     feedback(note,kind,at,route){

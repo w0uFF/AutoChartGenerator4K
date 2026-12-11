@@ -2,10 +2,10 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=phrase-shape";
 import {generateRunCharts} from "./generate.mjs?v=phrase-shape";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard} from "./yard.mjs?v=hold-tails";
-import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=dual-bindings";
-import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=dual-bindings";
-import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=wuffrun-history";
+import {makeYard} from "./yard.mjs?v=crisp-cues";
+import {DEFAULT_BINDINGS,CONTROL_PRESETS,presetFor,visibleWritingKey,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=layout-presets";
+import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=layout-presets";
+import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=crisp-cues";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
 const $=id=>document.getElementById(id);
@@ -20,6 +20,8 @@ const padStorage="wuffrun-gamepad-bindings-v1";
 let padSettings={},activePad=null,activePadCues=null;
 const padStates=new Map();
 let showInputHints=true;
+const keyLayout=new Map();
+let layoutsReady=false,layoutRequest=0;
 let bindings={...DEFAULT_BINDINGS},alternate=readAlternates(null,bindings),bindingTarget=null;
 try{
   bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));
@@ -54,7 +56,10 @@ function setControls(){
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
   $("pause").disabled=!run||run.paused||run.dead;
   for(const button of bindButtons)button.disabled=loading||Boolean(run?.dead);
-  document.querySelector(".alternate-controls").hidden=Boolean(run&&(!run.paused||run.replay||run.dead));
+  const editing=!run||run.paused&&!run.replay&&!run.dead;
+  $("runKeyPreset").value=presetFor(bindings);
+  $("runPresetRow").hidden=!editing;
+  for(const button of bindButtons)if(button.dataset.altBind)button.hidden=!editing;
   paintBindings(false);
 }
 function renderLibrary(){
@@ -251,7 +256,7 @@ function fallOut(r,at){
 }
 function play(payload,track,difficulty,replay=null,exportVideo=false){
   const chart=payload.charts[difficulty],source=ctx.createBufferSource(),gain=ctx.createGain();
-  const capture=exportVideo?startVideoCapture($("yard"),ctx):null;
+  const capture=exportVideo?startVideoCapture($("yard"),ctx,$("yardCues")):null;
   source.buffer=payload.buffer;gain.gain.value=volumeOverride??runVolume;source.connect(gain);gain.connect(ctx.destination);
   const captureGain=capture?ctx.createGain():null;
   if(captureGain){captureGain.gain.value=.60;source.connect(captureGain);captureGain.connect(capture.audio);}
@@ -298,15 +303,16 @@ async function setStage({roll=false,replay=null}={}){
   const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
   const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
   if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
-  const yard=await makeYard($("yard"),{...pair,inputHint:action=>showInputHints?inputCue(action):null});
+  const yard=await makeYard($("yard"),{...pair,cueCanvas:$("yardCues"),inputHint:action=>showInputHints?inputCue(action):null});
   equipped=pair;
   $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
   $("activeWorld").textContent=THEMES[pair.theme].label;
   $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
+  stage?.destroy();
   return stage=yard;
 }
 function inputCue(action){
-  return activePadCues?.[action]??bindingCue(bindings[action]);
+  return activePadCues?.[action]??bindingCue(bindings[action],keyLayout);
 }
 function refreshPadCues(){
   const map=activePad&&padBindings(padSettings,activePad);
@@ -339,9 +345,9 @@ function paintBindings(refreshPreview=true){
   for(const button of bindButtons){
     const target=bindingInfo(button),{action,slot}=target,isAlt=slot==="alt";
     const altKey=isAlt?(activePad?padAlt[action]:alternate[action]):null;
-    const cue=isAlt?(altKey?(activePad?padCue(activePad,altKey):bindingCue(altKey)):{label:"+"}):inputCue(action);
+    const cue=isAlt?(altKey?(activePad?padCue(activePad,altKey):bindingCue(altKey,keyLayout)):{label:"+"}):inputCue(action);
     const code=isAlt?altKey:bindings[action];
-    const key=activePad?(cue.name??"Unassigned"):cue.shape?"Arrow "+cue.shape:code?keyLabel(code):"Unassigned";
+    const key=activePad?(cue.name??"Unassigned"):cue.shape?"Arrow "+cue.shape:code?keyLabel(code,keyLayout):"Unassigned";
     const active=canBind&&sameBinding(target,bindingTarget);
     const name=BINDING_NAMES[action]+(isAlt?" alternate":"");
     paintKeycap(button.querySelector("kbd"),active?{label:"…"}:activePad?cue:{...cue,label:code?key:"+"});
@@ -349,8 +355,25 @@ function paintBindings(refreshPreview=true){
     button.toggleAttribute("data-binding",active);
     button.title=!canBind?name:active?"Press a keyboard, mouse or controller button. Escape cancels."+(isAlt?" Delete clears.":""):"Change "+name+" input: "+key;
   }
+  $("runKeyPreset").value=presetFor(bindings);
   if(refreshPreview&&!run)stage?.draw(0,null,{idle:true});
   else if(refreshPreview&&run?.paused&&!run.dead)stage?.draw(now(run),run.session,{paused:true});
+}
+async function refreshKeyLayout(){
+  const request=++layoutRequest;
+  try{
+    const live=await navigator.keyboard?.getLayoutMap?.();
+    if(request!==layoutRequest||!live?.size)return;
+    for(const [code,key] of live)if(visibleWritingKey(code,key))keyLayout.set(code,key);
+    layoutsReady=true;
+    paintBindings();
+  }catch{}
+}
+function learnKeyLayout(event){
+  if(layoutsReady||event.repeat||event.isComposing||event.shiftKey||event.metaKey||event.altKey||event.ctrlKey||!event.isTrusted)return;
+  if(!visibleWritingKey(event.code,event.key)||keyLayout.get(event.code)===event.key)return;
+  keyLayout.set(event.code,event.key);
+  if([...(Object.values(bindings)),...(Object.values(alternate))].includes(event.code))paintBindings();
 }
 function showInputDevice(profile=null,index=null){
   if((activePad?.key??null)===(profile?.key??null)&&(activePad?.index??null)===index)return;
@@ -515,6 +538,18 @@ for(const button of actions){
     release("assistive");
   });
 }
+function saveKeyboardBindings(){
+  try{localStorage.setItem(bindStorage,JSON.stringify(bindings));localStorage.setItem(altStorage,JSON.stringify(alternate));}catch{}
+}
+function applyPreset(value){
+  if(!bindingAvailable()||!Object.hasOwn(CONTROL_PRESETS,value))return;
+  stopBinding();
+  bindings={...CONTROL_PRESETS[value]};
+  alternate=readAlternates(alternate,bindings);
+  saveKeyboardBindings();showInputDevice();
+  paintBindings();
+  setStatus(value==="keyboard"?"Keyboard preset selected.":"Keyboard + mouse preset selected.");
+}
 function bindInput(code){
   const {action,slot}=bindingTarget,noun=BINDING_NAMES[action]+(slot==="alt"?" alternate":"");
   const result=assignInput(bindings,alternate,action,slot,code);
@@ -523,8 +558,8 @@ function bindInput(code){
   bindings=result.primary;
   alternate=result.alternate;
   showInputDevice();
-  try{localStorage.setItem(bindStorage,JSON.stringify(bindings));localStorage.setItem(altStorage,JSON.stringify(alternate));}catch{}
-  stopBinding(code===null?noun+" cleared.":noun+" is now "+keyLabel(code)+".");
+  saveKeyboardBindings();
+  stopBinding(code===null?noun+" cleared.":noun+" is now "+keyLabel(code,keyLayout)+".");
 }
 function clearAlternate(){
   const target=bindingTarget;
@@ -548,7 +583,7 @@ function mouseDown(event){
   if(bindingTarget){
     const clicked=bindingInfo(event.target.closest?.("[data-bind],[data-alt-bind]"));
     if(event.button===0&&clicked&&!sameBinding(clicked,bindingTarget))return;
-    if(run?.paused&&event.button===0&&!clicked&&event.target.closest?.("button,a,input,select,label")){
+    if(event.button===0&&!clicked&&event.target.closest?.("button,a,input,select,label")){
       stopBinding("Binding unchanged.");return;
     }
     consumedMouse.set(event.button,Infinity);
@@ -581,6 +616,7 @@ document.addEventListener("contextmenu",event=>{
     onPlayfield(event)&&actionFor("Mouse2")))cancelMouse(event);
 },true);
 document.addEventListener("keydown",event=>{
+  learnKeyLayout(event);
   if(bindingTarget){
     if(event.code==="Tab"){stopBinding("Binding unchanged.");return;}
     if(event.metaKey||event.altKey||event.ctrlKey||event.repeat)return;
@@ -691,6 +727,10 @@ for(const input of document.querySelectorAll('input[name="wuffRunSize"]'))input.
   syncRunOptions();
 };
 syncRunOptions();
+$("runKeyPreset").onchange=event=>applyPreset(event.target.value);
+window.addEventListener("focus",refreshKeyLayout);
+navigator.keyboard?.addEventListener?.("layoutchange",refreshKeyLayout);
+void refreshKeyLayout();
 $("restart").onclick=()=>{stopBinding();stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
 $("resultsBack").onclick=()=>{$("results").close();backToLibrary();};

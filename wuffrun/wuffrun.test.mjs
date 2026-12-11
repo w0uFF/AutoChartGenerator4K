@@ -6,7 +6,7 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
-import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue,readAlternates,assignInput,actionForInput} from "./controls.mjs";
+import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue,CONTROL_PRESETS,presetFor,readAlternates,assignInput,actionForInput} from "./controls.mjs";
 import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs";
 
 const pulse={
@@ -219,10 +219,10 @@ test("crossing holds share the audible span, award normally, and can be missed",
 });
 
 test("WuffRun rebinds one key without overwriting another action or Escape",()=>{
-  assert.equal(changeBinding(DEFAULT_BINDINGS,"jump","ArrowDown").conflict,"slide");
+  assert.equal(changeBinding(DEFAULT_BINDINGS,"jump","KeyS").conflict,"slide");
   assert.equal(changeBinding(DEFAULT_BINDINGS,"jump","Escape").error,"reserved");
   const next=changeBinding(DEFAULT_BINDINGS,"jump","KeyK").bindings;
-  assert.deepEqual(next,{jump:"KeyK",slide:"ArrowDown",paw:"KeyF"});
+  assert.deepEqual(next,{jump:"KeyK",slide:"KeyS",paw:"ArrowRight"});
   assert.deepEqual(readBindings(next),next);
   assert.deepEqual(readBindings({jump:"ArrowDown",slide:"ArrowDown"}),DEFAULT_BINDINGS);
   assert.equal(keyLabel(next.jump),"K");
@@ -294,7 +294,7 @@ test("gamepad analog input has separate engage and release thresholds",()=>{
 });
 
 test("alternate keyboard and mouse controls preserve prior primary bindings",()=>{
-  const primary=readBindings({jump:"KeyK",slide:"ArrowDown",paw:"KeyF"});
+  const primary=readBindings({jump:"KeyK",slide:"KeyS",paw:"ArrowRight"});
   const empty=readAlternates(null,primary);
   const moved=assignInput(primary,empty,"jump","alt","Mouse2");
   assert.deepEqual(moved.primary,primary);
@@ -314,4 +314,15 @@ test("controller alternates stay separate from primary bindings and device profi
   assert.equal(padAlternates(saved,xbox).jump,"b12");
   assert.equal(padAlternates(saved,ps).jump,null);
   assert.equal(assignPad(saved,xbox,"slide","b12").conflict,"jump");
+});
+
+test("keyboard presets use physical positions and show the actual writing key",()=>{
+  assert.deepEqual(DEFAULT_BINDINGS,{jump:"KeyW",slide:"KeyS",paw:"ArrowRight"});
+  assert.deepEqual(CONTROL_PRESETS["keyboard-mouse"],{jump:"Space",slide:"KeyD",paw:"Mouse0"});
+  assert.equal(presetFor(DEFAULT_BINDINGS),"keyboard");
+  assert.equal(presetFor({...DEFAULT_BINDINGS,paw:"KeyF"}),"custom");
+  assert.equal(keyLabel("KeyW",new Map([["KeyW","z"]])),"Z");
+  assert.equal(bindingCue("KeyW",new Map([["KeyW","z"]])).label,"Z");
+  assert.equal(keyLabel("KeyW",new Map([["KeyW","w"]])),"W");
+  assert.equal(bindingCue("ArrowRight",new Map([["ArrowRight","right"]])).shape,"right");
 });
