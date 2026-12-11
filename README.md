@@ -9,6 +9,8 @@
   <p><sub>Chart shown: <a href="https://github.com/stepmania/stepmania/tree/5_1-new/Songs/StepMania%205/Goin'%20Under">Goin’ Under (Hard)</a> · Music by NegaRen · Steps by Fraxtil, from StepMania.</sub></p>
 </div>
 
+The goal with WuffBeat is simple: pick any song and turn it into a playable map in one click, no matter what kind of rhythm game you want to play.
+
 ## Game modes
 
 | Mode | How it plays | Where to start |
