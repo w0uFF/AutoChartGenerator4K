@@ -19,12 +19,16 @@ export function dogSpecialtyCards(roster){
   }).filter(card=>card.specialty);
 }
 
+export function dogSpecialtyGridMarkup(roster,{heading="h5"}={}){
+  return `   <ul class="settings-dog-grid" aria-label="Nine WuffMania rival dogs">${dogSpecialtyCards(roster).map(({id,name,breed,specialty,description,example})=>`
+    <li class="settings-dog-card">
+     <header><span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span><div><${heading}>${name}</${heading}><p>${breed}</p></div></header>
+     <strong>${specialty}</strong><p>${description}</p>${example===description?'':`<small>Example: ${example}</small>`}
+    </li>`).join('')}</ul>`;
+}
+
 export function dogsSettingsMarkup(roster){
   return `<header class="mode-controls-heading"><h4>Meet the WuffMania rivals</h4>
     <p>Each bot plays one type of pattern more reliably. A specialty helps the rival with that pattern; it does not change your controls or scoring.</p></header>
-   <ul class="settings-dog-grid" aria-label="Nine WuffMania rival dogs">${dogSpecialtyCards(roster).map(({id,name,breed,specialty,description,example})=>`
-    <li class="settings-dog-card">
-     <header><span class="campaign-dog-art" data-companion-art="${id}" aria-hidden="true"></span><div><h5>${name}</h5><p>${breed}</p></div></header>
-     <strong>${specialty}</strong><p>${description}</p>${example===description?'':`<small>Example: ${example}</small>`}
-    </li>`).join('')}</ul>`;
+   ${dogSpecialtyGridMarkup(roster)}`;
 }

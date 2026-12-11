@@ -2,13 +2,13 @@
 .settings-dog-card{display:flex;flex-direction:column;gap:.35rem;min-width:0;padding:.68rem .75rem;border:1px solid var(--chrome-line,#735846);border-radius:.7rem;background:var(--chrome-panel,#2d2420)}
 .settings-dog-card header{display:flex;align-items:center;gap:.75rem;margin:0 0 .25rem}
 .settings-dog-card .campaign-dog-art{--companion-art-width:42px}
-.settings-dog-card h5,.settings-dog-card p{margin:0;line-height:1.35;overflow-wrap:anywhere}
-.settings-dog-card h5{font-size:1.02rem}
+.settings-dog-card :is(h4,h5),.settings-dog-card p{margin:0;line-height:1.35;overflow-wrap:anywhere}
+.settings-dog-card :is(h4,h5){font-size:1.02rem}
 .settings-dog-card header p,.settings-dog-card small{color:var(--chrome-muted,#dbc2ad);font-size:.77rem;line-height:1.35}
 .settings-dog-card strong{color:var(--chrome-text,#fff0db);font-size:.93rem}
 .settings-dog-card>p{font-size:.86rem}
 @media(min-width:661px){#settingsModal .settings-tabs{overflow-y:auto;min-height:0}}
 [data-wordmark="dogs"]{--word-image:url("wuffbeat/nav-wordmarks/dogs-settings.webp");--word-ratio:3.1}
-#settingsPane8{container-type:inline-size}
+#settingsPane8,.guide-dogs-roster{container-type:inline-size}
 @container(max-width:44rem){.settings-dog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:27rem){.settings-dog-grid{grid-template-columns:minmax(0,1fr)}}

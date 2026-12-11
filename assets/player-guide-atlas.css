@@ -143,3 +143,9 @@ html:has(#playerGuideView:not([hidden])) {scroll-padding-block-start:var(--quick
   border-color: #e8c39c;
   color: #281d14;
 }
+
+#guide-dogs .guide-dog-milestones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.5rem;list-style:none;padding:0;margin:.9rem 0 1rem}
+.guide-dog-milestones li{display:grid;gap:.22rem;padding:.65rem .75rem;border:1px solid var(--atlas-line);border-radius:.65rem;background:var(--atlas-bg)}
+.guide-dog-milestones span{font-size:.82rem;color:var(--atlas-accent)}
+#guide-dogs .settings-dog-grid{padding:0;list-style:none;margin:.8rem 0}
+#guide-dogs .settings-dog-card h4{margin:0}

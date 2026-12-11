@@ -24,7 +24,6 @@ button.free-mode-card:is(:hover,:focus-visible),.free-mode-card[aria-current=tru
 #menu .free-play-modes>.page-banner-context{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 @media(max-width:520px){
  #menu .free-play-modes>.page-banner-context{grid-template-columns:1fr}
- #menu #leaveFreePlayModes{justify-self:start}
 }
 button.free-mode-card:disabled{opacity:.68}
 .free-mode-unavailable{font-size:.72rem;color:var(--chrome-muted,#d8bca7);font-weight:690}

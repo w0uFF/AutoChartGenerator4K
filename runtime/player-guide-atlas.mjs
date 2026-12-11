@@ -1,3 +1,7 @@
+import {dogSpecialtyGridMarkup} from "./settings-dogs.mjs?v=guide";
+import {STAGE_DOGS} from "./stage-dog-roster.mjs?v=1";
+import {COMPANION_MASTERY_TIERS} from "./companion-mastery.mjs?v=finale";
+
 const root = globalThis.document?.querySelector(".guide-atlas");
 
 export function normalizeGuideText(value) {
@@ -54,6 +58,10 @@ if (root) {
       selectScoringTab(next,{focus:true});
     });
   });
+  find("guideDogRoster").innerHTML = dogSpecialtyGridMarkup(STAGE_DOGS,{heading:"h4"});
+  find("guideDogMilestones").innerHTML = COMPANION_MASTERY_TIERS.map(({points,label}) =>
+    `<li><strong>${label}</strong><span>${points} Mastery</span></li>`
+  ).join("");
   const chapters = [...root.querySelectorAll("[data-guide-chapter]")];
   const overview = chapters[0];
   const entries = [...root.querySelectorAll("[data-guide-entry]")].map(node => {

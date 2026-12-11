@@ -7,7 +7,7 @@ import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=track-sizes";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=solo-go";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=track-sizes";
@@ -31888,7 +31888,7 @@ import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
 import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=dogs";
-import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=1";
+import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=guide";
 import { mountModeAppearance } from "./mode-appearance.mjs?v=hero-flat-wuffmania";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6, DOGS: 8 });
 var sections = [
@@ -33674,7 +33674,7 @@ var songPreview = setupSongPreview({
   available: () => !game && !busy && (tab === "free" || tab === "campaign"),
   format: fmt,
   onState: updateBannerPreview,
-  onEnded: (track) => jumpBannerPreview(1, { from: track, automatic: true })
+  onEnded: (track) => {if(!$("vrCollectionDialog").open)jumpBannerPreview(1, {from:track,automatic:true});}
 });
 var freePreviewOrder = [];
 var lastFreeSelection = null;
@@ -34005,7 +34005,7 @@ function beatGuideGrid(chart, buffer) {
   beatGuideCache.set(chart, grid);
   return grid;
 }
-var STAGE_DOGS = [["beauceron", "Brahtan", "Beauceron"], ["corgi", "Torro", "Australian Shepherd"], ["collie", "Bloom", "Entlebuch Cattle Dog"], ["husky", "Gamine", "Australian Shepherd"], ["beagle", "Biscuit", "Beagle"], ["swiss", "Bleiz", "White Swiss Shepherd"], ["aussie", "Siouda", "Australian Shepherd"], ["malinois", "Spike", "Belgian Malinois"], ["staffie", "Billie", "Staffordshire Bull Terrier"]];
+import {STAGE_DOGS} from "./stage-dog-roster.mjs?v=1";
 var STAGE_DOG_CHOICES = [...STAGE_DOGS, ["random", "Random", "A new draw each run"]];
 const stageDogShuffleIcon = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5m-3-3 3 3-3 3M3 17h3c4 0 6-10 10-10h5m-3-3 3 3-3 3"/></svg>';
 function stageDogDisplayName(id) {
@@ -36124,11 +36124,12 @@ function startVrCollectionStage(){
   const difficulty=vrCollectionDifficulty(diff);
   if(!difficulty)return;
   const token=crypto.randomUUID(), url=new URL("vr-a/",document.baseURI);
+  url.searchParams.set("content","solo-go");
   for(const [key,value] of Object.entries({embed:"campaign",token,stage:track.id,name:track.title,chart:track.chart,audio:track.audio,difficulty,dog:slot.companion==="random"?"random":vrPawByCompanion[stageDogId(slot.companion)]??"brahtan"}))
     url.searchParams.set(key,value);
   set("vrCollectionTitle",track.title);
   set("vrCollectionResult","Clear at 75% in your headset to unlock the next stage.");
-  songPreview.pause();
+  songPreview.playTrack(track);
   nextButton.hidden=true;
   const gate=createVrCollectionGate({frame, origin:url.origin, stage:track.id,difficulty,token,onResult(result){
     if(!dialog.open||!campaignVrActive()||activeCampaignSave(store)?.id!==slot.id||selected!==track||!isUnlocked(track))return;
@@ -36146,8 +36147,26 @@ function startVrCollectionStage(){
     }
     renderMenu();
   }});
+  const stageAudio=event=>{
+    if(!dialog.open||event.origin!==url.origin||event.source!==frame.contentWindow||
+       event.data?.type!=="wuffbeat-vr-audio-activity"||typeof event.data.active!=="boolean")return;
+    menuAudioHeldByVR=event.data.active;
+    if(menuAudioHeldByVR)songPreview.pause();
+    updateBannerPreview();
+    if(event.data.active&&Number.isSafeInteger(event.data.request)){
+      const mix=musicMonitorSettings();
+      frame.contentWindow?.postMessage({type:"wuffbeat-vr-audio-paused",request:event.data.request,volume:mix.previewMuted?0:mix.previewVolume},url.origin);
+    }
+  };
   window.addEventListener("message",gate);
-  dialog.addEventListener("close",()=>{window.removeEventListener("message",gate);frame.removeAttribute("src");nextButton.onclick=null;},{once:true});
+  window.addEventListener("message",stageAudio);
+  dialog.addEventListener("close",()=>{
+    window.removeEventListener("message",gate);
+    window.removeEventListener("message",stageAudio);
+    if(songPreview.state().track===track)songPreview.pause();
+    menuAudioHeldByVR=false;updateBannerPreview();
+    frame.removeAttribute("src");nextButton.onclick=null;
+  },{once:true});
   frame.src=url.href;
   dialog.showModal();
 }
@@ -38073,7 +38092,7 @@ function renderSelection() {
   else renderPersonalBest(t, diff);
   $("play").disabled = busy || !isUnlocked(t) || !displayNotes.length;
   $("play").innerHTML = campaignVrActive()&&isUnlocked(t)?"OPEN VR STAGE":!isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
-  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : campaignVrActive()?"Open the VR stage. Reach 75% in a headset to advance.":"Play Track to start \xB7 ESC for settings");
+  set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : campaignVrActive()?"Open the stage to hear this track. In VR, select Go to start. Reach 75% to advance.":"Play Track to start \xB7 ESC for settings");
   syncMobilePlayDock();
 }
 function replayTrack(run) {
@@ -42820,6 +42839,10 @@ for (const img of document.querySelectorAll("#nav img,.brand-wordmark")) {
 }
 $("nav").onclick = (e) => {
   const target = e.target.closest?.("button[data-tab]")?.dataset.tab;
+  if (isModePicker(tab) && (target === "campaign" || target === "free")) {
+    if(target==="campaign"&&tab!=="campaign-mode-picker"||target==="free"&&tab!=="free-modes")showGameModePicker(target);
+    return;
+  }
   if (target === "campaign") requestCampaign();
   else if (target === "free") openPlayModes();
   else if (target) tabTo(target);
@@ -42885,6 +42908,7 @@ const vrModeEntry = mountVrModeEntry({
     if(active) songPreview.pause();
     updateBannerPreview();
   },
+  previewVolume:()=>{const mix=musicMonitorSettings();return mix.previewMuted?0:mix.previewVolume;},
   onAudio:file=>showAudioImportOptions([file],{chartTarget:VR_MODE}),
   getMasteryProfile:captureFreePlayMasteryProfile, awardMastery:awardFreePlayRank
 });
@@ -42893,7 +42917,6 @@ $("wuffheroFretsCampaign").onclick = $("wuffheroFrets").onclick = $("wuffheroFre
 const landingPlay = $("landingFree");
 landingPlay.onclick = openPlayModes;
 landingPlay.querySelector("small").textContent = "Open Free Play in your chosen mode.";
-$("leaveFreePlayModes").onclick=closeModePicker;
 const modePickerHeading=$("freePlayModesTitle");
 const modePickerWordmark=modePickerHeading.querySelector("img");
 function showModePickerWordmark(){
@@ -43391,6 +43414,7 @@ const guideTopicActions = new Map([
   ["studio", () => tabTo("studio")],
   ["controls", () => openSettings({ section: SETTINGS_SECTION.CONTROLS })],
   ["customization", () => openSettings({ section: SETTINGS_SECTION.CUSTOMIZATION })],
+  ["dog-mastery", () => campaignMedalDialog.open({section:"mastery",returnTo:$("guideOpenMastery"),backLabel:"Back to Player Guide"})],
   ["history", () => tabTo("scores")],
   ["link", () => { openSongImport(); if (modal.open) $("importYouTube")?.click(); }],
   ["saves", openCampaignSaves]
