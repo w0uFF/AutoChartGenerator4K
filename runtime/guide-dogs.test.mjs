@@ -27,7 +27,7 @@ test("Dogs has a dedicated chapter and the mode picker has no Back control", () 
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /id="guide-dogs" data-guide-chapter/);
   assert.match(html, /<option value="guide-dogs">Dogs<\/option>/);
-  assert.match(html, /href="#guide-dogs" class="guide-chapter-card"/);
+  assert.match(html, /href="#guide-dogs" class="guide-chapter-card\b[^"]*"/);
   assert.match(html, /id="guideOpenMastery" data-guide-jump="dog-mastery"/);
   assert.doesNotMatch(html, /id="leaveFreePlayModes"/);
 });

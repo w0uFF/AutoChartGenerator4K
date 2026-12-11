@@ -68,6 +68,7 @@ html:has(#playerGuideView:not([hidden])) {scroll-padding-block-start:var(--quick
  background:var(--atlas-bg);text-decoration:none;color:var(--atlas-text);
 }
 .guide-chapter-card img {width:100%;height:100%;object-fit:cover;grid-column:1/-1;filter:saturate(.67) brightness(.77);}
+.guide-dogs-card img {object-position:center 22%;}
 .guide-chapter-card:hover {border-color:var(--atlas-accent);background:#35261e;}
 .guide-chapter-card span {display:grid;gap:.17rem;padding:.65rem .82rem;min-width:0;}
 .guide-chapter-card strong {font-size:clamp(.95rem,1.8vw,1.12rem);line-height:1.2;}
