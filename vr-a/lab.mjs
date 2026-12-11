@@ -249,7 +249,12 @@ const params=new URLSearchParams(location.search);
 const groupRole=['host','guest'].includes(params.get('groupLobby'))&&window.parent!==window?params.get('groupLobby'):null;
 const roomRequested=Boolean(groupRole)||params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
  Boolean(parseRoomFragment(location.hash));
-const useSongLibrary=!roomRequested&&!embeddedCampaign;
+const useSongLibrary=!embeddedCampaign;
+const useLocalLibrary=useSongLibrary&&!roomRequested;
+if(roomRequested){
+ document.querySelectorAll('[data-vr-scope]').forEach(button=>button.hidden=true);
+ $('vr-library-room-note').hidden=false;
+}
 $('vr-library').hidden=!useSongLibrary;
 $('vr-legacy-picker').hidden=useSongLibrary;
 let room,roomPresent=false;
@@ -469,7 +474,7 @@ vrSizeChoice.onchange=()=>changeVrLibrarySize(vrSizeChoice.value,true);
 window.addEventListener('storage',event=>{if(event.key===LIBRARY_PAGE_SIZE_KEY)changeVrLibrarySize(event.newValue,false);});
 const coverUrls=new Map();
 async function syncLocalTracks(){
- if(!useSongLibrary)return;
+ if(!useLocalLibrary)return;
  for(const {id,title,addedAt,cover} of await savedVrTracks()){
   if(cover instanceof Blob&&!coverUrls.has(id))coverUrls.set(id,URL.createObjectURL(cover));
   localOptions.set(id,{id,title,addedAt,local:true,cover:coverUrls.get(id)});
@@ -478,7 +483,7 @@ async function syncLocalTracks(){
 }
 let localUpdates;
 try{localUpdates=new BroadcastChannel(VR_LIBRARY_CHANNEL);}catch{}
-if(localUpdates&&useSongLibrary){
+if(localUpdates&&useLocalLibrary){
  localUpdates.onmessage=()=>void syncLocalTracks().catch(()=>{});
  window.addEventListener('pagehide',e=>{if(!e.persisted){localUpdates.close();for(const url of coverUrls.values())URL.revokeObjectURL(url);}});
 }
@@ -719,7 +724,7 @@ if(roomRequested){
  $('audio').closest('.upload').hidden=true;
  $('vr-room-host').disabled=true;$('vr-room-join-pasted').disabled=true;
  const mountOptions=groupRole
-  ?import('../beta/quick/lobby-vr.mjs?v=1').then(m=>options=>m.mountGroupVRFrame({...options,role:groupRole}))
+  ?import('../beta/quick/lobby-vr.mjs?v=vr-player-panel').then(m=>options=>m.mountGroupVRFrame({...options,role:groupRole}))
   :import('./room-ui.mjs?v=vr-name').then(m=>m.mountVRRoom);
  void mountOptions.then(async mount=>{
   room=await mount({

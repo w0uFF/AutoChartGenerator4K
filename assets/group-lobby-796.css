@@ -346,7 +346,15 @@ body:has(#multiplayerView[data-group-room-active]:not([hidden])) #quickPreviewHo
 }
 
 #multiplayerView .group-live #groupVRLobby iframe{display:block;width:100%;height:min(78rem,87vh);border:0;border-radius:12px}
-#groupBetaRoom[data-vr-mode] :is(#groupRoomModes,.lobby-match-grid){display:none}
+#multiplayerView[data-group-room-active] .group-live #groupBetaRoom[data-vr-mode] :is(#groupRoomModes,.lobby-match-grid){display:none!important}
+#multiplayerView #groupVRLobby .vr-room-players{margin:0 0 .75rem;min-width:0}
+#multiplayerView #groupVRLobby .lobby-card-heading{flex-wrap:wrap;gap:.45rem}
+#multiplayerView .vr-room-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;list-style:none;padding:0;margin:.65rem 0 0}
+#multiplayerView .vr-room-slots li{display:flex;align-items:center;gap:.55rem;padding:.5rem .65rem;border:1px dashed #84634f;border-radius:.65rem;overflow-wrap:anywhere;min-width:0}
+#multiplayerView .vr-room-slots li[data-occupied]{border-style:solid;background:#34251f}
+#multiplayerView .vr-room-slots small{display:block;color:#dfc4ad}
+#multiplayerView .vr-slot-number{display:grid;place-items:center;flex:none;width:1.75rem;height:1.75rem;border-radius:.4rem;background:#493328;color:#ffddbe}
+@media(max-width:440px){#multiplayerView .vr-room-slots{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:440px){
  #multiplayerView .group-live #groupGameRules .group-mode-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

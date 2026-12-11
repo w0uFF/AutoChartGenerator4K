@@ -1,5 +1,5 @@
 import {lobbyGameModeChange,VR_PLAYER_LIMIT} from "../group/match/lobby-game-mode.mjs";
-import {mountLobbyVR} from "./lobby-vr.mjs?v=1";
+import {mountLobbyVR} from "./lobby-vr.mjs?v=vr-player-panel";
 import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
 import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";

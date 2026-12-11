@@ -5,6 +5,8 @@ const vr = "kibble-run";
 export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
   let view, frame, key, ready = false;
   const origin = location.origin;
+  const slots = [...section.querySelectorAll(".vr-room-slots li")];
+  const title = section.querySelector("#groupVRPlayersTitle");
   const own = () => seat();
   const sendFrame = (type,payload={}) => frame?.contentWindow?.postMessage({bus,type,...payload},origin);
   const player = id => view?.members.find(row=>row.connected&&!row.bot&&row.seat===id);
@@ -28,9 +30,22 @@ export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
       frame.src=new URL("../../vr-a/?embed=multiplayer&groupLobby="+(host?"host":"guest"),import.meta.url);
       section.append(frame);
     }
-    const names=view.members.filter(row=>row.connected&&!row.bot).map(row=>row.name);
-    section.querySelector("p").textContent=names.join(" · ")+" ("+names.length+"/2)";
-    if(ready)sendFrame("state",{connected:Boolean(player(own())),peers:names.length===2});
+    const hostPlayer=player(view.hostSeat);
+    const guestPlayer=view.members.find(row=>row.connected&&!row.bot&&row.seat!==view.hostSeat);
+    const count=Number(Boolean(hostPlayer))+Number(Boolean(guestPlayer));
+    const label="Players ("+count+"/2)";
+    if(title.textContent!==label)title.textContent=label;
+    [hostPlayer,guestPlayer].forEach((row,index)=>{
+      const slot=slots[index];
+      const name=slot.querySelector("[data-vr-player-name]");
+      const status=slot.querySelector("[data-vr-player-status]");
+      const displayName=row?row.name+(row.seat===own()?" (you)":""):"Player "+(index+1);
+      const detail=row?(index===0?"Host · ":"")+(view.vrPresent?.includes(row.seat)?"In VR":"In lobby"):"Open slot";
+      if(name.textContent!==displayName)name.textContent=displayName;
+      if(status.textContent!==detail)status.textContent=detail;
+      slot.toggleAttribute("data-occupied",Boolean(row));
+    });
+    if(ready)sendFrame("state",{connected:Boolean(player(own())),peers:count===2});
   }
   function deliver(sender,message){
     if(message.mode!==packetKind||!player(sender)||sender===own())return;
