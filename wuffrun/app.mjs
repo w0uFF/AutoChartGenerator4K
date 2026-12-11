@@ -1,25 +1,28 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs";
-import {generateRunCharts} from "./generate.mjs";
-import {RunSession} from "./session.mjs";
-import {makeYard} from "./yard.mjs";
+import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=connectors3";
+import {generateRunCharts} from "./generate.mjs?v=connectors3";
+import {RunSession} from "./session.mjs?v=connectors3";
+import {makeYard} from "./yard.mjs?v=1024";
+import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=connector-art";
 
 const $=id=>document.getElementById(id);
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
 const keys={Space:"jump",ArrowUp:"jump",KeyD:"jump",ArrowDown:"slide",KeyS:"slide",KeyF:"paw",KeyJ:"paw"};
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
+const heldInputs=new Map();
 let library=[],selected=null,stage=null,ctx=null,prepared=null,run=null;
+let equipped=null;
 let loading=false,toggleBusy=false,sequence=0,raf=0,localId=0;
 
 function setStatus(text){$status.textContent=text;}
 function setControls(){
   const blocked=loading||Boolean(run);
   for(const node of [$("start"),$("heroStart")])node.disabled=blocked||!stage||!selected;
-  $("difficulty").disabled=blocked;
+  $("difficulty").disabled=$("chooseDog").disabled=$("chooseWorld").disabled=blocked;
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
-  $("pause").disabled=!run||run.paused;
+  $("pause").disabled=!run||run.paused||run.dead;
 }
 function renderLibrary(){
   const query=$("search").value.trim().toLocaleLowerCase();
@@ -75,7 +78,7 @@ async function prepare(t){
     charts=await generateRunCharts(buffer);
   }else{
     const staticCharts=async()=>{
-      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=yard`,import.meta.url));
+      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=connectors3`,import.meta.url));
       if(!response.ok)throw Error("The course could not load.");
       return response.json();
     };
@@ -90,6 +93,7 @@ async function prepare(t){
 function labelRun(r){
   $("score").textContent=new Intl.NumberFormat().format(r.session.result().score);
   $("combo").textContent=r.session.combo;
+  const life=$("life");life.value=r.session.health;life.toggleAttribute("data-low",r.session.health<=30);
 }
 function now(r){
   const stamp=ctx.getOutputTimestamp?.();
@@ -98,9 +102,10 @@ function now(r){
   return out-r.start;
 }
 function drawFrame(){
-  if(!run||run.paused)return;
-  const t=now(run),display=Math.max(0,t);
-  run.session.advance(t);
+  if(!run||run.paused||run.dead)return;
+  const r=run,t=now(r),display=Math.max(0,t);
+  r.session.advance(t);
+  if(r.dead)return;
   $("time").textContent=clockLabel(display)+" / "+clockLabel(run.chart.duration);
   $("progressBar").value=Math.min(1,display/run.chart.duration);
   stage.draw(t,run.session);
@@ -115,6 +120,8 @@ function idle(){
   setControls();
 }
 function stop(){
+  heldInputs.clear();
+  for(const button of actions)button.classList.remove("active");
   if(!run)return;
   const old=run;run=null;
   old.source.onended=null;
@@ -125,12 +132,16 @@ function stop(){
   cancelAnimationFrame(raf);
   stage.reset();
 }
-function finish(r){
-  if(run!==r)return;
-  r.session.advance(r.chart.duration+.5);
+function finish(r,{failed=false}={}){
+  if(run!==r||r.dead&&!failed)return;
+  if(!failed){
+    r.session.advance(r.chart.duration+.5);
+    if(r.dead)return;
+  }
   const score=r.session.result();
   stop();
   idle();
+  $("results-title").textContent=failed?"Run failed":"Track complete";
   $("resultsTrack").textContent=r.track.title+" · "+DIFFICULTIES[r.chart.difficulty].label;
   const fmt=new Intl.NumberFormat();
   const stats=[];
@@ -141,14 +152,33 @@ function finish(r){
   }
   $("resultsStats").replaceChildren(...stats);
   $("results").showModal();
-  setStatus("Track complete · "+r.track.title);
+  setStatus((failed?"Run failed · ":"Track complete · ")+r.track.title);
+}
+function fallOut(r,at){
+  if(!r||r.dead||run!==r)return;
+  r.dead=true;cancelAnimationFrame(raf);
+  r.source.onended=null;
+  const cutoff=ctx.currentTime;
+  r.gain.gain.cancelScheduledValues(cutoff);
+  r.gain.gain.setTargetAtTime(0,cutoff,.035);
+  try{r.source.stop(cutoff+.15);}catch{}
+  setControls();
+  const began=performance.now();
+  function descend(time){
+    if(run!==r)return;
+    const fall=Math.max(0,(time-began)/1000);
+    stage.draw(at,r.session,{paused:true,fall});
+    if(fall<1.10)raf=requestAnimationFrame(descend);
+    else finish(r,{failed:true});
+  }
+  raf=requestAnimationFrame(descend);
 }
 function play(payload,track,difficulty){
   const chart=payload.charts[difficulty],source=ctx.createBufferSource(),gain=ctx.createGain();
   source.buffer=payload.buffer;gain.gain.value=.60;source.connect(gain);gain.connect(ctx.destination);
   stage.reset();
   const start=ctx.currentTime+3;
-  const session=new RunSession(chart,{onJudge:(note,kind,at)=>{stage.feedback(note,kind,at);if(run)labelRun(run);}});
+  const session=new RunSession(chart,{onJudge:(note,kind,at)=>{stage.feedback(note,kind,at,chart.route);if(run){labelRun(run);if(run.session.failed)fallOut(run,at);}}});
   const r={source,gain,start,session,track,chart,paused:false};
   run=r;
   source.onended=()=>finish(r);
@@ -160,13 +190,42 @@ function play(payload,track,difficulty){
   $("pause").focus({preventScroll:true});
   cancelAnimationFrame(raf);raf=requestAnimationFrame(drawFrame);
 }
+function fillStageChoices(){
+  const dog=$("chooseDog"),world=$("chooseWorld");
+  for(const [id,pack] of Object.entries(COMPANIONS))dog.add(new Option(pack.label,id));
+  world.add(new Option("Random world","random"));
+  for(const [id,pack] of Object.entries(THEMES))world.add(new Option(pack.label,id));
+  $("companionChoice").hidden=dog.options.length<=1;
+  $("worldChoice").hidden=Object.keys(THEMES).length<=1;
+  if($("worldChoice").hidden)world.value=Object.keys(THEMES)[0];
+  try{
+    const previous=JSON.parse(localStorage.getItem("wuffrun-packs-v1")||"{}");
+    if(Object.hasOwn(COMPANIONS,previous?.companion))dog.value=previous.companion;
+    if(!$("worldChoice").hidden&&(previous?.theme==="random"||Object.hasOwn(THEMES,previous?.theme)))world.value=previous.theme;
+    const save=()=>localStorage.setItem("wuffrun-packs-v1",JSON.stringify({companion:dog.value,theme:world.value}));
+    dog.addEventListener("change",()=>{try{save();}catch{}});
+    world.addEventListener("change",()=>{try{save();}catch{}});
+  }catch{}
+}
+async function setStage({roll=false}={}){
+  const requested=$("chooseWorld").value,companion=$("chooseDog").value;
+  const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
+  const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
+  if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
+  const yard=await makeYard($("yard"),pair);
+  equipped=pair;
+  $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
+  $("activeWorld").textContent=THEMES[pair.theme].label;
+  $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
+  return stage=yard;
+}
 async function start(){
   if(loading||run||!stage||!selected)return;
   const ticket=++sequence, track=selected, level=$("difficulty").value;
   loading=true;setControls();setStatus("Loading "+track.title+"…");
   try{
     await getAudio().resume();
-    const payload=await prepare(track);
+    const [payload]=await Promise.all([prepare(track),setStage({roll:true})]);
     if(sequence!==ticket)return;
     if(ctx.state!=="running")await ctx.resume();
     play(payload,track,level);
@@ -174,7 +233,7 @@ async function start(){
   finally{loading=false;setControls();}
 }
 async function pause(){
-  if(!run||run.paused||toggleBusy)return;
+  if(!run||run.paused||run.dead||toggleBusy)return;
   const owned=run;toggleBusy=true;
   try{
     await ctx.suspend();
@@ -202,28 +261,55 @@ function backToLibrary(){
   setStatus("Ready · "+(selected?.title??"Choose a song"));
   $("start").focus({preventScroll:false});
 }
-function press(action){
+function press(action,source){
   const r=run;
-  if(!r||r.paused||toggleBusy)return;
+  if(!r||r.paused||r.dead||toggleBusy||heldInputs.has(source))return;
   const t=now(r);
   if(t<0)return;
+  const already=[...heldInputs.values()].includes(action);
+  heldInputs.set(source,action);
+  if(already)return;
   stage.move(action,t);
   const button=actions.find(a=>a.dataset.action===action);
   button.classList.add("active");
-  clearTimeout(button.flash);
-  button.flash=setTimeout(()=>button.classList.remove("active"),140);
   r.session.input(action,t);
 }
-for(const button of actions)button.addEventListener("click",()=>press(button.dataset.action));
+function release(source){
+  const action=heldInputs.get(source);
+  if(!action)return;
+  heldInputs.delete(source);
+  if([...heldInputs.values()].includes(action))return;
+  actions.find(a=>a.dataset.action===action)?.classList.remove("active");
+  if(run)run.session.release(action,now(run));
+}
+for(const button of actions){
+  button.addEventListener("pointerdown",event=>{
+    if(event.button!==0)return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    press(button.dataset.action,"pointer:"+event.pointerId);
+  });
+  for(const type of ["pointerup","pointercancel","lostpointercapture"])
+    button.addEventListener(type,event=>release("pointer:"+event.pointerId));
+  button.addEventListener("click",event=>{
+    if(event.detail!==0)return;
+    press(button.dataset.action,"assistive");
+    release("assistive");
+  });
+}
 document.addEventListener("keydown",event=>{
-  if(!run||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.matches("input,select,textarea"))return;
+  if(!run||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.matches?.("input,select,textarea"))return;
   if(event.code==="Escape"){
     event.preventDefault();
     void (run.paused?resume():pause());
-  }else if(keys[event.code]&&!run.paused){
-    event.preventDefault();press(keys[event.code]);
+  }else if(!run.paused){
+    const focused=(event.code==="Space"||event.code==="Enter")?event.target.closest?.("[data-action]")?.dataset.action:null;
+    const action=focused||keys[event.code];
+    if(action){event.preventDefault();press(action,"key:"+event.code);}
   }
 });
+document.addEventListener("keyup",event=>release("key:"+event.code));
+window.addEventListener("blur",()=>{for(const key of heldInputs.keys())release(key);});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.paused)void pause();});
 $("start").onclick=$("heroStart").onclick=start;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
@@ -243,8 +329,9 @@ $("import").onchange=()=>{
 };
 async function init(){
   try{
-    const [tracks,yard]=await Promise.all([loadRunLibrary(),makeYard($("yard"))]);
-    library=tracks;stage=yard;
+    fillStageChoices();
+    const [tracks]=await Promise.all([loadRunLibrary(),setStage()]);
+    library=tracks;
     renderLibrary();
     const params=new URLSearchParams(location.search);
     const wanted=params.get("track");

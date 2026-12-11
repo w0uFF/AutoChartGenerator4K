@@ -4,6 +4,8 @@ import {access,readFile,readdir} from "node:fs/promises";
 import {DIFFICULTIES,ACTIONS,assertRunChart,buildRunChart} from "./chart.mjs";
 import {loadRunLibrary} from "./catalog.mjs";
 import {RunSession} from "./session.mjs";
+import {connectorPoint,routePose} from "./yard.mjs";
+import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -38,12 +40,24 @@ test("each of the 30 built-ins has a full-length, validated course in all four d
       assert.equal(c.difficulty,level);
       assert.ok(c.duration>120 && c.obstacles.at(-1).t>c.duration*.89,row.id+"/"+level);
       const run=new RunSession(c);
-      c.obstacles.forEach(note=>assert.equal(run.input(note.action,note.t),"perfect"));
+      assert.ok(c.route.some(point=>point.dir===-1) && c.route.some(point=>point.level>0));
+      assert.deepEqual(new Set(c.route.slice(1).map(point=>point.connector)),new Set(["stairs","ladder","zipline"]));
+      assert.ok(c.obstacles.some(note=>note.chain),row.id+"/"+level+" has no compact sequence");
+      for(let i=1;i<c.obstacles.length;i++){
+        const a=c.obstacles[i-1],b=c.obstacles[i];
+        if(b.chain){assert.notEqual(a.action,b.action);assert.notEqual(a.variant,"double-gate");assert.notEqual(a.variant,"tunnel");assert.notEqual(a.variant,"barricade");}
+      }
+      assert.ok(new Set(c.obstacles.map(note=>note.variant)).size>=7);
+      assert.deepEqual(new Set(c.obstacles.filter(note=>note.hold).map(note=>note.action)),new Set(["jump","slide","paw"]));
+      c.obstacles.forEach(note=>{
+        assert.equal(run.input(note.action,note.t),note.hold?"holding":"perfect");
+        if(note.hold)assert.equal(run.release(note.action,note.t+note.hold),"perfect");
+      });
       assert.deepEqual(run.result(),{score:1000000,accuracy:100,maxCombo:c.obstacles.length,total:c.obstacles.length,perfect:c.obstacles.length,good:0,miss:0});
     }
   }
 });
-test("misses don't end the song; later rhythm inputs still count",()=>{
+test("one miss does not end the song; later rhythm inputs still count",()=>{
   const chart={version:1,difficulty:"normal",duration:8,obstacles:[{t:1,action:"jump"},{t:2,action:"slide"},{t:3,action:"paw"}]};
   const run=new RunSession(chart);
   assert.equal(run.input("jump",.4),null);
@@ -53,4 +67,108 @@ test("misses don't end the song; later rhythm inputs still count",()=>{
   run.advance(8);
   assert.deepEqual(run.result(),{score:550000,accuracy:55,maxCombo:2,total:3,perfect:1,good:1,miss:1});
   assert.equal(run.input("paw",8.01),null);
+});
+
+
+test("the first held action needs a press on the beat and a continuous hold",()=>{
+  const chart={version:2,difficulty:"normal",duration:8,route:[{t:0,dir:1,level:0}],
+    obstacles:[{t:1,action:"jump",variant:"gap",hold:.9},{t:2.4,action:"slide",variant:"tunnel",hold:1},{t:4,action:"paw",variant:"stack",hold:1.2}]};
+  const run=new RunSession(chart);
+  assert.equal(run.input("jump",1),"holding");
+  assert.equal(run.result().perfect,0);
+  assert.equal(run.release("jump",1.4),"miss");
+  assert.equal(run.input("slide",2.4),"holding");
+  assert.equal(run.release("slide",3.38),"perfect");
+  assert.equal(run.input("paw",4),"holding");
+  run.advance(5.2);
+  assert.equal(run.result().perfect,2);
+  assert.equal(run.result().miss,1);
+});
+
+test("route motion climbs and reverses direction smoothly without changing track time",()=>{
+  const route=[{t:0,dir:1,level:0},{t:12,dir:-1,level:1},{t:25,dir:1,level:2}];
+  const before=routePose(route,11.99),after=routePose(route,12.01);
+  assert.equal(before.dir,1);assert.equal(after.dir,-1);
+  assert.ok(Math.abs(before.distance-after.distance)<.02);
+  assert.ok(Math.abs(before.floor-after.floor)<=10);
+  assert.ok(routePose(route,16).distance<routePose(route,14).distance);
+  assert.ok(routePose(route,27).floor<routePose(route,15).floor);
+  assert.ok(routePose(route,28).distance>routePose(route,27).distance);
+});
+
+test("timing and obstacle mix follow different audio accents, not a fixed sequence",()=>{
+  const make=(offset,band)=>({duration:70,period:.5,phase:offset,confidence:.6,
+    peaks:Array.from({length:138},(_,i)=>({t:offset+i*.5,s:i%8===0?2:1,band}))});
+  const bass=buildRunChart(make(.14,0),"normal");
+  const treble=buildRunChart(make(.29,4),"normal");
+  assert.notDeepEqual(bass.route,treble.route);
+  const fraction=(chart,action)=>chart.obstacles.filter(note=>note.action===action).length/chart.obstacles.length;
+  assert.ok(fraction(bass,"jump")>fraction(treble,"jump")+.20);
+  assert.ok(fraction(treble,"paw")>fraction(bass,"paw")+.20);
+  assert.ok(bass.obstacles.every(note=>Math.abs((note.t-.14)*2-Math.round((note.t-.14)*2))<.002));
+});
+
+test("an explicit or random world never changes the chosen companion",()=>{
+  const fixtures={
+    themes:{yard:{},workshop:{},garden:{}},
+    companions:{brahtan:{},billie:{}},
+    random:()=>.99
+  };
+  assert.deepEqual(pickRunPacks({theme:"workshop",companion:"brahtan"},fixtures),{theme:"workshop",companion:"brahtan"});
+  assert.deepEqual(pickRunPacks({theme:"random",companion:"billie",previousTheme:"garden"},fixtures),{theme:"workshop",companion:"billie"});
+  assert.deepEqual(pickRunPacks({theme:"random",companion:"brahtan"}),{theme:"night-yard",companion:"brahtan"});
+});
+
+
+test("stairs, ladder and zipline each follow a distinct physical path between floors",()=>{
+  const edge={point:{t:12,dir:-1,level:1,connector:"stairs",span:2},before:{t:0,dir:1,level:0},radius:1,startDistance:11};
+  const stairs=connectorPoint(edge,.47),ladder=connectorPoint({...edge,point:{...edge.point,connector:"ladder"}},.47);
+  assert.notEqual(stairs.distance,ladder.distance);
+  assert.notEqual(stairs.level,ladder.level);
+  const zipline={...edge,before:{...edge.before,level:2},point:{...edge.point,connector:"zipline"}};
+  assert.ok(connectorPoint(zipline,.8).distance>connectorPoint(zipline,.2).distance);
+  assert.ok(connectorPoint(zipline,.8).level<connectorPoint(zipline,.2).level);
+  assert.equal(connectorPoint(zipline,1).level,1);
+});
+
+test("life recovers on a hit, runs out on repeated misses, then locks judging",()=>{
+  const chart={version:3,difficulty:"normal",duration:20,route:[{t:0,dir:1,level:0}],
+    obstacles:Array.from({length:18},(_,i)=>({t:i+1,action:"paw"}))};
+  const run=new RunSession(chart);
+  run.advance(2.4);assert.equal(run.health,80);
+  assert.equal(run.input("paw",3),"perfect");assert.equal(run.health,82);
+  run.advance(12.3);assert.equal(run.health,0);assert.equal(run.failed,true);
+  const settled=run.result();
+  assert.equal(run.input("paw",14),null);run.advance(20);assert.deepEqual(run.result(),settled);
+});
+
+
+test("world crossing art and dedicated companion poses ship independently",async()=>{
+  for(const world of Object.values(THEMES)){
+    assert.equal(Object.keys(world.connectors).length,6);
+    await Promise.all(Object.values(world.connectors).map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
+  }
+  for(const dog of Object.values(COMPANIONS)){
+    assert.equal(dog.climb.length,4);assert.equal(dog.hang.length,2);
+    assert.ok([...dog.climb,...dog.hang].every(name=>!dog.runs.includes(name)));
+    await Promise.all([...dog.climb,...dog.hang].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
+  }
+});
+
+test("climbing keeps the scenery and ladder fixed and resumes camera tracking without snaps",()=>{
+  for(const entry of [1,-1]){
+    const route=entry===1?[{t:0,dir:1,level:0},{t:12,dir:-1,level:1,span:2,connector:"ladder"}]:
+      [{t:0,dir:1,level:0},{t:10,dir:-1,level:1,span:2,connector:"stairs"},{t:22,dir:1,level:2,span:2,connector:"ladder"}];
+    const t=route.at(-1).t,frames=Array.from({length:21},(_,i)=>routePose(route,t-1+i*.1));
+    assert.deepEqual(new Set(frames.map(pose=>pose.cameraOrigin)).size,1);
+    assert.deepEqual(new Set(frames.map(pose=>pose.sceneryDistance)).size,1);
+    assert.ok(frames[14].floor<frames[6].floor);
+    for(const boundary of [t-1,t+1]){
+      const before=routePose(route,boundary-.001),after=routePose(route,boundary+.001);
+      assert.ok(Math.abs(before.cameraOrigin-after.cameraOrigin)<1);
+      assert.ok(Math.abs(before.x-after.x)<1);
+    }
+    assert.equal(routePose(route,t+3).dir,-entry);
+    assert.notEqual(routePose(route,t+2).cameraOrigin,frames.at(-1).cameraOrigin);
+  }
 });

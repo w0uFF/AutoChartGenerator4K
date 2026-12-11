@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#191817">
   <title>WuffRun | WuffBeat</title>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=yard">
+  <link rel="stylesheet" href="./wuffrun.css?v=connectors3">
 </head>
 <body>
 <header class="top">
@@ -16,7 +16,7 @@
 <main>
   <header class="titlebar">
     <div><p class="eyebrow">WUFFBEAT / EXPERIMENTAL</p><h1>WuffRun</h1><p class="sub">A 2D rhythm platformer. The course is the chart.</p></div>
-    <div class="dogBadge"><span>BRAHTAN</span><strong>Night Training Yard</strong></div>
+    <div class="dogBadge"><span id="activeDog">BRAHTAN</span><strong id="activeWorld">Night Training Yard</strong></div>
   </header>
   <div class="run-layout">
     <div class="stage">
@@ -25,10 +25,11 @@
         <div class="hud" id="hud" hidden>
           <div class="stat"><span>SCORE</span><strong id="score">0</strong></div>
           <div class="stat"><span>COMBO</span><strong id="combo">0</strong></div>
+          <div class="stat life-stat"><label for="life">LIFE</label><progress id="life" value="100" max="100"></progress></div>
           <button type="button" class="quiet" id="pause">Pause</button>
         </div>
         <div class="cover" id="cover">
-          <div class="intro"><span class="eyebrow">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump the hurdle, slide under the beam, and paw through the crate as they reach you.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
+          <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. For a cue marked HOLD, keep the button down until the glowing trail ends. Brahtan takes stairs, ladders and ziplines automatically. Keep your life above zero.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
         </div>
         <div class="pause-layer" id="pauseLayer" hidden><div class="intro"><h2>Paused</h2><div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="restart" class="quiet" type="button">Restart</button><button id="exitRun" class="quiet" type="button">Song list</button></div></div></div>
       </div>
@@ -46,6 +47,8 @@
       <div id="tracks" class="tracks" role="group" aria-label="Songs"></div>
       <div class="selection"><div class="track-meta"><strong id="chosen">Choose a song</strong><span id="chosenGroup">Built-in songs</span></div>
         <label class="difficulty">Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
+        <label id="companionChoice" class="difficulty" hidden>Companion<select id="chooseDog"></select></label>
+        <label id="worldChoice" class="difficulty" hidden>World<select id="chooseWorld"></select></label>
         <button id="start" type="button" class="primary" disabled>Play track</button>
       </div>
     </section>
@@ -55,6 +58,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=yard"></script>
+<script type="module" src="./app.mjs?v=1024"></script>
 </body>
 </html>
