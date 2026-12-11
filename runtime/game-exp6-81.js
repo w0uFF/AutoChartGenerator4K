@@ -31888,7 +31888,7 @@ import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=vr-name";
 import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=dogs";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=keep-scroll";
 import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=billie-shields";
 import { mountModeAppearance } from "./mode-appearance.mjs?v=hero-flat-wuffmania";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6, DOGS: 8 });
@@ -32814,6 +32814,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
         tab2.tabIndex = index === i ? 0 : -1;
         panes[index].hidden = index !== i;
       }
+      modeSettings.resetScrollBuffer();
       el("settingsScroll").scrollTop = 0;
       if (i !== SETTINGS_SECTION.TIMING) calibration.stop();
       dogStudio.active(i === 6 && activeCustomization === 3 && modeSettings.isMain("customization"));

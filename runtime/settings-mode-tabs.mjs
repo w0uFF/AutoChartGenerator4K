@@ -48,9 +48,21 @@ export function mountSettingsModeTabs(dialog, onChange) {
   }));
   const byCategory = category => rails.find(row => row.rail.parentElement.dataset.settingsMode === category);
   const selected = group => group.tabs.find(tab => tab.dataset.mode === group.mode) ?? group.tabs[0];
+  const scroller=dialog.querySelector(".settings-scroll");
+  const bufferProperty="--mode-scroll-buffer";
+  let scrollBuffer=0,unbufferedMax=0;
+  function resetScrollBuffer(){
+    scrollBuffer=0;
+    scroller?.style.removeProperty(bufferProperty);
+  }
+  scroller?.addEventListener("scroll",()=>{
+    if(scrollBuffer&&scroller.scrollTop<=unbufferedMax+1)resetScrollBuffer();
+  });
   function select(next, category="controls", focus=null) {
     const group=byCategory(category);
     if(!group)return;
+    const keepTop=focus&&scroller?scroller.scrollTop:null;
+    if(keepTop!==null)resetScrollBuffer();
     group.mode=next;
     const active=selected(group);
     for(const tab of group.tabs){
@@ -60,11 +72,25 @@ export function mountSettingsModeTabs(dialog, onChange) {
       group.rail.parentElement.querySelector("#"+tab.getAttribute("aria-controls")).hidden=!current;
     }
     onChange();
+    if(keepTop!==null){
+      // A shorter panel still needs enough space to keep the visible mode row stationary.
+      unbufferedMax=Math.max(0,scroller.scrollHeight-scroller.clientHeight);
+      if(keepTop>unbufferedMax){
+        const provisional=Math.ceil(keepTop+scroller.clientHeight);
+        scroller.style.setProperty(bufferProperty,provisional+"px");
+        scrollBuffer=Math.max(0,Math.ceil(provisional+keepTop-(scroller.scrollHeight-scroller.clientHeight)));
+        scroller.style.setProperty(bufferProperty,scrollBuffer+"px");
+      }
+      scroller.scrollTop=keepTop;
+    }
     focus?.focus({preventScroll:true});
   }
   for(const {rail,tabs} of rails){
     const category=rail.parentElement.dataset.settingsMode;
-    tabs.forEach(tab=>tab.addEventListener("click",()=>select(tab.dataset.mode,category)));
+    tabs.forEach(tab=>{
+      tab.addEventListener("mousedown",event=>{if(event.button===0)event.preventDefault();});
+      tab.addEventListener("click",()=>select(tab.dataset.mode,category,tab));
+    });
     rail.addEventListener("keydown",event=>{
       const i=tabs.indexOf(event.target);
       if(i<0||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
@@ -77,5 +103,5 @@ export function mountSettingsModeTabs(dialog, onChange) {
     });
   }
   const current=category=>selected(byCategory(category)).dataset.mode;
-  return {isMain:(category="controls")=>current(category)==="mania",current,select};
+  return {isMain:(category="controls")=>current(category)==="mania",current,select,resetScrollBuffer};
 }

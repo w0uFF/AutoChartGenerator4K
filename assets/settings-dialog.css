@@ -96,12 +96,14 @@
   min-height:0;
   overflow:auto;
   overscroll-behavior:contain;
+  overflow-anchor:none;
   scrollbar-gutter:stable;
   scrollbar-width:thin;
   scrollbar-color:#52657f transparent;
   padding:22px 24px 24px;
   background:linear-gradient(165deg,#172231,#121b28 68%);
 }
+.settings-scroll::after{content:"";display:block;block-size:var(--mode-scroll-buffer,0px)}
 .settings-shell .settings-pane[hidden]{display:none}
 .settings-shell .settings-pane:not([hidden]){display:grid;min-height:0;min-width:0;align-content:start;gap:12px}
 .settings-shell .settings-pane-heading{margin-bottom:3px}
