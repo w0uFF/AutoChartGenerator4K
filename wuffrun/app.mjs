@@ -1,9 +1,9 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=musical-phrases";
-import {generateRunCharts} from "./generate.mjs?v=musical-phrases";
+import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=repeat-limit-1026";
+import {generateRunCharts} from "./generate.mjs?v=repeat-limit-1026";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard} from "./yard.mjs?v=musical-phrases";
-import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding} from "./controls.mjs?v=musical-keys";
+import {makeYard} from "./yard.mjs?v=cue-mouse-1026";
+import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding,mouseInput,bindingCue} from "./controls.mjs?v=cue-mouse-1026";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
 const $=id=>document.getElementById(id);
@@ -15,6 +15,8 @@ try{bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));}catch{
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
 const heldInputs=new Map();
+const consumedMouse=new Map();
+let pointerType="mouse";
 let library=[],selected=null,stage=null,ctx=null,prepared=null,run=null;
 let equipped=null;
 let loading=false,toggleBusy=false,sequence=0,raf=0,localId=0;
@@ -27,7 +29,8 @@ function setControls(){
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
   $("pause").disabled=!run||run.paused||run.dead;
-  for(const button of bindButtons)button.disabled=blocked;
+  for(const button of bindButtons)button.disabled=loading||Boolean(run?.dead);
+  paintBindings(false);
 }
 function renderLibrary(){
   const query=$("search").value.trim().toLocaleLowerCase();
@@ -83,7 +86,7 @@ async function prepare(t){
     charts=await generateRunCharts(buffer);
   }else{
     const staticCharts=async()=>{
-      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=musical-phrases`,import.meta.url));
+      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=repeat-limit-1026`,import.meta.url));
       if(!response.ok)throw Error("The course could not load.");
       return response.json();
     };
@@ -217,21 +220,22 @@ async function setStage({roll=false}={}){
   const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
   const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
   if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
-  const yard=await makeYard($("yard"),pair);
+  const yard=await makeYard($("yard"),{...pair,inputHint:action=>bindingCue(bindings[action])});
   equipped=pair;
   $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
   $("activeWorld").textContent=THEMES[pair.theme].label;
   $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
   return stage=yard;
 }
-function paintBindings(){
+function paintBindings(refreshPreview=true){
   for(const button of bindButtons){
-    const action=button.dataset.bind,key=keyLabel(bindings[action]),active=action===bindingTarget;
-    button.firstElementChild.textContent=active?"…":key;
-    button.setAttribute("aria-label",active?"Press a new key for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" key: "+key);
-    button.setAttribute("aria-pressed",String(active));
-    button.title=active?"Press a new key. Escape cancels.":"Change "+BINDING_NAMES[action]+" key";
+    const action=button.dataset.bind,key=keyLabel(bindings[action]),active=action===bindingTarget&&!run;
+    button.querySelector("kbd").textContent=active?"…":key;
+    button.setAttribute("aria-label",run?BINDING_NAMES[action]:active?"Press a key or click for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" input: "+key);
+    button.toggleAttribute("data-binding",active);
+    button.title=run?BINDING_NAMES[action]:active?"Press a key or click a mouse button. Escape cancels.":"Change "+BINDING_NAMES[action]+" input";
   }
+  if(refreshPreview&&!run)stage?.draw(0,null,{idle:true});
 }
 function stopBinding(status){
   if(!bindingTarget)return;
@@ -240,13 +244,14 @@ function stopBinding(status){
 }
 paintBindings();
 document.addEventListener("pointerdown",event=>{
-  if(bindingTarget&&!event.target.closest?.("[data-bind]"))stopBinding("Key binding unchanged.");
+  pointerType=event.pointerType||"mouse";
+  if(pointerType!=="mouse"&&bindingTarget&&!event.target.closest?.("[data-bind]"))stopBinding("Binding unchanged.");
 },{capture:true});
 for(const button of bindButtons)button.onclick=()=>{
   if(loading||run)return;
   if(bindingTarget===button.dataset.bind){stopBinding("Key binding unchanged.");return;}
   bindingTarget=button.dataset.bind;paintBindings();
-  setStatus("Press a new key for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
+  setStatus("Press a key or click a mouse button for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
 };
 async function start(){
   if(loading||run||!stage||!selected)return;
@@ -314,7 +319,7 @@ function release(source){
 }
 for(const button of actions){
   button.addEventListener("pointerdown",event=>{
-    if(event.button!==0)return;
+    if(!run||event.button!==0)return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     press(button.dataset.action,"pointer:"+event.pointerId);
@@ -322,23 +327,66 @@ for(const button of actions){
   for(const type of ["pointerup","pointercancel","lostpointercapture"])
     button.addEventListener(type,event=>release("pointer:"+event.pointerId));
   button.addEventListener("click",event=>{
-    if(event.detail!==0)return;
+    if(!run||event.detail!==0)return;
     press(button.dataset.action,"assistive");
     release("assistive");
   });
 }
+function bindInput(code){
+  const action=bindingTarget,outcome=changeBinding(bindings,action,code);
+  if(outcome.error==="in-use"){setStatus("That input is already used for "+BINDING_NAMES[outcome.conflict]+". Try another.");return;}
+  if(outcome.error){setStatus("That input is reserved. Try another, or press Escape to cancel.");return;}
+  bindings=outcome.bindings;
+  try{localStorage.setItem(bindStorage,JSON.stringify(bindings));}catch{}
+  stopBinding(BINDING_NAMES[action]+" is now "+keyLabel(bindings[action])+".");
+}
+const actionFor=code=>Object.keys(bindings).find(action=>bindings[action]===code);
+const onPlayfield=event=>event.target===$("yard")&&run&&!run.paused&&!run.dead&&!toggleBusy;
+const isMouse=event=>!event.sourceCapabilities?.firesTouchEvents&&pointerType==="mouse";
+const cancelMouse=event=>{event.preventDefault();event.stopImmediatePropagation();};
+function mouseDown(event){
+  if(!isMouse(event))return;
+  const code=mouseInput(event.button);
+  if(!code)return;
+  consumedMouse.delete(event.button);
+  if(bindingTarget){
+    const different=event.target.closest?.("[data-bind]")?.dataset.bind;
+    if(event.button===0&&different&&different!==bindingTarget)return;
+    consumedMouse.set(event.button,Infinity);
+    cancelMouse(event);bindInput(code);return;
+  }
+  const action=onPlayfield(event)&&actionFor(code);
+  if(action){
+    consumedMouse.set(event.button,Infinity);
+    cancelMouse(event);press(action,code);
+  }
+}
+function mouseUp(event){
+  if(!isMouse(event))return;
+  const code=mouseInput(event.button);
+  if(!code)return;
+  if(consumedMouse.has(event.button)){
+    consumedMouse.set(event.button,performance.now()+400);
+    cancelMouse(event);
+  }
+  release(code);
+}
+document.addEventListener("mousedown",mouseDown,true);
+document.addEventListener("mouseup",mouseUp,true);
+for(const type of ["click","auxclick"])document.addEventListener(type,event=>{
+  if(isMouse(event)&&event.detail>0&&(consumedMouse.get(event.button)??0)>=performance.now())cancelMouse(event);
+},true);
+document.addEventListener("contextmenu",event=>{
+  if(isMouse(event)&&(bindingTarget||(consumedMouse.get(2)??0)>=performance.now()||
+    onPlayfield(event)&&actionFor("Mouse2")))cancelMouse(event);
+},true);
 document.addEventListener("keydown",event=>{
   if(bindingTarget){
-    if(event.code==="Tab"){stopBinding("Key binding unchanged.");return;}
+    if(event.code==="Tab"){stopBinding("Binding unchanged.");return;}
     if(event.metaKey||event.altKey||event.ctrlKey||event.repeat)return;
     event.preventDefault();
-    if(event.code==="Escape"){stopBinding("Key binding unchanged.");return;}
-    const action=bindingTarget,outcome=changeBinding(bindings,action,event.code);
-    if(outcome.error==="in-use"){setStatus("That key is already used for "+BINDING_NAMES[outcome.conflict]+". Try another key.");return;}
-    if(outcome.error){setStatus("That key is reserved. Try another key, or press Escape to cancel.");return;}
-    bindings=outcome.bindings;
-    try{localStorage.setItem(bindStorage,JSON.stringify(bindings));}catch{}
-    stopBinding(BINDING_NAMES[action]+" is now "+keyLabel(bindings[action])+".");
+    if(event.code==="Escape"){stopBinding("Binding unchanged.");return;}
+    bindInput(event.code);
     return;
   }
   if(!run||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.matches?.("input,select,textarea"))return;
@@ -347,12 +395,12 @@ document.addEventListener("keydown",event=>{
     void (run.paused?resume():pause());
   }else if(!run.paused){
     const focused=(event.code==="Space"||event.code==="Enter")?event.target.closest?.("[data-action]")?.dataset.action:null;
-    const action=focused||Object.keys(bindings).find(action=>bindings[action]===event.code);
+    const action=focused||actionFor(event.code);
     if(action){event.preventDefault();press(action,"key:"+event.code);}
   }
 });
 document.addEventListener("keyup",event=>release("key:"+event.code));
-window.addEventListener("blur",()=>{for(const key of heldInputs.keys())release(key);});
+window.addEventListener("blur",()=>{for(const key of heldInputs.keys())release(key);consumedMouse.clear();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.paused)void pause();});
 $("start").onclick=$("heroStart").onclick=start;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;

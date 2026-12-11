@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#191817">
   <title>WuffRun | WuffBeat</title>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=musical-keys">
+  <link rel="stylesheet" href="./wuffrun.css?v=input-cues-1026">
 </head>
 <body>
 <header class="top">
@@ -35,9 +35,9 @@
       </div>
       <div class="progress" aria-label="Track progress"><progress id="progressBar" value="0" max="1"></progress><span id="time">0:00</span></div>
       <div class="controls" aria-label="WuffRun controls">
-        <div class="control control-jump"><button type="button" class="control-action" data-action="jump"><span aria-hidden="true">↑</span><strong>Jump</strong></button><button type="button" class="bind-key" data-bind="jump" aria-label="Change Jump key"><kbd>Space</kbd></button></div>
-        <div class="control control-slide"><button type="button" class="control-action" data-action="slide"><span aria-hidden="true">↓</span><strong>Slide</strong></button><button type="button" class="bind-key" data-bind="slide" aria-label="Change Slide key"><kbd>↓</kbd></button></div>
-        <div class="control control-paw"><button type="button" class="control-action" data-action="paw"><span aria-hidden="true">✦</span><strong>Paw</strong></button><button type="button" class="bind-key" data-bind="paw" aria-label="Change Paw key"><kbd>F</kbd></button></div>
+        <button type="button" class="control-action control-jump" data-action="jump" data-bind="jump" aria-label="Change Jump input"><span aria-hidden="true">↑</span><strong>Jump</strong><kbd>Space</kbd></button>
+        <button type="button" class="control-action control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
+        <button type="button" class="control-action control-paw" data-action="paw" data-bind="paw" aria-label="Change Paw input"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>F</kbd></button>
       </div>
       <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
     </div>
@@ -58,6 +58,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=musical-keys"></script>
+<script type="module" src="./app.mjs?v=cue-mouse-1026"></script>
 </body>
 </html>

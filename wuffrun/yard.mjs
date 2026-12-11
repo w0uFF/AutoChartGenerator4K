@@ -1,4 +1,4 @@
-import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=musical-phrases";
+import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=repeat-limit-1026";
 
 import {THEMES,COMPANIONS} from "./packs.mjs?v=hold-obstacles";
 
@@ -81,7 +81,7 @@ export function routePose(route=straight,time){
   return onDeck(route.at(-1),route.length-1);
 }
 
-export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={}){
+export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null}={}){
   const gfx=canvas.getContext("2d",{alpha:false});
   if(!gfx)throw Error("This browser could not open the playfield.");
   const decor=THEMES[theme],sprites=COMPANIONS[companion];
@@ -199,12 +199,50 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     gfx.save();gfx.globalAlpha=alpha;gfx.strokeStyle=stroke;gfx.lineWidth=2;
     gfx.beginPath();gfx.ellipse(x,floor+1,19,5,0,0,Math.PI*2);gfx.stroke();gfx.restore();
   }
+  function mouseGlyph(x,y,button,ink){
+    gfx.save();gfx.translate(x-7,y-9);
+    gfx.fillStyle="#22292a";gfx.strokeStyle="#f1dcca";gfx.lineWidth=1.15;
+    gfx.beginPath();gfx.roundRect(0,0,14,18,6);gfx.fill();gfx.stroke();
+    if(button==="left"||button==="right"){
+      gfx.fillStyle=ink;
+      gfx.beginPath();gfx.roundRect(button==="left"?1.5:7.5,1.5,5,6.6,2);gfx.fill();
+    }
+    gfx.strokeStyle="#f1dcca9c";gfx.beginPath();gfx.moveTo(1,8.5);gfx.lineTo(13,8.5);gfx.stroke();
+    gfx.fillStyle=button==="wheel"?ink:"#f4ddcabb";
+    gfx.beginPath();gfx.roundRect(6.1,2.4,1.8,5,1);gfx.fill();
+    for(const [which,at] of [["back",10.5],["forward",14]]){
+      gfx.fillStyle=button===which?ink:"#7c725f";
+      gfx.fillRect(1,at,2.8,2);
+    }
+    gfx.restore();
+  }
   function cueBadge(x,y,action,alpha){
+    if(x<-45||x>W+45)return;
+    const hint=inputHint(action),accent=color[action],glyph=symbol[action];
+    const label=hint?.label??glyph;
+    const separate=Boolean(hint&&label!==glyph);
     gfx.save();gfx.globalAlpha=alpha;
-    gfx.fillStyle="#141b1be8";gfx.strokeStyle=color[action];gfx.lineWidth=1.5;
-    gfx.beginPath();gfx.roundRect(x-13,y-12,26,24,7);gfx.fill();gfx.stroke();
-    gfx.font="900 19px system-ui";gfx.fillStyle=color[action];gfx.textAlign="center";gfx.textBaseline="middle";
-    gfx.fillText(symbol[action],x,y);gfx.restore();
+    gfx.font="850 15px system-ui";
+    const text=separate?Math.min(83,gfx.measureText(label).width):0;
+    const width=separate?32+text+(hint.button?23:9):28;
+    const center=clamp(x,width/2+3,W-width/2-3),left=center-width/2;
+    gfx.fillStyle="#101413d6";gfx.beginPath();gfx.roundRect(left,y-12,width,29,8);gfx.fill();
+    const shade=gfx.createLinearGradient(0,y-14,0,y+14);
+    shade.addColorStop(0,"#41352bea");shade.addColorStop(.24,"#242321fa");shade.addColorStop(1,"#181b1cfa");
+    gfx.fillStyle=shade;gfx.strokeStyle=accent;gfx.lineWidth=1.25;
+    gfx.beginPath();gfx.roundRect(left,y-14,width,27,8);gfx.fill();gfx.stroke();
+    const sx=separate?left+14:center;
+    if(separate){
+      gfx.fillStyle=accent+"36";gfx.beginPath();gfx.roundRect(left+3,y-10,23,19,5);gfx.fill();
+    }
+    gfx.font="950 17px system-ui";gfx.fillStyle=accent;gfx.textAlign="center";gfx.textBaseline="middle";
+    gfx.fillText(glyph,sx,y);
+    if(separate){
+      if(hint.button)mouseGlyph(left+38,y,hint.button,accent);
+      gfx.font="850 15px system-ui";gfx.fillStyle="#fff6e8";gfx.textAlign="left";
+      gfx.fillText(label,left+(hint.button?49:32),y,83);
+    }
+    gfx.restore();
   }
   function heldObstacle(note,t,verdict,activeHold,pose,route){
     const type=holdObstacle(note);
@@ -259,7 +297,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
       baseRing(start,color[action],dt<=.28?.93:.38,floor);
       const tag=start+dir*38;
       cueBadge(tag,markerY,action,dt<=.38?1:.79);
-      if(dt<=1.18)title("HOLD · "+type.label.toUpperCase(),tag,markerY-24,{size:17,fill:color[action]});
+      if(dt<=1.18)title("HOLD · "+type.label.toUpperCase(),tag,markerY-30,{size:17,fill:color[action]});
     }
     gfx.restore();
   }
@@ -278,7 +316,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     if(!label||x<-70||x>W+70)return;
     baseRing(x,color[note.action],eta<.35?.95:.65,at.floor);
     cueBadge(x,y,note.action,1);
-    title("HOLD · "+label.toUpperCase(),x,y-24,{size:17,fill:color[note.action]});
+    title("HOLD · "+label.toUpperCase(),x,y-29,{size:17,fill:color[note.action]});
   }
   function crossingProgress(note,t,session){
     const x=W/2,width=166,y=102,percent=clamp((t-note.t)/note.hold,0,1);

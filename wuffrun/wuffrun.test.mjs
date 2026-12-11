@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {access,readFile,readdir} from "node:fs/promises";
-import {DIFFICULTIES,ACTIONS,assertRunChart,buildRunChart,holdObstacle} from "./chart.mjs";
+import {DIFFICULTIES,ACTIONS,assertRunChart,buildRunChart,holdObstacle,capRepeatedActions} from "./chart.mjs";
 import {loadRunLibrary} from "./catalog.mjs";
 import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
-import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel} from "./controls.mjs";
+import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue} from "./controls.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -39,6 +39,8 @@ test("each of the 30 built-ins has a full-length, validated course in all four d
     for(const level of Object.keys(DIFFICULTIES)){
       const c=assertRunChart(saved[level]);
       assert.equal(c.difficulty,level);
+      for(let i=5;i<c.obstacles.length;i++)
+        assert.ok(c.obstacles.slice(i-5,i).some(note=>note.action!==c.obstacles[i].action),row.id+"/"+level+" has six repeated cues");
       assert.ok(c.duration>120 && c.obstacles.at(-1).t>c.duration*.89,row.id+"/"+level);
       const run=new RunSession(c);
       assert.equal(c.version,4);
@@ -222,4 +224,34 @@ test("WuffRun rebinds one key without overwriting another action or Escape",()=>
   assert.deepEqual(readBindings(next),next);
   assert.deepEqual(readBindings({jump:"ArrowDown",slide:"ArrowDown"}),DEFAULT_BINDINGS);
   assert.equal(keyLabel(next.jump),"K");
+});
+
+test("mouse buttons use the same persistent binding slot as keys",()=>{
+  assert.equal(mouseInput(0),"Mouse0");assert.equal(mouseInput(1),"Mouse1");assert.equal(mouseInput(2),"Mouse2");
+  assert.equal(mouseInput(3),"Mouse3");assert.equal(mouseInput(4),"Mouse4");assert.equal(mouseInput(5),null);
+  const a=changeBinding(DEFAULT_BINDINGS,"paw",mouseInput(2)).bindings;
+  assert.equal(keyLabel(a.paw),"Right Click");
+  assert.deepEqual(bindingCue(a.paw),{button:"right",label:"Right"});
+  assert.deepEqual(bindingCue("KeyK"),{button:null,label:"K"});
+  assert.equal(changeBinding(a,"jump","Mouse2").conflict,"paw");
+  assert.deepEqual(readBindings(a),a);
+  assert.equal(changeBinding(a,"paw","KeyJ").bindings.paw,"KeyJ");
+});
+
+test("the cap leaves five repeated taps alone and changes only the sixth when safe",()=>{
+  const base=Array.from({length:5},(_,i)=>({t:i+1,action:"paw",variant:"crate"}));
+  assert.deepEqual(capRepeatedActions(structuredClone(base),DIFFICULTIES.normal,{peaks:[]}),base);
+  const six=[...base,{t:6,action:"paw",variant:"crate"}];
+  const result=capRepeatedActions(structuredClone(six),DIFFICULTIES.normal,{peaks:[]});
+  assert.deepEqual(result.slice(0,5),base);
+  assert.equal(result[5].t,6);
+  assert.notEqual(result[5].action,"paw");
+});
+
+test("if an action swap would be unplayable, the limiter can omit one weak tap without shifting timing",()=>{
+  const seq=Array.from({length:7},(_,i)=>({t:Math.round((1+i*.27)*1000)/1000,action:"paw",variant:"crate"}));
+  const result=capRepeatedActions(structuredClone(seq),DIFFICULTIES.expert,{peaks:seq.map((note,i)=>({...note,s:i===2?.8:2,band:4}))});
+  assert.ok(result.length<=seq.length);
+  assert.ok(result.every(x=>seq.some(y=>y.t===x.t)));
+  for(let i=5;i<result.length;i++)assert.notEqual(new Set(result.slice(i-5,i+1).map(x=>x.action)).size,1);
 });

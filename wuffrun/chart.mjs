@@ -210,6 +210,52 @@ function tapAnchors(candidates,holds,cfg){
   return chosen.reverse();
 }
 
+const MAX_REPEAT=5;
+const safeChange={
+  jump:{jump:.42,slide:.51,paw:.42},
+  slide:{jump:.46,slide:.33,paw:.33},
+  paw:{jump:.29,slide:.29,paw:.26}
+};
+const compact={jump:"gate",slide:"beam",paw:"crate"};
+function canFollow(previous,next,cfg){
+  if(!previous||!next)return true;
+  const gap=previous.hold?previous.hold+.22:safeChange[previous.action][next.action];
+  return next.t-previous.t+1e-6>=Math.max(cfg.spacing,gap);
+}
+function adjacentRun(notes,index,action){
+  let count=0;
+  for(let i=index-1;i>=0&&notes[i].action===action;i--)count++;
+  for(let i=index+1;i<notes.length&&notes[i].action===action;i++)count++;
+  return count;
+}
+export function capRepeatedActions(notes,cfg,analysis){
+  const accents=new Map((analysis.peaks??[]).map(peak=>[round(peak.t),peak]));
+  for(let i=MAX_REPEAT;i<notes.length;i++){
+    const same=notes[i].action,first=i-MAX_REPEAT;
+    if(notes.slice(first,i).some(row=>row.action!==same))continue;
+    let repaired=false;
+    for(let includeHolds=0;includeHolds<=1&&!repaired;includeHolds++)for(let j=i;j>=first&&!repaired;j--){
+      const row=notes[j];
+      if(row.connector||row.hold&&!includeHolds)continue;
+      const band=accents.get(row.t)?.band;
+      const tone=band===undefined?null:band<=1?"jump":band>=3?"paw":"slide";
+      for(const action of new Set(tone?[tone,...families]:families)){
+        if(action===same||adjacentRun(notes,j,action)>=MAX_REPEAT)continue;
+        const candidate={...row,action,...!row.hold&&{variant:compact[action]}};
+        if(!canFollow(notes[j-1],candidate,cfg)||!canFollow(candidate,notes[j+1],cfg))continue;
+        notes[j]=candidate;repaired=true;break;
+      }
+    }
+    if(!repaired){
+      const disposable=notes.slice(first,i+1).map((row,offset)=>({row,index:first+offset}))
+        .filter(({row})=>!row.hold&&!row.connector)
+        .sort((a,b)=>(accents.get(a.row.t)?.s??1)-(accents.get(b.row.t)?.s??1)||b.index-a.index);
+      if(disposable.length){notes.splice(disposable[0].index,1);i=Math.max(MAX_REPEAT-1,first-1);}
+    }
+  }
+  return notes;
+}
+
 export function buildRunChart(analysis,difficulty){
   const cfg=DIFFICULTIES[difficulty];
   const duration=round(analysis?.duration);
@@ -237,6 +283,7 @@ export function buildRunChart(analysis,difficulty){
     obstacles.push({t,action,variant});
   }
   if(obstacles.length<3)throw Error("Not enough clear rhythmic accents for a WuffRun chart.");
+  capRepeatedActions(obstacles,cfg,analysis);
   fitCloseObstacles(obstacles,cfg);
   return assertRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles});
 }
