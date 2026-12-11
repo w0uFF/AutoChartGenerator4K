@@ -5,9 +5,14 @@ import {RunSession} from "./session.mjs?v=connectors3";
 import {makeYard} from "./yard.mjs?v=hold-tails";
 import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
 import {gamepadProfile,padBindings,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=device-cues";
+import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=wuffrun-history";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
 const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const embedded=window.parent!==window&&params.has("embed"),controlsOnly=embedded&&params.get("embed")==="controls";
+const postRun=(type,detail={})=>{if(embedded)window.parent.postMessage({channel:"wuffbeat-run",type,...detail},location.origin);};
+let replayRequest=null, runVolume=.60, embeddedReady=!embedded;
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
 const bindButtons=Array.from(document.querySelectorAll("[data-bind]"));
 const bindStorage="wuffrun-keybinds-v1",hintStorage="wuffrun-input-hints-v1";
@@ -34,7 +39,7 @@ let loading=false,toggleBusy=false,sequence=0,raf=0,localId=0;
 function setStatus(text){$status.textContent=text;}
 function setControls(){
   const blocked=loading||Boolean(run);
-  for(const node of [$("start"),$("heroStart")])node.disabled=blocked||!stage||!selected;
+  for(const node of [$("start"),$("heroStart")])node.disabled=blocked||!stage||!selected||!embeddedReady;
   $("difficulty").disabled=$("chooseDog").disabled=$("chooseWorld").disabled=blocked;
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
@@ -78,18 +83,28 @@ function getAudio(){
   ctx??=new Runtime({latencyHint:"interactive"});
   return ctx;
 }
-async function prepare(t){
-  if(prepared?.id===t.id)return prepared;
+async function prepare(t,replay=null){
+  if(!replay&&prepared?.id===t.id&&prepared.track===t)return prepared;
   const audio=getAudio();
   const file=async()=>{
     if(t.file)return t.file.arrayBuffer();
+    if(t.bytes instanceof ArrayBuffer)return t.bytes.slice(0);
+    if(typeof t.audio!=="string")throw Error("The audio source for this run is no longer available.");
     const response=await fetch(t.audio);
     if(!response.ok)throw Error("The audio could not load.");
     return response.arrayBuffer();
   };
   const decode=async()=>audio.decodeAudioData(await file());
   let buffer,charts;
-  if(t.file){
+  if(replay){
+    const chart=assertReplay(replay).chart;
+    buffer=await decode();
+    if(Math.abs(chart.duration-buffer.duration)>.25)throw Error("The original audio does not match this replay.");
+    return {buffer,charts:{[chart.difficulty]:chart}};
+  }
+  if(t.charts){
+    [buffer,charts]=[await decode(),t.charts];
+  }else if(t.file){
     buffer=await decode();
     if(buffer.duration<6||buffer.duration>900)throw Error("Choose audio between six seconds and fifteen minutes.");
     setStatus("Finding the beats and building a course…");
@@ -106,7 +121,7 @@ async function prepare(t){
     const c=assertRunChart(charts[level]);
     if(c.difficulty!==level||Math.abs(c.duration-buffer.duration)>.25)throw Error("The course does not match the track.");
   }
-  return (prepared={id:t.id,buffer,charts});
+  return (prepared={id:t.id,track:t,buffer,charts});
 }
 function labelRun(r){
   $("score").textContent=new Intl.NumberFormat().format(r.session.result().score);
@@ -117,16 +132,24 @@ function now(r){
   const stamp=ctx.getOutputTimestamp?.();
   const out=stamp?.contextTime>0&&stamp.performanceTime>0?
     Math.min(ctx.currentTime,stamp.contextTime+(performance.now()-stamp.performanceTime)/1000):ctx.currentTime;
-  return out-r.start;
+  return (r.elapsed=Math.max(r.elapsed??-Infinity,out-r.start));
 }
 function drawFrame(){
   if(!run||run.paused||run.dead)return;
   const r=run,t=now(r),display=Math.max(0,t);
-  r.session.advance(t);
+  if(r.replay){
+    r.cursor.advance(t,r.session,event=>{
+      const button=actions.find(a=>a.dataset.action===event.action);
+      button?.classList.toggle("active",event.down);
+      if(event.down)stage.move(event.action,event.t);
+    });
+    if(r.replay.failed&&t>=r.replay.endedAt){fallOut(r,r.replay.endedAt);return;}
+  }else r.session.advance(t);
   if(r.dead)return;
   $("time").textContent=clockLabel(display)+" / "+clockLabel(run.chart.duration);
   $("progressBar").value=Math.min(1,display/run.chart.duration);
   stage.draw(t,run.session);
+  r.capture?.draw({score:r.session.result(),title:r.track.title,t,countdown:t<0?Math.ceil(-t):null});
   raf=requestAnimationFrame(drawFrame);
 }
 function idle(){
@@ -137,15 +160,16 @@ function idle(){
   $("time").textContent="0:00";
   setControls();
 }
-function stop(){
+function stop({preserveCapture=false}={}){
   heldInputs.clear();
   for(const button of actions)button.classList.remove("active");
   if(!run)return;
   const old=run;run=null;
+  if(!preserveCapture&&old.capture)void old.capture.stop(true).catch(()=>{});
   old.source.onended=null;
   try{old.source.stop();}catch{}
   old.source.disconnect();
-  old.gain.disconnect();
+  old.gain.disconnect();old.captureGain?.disconnect();
   old.gain=null;
   cancelAnimationFrame(raf);
   stage.reset();
@@ -157,8 +181,28 @@ function finish(r,{failed=false}={}){
     if(r.dead)return;
   }
   const score=r.session.result();
-  stop();
+  const video=r.capture?.stop();
+  if(!r.replay&&embedded){
+    try{
+      const replay=makeReplay({chart:r.chart,events:r.events,companion:equipped.companion,theme:equipped.theme,
+        endedAt:failed?Math.max(0,Math.min(r.chart.duration+.5,r.failedAt)):r.chart.duration,failed});
+      postRun("result",{replay,score,failed,track:{id:r.track.id,title:r.track.title}});
+    }catch(error){postRun("error",{message:error.message});}
+  }
+  stop({preserveCapture:Boolean(video)});
   idle();
+  if(video){
+    const title=r.track.title+" · WuffRun";
+    setStatus("Finishing your video…");
+    void video.then(blob=>{
+      if(!blob)throw Error("No replay video was captured.");
+      if(embedded)postRun("video",{blob,mime:blob.type,title,duration:r.replay.endedAt+(failed?1.1:0)+3});
+      else downloadVideo(blob,title);
+      setStatus("Replay video ready.");
+    }).catch(error=>{setStatus(error.message);postRun("error",{message:error.message});});
+    return;
+  }
+  if(r.replay){setStatus("Replay ended · "+r.track.title);return;}
   $("results-title").textContent=failed?"Run failed":"Track complete";
   $("resultsTrack").textContent=r.track.title+" · "+DIFFICULTIES[r.chart.difficulty].label;
   const fmt=new Intl.NumberFormat();
@@ -174,11 +218,12 @@ function finish(r,{failed=false}={}){
 }
 function fallOut(r,at){
   if(!r||r.dead||run!==r)return;
-  r.dead=true;cancelAnimationFrame(raf);
+  r.dead=true;r.failedAt=at;cancelAnimationFrame(raf);
   r.source.onended=null;
   const cutoff=ctx.currentTime;
   r.gain.gain.cancelScheduledValues(cutoff);
   r.gain.gain.setTargetAtTime(0,cutoff,.035);
+  r.captureGain?.gain.setTargetAtTime(0,cutoff,.035);
   try{r.source.stop(cutoff+.15);}catch{}
   setControls();
   const began=performance.now();
@@ -186,24 +231,35 @@ function fallOut(r,at){
     if(run!==r)return;
     const fall=Math.max(0,(time-began)/1000);
     stage.draw(at,r.session,{paused:true,fall});
+    r.capture?.draw({score:r.session.result(),title:r.track.title,t:at+fall});
     if(fall<1.10)raf=requestAnimationFrame(descend);
     else finish(r,{failed:true});
   }
   raf=requestAnimationFrame(descend);
 }
-function play(payload,track,difficulty){
+function play(payload,track,difficulty,replay=null,exportVideo=false){
   const chart=payload.charts[difficulty],source=ctx.createBufferSource(),gain=ctx.createGain();
-  source.buffer=payload.buffer;gain.gain.value=.60;source.connect(gain);gain.connect(ctx.destination);
+  const capture=exportVideo?startVideoCapture($("yard"),ctx):null;
+  source.buffer=payload.buffer;gain.gain.value=runVolume;source.connect(gain);gain.connect(ctx.destination);
+  const captureGain=capture?ctx.createGain():null;
+  if(captureGain){captureGain.gain.value=.60;source.connect(captureGain);captureGain.connect(capture.audio);}
   stage.reset();
   const start=ctx.currentTime+3;
-  const session=new RunSession(chart,{onJudge:(note,kind,at)=>{stage.feedback(note,kind,at,chart.route);if(run){labelRun(run);if(run.session.failed)fallOut(run,at);}}});
-  const r={source,gain,start,session,track,chart,paused:false};
+  const session=new RunSession(chart,{onJudge:(note,kind,at)=>{stage.feedback(note,kind,at,chart.route);if(run){labelRun(run);if(run.session.failed&&!run.replay)fallOut(run,at);}}});
+  const r={source,gain,start,session,track,chart,paused:false,events:[],replay,capture,captureGain,cursor:replay?new ReplayCursor(replay):null};
+  if(capture){
+    try{capture.begin();}catch(error){source.disconnect();gain.disconnect();captureGain?.disconnect();throw error;}
+  }
   run=r;
-  source.onended=()=>finish(r);
+  source.onended=()=>{
+    if(!replay)return finish(r);
+    r.cursor.advance(replay.endedAt,r.session);
+    if(replay.failed)fallOut(r,replay.endedAt);else finish(r);
+  };
   source.start(start);
   $("cover").hidden=true;$("hud").hidden=false;$("pauseLayer").hidden=true;
   labelRun(r);
-  setStatus("Playing "+track.title+" · "+DIFFICULTIES[difficulty].label);
+  setStatus((exportVideo?"Recording replay · ":replay?"Watching replay · ":"Playing ")+track.title+" · "+DIFFICULTIES[difficulty].label);
   setControls();
   $("yard").focus({preventScroll:true});
   cancelAnimationFrame(raf);raf=requestAnimationFrame(drawFrame);
@@ -225,8 +281,8 @@ function fillStageChoices(){
     world.addEventListener("change",()=>{try{save();}catch{}});
   }catch{}
 }
-async function setStage({roll=false}={}){
-  const requested=$("chooseWorld").value,companion=$("chooseDog").value;
+async function setStage({roll=false,replay=null}={}){
+  const requested=replay?.theme??$("chooseWorld").value,companion=replay?.companion??$("chooseDog").value;
   const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
   const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
   if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
@@ -296,17 +352,19 @@ for(const button of bindButtons)button.onclick=()=>{
   setStatus("Press a key, mouse button or controller input for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
 };
 async function start(){
-  if(loading||run||!stage||!selected)return;
+  if(loading||run||!stage||!selected||!embeddedReady)return;
   stopBinding();
-  const ticket=++sequence, track=selected, level=$("difficulty").value;
+  const request=replayRequest, replay=request?.replay??null, exportVideo=Boolean(request?.exportVideo);
+  if(exportVideo&&!canRecordVideo($("yard"))){const message="Video export is not supported by this browser.";setStatus(message);postRun("error",{message});return;}
+  const ticket=++sequence, track=selected, level=replay?.difficulty??$("difficulty").value;
   loading=true;setControls();setStatus("Loading "+track.title+"…");
   try{
     await getAudio().resume();
-    const [payload]=await Promise.all([prepare(track),setStage({roll:true})]);
+    const [payload]=await Promise.all([prepare(track,replay),setStage({roll:true,replay})]);
     if(sequence!==ticket)return;
     if(ctx.state!=="running")await ctx.resume();
-    play(payload,track,level);
-  }catch(error){setStatus(error.message||"This track could not start.");}
+    play(payload,track,level,replay,exportVideo);
+  }catch(error){const message=error.message||"This track could not start.";setStatus(message);if(embedded)postRun("error",{message});}
   finally{loading=false;setControls();}
 }
 async function pause(){
@@ -315,7 +373,7 @@ async function pause(){
   try{
     await ctx.suspend();
     if(run!==owned)return;
-    owned.paused=true;cancelAnimationFrame(raf);
+    owned.paused=true;owned.capture?.pause();cancelAnimationFrame(raf);
     $("pauseLayer").hidden=false;setControls();$("resume").focus();
     setStatus("Paused · "+owned.track.title);
   }catch{setStatus("The audio could not pause.");}
@@ -327,12 +385,17 @@ async function resume(){
   try{
     await ctx.resume();
     if(run!==owned)return;
-    owned.paused=false;$("pauseLayer").hidden=true;setControls();
+    owned.paused=false;owned.capture?.resume();$("pauseLayer").hidden=true;setControls();
     setStatus("Playing "+owned.track.title);$("yard").focus({preventScroll:true});raf=requestAnimationFrame(drawFrame);
   }catch{setStatus("The audio could not resume.");}
   finally{toggleBusy=false;}
 }
+function closeEmbedded(){
+  if(!embedded)return;
+  ++sequence;stop();postRun("close");
+}
 function backToLibrary(){
+  if(embedded){closeEmbedded();return;}
   stop();
   idle();
   setStatus("Ready · "+(selected?.title??"Choose a song"));
@@ -340,12 +403,13 @@ function backToLibrary(){
 }
 function press(action,source){
   const r=run;
-  if(!r||r.paused||r.dead||toggleBusy||heldInputs.has(source))return;
+  if(!r||r.replay||r.paused||r.dead||toggleBusy||heldInputs.has(source))return;
   const t=now(r);
-  if(t<0)return;
+  if(t<0||t>=r.chart.duration)return;
   const already=[...heldInputs.values()].includes(action);
   heldInputs.set(source,action);
   if(already)return;
+  if(embedded)r.events.push({action,t,down:true});
   stage.move(action,t);
   const button=actions.find(a=>a.dataset.action===action);
   button.classList.add("active");
@@ -357,7 +421,11 @@ function release(source){
   heldInputs.delete(source);
   if([...heldInputs.values()].includes(action))return;
   actions.find(a=>a.dataset.action===action)?.classList.remove("active");
-  if(run)run.session.release(action,now(run));
+  if(run&&!run.replay&&!run.dead){
+    const at=Math.min(run.chart.duration,Math.max(0,now(run)));
+    if(embedded)run.events.push({action,t:at,down:false});
+    run.session.release(action,at);
+  }
 }
 for(const button of actions){
   button.addEventListener("pointerdown",event=>{
@@ -498,6 +566,7 @@ document.addEventListener("keyup",event=>release("key:"+event.code));
 window.addEventListener("blur",()=>{for(const key of heldInputs.keys())release(key);consumedMouse.clear();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.paused)void pause();});
 $("start").onclick=$("heroStart").onclick=start;
+if($("embedExit"))$("embedExit").onclick=closeEmbedded;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
 $("restart").onclick=()=>{stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
@@ -523,14 +592,51 @@ $("import").onchange=()=>{
 async function init(){
   try{
     fillStageChoices();
+    if(controlsOnly){setStatus("Select Jump, Slide, or Paw to change its input.");postRun("ready");return;}
     const [tracks]=await Promise.all([loadRunLibrary(),setStage()]);
     library=tracks;
     renderLibrary();
-    const params=new URLSearchParams(location.search);
     const wanted=params.get("track");
     choose(library.find(t=>t.id===wanted)??library.find(t=>t.id==="dog-force")??library[0]);
     if(Object.hasOwn(DIFFICULTIES,params.get("difficulty")))$("difficulty").value=params.get("difficulty");
     idle();
-  }catch(error){setStatus(error.message);}
+    if(embedded){
+      const onMessage=event=>{
+        if(event.source!==window.parent||event.origin!==location.origin||event.data?.channel!=="wuffbeat-run")return;
+        if(!["load","replay"].includes(event.data.type)||loading||run)return;
+        try{configureEmbedded(event.data);}catch(error){setStatus(error.message);postRun("error",{message:error.message});}
+      };
+      window.addEventListener("message",onMessage);
+      postRun("ready");
+    }
+  }catch(error){setStatus(error.message);postRun("error",{message:error.message});}
+}
+function downloadVideo(blob,title){
+  const link=document.createElement("a"),url=URL.createObjectURL(blob);
+  link.href=url;link.download=title.replace(/[^\p{L}\p{N}]+/gu,"-").slice(0,110)+(blob.type.startsWith("video/mp4")?".mp4":".webm");
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60_000);
+}
+function configureEmbedded({type,track,difficulty,replay,exportVideo=false,volume}){
+  if(Number.isFinite(volume))runVolume=Math.max(0,Math.min(1,volume));
+  const suppliedId=typeof track?.id==="string"?track.id:"";
+  let configured=suppliedId?library.find(song=>song.id===suppliedId):selected;
+  if(track?.bytes instanceof ArrayBuffer||track?.bytes instanceof Blob){
+    const payload=track.bytes;
+    configured={id:suppliedId,title:String(track.title??"Imported track").slice(0,140),group:"My Songs",
+      ...(payload instanceof Blob?{file:payload}:{bytes:payload}),charts:track.charts};
+    if(type==="load"&&!configured.charts)throw Error("This track has no WuffRun chart.");
+  }
+  if(!configured||!configured.id)throw Error("The original audio for this WuffRun track is missing.");
+  if(type==="load"&&track?.charts)configured={...configured,charts:track.charts};
+  replayRequest=type==="replay"?{replay:assertReplay(replay),exportVideo:Boolean(exportVideo)}:null;
+  const level=replayRequest?.replay.difficulty??difficulty;
+  if(Object.hasOwn(DIFFICULTIES,level))$("difficulty").value=level;
+  embeddedReady=true;
+  choose(configured);
+  if($("embeddedTitle"))$("embeddedTitle").textContent=configured.title;
+  if($("embeddedDifficulty"))$("embeddedDifficulty").textContent=DIFFICULTIES[$("difficulty").value]?.label??"";
+  const label=replayRequest?(exportVideo?"Export video":"Watch replay"):"Play track";
+  $("heroStart").textContent=$("start").textContent=label;
+  if(replayRequest)setStatus((exportVideo?"Video export records the replay in real time.":"Replay ready.")+" · "+configured.title);
 }
 void init();

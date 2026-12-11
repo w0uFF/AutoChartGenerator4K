@@ -93,3 +93,23 @@ dialog::backdrop{background:#12100dc0}
 .life-stat progress[data-low]::-webkit-progress-value{background:#ff9367;}
 .life-stat progress[data-low]::-moz-progress-bar{background:#ff9367;}
 .control-action kbd svg{inline-size:1.04rem;block-size:1.04rem;vertical-align:middle}
+
+/* Integrated Free Play keeps the WuffBeat song browser in the parent and dedicates the tab to the run. */
+.embedded-track{display:none;}
+html[data-wuffrun-embed="stage"] .embedded-track{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.65rem;margin-bottom:.6rem;}
+.embedded-track-name{display:grid;min-width:0;}
+.embedded-track-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.embedded-track-name span{font-size:.77rem;color:var(--muted);}
+html[data-wuffrun-embed] .top,html[data-wuffrun-embed] .titlebar,html[data-wuffrun-embed] .library{display:none;}
+html[data-wuffrun-embed] .run-layout{display:block;}
+html[data-wuffrun-embed="stage"] main{width:min(100%,calc((100dvh - 9.5rem) * 1.7778 + 1.2rem));min-width:min(100%,36rem);padding:.5rem .65rem .15rem;}
+html[data-wuffrun-embed="controls"],html[data-wuffrun-embed="controls"] body{background:transparent;}
+html[data-wuffrun-embed="controls"] main{padding:.35rem 0 0;width:100%;}
+html[data-wuffrun-embed="controls"] .view,html[data-wuffrun-embed="controls"] .progress{display:none;}
+@media(max-width:540px){
+ html[data-wuffrun-embed="stage"] main{width:100%;min-width:0;padding:.6rem .45rem;}
+ html[data-wuffrun-embed="stage"] .cover{position:static;background:#211c17;justify-items:stretch;padding:.55rem;}
+ html[data-wuffrun-embed="stage"] .cover .intro{max-width:none;padding:.55rem;box-shadow:none;}
+ html[data-wuffrun-embed="stage"] .hud{gap:.22rem;padding:.25rem;}
+ html[data-wuffrun-embed="stage"] .stat{min-width:2.6rem;padding:.2rem .3rem;}
+}

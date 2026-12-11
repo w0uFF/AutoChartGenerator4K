@@ -21,7 +21,7 @@ const appearance = {
 };
 
 export function settingsModeMarkup(category, original) {
-  const visibleModes = category === "controls" ? modes.slice(0, 2) : modes;
+  const visibleModes = category === "controls" ? [...modes.slice(0,2), ["run","WuffRun","Jump, Slide &amp; Paw"]] : modes;
   const groupName={controls:"Controls",speed:"Note scroll speed",dogs:"Rival dog specialties",customization:"Customization"}[category];
   const panel = id => `settings-mode-${category}-${id}`;
   return `<div class="settings-mode-nav" data-settings-mode="${category}">
@@ -31,6 +31,7 @@ export function settingsModeMarkup(category, original) {
     </div>
     <div id="${panel("mania")}" role="tabpanel" aria-labelledby="${panel("mania")}-tab">${category === "controls" ? '<header class="mode-controls-heading"><h4>WuffMania controls</h4><p>Tap four lanes without strumming. Choose either input below.</p></header>' : ""}${original}</div>
     ${visibleModes.slice(1).map(([id]) => {
+      if (id === "run") return `<section id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>WuffRun controls</h4><p>Change an action with a keyboard key, mouse button or controller. Controls and input hints save immediately and only affect WuffRun.</p></header><iframe data-run-binding-editor title="WuffRun quick controls" class="wuffrun-settings-frame"></iframe></section>`;
       if(category==="dogs"){
         const name=id==="hero"?"WuffHero":"WuffbeatVR";
         return `<section id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>${name} rival specialties</h4><p>Not available yet. WuffMania specialties do not carry over to this mode.</p></header></section>`;

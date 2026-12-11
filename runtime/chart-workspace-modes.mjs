@@ -1,25 +1,29 @@
 export const MANIA = "pulsefour";
 export const HERO = "wuffhero";
 export const VR = "kibble-run";
+export const RUN = "wuffrun";
 export const WORKSPACE_MODES = Object.freeze([
   { id: MANIA, label: "WuffMania", detail: "4-key rhythm" },
   { id: HERO, label: "WuffHero", detail: "Strum 4K / 5K" },
-  { id: VR, label: "WuffbeatVR", detail: "Two-paw VR" }
+  { id: VR, label: "WuffbeatVR", detail: "Two-paw VR" },
+  { id: RUN, label: "WuffRun", detail: "Rhythm platformer · Auto only" }
 ]);
 export const MANIA_MAP_ONLY = "osu!mania maps (.osu / .osz) and WuffBeat .pfmap files can only be imported into WuffMania.";
 export const gameMode = value => WORKSPACE_MODES.some(mode => mode.id === value) ? value : MANIA;
 export const gameModeLabel = value => WORKSPACE_MODES.find(mode => mode.id === gameMode(value)).label;
 export const canImportChart = value => gameMode(value) === MANIA;
-export const canEditChart = value => WORKSPACE_MODES.some(mode=>mode.id===value);
+export const canEditChart = value => value !== RUN && WORKSPACE_MODES.some(mode=>mode.id===value);
 
 export function trackSupportsMode(track, target) {
   if (!track) return false;
   const mode = gameMode(target);
   if (track.source === "osu" || track.source === "native" || track.source === "studio") return mode === MANIA;
+  if(mode===RUN)return track.official===true||(track.chartTarget===RUN&&["easy","normal","hard","expert"].every(level=>Array.isArray(track.runCharts?.[level]?.obstacles)));
   return track.official === true || (track.chartTarget ?? MANIA) === mode;
 }
 
 export function targetHelp(target) {
+  if(target===RUN)return "Generate obstacle courses from audio for WuffRun Free Play. The manual editor is not supported.";
   const name=gameModeLabel(target);
   return `Generate charts from audio or use the experimental editor. Charts are saved in your ${name} library.`;
 }

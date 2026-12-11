@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MANIA,HERO,VR,canImportChart,canEditChart,chartTargets,chartTargetPicker,trackSupportsMode} from '../runtime/chart-workspace-modes.mjs';
+import {MANIA,HERO,VR,RUN,canImportChart,canEditChart,chartTargets,chartTargetPicker,trackSupportsMode} from '../runtime/chart-workspace-modes.mjs';
 import {loadCatalog} from '../vr-a/catalog.mjs';
 import {validLocalTrack} from '../vr-a/local-library.mjs';
 
@@ -34,4 +34,17 @@ test('VR local persistence accepts only VR-keyed playable records',()=>{
   assert.equal(validLocalTrack(row),true);
   assert.equal(validLocalTrack({...row,id:'hero-local-'+ 'a'.repeat(64)}),false);
   assert.equal(validLocalTrack({...row,charts:{}}),false);
+});
+
+test('WuffRun is a distinct auto-only generation destination',()=>{
+  assert.equal(canImportChart(RUN),false);
+  assert.equal(canEditChart(RUN),false);
+  assert.deepEqual(chartTargets([MANIA,RUN,HERO,RUN,VR]),[MANIA,RUN,HERO,VR]);
+  const runCharts=Object.fromEntries(["easy","normal","hard","expert"].map(difficulty=>[difficulty,{obstacles:[{action:"jump"}]}]));
+  const generated={source:"file",chartTarget:RUN,runCharts};
+  assert.equal(trackSupportsMode(generated,RUN),true);
+  assert.equal(trackSupportsMode(generated,MANIA),false);
+  assert.equal(trackSupportsMode(generated,HERO),false);
+  assert.equal(trackSupportsMode({source:"file",chartTarget:RUN},RUN),false);
+  assert.equal(trackSupportsMode({source:"osu",chartTarget:RUN,runCharts},RUN),false);
 });

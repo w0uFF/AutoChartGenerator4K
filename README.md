@@ -2,7 +2,7 @@
   <img src="assets/wuffbeat/dog-mark-664.png" width="72" height="72" alt="WuffBeat dog logo">
   <h1>WuffBeat: Rhythm Lab</h1>
   <h2>Browser Rhythm Game &amp; Beatmap Generator</h2>
-  <p>Turn your music into playable beatmaps. Tap lanes, strum a guitar, or catch kibble in VR.</p>
+  <p>Turn your music into playable beatmaps. Tap lanes, strum a guitar, catch kibble in VR, or run an obstacle course on the beat.</p>
   <p><strong><a href="https://wuffbeat.org/">Play WuffBeat</a></strong> · <strong><a href="https://wuffbeat.org/?view=patch-notes">Patch Notes</a></strong> · <a href="#player-guides">Player Guides</a></p>
   <p>Free to play · In beta · No installation required</p>
   <a href="https://wuffbeat.org/"><img src="assets/docs/wuffbeat-4k-brahtan-holds.jpg" width="760" alt="Brahtan dances beside a four-lane pattern with two pink hold notes on the Ethereal Prism highway"></a>
@@ -16,6 +16,7 @@
 | **WuffMania** | Tap and hold notes across four lanes with a keyboard or controller. | Free Play, Campaign, and private multiplayer with Free-for-All or Campaign Co-op. |
 | **WuffHero** · Experimental | Hold frets and strum with a guitar controller or keyboard. Choose **Strum 4K** or **Strum 5K**. | Choose **WuffHero** in Free Play, solo Campaign, or private Free-for-All and Campaign Co-op. |
 | **WuffbeatVR** · Experimental | Catch kibble on the beat with both paws and dodge obstacles in a compatible browser with immersive WebXR and two motion controllers. | Choose **WuffbeatVR** in Free Play, play solo **Collections** in Campaign, or switch a private Free-for-All lobby to **1v1 VR**. |
+| **WuffRun** · Experimental | Jump, slide and paw your way through a 2D rhythm obstacle course. | **Free Play → WuffRun** (solo only). Generate courses from audio in Chart Studio. |
 
 WuffBeat shares a music library across modes. The generator adapts the beatmaps to how each mode plays.
 
@@ -26,11 +27,11 @@ WuffBeat shares a music library across modes. The generator adapts the beatmaps 
 <details>
 <summary>Read the recap as text</summary>
 
-- **Play in your browser.** Play WuffMania 4K, WuffHero (Strum 4K or 5K), or WuffbeatVR. WuffHero and VR are experimental. VR needs a compatible WebXR browser and two motion controllers, for example on Steam Frame, Meta Quest, PICO 4 Ultra or VIVE Focus 3 / XR Elite.
-- **Play solo or with friends.** Play Free Play or Campaign, or try solo VR Collections. Host a private 2–4-player Free-for-All or Campaign Co-op room in WuffMania or experimental WuffHero. Switch the same Free-for-All room to WuffbeatVR for a 1v1 match with no spectators.
-- **Bring your own music.** Import local audio without installing anything, then generate a beatmap. The optional WuffBridge adds imports from supported YouTube and SoundCloud links. Chart Studio’s manual editor is experimental.
+- **Play in your browser.** Play WuffMania 4K, WuffHero (Strum 4K or 5K), WuffbeatVR, or the WuffRun rhythm platformer. WuffHero, WuffbeatVR and WuffRun are experimental. VR needs a compatible WebXR browser and two motion controllers, for example on Steam Frame, Meta Quest, PICO 4 Ultra or VIVE Focus 3 / XR Elite.
+- **Play solo or with friends.** Play Free Play or Campaign, or try solo VR Collections. WuffRun is solo Free Play only. Host a private 2–4-player Free-for-All or Campaign Co-op room in WuffMania or experimental WuffHero. Switch the same Free-for-All room to WuffbeatVR for a 1v1 match with no spectators.
+- **Bring your own music.** Import local audio without installing anything, then generate a beatmap. The optional WuffBridge adds imports from supported YouTube and SoundCloud links. Chart Studio auto-generates WuffRun courses; manual editing is not available for WuffRun.
 - **Make it yours.** Choose Classic 2D or Perspective 3D in WuffMania and WuffHero. Pick a Stage Dog and unlock cosmetics in the Medal Shop with points earned by playing, never real money.
-- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible WuffMania runs.
+- **Review your runs.** Track scores, ranks and timing in local History. Watch saved replays and export videos from eligible WuffMania and WuffRun runs.
 - **Learn the rules.** The [Player Guide](https://wuffbeat.org/?view=guide) covers controls, calibration, importing and more. Its Scoring &amp; timing chapter explains how each mode judges hits and counts your result.
 
 </details>

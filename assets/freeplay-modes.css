@@ -2,6 +2,8 @@
 .free-play-modes .page-banner-context{gap:.65rem;flex-wrap:wrap}
 .free-play-modes h1{margin:.19rem 0;color:var(--chrome-text,#ffecdb);font-family:var(--menu-display);font-size:clamp(1.9rem,4.2vw,3.2rem);font-weight:700;letter-spacing:.015em;line-height:1.04;text-transform:uppercase}
 .free-play-modes .page-banner-context p{margin-block:.45rem 0}
+.free-play-modes[data-mode-entry="free"] .free-mode-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:1000px){.free-play-modes[data-mode-entry="free"] .free-mode-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .free-mode-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.6rem,1.3vw,1.1rem)}
 button.free-mode-card{position:relative;display:grid;grid-template-rows:auto 1fr;min-width:0;gap:0;overflow:hidden;padding:0;text-align:left;background:var(--chrome-panel,#282021);color:var(--chrome-text,#ffecdb);border:1px solid var(--chrome-line,#695141);border-radius:.85rem;box-shadow:0 .35rem 1.1rem #170e0b66}
 button.free-mode-card:is(:hover,:focus-visible),.free-mode-card[aria-current=true]{border-color:#e4b58c}
@@ -14,7 +16,7 @@ button.free-mode-card:is(:hover,:focus-visible),.free-mode-card[aria-current=tru
 .kibble-entry-banner p{margin:0;color:#ead0b8}
 .kibble-entry-banner .kibble-standalone{margin:0;color:#ffe0b9;white-space:nowrap}
 @media(max-width:620px){
- .free-mode-cards{grid-template-columns:minmax(0,1fr)}
+ .free-mode-cards,.free-play-modes[data-mode-entry="free"] .free-mode-cards{grid-template-columns:minmax(0,1fr)}
  .kibble-entry-banner{align-items:flex-start;flex-direction:column}
 }
 .free-mode-art-box{display:block;width:100%;background:#32221b;border-bottom:1px solid #ac745150}
@@ -37,7 +39,7 @@ button.free-mode-card:disabled{opacity:.68}
 .kibble-mastery-links{display:grid;justify-items:end;gap:.45rem;min-width:0}
 @media(max-width:620px){.kibble-mastery-links{justify-items:start}}
 
-#menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) .section-mode{
+#menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run],[data-mode=wuffrun]) .section-mode{
  display:inline-flex;align-items:center;gap:8px;max-width:100%;
  padding:4px 9px;margin:0 12px 5px 0;border:1px solid #84634e;border-radius:6px;
  color:#f1d8c6;background:#2c211c;font-size:.78rem;line-height:1.35;
@@ -46,7 +48,7 @@ button.free-mode-card:disabled{opacity:.68}
 .section-mode .section-mode-icon{display:none;width:18px;height:13px;flex:none;color:#e9bb92}
 #sectionIntro[data-mode=wuffhero] .guitar-mode-icon,#sectionIntro[data-mode=kibble-run] .vr-mode-icon{display:block}
 @media(max-width:570px){
- #menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) #sectionKicker{display:block;margin-block:0 5px}
+ #menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run],[data-mode=wuffrun]) #sectionKicker{display:block;margin-block:0 5px}
 }
 #sectionModeDock:not([hidden]){
  display:flex;align-items:flex-start;justify-content:flex-end;position:sticky;z-index:11;
@@ -81,6 +83,9 @@ button.free-mode-card:disabled{opacity:.68}
 #sectionPageBanner[data-page-banner="free"][data-free-play-mode="wuffhero"] {
  --mode-banner-scene:url("freeplay-banner-art/wuffhero.webp");
 }
+#sectionPageBanner[data-page-banner="free"][data-free-play-mode="wuffrun"] {
+ --mode-banner-scene:url("wuffbeat/wuffrun-freeplay.webp");
+}
 #sectionPageBanner[data-page-banner="free"][data-free-play-mode="kibble-run"] {
  --mode-banner-scene:url("freeplay-banner-art/wuffbeatvr.webp");
 }
@@ -105,3 +110,8 @@ button.free-mode-card:disabled{opacity:.68}
 @media (forced-colors:active) {
  #menu #sectionIntro #sectionPageBanner:is([data-page-banner="campaign"][data-campaign-mode],[data-page-banner="free"][data-free-play-mode]) .page-banner-art #pageTitle {color:CanvasText;text-shadow:none;}
 }
+
+.wuffrun-play-frame{display:block;position:fixed;inset:0;z-index:10000;border:0;width:100%;height:100%;height:100dvh;background:#191817}
+.wuffrun-settings-frame{display:block;width:100%;height:10rem;border:0;border-radius:.65rem;background:transparent}
+[data-wuffrun-controls]{margin-block:.45rem;min-height:44px}
+#trackOptions[data-wuffrun] .track-options-preferences{display:none}

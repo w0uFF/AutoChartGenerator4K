@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#191817">
   <title>WuffRun | WuffBeat</title>
+  <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=hold-tails">
+  <link rel="stylesheet" href="./wuffrun.css?v=integrated">
 </head>
 <body>
 <header class="top">
@@ -18,6 +19,7 @@
     <div><p class="eyebrow">WUFFBEAT / EXPERIMENTAL</p><h1>WuffRun</h1><p class="sub">A 2D rhythm platformer. The course is the chart.</p></div>
     <div class="dogBadge"><span id="activeDog">BRAHTAN</span><strong id="activeWorld">Night Training Yard</strong></div>
   </header>
+  <div class="embedded-track" aria-label="WuffRun song"><button type="button" class="quiet" id="embedExit">← Back</button><div class="embedded-track-name"><strong id="embeddedTitle">WuffRun</strong><span id="embeddedDifficulty"></span></div></div>
   <div class="run-layout">
     <div class="stage">
       <div class="view">
@@ -61,6 +63,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=hold-tails"></script>
+<script type="module" src="./app.mjs?v=integrated"></script>
 </body>
 </html>
