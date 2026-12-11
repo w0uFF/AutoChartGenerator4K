@@ -10,13 +10,13 @@ import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPEC
 import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=editor-vr-audio";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
-import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
+import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=patch-page-jump";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
 import {FREE_PLAY_MODES,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=campaign-context";
-import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=963";
+import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
 import {BOSS_NOTES,BOSS_NOTES_NAME,makeBossNotes} from "./boss-reward-notes.mjs?v=933";
@@ -37112,7 +37112,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1012", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1013", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {

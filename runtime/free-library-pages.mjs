@@ -18,19 +18,14 @@ export function libraryPageLabels(page, count) {
   return [1,null,page-1,page,page+1,null,count];
 }
 
-export function createLibraryPager(doc, name, onPage, onPageSize) {
-  const nav = doc.createElement("nav");
-  nav.className = "free-library-pagination";
-  nav.setAttribute("aria-label",name);
-  nav.hidden = true;
-  let previousState="";
+export function createPageJump(doc, nav, onPage, className = "free-library-page-jump"){
   let closeJump = null;
   function showJump(opener,page,count){
     if(opener.getAttribute("aria-expanded")==="true"){closeJump?.(true);return;}
     closeJump?.();
     const form=doc.createElement("form"), label=doc.createElement("label"), input=doc.createElement("input"), submit=doc.createElement("button");
     const docEvents=new AbortController();
-    form.className="free-library-page-jump";
+    form.className=className;
     label.textContent="Go to page (1–"+count+")";
     input.type="number";input.inputMode="numeric";input.min="1";input.max=String(count);input.step="1";input.required=true;
     input.value=String(page);
@@ -58,15 +53,25 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
     nav.append(form);
     input.focus({preventScroll:true});input.select();
   }
+  return { show:showJump, close:()=>closeJump?.() };
+}
+
+export function createLibraryPager(doc, name, onPage, onPageSize) {
+  const nav = doc.createElement("nav");
+  nav.className = "free-library-pagination";
+  nav.setAttribute("aria-label",name);
+  nav.hidden = true;
+  let previousState="";
+  const jump=createPageJump(doc,nav,onPage);
   return {
     nav,
     update({page,count,start}, total, shown, size) {
       nav.hidden = count < 2 && !(onPageSize && total > LIBRARY_PAGE_SIZE);
-      if (nav.hidden) {closeJump?.();return;}
+      if (nav.hidden) {jump.close();return;}
       const key = [page,count,start,total,shown,size].join("/");
       if (key===previousState) return;
       previousState=key;
-      closeJump?.();
+      jump.close();
       const focus = nav.contains(doc.activeElement) ? doc.activeElement.dataset.page : null;
       const sizeFocused=nav.contains(doc.activeElement)&&doc.activeElement.tagName==="SELECT";
       const range = doc.createElement("span"), controls=doc.createElement("div");
@@ -93,7 +98,7 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
           const dots=doc.createElement("button");
           dots.type="button";dots.className="secondary";dots.textContent="…";
           dots.setAttribute("aria-label","Enter page number");dots.setAttribute("aria-expanded","false");
-          dots.onclick=()=>showJump(dots,page,count);
+          dots.onclick=()=>jump.show(dots,page,count);
           controls.append(dots);
         }
       }

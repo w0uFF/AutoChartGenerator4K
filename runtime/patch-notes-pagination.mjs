@@ -1,3 +1,4 @@
+import {createPageJump,libraryPageLabels} from "./free-library-pages.mjs?v=patch-page-jump";
 const controllers = new WeakMap();
 const pageParam = "patchPage";
 
@@ -66,7 +67,10 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
     nav.append(status, links);
     if (position === "top") index.before(nav);
     else entries.at(-1).after(nav);
-    return { nav, status, links };
+    const jump = createPageJump(doc, nav, targetPage => {
+      navigate(targetPage, links, "Page "+targetPage, true, true);
+    }, "patch-pagination-jump");
+    return { nav, status, links, jump };
   }) : [];
 
   function scrollToEntry(entry, moveFocus) {
@@ -80,6 +84,24 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
       }
       entry.scrollIntoView({ block: "start" });
     });
+  }
+
+  function navigate(targetPage, container, label, focus, scroll = false) {
+    const { scrollX: left, scrollY: top } = win;
+    win.cancelAnimationFrame(scrollFrame);
+    if (targetPage !== page || win.location.hash) {
+      win.history.pushState(win.history.state, "", getPatchPageUrl(win.location.href, targetPage));
+    }
+    render(targetPage);
+    if (scroll) scrollToEntry(entries[(page - 1) * perPage], focus);
+    else {
+      if (focus) {
+        const replacement = Array.from(container.children).find(control => control.hasAttribute("href") &&
+          control.getAttribute("aria-label") === label) ?? container.querySelector('[aria-current="page"]');
+        replacement?.focus({ preventScroll: true });
+      }
+      win.scrollTo({ left, top, behavior: "instant" });
+    }
   }
 
   function addControl(container, title, targetPage, label, active = false) {
@@ -97,19 +119,7 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
       link.addEventListener("click", (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         event.preventDefault();
-        const { scrollX: left, scrollY: top } = win;
-        const hadFocus = doc.activeElement === link;
-        win.cancelAnimationFrame(scrollFrame);
-        if (targetPage !== page || win.location.hash) {
-          win.history.pushState(win.history.state, "", link.href);
-        }
-        render(targetPage);
-        if (hadFocus) {
-          const replacement = Array.from(container.children).find(control => control.hasAttribute("href") &&
-            control.getAttribute("aria-label") === label) ?? container.querySelector('[aria-current="page"]');
-          replacement?.focus({ preventScroll: true });
-        }
-        win.scrollTo({ left, top, behavior: "instant" });
+        navigate(targetPage, container, label, doc.activeElement === link);
       });
     }
     container.append(link);
@@ -119,11 +129,23 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
     page = nextPage;
     entries.forEach((entry, i) => { entry.hidden = Math.floor(i / perPage) + 1 !== page; });
     chips.forEach(([chip, chipPage]) => { if (chipPage) chip.hidden = chipPage !== page; });
-    for (const { status, links } of pagers) {
+    for (const { status, links, jump } of pagers) {
+      jump.close();
       status.textContent = `Page ${page} of ${total}`;
       links.replaceChildren();
       addControl(links, "Previous", page - 1, "Previous page");
-      for (let i = 1; i <= total; i++) addControl(links, String(i), i, `Page ${i}`, i === page);
+      for (const number of libraryPageLabels(page, total)) {
+        if (number !== null) addControl(links, String(number), number, `Page ${number}`, number === page);
+        else {
+          const button=doc.createElement("button");
+          button.className="patch-pagination-control";
+          button.type="button";button.textContent="…";
+          button.setAttribute("aria-label","Enter page number");
+          button.setAttribute("aria-expanded","false");
+          button.onclick=()=>jump.show(button,page,total);
+          links.append(button);
+        }
+      }
       addControl(links, "Next", page + 1, "Next page");
     }
   }
@@ -147,7 +169,7 @@ export function mountPatchNotesPagination(root, { pageSize = 8 } = {}) {
       win.cancelAnimationFrame(scrollFrame);
       win.removeEventListener("popstate", onNavigation);
       win.removeEventListener("hashchange", onNavigation);
-      for (const { nav } of pagers) nav.remove();
+      for (const { nav, jump } of pagers) { jump.close(); nav.remove(); }
       for (const entry of [...entries, recap].filter(Boolean)) entry.hidden = false;
       for (const [chip] of chips) chip.hidden = false;
       root.classList.remove("patch-paginated");

@@ -8,7 +8,7 @@
   <title>Patch Notes | WuffBeat Rhythm Lab</title>
   <link rel="icon" href="assets/wuffbeat/dog-mark-664.png" type="image/png">
   <link rel="stylesheet" href="assets/patch-notes-669r2.css">
-  <link rel="stylesheet" href="assets/patch-notes-pagination.css?v=963">
+  <link rel="stylesheet" href="assets/patch-notes-pagination.css?v=page-jump">
   <script>
     if (!new URLSearchParams(location.search).has('plain')) {
       const game = new URL('./?view=patch-notes', location.href);
@@ -49,7 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
-      <a href="#v10-10">10.10–10.12 Beta</a>
+      <a href="#v10-10">10.10–10.13 Beta</a>
       <a href="#v10-08">10.08–10.09 Beta</a>
       <a href="#v10-06">10.06–10.07 Beta</a>
       <a href="#v9-98">9.98–10.05 Beta</a>
@@ -130,9 +130,10 @@
     </nav>
 
     <article class="patch-entry" id="v10-10" aria-labelledby="patch-10-10-title">
-      <div class="patch-meta"><span class="patch-version">10.10–10.12 Beta</span><time datetime="2026-12-11">11 December 2026</time></div>
+      <div class="patch-meta"><span class="patch-version">10.10–10.13 Beta</span><time datetime="2026-12-11">11 December 2026</time></div>
       <span id="v10-11" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <span id="v10-12" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
+      <span id="v10-13" class="patch-alias" aria-hidden="true" style="display:block;scroll-margin-top:10rem"></span>
       <h2 id="patch-10-10-title">Create and browse charts for each game mode</h2>
       <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
         <li><span class="patch-tag patch-tag-added">Added</span><span>Generate separate charts for WuffMania, WuffHero, and WuffbeatVR from the same audio.</span></li>
@@ -146,6 +147,7 @@
         <h3>Studio and imports</h3><p>At 10.10, existing osu!mania charts and manual editing used WuffMania 4K. In 10.11, Studio shows the built-in and saved songs for each mode and the experimental editor supports WuffHero and WuffbeatVR too. New manual guitar and VR charts are local to Free Play. Existing osu!mania imports still require WuffMania 4K.</p>
         <h3>VR music and hand cues</h3><p>The menu music player stays visible while you browse VR Free Play. Enter VR, Calibrate VR, and Preview pause it so the two audio sources do not overlap. Wristband colors match the treats without changing chart placement.</p>
         <h3>Dogs and Studio shortcuts</h3><p>Dogs explains the nine existing WuffMania specialties with examples. The WuffHero and WuffbeatVR tabs do not yet have specialties. Every mode now has the same shortcut from Studio to Free Play. osu!mania imports still require WuffMania 4K.</p>
+        <h3>Browse older patch notes</h3><p>Choose … above or below the archive to enter a page number. Existing links to individual versions still work.</p>
       </div></details>
     </article>
 
@@ -1638,7 +1640,7 @@
     </footer>
   </main>
   <script type="module">
-    import { mountPatchNotesPagination } from "./runtime/patch-notes-pagination.mjs?v=963";
+    import { mountPatchNotesPagination } from "./runtime/patch-notes-pagination.mjs?v=page-jump";
     mountPatchNotesPagination(document.querySelector(".patch-shell"))?.sync({scroll:true});
   </script>
 </body>
