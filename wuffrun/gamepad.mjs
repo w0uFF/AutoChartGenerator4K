@@ -1,3 +1,5 @@
+import {assignInput,readAlternates} from "./controls.mjs?v=dual-bindings";
+
 const ACTIONS=["jump","slide","paw"];
 const DEFAULTS=Object.freeze({jump:"b0",slide:"b1",paw:"b2"});
 const EMPTY=Object.freeze({jump:null,slide:null,paw:null});
@@ -22,11 +24,17 @@ export function padBindings(saved,profile){
   return Object.fromEntries(ACTIONS.map((action,i)=>[action,values[i]]));
 }
 
-export function assignPad(saved,profile,action,code){
-  const bindings=padBindings(saved,profile);
-  if(!ACTIONS.includes(action)||!validCode(code))return {error:true};
-  const conflict=ACTIONS.find(key=>key!==action&&bindings[key]===code);
-  return conflict?{conflict}:{saved:{...saved,[profile.key]:{...bindings,[action]:code}}};
+export function padAlternates(saved,profile,primary=padBindings(saved,profile)){
+  const settings=Object.hasOwn(saved,profile.key)?saved[profile.key]:null;
+  return readAlternates(settings?.alternate,primary,validCode);
+}
+
+export function assignPad(saved,profile,action,code,slot="main"){
+  const primary=padBindings(saved,profile);
+  const result=assignInput(primary,padAlternates(saved,profile,primary),action,slot,code,validCode);
+  if(result.conflict)return {conflict:result.conflict};
+  if(result.error)return {error:true};
+  return {saved:{...saved,[profile.key]:{...result.primary,alternate:result.alternate}}};
 }
 
 const ARROWS=["up","down","left","right"];

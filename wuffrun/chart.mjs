@@ -186,7 +186,7 @@ function fitCloseObstacles(obstacles,cfg){
     a.variant=compactAlternatives[a.variant]??a.variant;
     if(gap<.65&&a.variant==="gap"&&b.action==="slide")a.variant="gate";
     if(gap<.55&&a.variant==="canopy"&&b.action==="jump")a.variant="beam";
-    b.chain=true;
+    if(!b.hold)b.chain=true;
   }
 }
 
@@ -256,6 +256,67 @@ export function capRepeatedActions(notes,cfg,analysis){
   return notes;
 }
 
+const VARIETY_VERSION=1;
+const phraseGap=1.35;
+const varietyBeam=14;
+function varietyOptions(row, index) {
+  if(row.hold||row.connector)return [row];
+  const turn=(Math.round(row.t*32)+index)%families.length;
+  const alternatives=[...families.slice(turn),...families.slice(0,turn)].filter(action=>action!==row.action);
+  return [row,...alternatives.map(action=>({...row,action,variant:compact[action]}))];
+}
+function varietyStates(notes,cfg,analysis){
+  const accents=new Map((analysis?.peaks??[]).map(peak=>[round(peak.t),peak]));
+  let candidates=[{index:-1,note:null,run:0,recent:"",cost:0,back:null}];
+  for(let i=0;i<notes.length;i++){
+    const row=notes[i],options=varietyOptions(row,i),states=new Map();
+    const retain=(key,state)=>{
+      if(!states.has(key)||states.get(key).cost>state.cost)states.set(key,state);
+    };
+    for(const previous of candidates){
+      const gap=previous.note?row.t-previous.note.t:Infinity;
+      const phraseContinues=gap<phraseGap;
+      const repeated=!row.hold&&!row.connector&&(previous.note?.action===row.action||notes[i+1]?.action===row.action);
+      if(repeated)retain(previous.index+"|"+previous.recent,{...previous,cost:previous.cost+3.7+(accents.get(row.t)?.s??1)*.35});
+      for(let j=0;j<options.length;j++){
+        const note=options[j],kept=note===row;
+        if(previous.note&&!(previous.note===notes[i-1]&&kept)&&!canFollow(previous.note,note,cfg))continue;
+        if(!kept&&notes[i+1]&&(notes[i+1].hold||notes[i+1].connector)&&!canFollow(note,notes[i+1],cfg))continue;
+        const id=String(families.indexOf(note.action));
+        const recent=(phraseContinues?previous.recent:"").slice(-4)+id;
+        const run=phraseContinues&&previous.note?.action===note.action?previous.run+1:1;
+        const dense=gap<Math.max(.60,cfg.spacing*1.35);
+        const matching=recent.split(id).length-1;
+        const penalty=(run>=4?8+(run-4)*5:run===3&&dense?.64:0)+(recent.length===5&&matching>=4&&dense?1.35:0);
+        const cost=previous.cost+penalty+(kept?0:1.04+j*.012+(accents.get(row.t)?.s??1)*.10);
+        retain(i+"|"+recent,{index:i,note,run,recent,cost,back:previous});
+      }
+    }
+    const next=[...states.values()].sort((a,b)=>a.cost-b.cost||b.index-a.index).slice(0,varietyBeam);
+    if(!next.length)return notes;
+    candidates=next;
+  }
+  const picked=[];
+  for(let state=candidates[0];state?.note;state=state.back)picked.push(state.note);
+  return picked.reverse();
+}
+
+export function varyRunChart(chart,analysis){
+  if(chart?.variety===VARIETY_VERSION)return assertRunChart(chart);
+  assertRunChart(chart);
+  if(chart.version!==CHART_VERSION)return chart;
+  const cfg=DIFFICULTIES[chart.difficulty];
+  const selected=varietyStates(chart.obstacles,cfg,analysis);
+  if(selected.length<3)return chart;
+  const obstacles=selected.map(note=>{
+    if(note.hold||note.connector)return note;
+    const {chain,...tap}=note;
+    return tap;
+  });
+  fitCloseObstacles(obstacles,cfg);
+  return assertRunChart({...chart,variety:VARIETY_VERSION,obstacles});
+}
+
 export function buildRunChart(analysis,difficulty){
   const cfg=DIFFICULTIES[difficulty];
   const duration=round(analysis?.duration);
@@ -283,9 +344,7 @@ export function buildRunChart(analysis,difficulty){
     obstacles.push({t,action,variant});
   }
   if(obstacles.length<3)throw Error("Not enough clear rhythmic accents for a WuffRun chart.");
-  capRepeatedActions(obstacles,cfg,analysis);
-  fitCloseObstacles(obstacles,cfg);
-  return assertRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles});
+  return varyRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles},analysis);
 }
 
 export function assertRunChart(chart){

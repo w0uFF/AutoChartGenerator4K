@@ -8,7 +8,6 @@
 .settings-mode-panel h4,.settings-mode-panel p {margin:0}
 .settings-mode-panel p {line-height:1.45}
 @media(max-width:520px){.settings-mode-tabs{gap:.3rem}.settings-mode-tabs .settings-mode-tab{padding:.52rem .37rem}.settings-mode-tabs .settings-mode-tab small{font-size:.66rem}}
-[data-settings-mode="controls"] .settings-mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-guitar-binding-editor]{display:grid;gap:.65rem;margin-block-start:.45rem;min-width:0}
 .hero-binding-device{display:grid;gap:.35rem;max-width:28rem;min-width:0}
 .hero-binding-device select{min-width:0}
@@ -28,10 +27,14 @@
  margin:0 0 .4rem;color:var(--chrome-muted,#dec3ab);font-size:.76rem;font-weight:750;
 }
 [data-settings-mode="controls"] .settings-mode-tabs{
- width:min(100%,29rem);margin-bottom:1.15rem;gap:.45rem;
+ width:min(100%,43.5rem);margin-bottom:1.15rem;gap:.45rem;
 }
 [data-settings-mode="controls"] .settings-mode-tab{
  border-radius:.6rem;min-block-size:3.1rem;padding:.5rem .65rem;
+}
+@media(max-width:520px){
+ [data-settings-mode="controls"] .settings-mode-tabs{gap:.3rem}
+ [data-settings-mode="controls"] .settings-mode-tab{padding:.52rem .37rem}
 }
 [data-settings-mode="controls"] [role="tabpanel"]{
  margin:0;padding:clamp(.65rem,1.4vw,1.05rem);border:1px solid #80634d9c;

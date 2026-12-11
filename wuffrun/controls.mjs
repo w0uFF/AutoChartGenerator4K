@@ -51,3 +51,23 @@ export const INPUT_SHAPES=Object.freeze({
 const ARROW_NAMES={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
 export function keyboardShape(code){return ARROW_NAMES[code]??null;}
 export function shapeIsFilled(shape){return ["up","down","left","right"].includes(shape);}
+
+export function readAlternates(saved,primary,valid=bindable){
+  const used=new Set(Object.values(primary));
+  return Object.fromEntries(Object.keys(DEFAULT_BINDINGS).map(action=>{
+    const code=saved?.[action];
+    if(!valid(code)||used.has(code))return [action,null];
+    used.add(code);
+    return [action,code];
+  }));
+}
+
+export function assignInput(primary,alternate,action,slot,code,valid=bindable){
+  if(!Object.hasOwn(primary,action)||!["main","alt"].includes(slot)||!(slot==="alt"&&code===null)&&!valid(code))return {error:"reserved"};
+  const conflict=code!==null&&Object.keys(primary).find(key=>
+    ((key!==action||slot!=="main")&&primary[key]===code)||((key!==action||slot!=="alt")&&alternate[key]===code));
+  if(conflict)return {error:"in-use",conflict};
+  return {primary:slot==="main"?{...primary,[action]:code}:primary,alternate:slot==="alt"?{...alternate,[action]:code}:alternate};
+}
+
+export const actionForInput=(primary,alternate,code)=>Object.keys(primary).find(action=>code!=null&&(primary[action]===code||alternate[action]===code));

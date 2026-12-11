@@ -1,4 +1,4 @@
-import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=repeat-limit-1026";
+import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=variety-1031";
 
 export function downmix(buffer,rate=22050){
   const shape=buffer.sampleRate/rate,len=Math.floor(buffer.length/shape);

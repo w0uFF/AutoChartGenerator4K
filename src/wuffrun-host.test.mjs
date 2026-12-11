@@ -26,7 +26,9 @@ test("WuffRun library requires dedicated official or generated charts",async ()=
   assert.equal(charts.normal.difficulty,"normal");
   const generated={id:"local-run",chartTarget:"wuffrun",runCharts:charts,charts:{}};
   assert.equal(wuffRunTrackSupported(generated),true);
-  assert.equal(await loadWuffRunCharts(generated,()=>{throw Error("Generated charts must not reload.");}),charts);
+  const ready=await loadWuffRunCharts(generated,()=>{throw Error("Generated charts must not reload.");});
+  assert.deepEqual(ready,charts);
+  assert.equal(readyWuffRunCharts(generated),ready);
   const embedded=wuffRunFrameURL({track:official,difficulty:"hard"});
   assert.equal(embedded.searchParams.get("track"),official.id);
   assert.equal(embedded.searchParams.get("difficulty"),"hard");

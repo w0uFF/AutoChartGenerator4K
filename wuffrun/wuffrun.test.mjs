@@ -6,8 +6,8 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
-import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue} from "./controls.mjs";
-import {gamepadProfile,padBindings,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs";
+import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue,readAlternates,assignInput,actionForInput} from "./controls.mjs";
+import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -290,4 +290,27 @@ test("gamepad analog input has separate engage and release thresholds",()=>{
   assert.deepEqual([...pressedPadInputs(sample(.5,-.51),first)],["b0","a0-"]);
   assert.equal(pressedPadInputs(sample(.4,-.44),first).size,0);
   assert.equal(pressedPadInputs(sample(.5,-.51)).size,0);
+});
+
+test("alternate keyboard and mouse controls preserve prior primary bindings",()=>{
+  const primary=readBindings({jump:"KeyK",slide:"ArrowDown",paw:"KeyF"});
+  const empty=readAlternates(null,primary);
+  const moved=assignInput(primary,empty,"jump","alt","Mouse2");
+  assert.deepEqual(moved.primary,primary);
+  assert.equal(actionForInput(primary,moved.alternate,"KeyK"),"jump");
+  assert.equal(actionForInput(primary,moved.alternate,"Mouse2"),"jump");
+  assert.equal(assignInput(primary,moved.alternate,"slide","main","Mouse2").conflict,"jump");
+  assert.equal(assignInput(primary,moved.alternate,"jump","alt","KeyK").conflict,"jump");
+  assert.equal(assignInput(primary,moved.alternate,"jump","alt",null).alternate.jump,null);
+  assert.deepEqual(readAlternates({jump:"KeyK",slide:"Mouse2",paw:"Mouse2"},primary),{jump:null,slide:"Mouse2",paw:null});
+});
+
+test("controller alternates stay separate from primary bindings and device profiles",()=>{
+  const xbox=gamepadProfile({id:"Xbox",mapping:"standard"});
+  const ps=gamepadProfile({id:"DualSense",mapping:"standard"});
+  const saved=assignPad({},xbox,"jump","b12","alt").saved;
+  assert.equal(padBindings(saved,xbox).jump,"b0");
+  assert.equal(padAlternates(saved,xbox).jump,"b12");
+  assert.equal(padAlternates(saved,ps).jump,null);
+  assert.equal(assignPad(saved,xbox,"slide","b12").conflict,"jump");
 });

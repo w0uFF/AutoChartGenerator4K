@@ -1,10 +1,10 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=repeat-limit-1026";
-import {generateRunCharts} from "./generate.mjs?v=repeat-limit-1026";
+import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=variety-1031";
+import {generateRunCharts} from "./generate.mjs?v=variety-1031";
 import {RunSession} from "./session.mjs?v=connectors3";
 import {makeYard} from "./yard.mjs?v=hold-tails";
-import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
-import {gamepadProfile,padBindings,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=device-cues";
+import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=dual-bindings";
+import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=dual-bindings";
 import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=wuffrun-history";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
@@ -14,15 +14,16 @@ const embedded=window.parent!==window&&params.has("embed"),controlsOnly=embedded
 const postRun=(type,detail={})=>{if(embedded)window.parent.postMessage({channel:"wuffbeat-run",type,...detail},location.origin);};
 let replayRequest=null, runVolume=.60, embeddedReady=!embedded;
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
-const bindButtons=Array.from(document.querySelectorAll("[data-bind]"));
-const bindStorage="wuffrun-keybinds-v1",hintStorage="wuffrun-input-hints-v1";
+const bindButtons=Array.from(document.querySelectorAll("[data-bind],[data-alt-bind]"));
+const bindStorage="wuffrun-keybinds-v1",altStorage="wuffrun-alt-keybinds-v1",hintStorage="wuffrun-input-hints-v1";
 const padStorage="wuffrun-gamepad-bindings-v1";
 let padSettings={},activePad=null,activePadCues=null;
 const padStates=new Map();
 let showInputHints=true;
-let bindings={...DEFAULT_BINDINGS},bindingTarget=null;
+let bindings={...DEFAULT_BINDINGS},alternate=readAlternates(null,bindings),bindingTarget=null;
 try{
   bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));
+  alternate=readAlternates(JSON.parse(localStorage.getItem(altStorage)),bindings);
   showInputHints=localStorage.getItem(hintStorage)!=="off";
   const savedPads=JSON.parse(localStorage.getItem(padStorage));
   if(savedPads&&typeof savedPads==="object"&&!Array.isArray(savedPads))padSettings=savedPads;
@@ -45,6 +46,7 @@ function setControls(){
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
   $("pause").disabled=!run||run.paused||run.dead;
   for(const button of bindButtons)button.disabled=loading||Boolean(run?.dead);
+  document.querySelector(".alternate-controls").hidden=Boolean(run&&(!run.paused||run.replay||run.dead));
   paintBindings(false);
 }
 function renderLibrary(){
@@ -118,8 +120,9 @@ async function prepare(t,replay=null){
     [buffer,charts]=await Promise.all([decode(),staticCharts()]);
   }
   for(const level of Object.keys(DIFFICULTIES)){
-    const c=assertRunChart(charts[level]);
+    const c=varyRunChart(charts[level]);
     if(c.difficulty!==level||Math.abs(c.duration-buffer.duration)>.25)throw Error("The course does not match the track.");
+    if(c!==charts[level])charts={...charts,[level]:c};
   }
   return (prepared={id:t.id,track:t,buffer,charts});
 }
@@ -319,15 +322,26 @@ function paintKeycap(node,cue){
   }else node.textContent=cue.label??"";
   node.style.color=cue.ink??"";
 }
+const bindingInfo=button=>button?.dataset.altBind?{action:button.dataset.altBind,slot:"alt"}:button?.dataset.bind?{action:button.dataset.bind,slot:"main"}:null;
+const sameBinding=(a,b)=>a?.action===b?.action&&a?.slot===b?.slot;
+const bindingAvailable=()=>!loading&&!toggleBusy&&(!run||(run.paused&&!run.dead&&!run.replay));
 function paintBindings(refreshPreview=true){
+  const canBind=bindingAvailable(),padAlt=activePad&&padAlternates(padSettings,activePad);
   for(const button of bindButtons){
-    const action=button.dataset.bind,cue=inputCue(action),key=activePad?cue.name:cue.shape?"Arrow "+cue.shape:keyLabel(bindings[action]),active=action===bindingTarget&&!run;
-    paintKeycap(button.querySelector("kbd"),active?{label:"…"}:activePad?cue:{...cue,label:key});
-    button.setAttribute("aria-label",run?BINDING_NAMES[action]:active?"Press an input for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" input: "+key);
+    const target=bindingInfo(button),{action,slot}=target,isAlt=slot==="alt";
+    const altKey=isAlt?(activePad?padAlt[action]:alternate[action]):null;
+    const cue=isAlt?(altKey?(activePad?padCue(activePad,altKey):bindingCue(altKey)):{label:"+"}):inputCue(action);
+    const code=isAlt?altKey:bindings[action];
+    const key=activePad?(cue.name??"Unassigned"):cue.shape?"Arrow "+cue.shape:code?keyLabel(code):"Unassigned";
+    const active=canBind&&sameBinding(target,bindingTarget);
+    const name=BINDING_NAMES[action]+(isAlt?" alternate":"");
+    paintKeycap(button.querySelector("kbd"),active?{label:"…"}:activePad?cue:{...cue,label:code?key:"+"});
+    button.setAttribute("aria-label",!canBind?name:active?"Press an input for "+name:"Change "+name+" input: "+key);
     button.toggleAttribute("data-binding",active);
-    button.title=run?BINDING_NAMES[action]:active?"Press a keyboard, mouse or controller button. Escape cancels.":"Change "+BINDING_NAMES[action]+" input: "+key;
+    button.title=!canBind?name:active?"Press a keyboard, mouse or controller button. Escape cancels."+(isAlt?" Delete clears.":""):"Change "+name+" input: "+key;
   }
   if(refreshPreview&&!run)stage?.draw(0,null,{idle:true});
+  else if(refreshPreview&&run?.paused&&!run.dead)stage?.draw(now(run),run.session,{paused:true});
 }
 function showInputDevice(profile=null,index=null){
   if((activePad?.key??null)===(profile?.key??null)&&(activePad?.index??null)===index)return;
@@ -343,13 +357,14 @@ function stopBinding(status){
 paintBindings();
 document.addEventListener("pointerdown",event=>{
   pointerType=event.pointerType||"mouse";
-  if(pointerType!=="mouse"&&bindingTarget&&!event.target.closest?.("[data-bind]"))stopBinding("Binding unchanged.");
+  if(pointerType!=="mouse"&&bindingTarget&&!event.target.closest?.("[data-bind],[data-alt-bind]"))stopBinding("Binding unchanged.");
 },{capture:true});
 for(const button of bindButtons)button.onclick=()=>{
-  if(loading||run)return;
-  if(bindingTarget===button.dataset.bind){stopBinding("Key binding unchanged.");return;}
-  bindingTarget=button.dataset.bind;paintBindings();
-  setStatus("Press a key, mouse button or controller input for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
+  if(!bindingAvailable())return;
+  const target=bindingInfo(button);
+  if(sameBinding(bindingTarget,target)){stopBinding("Binding unchanged.");return;}
+  bindingTarget=target;paintBindings();
+  setStatus("Press an input for "+BINDING_NAMES[target.action]+(target.slot==="alt"?" (alternate). Escape cancels; Delete clears.":". Escape cancels."));
 };
 async function start(){
   if(loading||run||!stage||!selected||!embeddedReady)return;
@@ -374,13 +389,15 @@ async function pause(){
     await ctx.suspend();
     if(run!==owned)return;
     owned.paused=true;owned.capture?.pause();cancelAnimationFrame(raf);
+    toggleBusy=false;
     $("pauseLayer").hidden=false;setControls();$("resume").focus();
-    setStatus("Paused · "+owned.track.title);
+    setStatus(owned.replay?"Paused · "+owned.track.title:"Paused · Select Jump, Slide, or Paw to rebind it.");
   }catch{setStatus("The audio could not pause.");}
   finally{toggleBusy=false;}
 }
 async function resume(){
   if(!run?.paused||toggleBusy)return;
+  stopBinding();
   const owned=run;toggleBusy=true;
   try{
     await ctx.resume();
@@ -392,11 +409,11 @@ async function resume(){
 }
 function closeEmbedded(){
   if(!embedded)return;
-  ++sequence;stop();postRun("close");
+  ++sequence;stopBinding();stop();postRun("close");
 }
 function backToLibrary(){
   if(embedded){closeEmbedded();return;}
-  stop();
+  stopBinding();stop();
   idle();
   setStatus("Ready · "+(selected?.title??"Choose a song"));
   $("start").focus({preventScroll:false});
@@ -429,7 +446,7 @@ function release(source){
 }
 for(const button of actions){
   button.addEventListener("pointerdown",event=>{
-    if(!run||event.button!==0)return;
+    if(!run||run.paused||run.replay||event.button!==0)return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
     press(button.dataset.action,"pointer:"+event.pointerId);
@@ -437,21 +454,33 @@ for(const button of actions){
   for(const type of ["pointerup","pointercancel","lostpointercapture"])
     button.addEventListener(type,event=>release("pointer:"+event.pointerId));
   button.addEventListener("click",event=>{
-    if(!run||event.detail!==0)return;
+    if(!run||run.paused||run.replay||event.detail!==0)return;
     press(button.dataset.action,"assistive");
     release("assistive");
   });
 }
 function bindInput(code){
-  const action=bindingTarget,outcome=changeBinding(bindings,action,code);
-  if(outcome.error==="in-use"){setStatus("That input is already used for "+BINDING_NAMES[outcome.conflict]+". Try another.");return;}
-  if(outcome.error){setStatus("That input is reserved. Try another, or press Escape to cancel.");return;}
-  bindings=outcome.bindings;
+  const {action,slot}=bindingTarget,noun=BINDING_NAMES[action]+(slot==="alt"?" alternate":"");
+  const result=assignInput(bindings,alternate,action,slot,code);
+  if(result.conflict){setStatus("That input is already used for "+BINDING_NAMES[result.conflict]+". Try another.");return;}
+  if(result.error){setStatus("That input is reserved. Try another, or press Escape to cancel.");return;}
+  bindings=result.primary;
+  alternate=result.alternate;
   showInputDevice();
-  try{localStorage.setItem(bindStorage,JSON.stringify(bindings));}catch{}
-  stopBinding(BINDING_NAMES[action]+" is now "+keyLabel(bindings[action])+".");
+  try{localStorage.setItem(bindStorage,JSON.stringify(bindings));localStorage.setItem(altStorage,JSON.stringify(alternate));}catch{}
+  stopBinding(code===null?noun+" cleared.":noun+" is now "+keyLabel(code)+".");
 }
-const actionFor=code=>Object.keys(bindings).find(action=>bindings[action]===code);
+function clearAlternate(){
+  const target=bindingTarget;
+  if(!activePad){bindInput(null);return;}
+  const result=assignPad(padSettings,activePad,target.action,null,"alt");
+  if(!result.saved)return;
+  padSettings=result.saved;
+  refreshPadCues();
+  try{localStorage.setItem(padStorage,JSON.stringify(padSettings));}catch{}
+  stopBinding(BINDING_NAMES[target.action]+" alternate cleared.");
+}
+const actionFor=code=>actionForInput(bindings,alternate,code);
 const onPlayfield=event=>event.target===$("yard")&&run&&!run.paused&&!run.dead&&!toggleBusy;
 const isMouse=event=>!event.sourceCapabilities?.firesTouchEvents&&pointerType==="mouse";
 const cancelMouse=event=>{event.preventDefault();event.stopImmediatePropagation();};
@@ -461,8 +490,11 @@ function mouseDown(event){
   if(!code)return;
   consumedMouse.delete(event.button);
   if(bindingTarget){
-    const different=event.target.closest?.("[data-bind]")?.dataset.bind;
-    if(event.button===0&&different&&different!==bindingTarget)return;
+    const clicked=bindingInfo(event.target.closest?.("[data-bind],[data-alt-bind]"));
+    if(event.button===0&&clicked&&!sameBinding(clicked,bindingTarget))return;
+    if(run?.paused&&event.button===0&&!clicked&&event.target.closest?.("button,a,input,select,label")){
+      stopBinding("Binding unchanged.");return;
+    }
     consumedMouse.set(event.button,Infinity);
     cancelMouse(event);bindInput(code);return;
   }
@@ -498,6 +530,7 @@ document.addEventListener("keydown",event=>{
     if(event.metaKey||event.altKey||event.ctrlKey||event.repeat)return;
     event.preventDefault();
     if(event.code==="Escape"){stopBinding("Binding unchanged.");return;}
+    if(event.code==="Delete"&&bindingTarget.slot==="alt"){clearAlternate();return;}
     bindInput(event.code);
     return;
   }
@@ -534,19 +567,19 @@ function pollPads(){
     if(!fresh.length)continue;
     showInputDevice(state.profile,pad.index);
     if(bindingTarget){
-      const action=bindingTarget,code=fresh[0],result=assignPad(padSettings,state.profile,action,code);
+      const {action,slot}=bindingTarget,code=fresh[0],result=assignPad(padSettings,state.profile,action,code,slot);
       if(result.conflict)setStatus("That input is already used for "+BINDING_NAMES[result.conflict]+". Try another.");
       else if(result.saved){
         padSettings=result.saved;
         refreshPadCues();
         try{localStorage.setItem(padStorage,JSON.stringify(padSettings));}catch{}
-        stopBinding(BINDING_NAMES[action]+" is now "+padCue(state.profile,code).name+".");
+        stopBinding(BINDING_NAMES[action]+(slot==="alt"?" alternate":"")+" is now "+padCue(state.profile,code).name+".");
       }
       continue;
     }
-    const current=padBindings(padSettings,state.profile);
+    const current=padBindings(padSettings,state.profile),alts=padAlternates(padSettings,state.profile,current);
     for(const code of fresh){
-      const action=Object.keys(current).find(key=>current[key]===code);
+      const action=actionForInput(current,alts,code);
       if(action)press(action,"pad:"+pad.index+":"+code);
     }
   }
@@ -568,7 +601,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.
 $("start").onclick=$("heroStart").onclick=start;
 if($("embedExit"))$("embedExit").onclick=closeEmbedded;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
-$("restart").onclick=()=>{stop();idle();void start();};
+$("restart").onclick=()=>{stopBinding();stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
 $("resultsBack").onclick=()=>{$("results").close();backToLibrary();};
 $("results").addEventListener("close",()=>{if(!run&&!loading)$("start").focus();});

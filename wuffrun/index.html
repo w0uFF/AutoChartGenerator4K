@@ -7,7 +7,7 @@
   <title>WuffRun | WuffBeat</title>
   <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=integrated">
+  <link rel="stylesheet" href="./wuffrun.css?v=dual-bindings">
 </head>
 <body>
 <header class="top">
@@ -41,6 +41,11 @@
         <button type="button" class="control-action control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
         <button type="button" class="control-action control-paw" data-action="paw" data-bind="paw" aria-label="Change Paw input"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>F</kbd></button>
       </div>
+      <div class="controls alternate-controls" aria-label="Alternate WuffRun controls">
+        <button type="button" class="control-action control-alt control-jump" data-alt-bind="jump" aria-label="Add alternate Jump input"><strong>Alt</strong><kbd>+</kbd></button>
+        <button type="button" class="control-action control-alt control-slide" data-alt-bind="slide" aria-label="Add alternate Slide input"><strong>Alt</strong><kbd>+</kbd></button>
+        <button type="button" class="control-action control-alt control-paw" data-alt-bind="paw" aria-label="Add alternate Paw input"><strong>Alt</strong><kbd>+</kbd></button>
+      </div>
       <div class="control-footer">
         <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
         <label class="hint-setting"><input id="showInputHints" type="checkbox" checked> Show input hints</label>
@@ -63,6 +68,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=integrated"></script>
+<script type="module" src="./app.mjs?v=dual-bindings"></script>
 </body>
 </html>

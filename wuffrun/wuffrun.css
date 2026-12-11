@@ -113,3 +113,11 @@ html[data-wuffrun-embed="controls"] .view,html[data-wuffrun-embed="controls"] .p
  html[data-wuffrun-embed="stage"] .hud{gap:.22rem;padding:.25rem;}
  html[data-wuffrun-embed="stage"] .stat{min-width:2.6rem;padding:.2rem .3rem;}
 }
+
+.alternate-controls{margin-block:.35rem .2rem}
+.control-alt{display:flex;justify-content:space-between;align-items:center;width:100%;padding:.4rem .6rem;color:var(--muted);background:#201c18;border-style:dashed;font-size:.74rem;min-height:44px}
+.control-alt kbd{padding:.2rem .32rem}
+@media(max-width:490px){.control-alt{padding:.35rem .29rem;gap:.12rem}}
+@media(min-width:541px){
+ html[data-wuffrun-embed="stage"] main:has(.alternate-controls:not([hidden])){width:min(100%,calc((100dvh - 12.5rem) * 1.7778 + 1.2rem))}
+}
