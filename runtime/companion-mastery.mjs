@@ -16,7 +16,19 @@ const trackKey = /^[a-z0-9][a-z0-9_-]{0,95}$/u;
 const stampKey = /^[a-z0-9][a-z0-9_-]{0,95}:(?:precision|combo|control)$/u;
 const maxStamps = 384;
 export const BOSS_FINALE_MASTERY = 1;
+export const BOSS_ROUTE_MASTERY = Object.freeze({"route-3":1,"route-5":1.25,"route-7":1.5,"route-all":1.75});
+const bossLevels = Object.freeze(["easy","normal","hard","expert"]);
+const bossLevelCount = level => bossLevels.indexOf(level) + 1;
 const bossTrackId = "cat-boss-finale";
+
+export function coopBossMasteryFinish(team,seat,finaleLevel){
+  const level=team?.careerLevels?.[seat];
+  if(team?.strategic===true&&team.won===true&&team.done===true&&team.fullRunSeats?.includes(seat)&&
+      Object.hasOwn(BOSS_ROUTE_MASTERY,team.collection)&&bossLevelCount(level)){
+    return {difficulty:level,route:team.collection};
+  }
+  return {difficulty:finaleLevel,route:null};
+}
 const objectRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const category = goal => goal === "precision" || goal === "combo" ? goal :
   goal === "holds" || goal === "clean" ? "control" : null;
@@ -57,8 +69,19 @@ export function readCompanionMastery(value, {strict=false}={}) {
   if(value.finale!==undefined){
     if(!objectRecord(value.finale))invalid();
     else for(const [dog,won] of Object.entries(value.finale)){
-      if(!companionIds.has(dog)||won!==true){invalid();continue;}
-      (clean.finale??={})[dog]=true;
+      const level=won===true?"easy":won;
+      if(!companionIds.has(dog)||!bossLevelCount(level)){invalid();continue;}
+      (clean.finale??={})[dog]=level;
+    }
+  }
+  if(value.finaleRoutes!==undefined){
+    if(!objectRecord(value.finaleRoutes))invalid();
+    else for(const [dog,routes] of Object.entries(value.finaleRoutes)){
+      if(!companionIds.has(dog)||!objectRecord(routes)){invalid();continue;}
+      for(const [route,level] of Object.entries(routes)){
+        if(!Object.hasOwn(BOSS_ROUTE_MASTERY,route)||!bossLevelCount(level)){invalid();continue;}
+        ((clean.finaleRoutes??={})[dog]??={})[route]=level;
+      }
     }
   }
   return clean;
@@ -73,7 +96,10 @@ function masteryPoints(state, companionId) {
   for(const [track,units] of Object.entries(state.practice?.[companionId]??{})){
     songs.set(track,Math.max(units,songs.get(track)??0));
   }
-  return [...songs.values()].reduce((total,units)=>total+units,0)/2+(state.finale?.[companionId]?BOSS_FINALE_MASTERY:0);
+  const routes=Object.entries(state.finaleRoutes?.[companionId]??{});
+  const routeBonus=routes.reduce((total,[route,level])=>total+bossLevelCount(level)*BOSS_ROUTE_MASTERY[route],0);
+  return [...songs.values()].reduce((total,units)=>total+units,0)/2+
+    bossLevelCount(state.finale?.[companionId])*BOSS_FINALE_MASTERY+routeBonus;
 }
 
 export function companionMasteryStatus(value, companionId) {
@@ -87,7 +113,7 @@ export function companionMasteryAllows(value, companionId, role) {
   return companionMasteryStatus(value,companionId).tiers.some(tier=>tier.role===role&&tier.available);
 }
 
-export function awardCompanionMastery(value, {companionId,trackId,goals,mode,human,bossWon=false}={}) {
+export function awardCompanionMastery(value, {companionId,trackId,goals,mode,human,bossWon=false,difficulty,route=null}={}) {
   const unchanged={state:value??emptyCompanionMastery(),earned:0,opened:[]};
   if(value?.version!==undefined&&value.version!==COMPANION_MASTERY_VERSION)return unchanged;
   if(human!==true||!["campaign","coop"].includes(mode)||!companionIds.has(companionId)||
@@ -101,11 +127,16 @@ export function awardCompanionMastery(value, {companionId,trackId,goals,mode,hum
     const group=category(goal);
     if(group&&seen.size<maxStamps)seen.add(trackId+":"+group);
   }
-  const newFinale=bossWon===true&&trackId===bossTrackId&&!state.finale?.[companionId];
+  const priorFinale=route===null?state.finale?.[companionId]:state.finaleRoutes?.[companionId]?.[route];
+  const newFinale=bossWon===true&&trackId===bossTrackId&&(route===null||Object.hasOwn(BOSS_ROUTE_MASTERY,route))&&
+    bossLevelCount(difficulty)>bossLevelCount(priorFinale);
   if(seen.size===prior.length&&!newFinale)return unchanged;
   const before=masteryPoints(state,companionId);
   if(seen.size!==prior.length)state.dogs[companionId]=[...seen];
-  if(newFinale)(state.finale??={})[companionId]=true;
+  if(newFinale){
+    if(route===null)(state.finale??={})[companionId]=difficulty;
+    else ((state.finaleRoutes??={})[companionId]??={})[route]=difficulty;
+  }
   const after=masteryPoints(state,companionId);
   return {state,saved:true,earned:after-before,opened:openedTiers(before,after)};
 }

@@ -26,9 +26,9 @@ import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} f
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
-import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=vr-name";
+import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=finale-routes";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-2";
-import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows} from "./companion-mastery.mjs?v=finale";
+import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows,coopBossMasteryFinish} from "./companion-mastery.mjs?v=finale-routes";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
@@ -1976,12 +1976,13 @@ function gearResultCopy(award){
 function shopRewardReady(reward,wallet,slot,tier){
   return reward?.masteryDog?companionMasteryAllows(slot?.companionMastery,reward.masteryDog,reward.role):campaignShopProgress(wallet,tier).unlocked;
 }
-function creditCompanionMastery(slot,g,stats,mode="campaign",earned,bossWon=false){
+function creditCompanionMastery(slot,g,stats,mode="campaign",earned,bossWon=false,difficulty=g?.diff,route=null){
+  const rivalFinale=mode==="campaign"&&g?.mode==="campaign"&&g.group?.rivals&&g.track?.id===BOSS_TRACK&&bossWon;
   if(!slot||!(store.campaignSaves?.slots??[]).includes(slot)||!g?.track?.official||!stats||
-      g.replay||g.editorPreview||g.studioReturn||g.group?.spectating||g.group?.practice||isCampaignDevGroup(g.group))return null;
+      g.replay||g.editorPreview||g.studioReturn||g.group?.spectating||(g.group?.practice&&!rivalFinale)||isCampaignDevGroup(g.group))return null;
   const dog=g.runStageCompanion?.id;
   const progress=awardCompanionMastery(slot.companionMastery,{companionId:dog,
-    trackId:g.track.id,goals:earned??earnedCampaignObjectives(g.chart,stats),mode,human:true,bossWon});
+    trackId:g.track.id,goals:g.group?.practice?[]:earned??earnedCampaignObjectives(g.chart,stats),mode,human:true,bossWon,difficulty,route});
   if(!progress.saved)return null;
   slot.companionMastery=progress.state;
   if(!progress.earned)return null;
@@ -36583,7 +36584,8 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     mode:"campaign",rivals:true,roguelike:true,...(isGuitar?{gameMode:"wuffhero",frets,guitarStats:stats}:{}),nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
   if(won&&!isGuitar&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
-  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",isGuitar?guitarEarned:undefined,won):null;
+  const masteryRoute=isExpedition&&delta?.won&&delta.done?chapter:null;
+  const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",isGuitar?guitarEarned:undefined,won,level,masteryRoute):null;
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
   const draft=isExpedition&&next?delta.bucket.run.expedition.stages.find(stage=>stage.index===index+1&&!stage.perk):null;
@@ -44213,7 +44215,8 @@ async function mountFourPlayerBeta() {
       if(won&&teamCampaign.done&&(!teamCampaign.strategic||teamCampaign.fullRunSeats?.includes(seat))){
         completeCoopCollection(slot,teamCampaign.collection,teamCampaign.careerLevels?.[seat]??own.baseDifficulty??chart.difficulty,"wuffhero");
       }
-      const mastery=creditCompanionMastery(slot,stage,local,"campaign",earned,won&&boss);
+      const masteryFinish=coopBossMasteryFinish(teamCampaign,seat,own.baseDifficulty??chart.difficulty);
+      const mastery=creditCompanionMastery(slot,stage,local,"coop",earned,won&&boss,masteryFinish.difficulty,masteryFinish.route);
       if(mastery)credits=[credits,mastery].filter(Boolean).join(" · ");
       if(earnBossFinaleReward(slot,stage,won))credits=[credits,bossFinaleVictoryCopy].filter(Boolean).join(" · ");
       save();
@@ -44480,7 +44483,10 @@ async function mountFourPlayerBeta() {
       const collectionRound=isCoop&&!strategic;
       const collectionEarned=collectionRound?earnedCollectionObjectives(g.track.id,g.diff,g.chart,record):undefined;
       if(slot&&mine?.state==="finished"&&!g.group.masteryAwarded&&g.group.mode==="coop"){
-        g.group.masteryAwarded=true;mastery=creditCompanionMastery(slot,g,record??mine.result,"coop",collectionEarned,strategic&&passed);
+        g.group.masteryAwarded=true;
+        const finaleLevel=g.group.roster.find(row=>row.seat===myPlace)?.baseDifficulty??g.diff;
+        const masteryFinish=coopBossMasteryFinish(teamCampaign,seat,finaleLevel);
+        mastery=creditCompanionMastery(slot,g,record??mine.result,"coop",collectionEarned,passed,masteryFinish.difficulty,masteryFinish.route);
         if(mastery)progressSaved=save();
       }
       if(slot&&mine&&strategic&&!g.group.medalAwarded){

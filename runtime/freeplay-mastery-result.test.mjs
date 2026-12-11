@@ -33,7 +33,7 @@ test('new modes share one rank per track and first boss wins give a separate bon
   const same=awardFreePlayMastery(first.state,standard);
   assert.equal(first.earned,.5);
   assert.equal(same.earned,0);
-  const boss={trackId:'cat-boss-finale',companionId:'beauceron',mode:'campaign',human:true,goals:[]};
+  const boss={trackId:'cat-boss-finale',companionId:'beauceron',mode:'campaign',human:true,goals:[],difficulty:'easy'};
   assert.equal(awardCompanionMastery(first.state,boss).earned,0);
   assert.equal(awardCompanionMastery(first.state,{...boss,trackId:'dog-force',bossWon:true}).earned,0);
   const win=awardCompanionMastery(first.state,{...boss,bossWon:true});

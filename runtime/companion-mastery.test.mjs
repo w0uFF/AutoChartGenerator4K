@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   awardCompanionMastery, companionMasteryAllows, companionMasteryStatus,
   COMPANION_MASTERY_IDS, COMPANION_MASTERY_TIERS, COMPANION_MASTERY_VERSION,
-  emptyCompanionMastery, readCompanionMastery
+  emptyCompanionMastery, readCompanionMastery, coopBossMasteryFinish
 } from "./companion-mastery.mjs";
 
 const result = (overrides = {}) => ({companionId:"beauceron",trackId:"mon-petit",goals:["precision","combo","clean"],
@@ -92,4 +92,73 @@ test("Campaign and Free Play on the same song count the larger share, not both",
   assert.equal(done.earned,1);
   assert.equal(companionMasteryStatus(done.state,input.companionId).points,3);
   assert.throws(()=>readCompanionMastery({...done.state,practice:{beauceron:{"dog-force":5}}},{strict:true}));
+});
+
+test("Boss Finale awards all newly cleared difficulties and never pays twice across Solo and Co-op",()=>{
+  const boss=result({trackId:"cat-boss-finale",goals:[],bossWon:true});
+  const expert=awardCompanionMastery(null,{...boss,difficulty:"expert"});
+  assert.equal(expert.earned,4);
+  assert.deepEqual(expert.opened,["background"]);
+  for(const difficulty of ["easy","normal","hard","expert"]){
+    assert.equal(awardCompanionMastery(expert.state,{...boss,mode:"coop",difficulty}).earned,0);
+  }
+  const easy=awardCompanionMastery(expert.state,{...boss,companionId:"staffie",difficulty:"easy"});
+  assert.equal(easy.earned,1);
+  const hard=awardCompanionMastery(easy.state,{...boss,companionId:"staffie",mode:"coop",difficulty:"hard"});
+  assert.equal(hard.earned,2);
+  assert.equal(companionMasteryStatus(hard.state,"staffie").points,3);
+  assert.equal(companionMasteryStatus(hard.state,"beauceron").points,4);
+  assert.deepEqual(readCompanionMastery(JSON.parse(JSON.stringify(hard.state)),{strict:true}),hard.state);
+});
+
+test("Existing Boss Finale credit stays earned, without guessing a higher difficulty",()=>{
+  const legacy={...emptyCompanionMastery(),finale:{beauceron:true}};
+  assert.equal(companionMasteryStatus(legacy,"beauceron").points,1);
+  const boss=result({trackId:"cat-boss-finale",goals:[],bossWon:true});
+  assert.equal(awardCompanionMastery(legacy,{...boss,difficulty:"easy"}).earned,0);
+  const expert=awardCompanionMastery(legacy,{...boss,difficulty:"expert"});
+  assert.equal(expert.earned,3);
+  assert.equal(companionMasteryStatus(expert.state,"beauceron").points,4);
+  assert.throws(()=>readCompanionMastery({...legacy,finale:{beauceron:"nightmare"}},{strict:true}));
+});
+
+test("Boss credit requires a real win on an eligible Campaign difficulty",()=>{
+  const boss=result({trackId:"cat-boss-finale",goals:[],bossWon:true,difficulty:"expert"});
+  for(const overrides of [{bossWon:false},{human:false},{mode:"free"},{trackId:"other"},
+      {difficulty:undefined},{difficulty:"insane"}]){
+    assert.equal(awardCompanionMastery(null,{...boss,...overrides}).earned,0);
+  }
+});
+
+test("All four expedition formats award separate, weighted mastery milestones",()=>{
+  const boss=result({trackId:"cat-boss-finale",goals:[],bossWon:true,difficulty:"expert"});
+  let state={...emptyCompanionMastery(),finale:{beauceron:true}};
+  for(const [route,points] of [["route-3",4],["route-5",5],["route-7",6],["route-all",7]]){
+    const first=awardCompanionMastery(state,{...boss,route});
+    assert.equal(first.earned,points);
+    assert.equal(awardCompanionMastery(first.state,{...boss,route,mode:"coop"}).earned,0);
+    assert.equal(awardCompanionMastery(first.state,{...boss,route,difficulty:"normal"}).earned,0);
+    state=readCompanionMastery(JSON.parse(JSON.stringify(first.state)),{strict:true});
+  }
+  assert.equal(companionMasteryStatus(state,"beauceron").points,23);
+  assert.equal(companionMasteryStatus(state,"staffie").points,0);
+});
+
+test("An upgrade pays only newly unlocked difficulties on its own route",()=>{
+  const boss=result({trackId:"cat-boss-finale",goals:[],bossWon:true,route:"route-5"});
+  const normal=awardCompanionMastery(null,{...boss,difficulty:"normal"});
+  assert.equal(normal.earned,2.5);
+  assert.equal(awardCompanionMastery(normal.state,{...boss,difficulty:"hard",mode:"coop"}).earned,1.25);
+  assert.equal(awardCompanionMastery(normal.state,{...boss,difficulty:"normal",route:"route-7"}).earned,3);
+  assert.equal(awardCompanionMastery(null,{...boss,difficulty:"expert",route:"route-9"}).earned,0);
+  assert.throws(()=>readCompanionMastery({version:1,dogs:{},finaleRoutes:{beauceron:{"route-9":"expert"}}},{strict:true}));
+});
+
+test("Co-op route mastery uses the lowest full-run setting, never a late guest's final setting",()=>{
+  const team={strategic:true,won:true,done:true,collection:"route-all",fullRunSeats:[0,1],careerLevels:{0:"hard",1:"normal"}};
+  assert.deepEqual(coopBossMasteryFinish(team,0,"expert"),{difficulty:"hard",route:"route-all"});
+  assert.deepEqual(coopBossMasteryFinish(team,1,"expert"),{difficulty:"normal",route:"route-all"});
+  assert.deepEqual(coopBossMasteryFinish(team,2,"expert"),{difficulty:"expert",route:null});
+  assert.deepEqual(coopBossMasteryFinish({...team,done:false},0,"expert"),{difficulty:"expert",route:null});
+  assert.deepEqual(coopBossMasteryFinish({...team,collection:"boss-finale"},0,"expert"),{difficulty:"expert",route:null});
 });

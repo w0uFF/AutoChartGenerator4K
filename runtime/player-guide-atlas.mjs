@@ -1,6 +1,6 @@
 import {dogSpecialtyGridMarkup} from "./settings-dogs.mjs?v=guide";
 import {STAGE_DOGS} from "./stage-dog-roster.mjs?v=1";
-import {COMPANION_MASTERY_TIERS} from "./companion-mastery.mjs?v=finale";
+import {COMPANION_MASTERY_TIERS} from "./companion-mastery.mjs?v=finale-routes";
 
 const root = globalThis.document?.querySelector(".guide-atlas");
 
