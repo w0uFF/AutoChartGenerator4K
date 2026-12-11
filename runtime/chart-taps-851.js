@@ -992,8 +992,12 @@ self.onmessage = ({ data }) => {
   try {
     const pcm = new Float32Array(data.pcm);
     if (data.task === "wuffrun-pulse") {
-      const {duration,bpm,period,phase,confidence,peaks,sections}=analyze(pcm,data.rate);
-      self.postMessage({pulse:{duration,bpm,period,phase,confidence,sections,
+      const analysis = analyze(pcm,data.rate);
+      const {duration,bpm,period,phase,confidence,peaks,sections}=analysis;
+      const sustains=detectSustains(pcm,data.rate,analysis,{elastic:true,phrase:true})
+        .filter(span=>span.confidence>=.34&&span.prominence>=.10)
+        .map(({t,end,confidence,prominence,attackStrength})=>({t,end,confidence,prominence,attackStrength}));
+      self.postMessage({pulse:{duration,bpm,period,phase,confidence,sections,sustains,
         peaks:peaks.map(({t,s,band})=>({t,s,band}))}});
       return;
     }

@@ -1,4 +1,4 @@
-import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=connectors3";
+import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=musical-phrases";
 
 const MISS_DAMAGE={easy:8,normal:10,hard:12,expert:14};
 export class RunSession{

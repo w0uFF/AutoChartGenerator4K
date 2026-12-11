@@ -1,4 +1,4 @@
-import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=connectors3";
+import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=musical-phrases";
 
 export function downmix(buffer,rate=22050){
   const shape=buffer.sampleRate/rate,len=Math.floor(buffer.length/shape);
@@ -15,7 +15,7 @@ export function downmix(buffer,rate=22050){
 export async function generateRunCharts(buffer){
   const pcm=downmix(buffer),rate=22050;
   const pulse=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("../runtime/chart-taps-851.js?v=wuffrun-pulse",import.meta.url),{type:"module"});
+    const worker=new Worker(new URL("../runtime/chart-taps-851.js?v=wuffrun-phrases-4",import.meta.url),{type:"module"});
     const finish=(error,value)=>{clearTimeout(timer);worker.terminate();if(error)reject(error);else resolve(value);};
     const timer=setTimeout(()=>finish(Error("Beat analysis took too long.")),120000);
     worker.onerror=()=>finish(Error("Beat analysis could not start."));

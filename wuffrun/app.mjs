@@ -1,13 +1,17 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=connectors3";
-import {generateRunCharts} from "./generate.mjs?v=connectors3";
+import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=musical-phrases";
+import {generateRunCharts} from "./generate.mjs?v=musical-phrases";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard} from "./yard.mjs?v=1024";
-import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=connector-art";
+import {makeYard} from "./yard.mjs?v=musical-phrases";
+import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding} from "./controls.mjs?v=musical-keys";
+import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
 const $=id=>document.getElementById(id);
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
-const keys={Space:"jump",ArrowUp:"jump",KeyD:"jump",ArrowDown:"slide",KeyS:"slide",KeyF:"paw",KeyJ:"paw"};
+const bindButtons=Array.from(document.querySelectorAll("[data-bind]"));
+const bindStorage="wuffrun-keybinds-v1";
+let bindings={...DEFAULT_BINDINGS},bindingTarget=null;
+try{bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));}catch{}
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
 const heldInputs=new Map();
@@ -23,6 +27,7 @@ function setControls(){
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
   $("pause").disabled=!run||run.paused||run.dead;
+  for(const button of bindButtons)button.disabled=blocked;
 }
 function renderLibrary(){
   const query=$("search").value.trim().toLocaleLowerCase();
@@ -78,7 +83,7 @@ async function prepare(t){
     charts=await generateRunCharts(buffer);
   }else{
     const staticCharts=async()=>{
-      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=connectors3`,import.meta.url));
+      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=musical-phrases`,import.meta.url));
       if(!response.ok)throw Error("The course could not load.");
       return response.json();
     };
@@ -187,7 +192,7 @@ function play(payload,track,difficulty){
   labelRun(r);
   setStatus("Playing "+track.title+" · "+DIFFICULTIES[difficulty].label);
   setControls();
-  $("pause").focus({preventScroll:true});
+  $("yard").focus({preventScroll:true});
   cancelAnimationFrame(raf);raf=requestAnimationFrame(drawFrame);
 }
 function fillStageChoices(){
@@ -219,8 +224,33 @@ async function setStage({roll=false}={}){
   $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
   return stage=yard;
 }
+function paintBindings(){
+  for(const button of bindButtons){
+    const action=button.dataset.bind,key=keyLabel(bindings[action]),active=action===bindingTarget;
+    button.firstElementChild.textContent=active?"…":key;
+    button.setAttribute("aria-label",active?"Press a new key for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" key: "+key);
+    button.setAttribute("aria-pressed",String(active));
+    button.title=active?"Press a new key. Escape cancels.":"Change "+BINDING_NAMES[action]+" key";
+  }
+}
+function stopBinding(status){
+  if(!bindingTarget)return;
+  bindingTarget=null;paintBindings();
+  if(status)setStatus(status);
+}
+paintBindings();
+document.addEventListener("pointerdown",event=>{
+  if(bindingTarget&&!event.target.closest?.("[data-bind]"))stopBinding("Key binding unchanged.");
+},{capture:true});
+for(const button of bindButtons)button.onclick=()=>{
+  if(loading||run)return;
+  if(bindingTarget===button.dataset.bind){stopBinding("Key binding unchanged.");return;}
+  bindingTarget=button.dataset.bind;paintBindings();
+  setStatus("Press a new key for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
+};
 async function start(){
   if(loading||run||!stage||!selected)return;
+  stopBinding();
   const ticket=++sequence, track=selected, level=$("difficulty").value;
   loading=true;setControls();setStatus("Loading "+track.title+"…");
   try{
@@ -251,7 +281,7 @@ async function resume(){
     await ctx.resume();
     if(run!==owned)return;
     owned.paused=false;$("pauseLayer").hidden=true;setControls();
-    setStatus("Playing "+owned.track.title);$("pause").focus({preventScroll:true});raf=requestAnimationFrame(drawFrame);
+    setStatus("Playing "+owned.track.title);$("yard").focus({preventScroll:true});raf=requestAnimationFrame(drawFrame);
   }catch{setStatus("The audio could not resume.");}
   finally{toggleBusy=false;}
 }
@@ -298,13 +328,26 @@ for(const button of actions){
   });
 }
 document.addEventListener("keydown",event=>{
+  if(bindingTarget){
+    if(event.code==="Tab"){stopBinding("Key binding unchanged.");return;}
+    if(event.metaKey||event.altKey||event.ctrlKey||event.repeat)return;
+    event.preventDefault();
+    if(event.code==="Escape"){stopBinding("Key binding unchanged.");return;}
+    const action=bindingTarget,outcome=changeBinding(bindings,action,event.code);
+    if(outcome.error==="in-use"){setStatus("That key is already used for "+BINDING_NAMES[outcome.conflict]+". Try another key.");return;}
+    if(outcome.error){setStatus("That key is reserved. Try another key, or press Escape to cancel.");return;}
+    bindings=outcome.bindings;
+    try{localStorage.setItem(bindStorage,JSON.stringify(bindings));}catch{}
+    stopBinding(BINDING_NAMES[action]+" is now "+keyLabel(bindings[action])+".");
+    return;
+  }
   if(!run||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.matches?.("input,select,textarea"))return;
   if(event.code==="Escape"){
     event.preventDefault();
     void (run.paused?resume():pause());
   }else if(!run.paused){
     const focused=(event.code==="Space"||event.code==="Enter")?event.target.closest?.("[data-action]")?.dataset.action:null;
-    const action=focused||keys[event.code];
+    const action=focused||Object.keys(bindings).find(action=>bindings[action]===event.code);
     if(action){event.preventDefault();press(action,"key:"+event.code);}
   }
 });

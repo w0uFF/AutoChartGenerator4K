@@ -1,12 +1,12 @@
-import {CONNECTORS,connectorRadius} from "./chart.mjs?v=connectors3";
+import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=musical-phrases";
 
-import {THEMES,COMPANIONS} from "./packs.mjs?v=connector-art";
+import {THEMES,COMPANIONS} from "./packs.mjs?v=hold-obstacles";
 
 const straight=[{t:0,dir:1,level:0}];
 const W=960,H=540,X=220,FLOOR=421,SPEED=405;
 const symbol={jump:"↑",slide:"↓",paw:"✦"};
 const color={jump:"#ffd387",slide:"#a3e6e1",paw:"#ffac91"};
-const timeOf = action => action==="jump"?.50:action==="slide"?.38:action==="paw"?.28:.28;
+const timeOf = action => ACTIONS[action]?ACTIONS[action].lock+.06:.28;
 const actions=["jump","slide","paw"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 function image(name){
@@ -86,7 +86,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
   if(!gfx)throw Error("This browser could not open the playfield.");
   const decor=THEMES[theme],sprites=COMPANIONS[companion];
   if(!decor||!sprites)throw Error("This world or companion is not available in the preview.");
-  const assetNames=[...[decor.background,decor.ground,decor.jump,decor.slide,decor.paw],...Object.values(decor.connectors),...sprites.runs,...sprites.climb,...sprites.hang,sprites.jump,sprites.slide,sprites.paw,sprites.miss];
+  const assetNames=[...[decor.background,decor.ground,decor.jump,decor.slide,decor.paw],...Object.values(decor.connectors),...Object.values(decor.holds),...sprites.runs,...sprites.climb,...sprites.hang,...sprites.push,sprites.jump,sprites.slide,sprites.paw,sprites.miss];
   const pics=Object.fromEntries(await Promise.all(assetNames.map(image)));
   const props={jump:pics[decor.jump],slide:pics[decor.slide],paw:pics[decor.paw]};
   const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -126,6 +126,12 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     for(let x=start;x<right;x+=wTile)gfx.drawImage(tile,x,floor,wTile+.35,hTile);
     gfx.restore();
   }
+  function paintAsset(texture,x,y,w,h,mirror=false){
+    gfx.save();gfx.translate(x+(mirror?w:0),y);
+    if(mirror)gfx.scale(-1,1);
+    gfx.drawImage(texture,0,0,w,h);
+    gfx.restore();
+  }
   function paintCourse(pose){
     const edge=pose.edge;
     if(!edge){deck(pose,pose.floor);return;}
@@ -137,11 +143,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     else {deck(pose,a,start-3);deck(pose,b,end-3);}
     const kit=decor.connectors;
     function art(kind,x,y,w,h,mirror=false){
-      const texture=pics[kit[kind]];
-      gfx.save();gfx.translate(x+(mirror?w:0),y);
-      if(mirror)gfx.scale(-1,1);
-      gfx.drawImage(texture,0,0,w,h);
-      gfx.restore();
+      paintAsset(pics[kit[kind]],x,y,w,h,mirror);
     }
     function bracket(x,y,flip){
       art("landing",x-20,y-5,40,16,flip);
@@ -173,12 +175,19 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
       if(pose.transfer)art("trolley",pose.x-18,pose.floor-cable-8,36,29,dir<0);
     }else if(type==="ladder"){
       const [x]=place(.5);
+      const stop=x+dir*43;
+      art("landing",Math.min(start,stop)-7,a-4,Math.abs(stop-start)+15,16,dir<0);
+      paintAsset(pics[decor.holds.gate],stop-22,b+5,44,a-b-2,dir<0);
       const top=Math.min(a,b),low=Math.max(a,b);
       const lx=Math.min(x,start),rx=Math.max(x,start);
       art("landing",lx-9,a-6,rx-lx+18,18,dir<0);
       art("landing",lx-9,b-6,rx-lx+18,18,dir<0);
       art("ladder",x-19,top-23,38,low-top+28);
     }else{
+      const [turnX,turnY]=place(.5);
+      const stop=turnX-dir*13;
+      art("landing",Math.min(start,stop)-5,a-3,Math.max(14,Math.abs(stop-start)+9),15,dir<0);
+      paintAsset(pics[decor.holds.gate],stop-21,turnY+4,42,a-turnY-2,dir<0);
       stairs(place(0),place(.5));
       stairs(place(.5),place(1));
       const [x,y]=place(.5);
@@ -197,36 +206,105 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     gfx.font="900 19px system-ui";gfx.fillStyle=color[action];gfx.textAlign="center";gfx.textBaseline="middle";
     gfx.fillText(symbol[action],x,y);gfx.restore();
   }
+  function heldObstacle(note,t,verdict,activeHold,pose,route){
+    const type=holdObstacle(note);
+    if(!type)return;
+    const {action,hold}=note,dt=note.t-t,other=routePose(route,note.t),floor=other.floor,dir=other.dir;
+    const place=when=>worldX(pose,routePose(route,when).distance);
+    const start=place(note.t),end=place(note.t+hold);
+    const left=Math.min(start,end),right=Math.max(start,end),span=right-left;
+    if(right<-150||left>W+150)return;
+    const latched=activeHold?.note===note;
+    const texture=name=>pics[decor.holds[name]];
+    const markerY=type.kind==="pit"?floor-85:type.kind==="duct"?floor-117:floor-86;
+    const opaque=latched?1:.75;
+    gfx.save();
+    if(type.kind==="pit"){
+      const mouth=start+dir*24,landing=end-dir*22,l=Math.min(mouth,landing),r=Math.max(mouth,landing);
+      const depth=gfx.createLinearGradient(0,floor,0,H);
+      depth.addColorStop(0,"#172327");depth.addColorStop(1,"#111918");
+      gfx.fillStyle=depth;gfx.fillRect(l,floor,Math.max(0,r-l),H-floor);
+      paintAsset(texture("edge"),l-12,floor-3,27,82);
+      paintAsset(texture("edge"),r-15,floor-3,27,82,true);
+      paintAsset(texture("spring"),start-33,floor-19,66,21,dir<0);
+      gfx.strokeStyle=color[action];gfx.globalAlpha=opaque;gfx.lineWidth=2;gfx.setLineDash([12,10]);
+      const behind=latched?clamp(pose.x,l,r):mouth;
+      gfx.beginPath();gfx.moveTo(behind,floor-73);gfx.lineTo(landing,floor-73);gfx.stroke();
+      gfx.setLineDash([]);gfx.globalAlpha=1;
+    }else if(type.kind==="duct"){
+      const roof=floor-102,unit=96;
+      for(let x=left+36;x<right-16;x+=144){
+        gfx.fillStyle="#2e3939";gfx.fillRect(x-3,roof-23,6,25);
+        gfx.fillStyle="#c99364";gfx.fillRect(x-3,roof-23,6,4);
+      }
+      gfx.save();gfx.beginPath();gfx.rect(left,roof-4,span,39);gfx.clip();
+      for(let x=left;x<right;x+=unit-3)paintAsset(texture("duct"),x,roof,unit,36);
+      gfx.restore();
+      paintAsset(texture("mouth"),left-8,roof-5,24,49);
+      paintAsset(texture("mouth"),right-16,roof-5,24,49,true);
+      gfx.fillStyle=latched?"#a3e6e1d6":"#61a9a799";gfx.fillRect(left,roof+29,span,3);
+    }else{
+      const progress=latched?clamp(t-note.t,0,hold):verdict&&verdict.delta!=null?clamp(verdict.at-note.t,0,hold):0;
+      const docked=verdict&&verdict.kind!=="miss"?clamp((t-note.t-hold)/.29,0,1):0;
+      const cart=place(note.t+progress)+dir*(101+11*docked);
+      artCartRail(left,right,floor,opaque);
+      if(docked<1){
+        gfx.globalAlpha=1-docked;
+        paintAsset(texture("cart"),cart-63,floor-92+docked*47,126,93,dir<0);
+        gfx.globalAlpha=1;
+      }
+      gfx.fillStyle=color[action];gfx.fillRect(end+dir*51-2,floor-24,4,27);
+    }
+    if(!verdict&&dt>=-.14&&!latched){
+      baseRing(start,color[action],dt<=.28?.93:.38,floor);
+      const tag=start+dir*38;
+      cueBadge(tag,markerY,action,dt<=.38?1:.79);
+      if(dt<=1.18)title("HOLD · "+type.label.toUpperCase(),tag,markerY-24,{size:17,fill:color[action]});
+    }
+    gfx.restore();
+  }
+  function artCartRail(left,right,floor,alpha){
+    gfx.globalAlpha=alpha;gfx.strokeStyle="#b68e63";gfx.lineWidth=3;
+    gfx.beginPath();gfx.moveTo(left,floor-5);gfx.lineTo(right,floor-5);gfx.stroke();
+    gfx.fillStyle="#deb988";
+    for(let x=left+12;x<right;x+=31)gfx.fillRect(x,floor-7,4,5);
+    gfx.globalAlpha=1;
+  }
+  function approachingCrossing(note,t,pose,route){
+    const eta=note.t-t;
+    if(eta<0||eta>1.8)return;
+    const label=CONNECTORS[note.connector]?.label;
+    const at=routePose(route,note.t),x=worldX(pose,at.distance),y=at.floor-105;
+    if(!label||x<-70||x>W+70)return;
+    baseRing(x,color[note.action],eta<.35?.95:.65,at.floor);
+    cueBadge(x,y,note.action,1);
+    title("HOLD · "+label.toUpperCase(),x,y-24,{size:17,fill:color[note.action]});
+  }
+  function crossingProgress(note,t,session){
+    const x=W/2,width=166,y=102,percent=clamp((t-note.t)/note.hold,0,1);
+    const held=session.activeHold?.note===note,miss=session.feedback.get(note)?.kind==="miss";
+    gfx.save();
+    gfx.fillStyle="#151918e8";gfx.beginPath();gfx.roundRect(x-width/2,y,width,11,5);gfx.fill();
+    gfx.fillStyle=miss?"#a85848":held?color[note.action]:"#987453";gfx.beginPath();
+    gfx.roundRect(x-width/2,y,Math.max(4,width*percent),11,5);gfx.fill();
+    gfx.restore();
+    if(!miss&&!held)cueBadge(x,y+29,note.action,1);
+  }
   function obstacle(note,t,verdict,pose,route,activeHold){
+    if(note.connector){if(!verdict)approachingCrossing(note,t,pose,route);return;}
     const {action,variant}=note,dt=note.t-t, age=verdict?t-verdict.at:0;
     const other=routePose(route,note.t);
     if(other.section!==pose.section)return;
+    if(note.hold){heldObstacle(note,t,verdict,activeHold,pose,route);return;}
     const place=when=>worldX(pose,routePose(route,when).distance);
     const x=place(note.t),dir=other.dir,floor=other.floor;
-    const xEndUnclamped=note.hold?place(note.t+note.hold):x;
-    const xEnd=clamp(xEndUnclamped,-250,W+250);
     const cx=x+dir*(action==="jump"?45:action==="slide"?27:16);
-    if((cx<-160&&xEnd<-160||cx>W+160&&xEnd>W+160)||
-      (!note.hold&&action==="paw"&&verdict?.kind!=="miss"&&verdict&&age>.06))return;
+    if(cx<-160||cx>W+160||(action==="paw"&&verdict?.kind!=="miss"&&verdict&&age>.06))return;
     const img=props[action],h=action==="jump"?41:action==="slide"?53:61,w=widthFor(img,h);
     const ground=action==="slide"?floor-95:floor;
-    if(note.hold&&!verdict){
-      const latched=activeHold?.note===note;
-      const tailStart=latched?pose.x:x;
-      const from=Math.min(tailStart,xEnd),span=Math.abs(tailStart-xEnd);
-      const y=action==="jump"?floor-62:action==="slide"?floor-96:floor-18;
-      gfx.fillStyle=latched?color[action]:"#242d2de6";
-      gfx.strokeStyle=color[action];gfx.lineWidth=2;
-      gfx.beginPath();gfx.roundRect(from,y,Math.max(6,span),12,5);gfx.fill();gfx.stroke();
-      for(let mark=from+9;mark<from+span-7;mark+=28){
-        gfx.fillStyle=latched?"#201a16a8":color[action];gfx.fillRect(mark,y+4,10,4);
-      }
-      gfx.fillStyle=color[action];gfx.fillRect(xEnd-2,y-5,4,22);
-      if(!latched&&dt>-.15)title("HOLD",cx,ground-h-40,{size:17,fill:color[action]});
-    }
     gfx.save();
     if(verdict&&verdict.kind!=="miss")gfx.globalAlpha=action==="paw"?clamp(1-age*14,0,1):.82;
-    if(variant==="gap"&&!note.hold){
+    if(variant==="gap"){
       const hole=Math.min(cx-31,x+dir*11);
       gfx.fillStyle="#101918";gfx.fillRect(hole,floor,68,39);
       gfx.fillStyle="#d6a168";gfx.fillRect(hole-4,floor,3,26);gfx.fillRect(hole+68,floor,3,26);
@@ -248,19 +326,23 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
       cueBadge(cx,ground-h-19,action,dt<=.38?1:.76);
     }
   }
-  function dog(t,running,pose,held,fall){
-    let frame=sprites.runs[1],rise=0,x=pose.x-3*pose.dir,scale=.365;
+  function dog(t,running,pose,held,fall,overPit){
+    let frame=sprites.runs[1],rise=0,x=pose.x-3*pose.dir,scale=.365,desiredHeight=0;
     if(running&&t>0&&!reduced)frame=sprites.runs[Math.floor(t*13)%4];
-    const current=held?{at:held.note.t,action:held.note.action}:move;
-    if(current&&t-current.at>=-.16&&(held||t-current.at<timeOf(current.action))){
+    const obstacleHold=held&&!held.note.connector?held:null;
+    const current=obstacleHold?{at:obstacleHold.note.t,action:obstacleHold.note.action}:move;
+    if(current&&t-current.at>=-.16&&(obstacleHold||t-current.at<timeOf(current.action))){
       const age=Math.max(0,t-current.at),u=clamp(age/timeOf(current.action),0,1);
-      const drive=held?Math.min(clamp(age/.14,0,1),clamp((held.end-t)/.11,0,1)):Math.sin(u*Math.PI);
+      const drive=obstacleHold?Math.min(clamp(age/.14,0,1),clamp((obstacleHold.end-t)/.11,0,1)):Math.sin(u*Math.PI);
       if(current.action==="jump"){frame=sprites.jump;rise=drive*91;x+=pose.dir*17*drive;}
       else if(current.action==="slide"){frame=sprites.slide;scale=.30;x+=pose.dir*21;}
-      else if(current.action==="paw"){frame=sprites.paw;scale=.335;x+=pose.dir*22*drive;}
+      else if(current.action==="paw"){
+        if(obstacleHold){frame=sprites.push[Math.floor(t*12)%sprites.push.length];desiredHeight=111;x+=pose.dir*7;}
+        else{frame=sprites.paw;scale=.335;x+=pose.dir*22*drive;}
+      }
       else {frame=sprites.miss;x-=pose.dir*16*drive;}
     }
-    let face=pose.dir,hang=false,desiredHeight=0;
+    let face=pose.dir,hang=false;
     if(pose.transfer){
       const {point,before,u}=pose.transfer,type=point.connector;
       if(type==="ladder"&&u>.15&&u<.91){
@@ -277,7 +359,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     }
     if(fall!=null){frame=sprites.miss;rise=14*Math.sin(Math.min(1,fall/.18)*Math.PI)-fall*fall*410;}
     gfx.save();
-    if(fall==null&&(!pose.transfer||pose.transfer.point.connector==="stairs")){
+    if(fall==null&&!overPit&&(!pose.transfer||pose.transfer.point.connector==="stairs")){
       gfx.fillStyle="#1718166e";gfx.beginPath();gfx.ellipse(x,pose.floor-1,39,9,0,0,Math.PI*2);gfx.fill();
     }
     const sprite=pics[frame];
@@ -305,9 +387,11 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
   }
   function draw(t,session,{idle=false,paused=false,fall=null}={}){
     const route=session?.chart.route??straight,pose=routePose(route,t);
+    const vicinity=session?.notes.slice(Math.max(0,session.cursor-3),session.cursor+2)??[];
+    const overPit=vicinity.some(note=>holdObstacle(note)?.kind==="pit"&&t>note.t+.06&&t<note.t+note.hold-.06);
     paintBackground(pose);paintCourse(pose);
-    if(!pose.transfer&&fall==null)baseRing(pose.x,"#fff3c9",t<0?.3:.61,pose.floor);
-    if(session&&(!pose.transfer||pose.transfer.u>.65)&&fall==null){
+    if(!pose.transfer&&fall==null&&!overPit)baseRing(pose.x,"#fff3c9",t<0?.3:.61,pose.floor);
+    if(session&&(!pose.transfer||pose.transfer.u>.65)){
       const start=Math.max(0,session.cursor-10);
       for(let i=start;i<session.notes.length;i++){
         const note=session.notes[i];
@@ -317,10 +401,12 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan"}={
     }else if(idle){
       for(const [i,action] of actions.entries())obstacle({t:.34+i*.52,action},0,null,pose,route,null);
     }
-    dog(t,!idle&&!paused,pose,session?.activeHold,fall);
+    dog(t,!idle&&!paused,pose,session?.activeHold,fall,overPit);
     if(pose.transfer&&fall==null){
       const {point}=pose.transfer,connector=CONNECTORS[point.connector??"stairs"];
       title(connector.label.toUpperCase(),W/2,83,{size:28});
+      const cue=vicinity.find(note=>note.transition===point.t);
+      if(cue)crossingProgress(cue,t,session);
     }
     effect(t);
     if(t<0&&!idle)title(String(Math.ceil(-t)),W/2,H*.40,{size:96});

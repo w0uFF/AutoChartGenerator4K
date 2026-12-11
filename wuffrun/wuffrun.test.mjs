@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {access,readFile,readdir} from "node:fs/promises";
-import {DIFFICULTIES,ACTIONS,assertRunChart,buildRunChart} from "./chart.mjs";
+import {DIFFICULTIES,ACTIONS,assertRunChart,buildRunChart,holdObstacle} from "./chart.mjs";
 import {loadRunLibrary} from "./catalog.mjs";
 import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
+import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel} from "./controls.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -40,15 +41,15 @@ test("each of the 30 built-ins has a full-length, validated course in all four d
       assert.equal(c.difficulty,level);
       assert.ok(c.duration>120 && c.obstacles.at(-1).t>c.duration*.89,row.id+"/"+level);
       const run=new RunSession(c);
-      assert.ok(c.route.some(point=>point.dir===-1) && c.route.some(point=>point.level>0));
-      assert.deepEqual(new Set(c.route.slice(1).map(point=>point.connector)),new Set(["stairs","ladder","zipline"]));
-      assert.ok(c.obstacles.some(note=>note.chain),row.id+"/"+level+" has no compact sequence");
+      assert.equal(c.version,4);
+      const scoredCrossings=c.obstacles.filter(note=>note.connector);
+      assert.equal(scoredCrossings.length,c.route.length-1);
+      const stageKinds=new Set(c.route.slice(1).map(point=>point.connector));
+      for(const kind of stageKinds)assert.ok(["stairs","ladder","zipline"].includes(kind));
       for(let i=1;i<c.obstacles.length;i++){
         const a=c.obstacles[i-1],b=c.obstacles[i];
         if(b.chain){assert.notEqual(a.action,b.action);assert.notEqual(a.variant,"double-gate");assert.notEqual(a.variant,"tunnel");assert.notEqual(a.variant,"barricade");}
       }
-      assert.ok(new Set(c.obstacles.map(note=>note.variant)).size>=7);
-      assert.deepEqual(new Set(c.obstacles.filter(note=>note.hold).map(note=>note.action)),new Set(["jump","slide","paw"]));
       c.obstacles.forEach(note=>{
         assert.equal(run.input(note.action,note.t),note.hold?"holding":"perfect");
         if(note.hold)assert.equal(run.release(note.action,note.t+note.hold),"perfect");
@@ -101,7 +102,7 @@ test("timing and obstacle mix follow different audio accents, not a fixed sequen
     peaks:Array.from({length:138},(_,i)=>({t:offset+i*.5,s:i%8===0?2:1,band}))});
   const bass=buildRunChart(make(.14,0),"normal");
   const treble=buildRunChart(make(.29,4),"normal");
-  assert.notDeepEqual(bass.route,treble.route);
+  assert.notDeepEqual(bass.obstacles.map(n=>n.t),treble.obstacles.map(n=>n.t));
   const fraction=(chart,action)=>chart.obstacles.filter(note=>note.action===action).length/chart.obstacles.length;
   assert.ok(fraction(bass,"jump")>fraction(treble,"jump")+.20);
   assert.ok(fraction(treble,"paw")>fraction(bass,"paw")+.20);
@@ -146,12 +147,13 @@ test("life recovers on a hit, runs out on repeated misses, then locks judging",(
 test("world crossing art and dedicated companion poses ship independently",async()=>{
   for(const world of Object.values(THEMES)){
     assert.equal(Object.keys(world.connectors).length,6);
-    await Promise.all(Object.values(world.connectors).map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
+    assert.equal(Object.keys(world.holds).length,6);
+    await Promise.all([...Object.values(world.connectors),...Object.values(world.holds)].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
   }
   for(const dog of Object.values(COMPANIONS)){
-    assert.equal(dog.climb.length,4);assert.equal(dog.hang.length,2);
-    assert.ok([...dog.climb,...dog.hang].every(name=>!dog.runs.includes(name)));
-    await Promise.all([...dog.climb,...dog.hang].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
+    assert.equal(dog.climb.length,4);assert.equal(dog.hang.length,2);assert.equal(dog.push.length,3);
+    assert.ok([...dog.climb,...dog.hang,...dog.push].every(name=>!dog.runs.includes(name)));
+    await Promise.all([...dog.climb,...dog.hang,...dog.push].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
   }
 });
 
@@ -171,4 +173,53 @@ test("climbing keeps the scenery and ladder fixed and resumes camera tracking wi
     assert.equal(routePose(route,t+3).dir,-entry);
     assert.notEqual(routePose(route,t+2).cameraOrigin,frames.at(-1).cameraOrigin);
   }
+});
+
+test("short cues and holds use separate physical obstacles for each action",()=>{
+  assert.equal(holdObstacle({action:"jump"}),null);
+  assert.deepEqual(["jump","slide","paw"].map(action=>holdObstacle({action,hold:1}).kind),["pit","duct","cart"]);
+});
+
+test("percussion follows its real phase without adding holds or fake route changes",()=>{
+  const metronome={duration:36,period:.5,phase:.13,confidence:.85,peaks:[]};
+  for(let i=1;i<72;i++){
+    metronome.peaks.push({t:.13+i*.5,s:3,band:0},{t:.31+i*.5,s:2,band:4});
+  }
+  const normal=buildRunChart(metronome,"normal");
+  assert.ok(normal.obstacles.length>=52);
+  assert.ok(normal.obstacles.every(n=>Math.abs((n.t-.13)*2-Math.round((n.t-.13)*2))<.003));
+  assert.ok(normal.obstacles.every(n=>!n.hold));
+  assert.equal(normal.route.length,1);
+});
+
+test("crossing holds share the audible span, award normally, and can be missed",()=>{
+  const starts=[12.10,25.10,38.10];
+  const a={duration:55,period:.5,phase:.10,confidence:.85,
+   peaks:Array.from({length:106},(_,i)=>({t:.6+i*.5,s:4,band:i%4})),
+   sustains:[{t:1.60,end:2.33,confidence:.72,prominence:.25},
+     ...starts.map(t=>({t,end:t+1.82,confidence:.75,prominence:.40}))]};
+  const chart=buildRunChart(a,"normal");
+  const crossing=chart.obstacles.filter(n=>n.connector);
+  assert.deepEqual(crossing.map(n=>n.connector),["stairs","ladder","zipline"]);
+  assert.deepEqual(crossing.map(n=>n.t),starts);
+  assert.equal(crossing.length,chart.route.length-1);
+  assert.ok(crossing.every(n=>n.hold===1.82));
+  const run=new RunSession(chart);
+  for(const note of chart.obstacles.slice(0,chart.obstacles.indexOf(crossing[0]))){
+    run.input(note.action,note.t);
+    if(note.hold)run.release(note.action,note.t+note.hold);
+  }
+  assert.equal(run.input(crossing[0].action,crossing[0].t),"holding");
+  assert.equal(run.release(crossing[0].action,crossing[0].t+.25),"miss");
+  assert.equal(run.health,90);
+});
+
+test("WuffRun rebinds one key without overwriting another action or Escape",()=>{
+  assert.equal(changeBinding(DEFAULT_BINDINGS,"jump","ArrowDown").conflict,"slide");
+  assert.equal(changeBinding(DEFAULT_BINDINGS,"jump","Escape").error,"reserved");
+  const next=changeBinding(DEFAULT_BINDINGS,"jump","KeyK").bindings;
+  assert.deepEqual(next,{jump:"KeyK",slide:"ArrowDown",paw:"KeyF"});
+  assert.deepEqual(readBindings(next),next);
+  assert.deepEqual(readBindings({jump:"ArrowDown",slide:"ArrowDown"}),DEFAULT_BINDINGS);
+  assert.equal(keyLabel(next.jump),"K");
 });

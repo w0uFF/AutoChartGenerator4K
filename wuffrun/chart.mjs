@@ -1,15 +1,21 @@
 export const DIFFICULTIES=Object.freeze({
-  easy:{label:"Easy",spacing:.93,window:.150,perfect:.066,threshold:.58},
-  normal:{label:"Normal",spacing:.73,window:.123,perfect:.050,threshold:.45},
-  hard:{label:"Hard",spacing:.60,window:.104,perfect:.040,threshold:.34},
-  expert:{label:"Expert",spacing:.50,window:.085,perfect:.034,threshold:.25}
+  easy:{label:"Easy",spacing:.49,window:.150,perfect:.066,threshold:.66,grid:1,bodyBias:.48},
+  normal:{label:"Normal",spacing:.36,window:.123,perfect:.050,threshold:.49,grid:1,bodyBias:.38},
+  hard:{label:"Hard",spacing:.30,window:.104,perfect:.040,threshold:.44,grid:2,bodyBias:.22},
+  expert:{label:"Expert",spacing:.27,window:.085,perfect:.034,threshold:.36,grid:2,bodyBias:.14}
 });
 export const ACTIONS=Object.freeze({
-  jump:{lock:.49,key:"Space",label:"Jump"},
-  slide:{lock:.38,key:"ArrowDown",label:"Slide"},
-  paw:{lock:.27,key:"KeyF",label:"Paw"}
+  jump:{lock:.36,key:"Space",label:"Jump"},
+  slide:{lock:.27,key:"ArrowDown",label:"Slide"},
+  paw:{lock:.20,key:"KeyF",label:"Paw"}
 });
-export const CHART_VERSION=3;
+export const CHART_VERSION=4;
+export const HELD_OBSTACLES=Object.freeze({
+  jump:Object.freeze({kind:"pit",label:"Wide gap"}),
+  slide:Object.freeze({kind:"duct",label:"Low duct"}),
+  paw:Object.freeze({kind:"cart",label:"Push cart"})
+});
+export const holdObstacle=note=>note?.hold>0&&!note.connector?HELD_OBSTACLES[note.action]:null;
 export const VARIANTS=Object.freeze({
   jump:["gate","double-gate","gap"],
   slide:["beam","canopy","tunnel"],
@@ -17,9 +23,9 @@ export const VARIANTS=Object.freeze({
 });
 export const TURN_RADIUS=.57;
 export const CONNECTORS=Object.freeze({
-  stairs:{label:"Stairs",beats:4},
-  ladder:{label:"Ladder",beats:4},
-  zipline:{label:"Zipline",beats:3}
+  stairs:{label:"Stairs",action:"jump"},
+  ladder:{label:"Ladder",action:"paw"},
+  zipline:{label:"Zipline",action:"paw"}
 });
 export const connectorRadius=point=>point?.span?point.span/2:TURN_RADIUS;
 const families=["jump","slide","paw"];
@@ -27,89 +33,181 @@ const round=value=>Math.round(value*1000)/1000;
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 const finite=value=>Number.isFinite(value);
 
-function candidatePeaks(analysis,cfg,duration){
-  const source=(Array.isArray(analysis.peaks)?analysis.peaks:[]).filter(p=>
-    finite(p?.t)&&p.t>=.55&&p.t<=duration-.19&&finite(p?.s)&&p.s>0).sort((a,b)=>a.t-b.t);
-  const own=[];
-  for(const peak of source){
-    const sec=analysis.sections?.[Math.floor(peak.t/8)];
-    const period=sec?.confidence>=.15?sec.period:analysis.confidence>=.15?analysis.period:null;
-    const phase=sec?.confidence>=.15?sec.phase:analysis.phase;
-    const sub=period/2;
-    const offset=finite(phase)&&sub>0?Math.abs(peak.t-phase-Math.round((peak.t-phase)/sub)*sub):.10;
-    const onSubdivision=offset<=.05;
-    const accent=Math.log1p(peak.s)+(onSubdivision?.27:0)+(peak.band<=1?.13:0);
-    if(accent>=cfg.threshold)own.push({t:peak.t,accent,band:peak.band??2});
-  }
-  return own;
-}
+const distanceTo=(t,period,phase)=>Math.abs(t-phase-Math.round((t-phase)/period)*period);
 
 function pulseAt(analysis,t){
   const local=analysis.sections?.[Math.floor(t/8)];
   const source=local?.confidence>=.15?local:analysis;
-  return {beat:clamp(finite(source.period)?source.period:.5,.30,.86),phase:finite(source.phase)?source.phase:0};
+  return {beat:clamp(finite(source.period)?source.period:.5,.29,.88),phase:finite(source.phase)?source.phase:0,
+    trusted:finite(source.phase)&&source.confidence>=.15};
 }
 
-function sectionsFor(candidates,analysis,duration){
-  const sections=[{t:0,dir:1,level:0}];
-  let prev=0;
-  while(prev+12<duration-7){
-    const {beat,phase}=pulseAt(analysis,prev+7);
-    const desired=prev+clamp(beat*32,12.5,23);
-    const bar=4*beat, target=phase+Math.round((desired-phase)/bar)*bar;
-    const window=candidates.filter(c=>c.t>prev+9&&c.t<duration-5&&Math.abs(c.t-target)<=bar*.8);
-    if(!window.length){prev=desired;continue;}
-    const best=window.reduce((winner,c)=>{
-      const strength=point=>point.accent*.50-Math.abs(point.t-target)/bar;
-      return strength(c)>strength(winner)?c:winner;
-    });
-    const earlier=sections.at(-1),i=sections.length;
-    const level=i%4===0?0:i%4===1?1:i%4===2?2:1;
-    const connector=level<earlier.level?"zipline":earlier.connector==="stairs"?"ladder":"stairs";
-    const span=round(clamp(pulseAt(analysis,best.t).beat*CONNECTORS[connector].beats,1.42,2.38));
-    sections.push({t:round(best.t),dir:-earlier.dir,level,connector,span});
-    prev=best.t;
+function candidatePeaks(analysis,cfg,duration){
+  const source=(Array.isArray(analysis.peaks)?analysis.peaks:[]).filter(p=>
+    finite(p?.t)&&p.t>=.55&&p.t<=duration-.19&&finite(p?.s)&&p.s>0).sort((a,b)=>a.t-b.t);
+  const local=Array.from({length:Math.ceil(duration/4)},()=>[]);
+  for(const p of source)local[Math.min(local.length-1,Math.floor(p.t/4))].push(Math.log1p(p.s));
+  const baseline=local.map(values=>values.sort((a,b)=>a-b)[Math.floor(values.length*.67)]??1);
+  const slot=new Map(),unmetered=[];
+  for(const p of source){
+    const metric=pulseAt(analysis,p.t),grain=metric.beat/cfg.grid;
+    const index=Math.round((p.t-metric.phase)/grain),beatIndex=Math.round((p.t-metric.phase)/metric.beat);
+    const error=distanceTo(p.t,grain,metric.phase),whole=distanceTo(p.t,metric.beat,metric.phase)<=.052;
+    const strength=Math.log1p(p.s),barBaseline=baseline[Math.min(baseline.length-1,Math.floor(p.t/4))];
+    const relative=strength/Math.max(.7,barBaseline);
+    const weight=strength*.54+relative*.61+cfg.bodyBias*(p.band<=1?1:.24);
+    if(strength<cfg.threshold||relative<.48)continue;
+    const sounding={t:p.t,band:p.band??2,beat:metric.beat,strength,relative,score:weight};
+    if(!metric.trusted){
+      if(relative>=.85||strength>=1.5)unmetered.push({...sounding,gap:Math.max(cfg.spacing,.52)});
+      continue;
+    }
+    const tolerance=Math.min(.076,grain*.25);
+    if(error>tolerance){
+      if(cfg.grid>1&&relative>1.61&&strength>1.25)unmetered.push({...sounding,score:weight-.48,gap:cfg.spacing});
+      continue;
+    }
+    const merit=weight+(whole?.63:.09)-.66*error/tolerance;
+    const zone=Math.floor(p.t/8),key=zone+":"+index;
+    const existing=slot.get(key);
+    const next={...sounding,score:merit,whole,beatIndex,zone,gap:cfg.spacing};
+    if(!existing||merit>existing.score)slot.set(key,next);
   }
-  return sections;
-}
-
-function sectionMotion(candidates,point,prior){
-  const nearby=candidates.filter(c=>c.t>=point.t-3.5&&c.t<=point.t+3.5);
-  const mean=nearby.reduce((sum,c)=>sum+c.accent,0)/Math.max(1,nearby.length);
-  const low=nearby.filter(c=>c.band<=1).length;
-  const high=nearby.filter(c=>c.band>=3).length;
-  const lead=low>high*1.25?"jump":high>low*1.25?"paw":"slide";
-  const lift=prior&&point.level>prior.level;
-  return {lead:lift?"jump":lead,intensity:mean, sparse:nearby.length<19};
-}
-
-function choreography(previous,candidate,profile,index,quick){
-  const tone=candidate.band<=1?"jump":candidate.band>=3?"paw":"slide";
-  if(quick){
-    const exits={jump:["slide","paw"],slide:["paw","jump"],paw:["jump","slide"]}[previous.action];
-    return exits.includes(tone)?tone:exits[0];
+  const inMeter=[...slot.values()];
+  if(cfg===DIFFICULTIES.easy){
+    const votes=new Map();
+    for(const p of inMeter){
+      const count=votes.get(p.zone)??[0,0];
+      count[Math.abs(p.beatIndex)%2]+=p.score;
+      votes.set(p.zone,count);
+    }
+    for(const p of inMeter){
+      const vote=votes.get(p.zone),parity=vote[0]>=vote[1]?0:1;
+      p.gap=Math.max(cfg.spacing,p.beat*1.52);
+      if(Math.abs(p.beatIndex)%2!==parity)p.score-=1.1;
+    }
   }
-  const contrast=families[(index+candidate.band)%families.length];
-  if(index%5===0&&previous?.run!==2)return profile.lead;
-  const preferred=candidate.accent>profile.intensity+.18?tone:index%3===0?contrast:tone;
-  return previous?.action===preferred&&previous.run>=2 ?
-    [profile.lead,contrast,...families].find(action=>action!==preferred):preferred;
+  if(cfg===DIFFICULTIES.normal){
+    const groups=new Map();
+    const sorted=baseline.filter(a=>a>0).sort((a,b)=>a-b),mid=sorted[Math.floor(sorted.length/2)]??1;
+    for(const peak of inMeter){
+      const key=peak.zone+":"+Math.floor(peak.beatIndex/4);
+      const group=groups.get(key)??[];
+      group.push(peak);groups.set(key,group);
+    }
+    const phrased=[];
+    for(const group of groups.values()){
+      const at=Math.floor(group[0].t/4),quiet=baseline[at]<mid*.86;
+      const allStrong=group.length===4&&group.every(p=>p.relative>=1.13);
+      const limit=quiet?2:allStrong?4:3;
+      group.sort((a,b)=>(b.score+(b.band<=1?.16:0))-(a.score+(a.band<=1?.16:0))||a.t-b.t);
+      phrased.push(...group.slice(0,limit));
+    }
+    return [...phrased,...unmetered].sort((a,b)=>a.t-b.t);
+  }
+  return [...inMeter,...unmetered].sort((a,b)=>a.t-b.t);
 }
 
-const chainedShapes={
-  "jump:slide":["gate","beam"],"jump:paw":["gate","crate"],
-  "slide:paw":["beam","crate"],"slide:jump":["beam","gate"],
-  "paw:jump":["crate","gap"],"paw:slide":["crate","beam"]
-};
-const quickLimit=cfg=>Math.max(.82,cfg.spacing+.10);
+function supportedHolds(analysis,candidates,duration){
+  const peaks=Array.isArray(analysis.peaks)?analysis.peaks:[];
+  const set=[];
+  for(const span of analysis.sustains??[]){
+    if(!finite(span?.t)||!finite(span.end)||span.t<.85||span.end>duration-.23||span.end-span.t<.61||
+       span.confidence<.34||span.prominence<.10)continue;
+    const onset=peaks.find(p=>Math.abs(p.t-span.t)<=.038);
+    if(!onset)continue;
+    const local=candidates.find(p=>Math.abs(p.t-span.t)<.047);
+    const score=span.confidence+span.prominence*.83+Math.min(3,Math.log1p(onset.s))*.22;
+    const metric=pulseAt(analysis,span.t);
+    const onBeat=!metric.trusted||distanceTo(span.t,metric.beat,metric.phase)<=.086;
+    if(!local&&!onBeat&&score<1.10)continue;
+    const end=span.end,hold=round(end-span.t);
+    if(hold>2.65)continue;
+    set.push({t:round(span.t),end:round(end),hold,score,band:onset.band??2,
+      phrase:(onBeat||score>=1.40&&onset.s>=5)&&hold>=1.40&&hold<=2.40&&(score>=.86||local?.relative>=1.17)});
+  }
+  return set.sort((a,b)=>a.t-b.t);
+}
+
+function routeFrom(sustains,duration){
+  const route=[{t:0,dir:1,level:0}],notes=[];
+  const candidates=sustains.filter(x=>x.phrase&&x.t>8&&x.end<duration-4);
+  for(let i=0;i<candidates.length;i++){
+    let next=candidates[i];
+    if(next.t-(notes.at(-1)?.t??0)<11)continue;
+    const from=next.t;
+    let j=i;
+    while(j+1<candidates.length&&candidates[j+1].t-from<4.2){
+      const option=candidates[++j];
+      if(option.score>next.score+.10)next=option;
+    }
+    i=j;
+    const previous=route.at(-1),at=route.length;
+    const level=at%4===0?0:at%4===1?1:at%4===2?2:1;
+    const connector=level<previous.level?"zipline":previous.connector==="stairs"?"ladder":"stairs";
+    const center=round(next.t+next.hold/2);
+    route.push({t:center,level,dir:-previous.dir,connector,span:next.hold});
+    notes.push({t:next.t,hold:next.hold,connector,transition:center,action:CONNECTORS[connector].action});
+  }
+  return {route,notes};
+}
+
+function audioHolds(sustains,stageNotes,cfg){
+  const holds=[...stageNotes];
+  let recent=-Infinity,lastAction=null,lastEnd=0;
+  const minGap=cfg===DIFFICULTIES.easy?8:5.8;
+  const counts={jump:0,slide:0,paw:0};
+  for(let i=0;i<sustains.length;i++){
+    let s=sustains[i];
+    if(s.t-recent<minGap||s.t<lastEnd+1.6||s.score<.81)continue;
+    const overlap=x=>stageNotes.some(y=>x.t<y.t+y.hold+.54&&x.end>y.t-.55);
+    if(overlap(s))continue;
+    const from=s.t;let j=i;
+    while(j+1<sustains.length&&sustains[j+1].t-from<1.45){
+      const next=sustains[++j];
+      if(!overlap(next)&&next.score>s.score+.10)s=next;
+    }
+    i=j;
+    const signalAction=s.band<2?"jump":s.band>2?"paw":"slide";
+    const minCount=Math.min(...Object.values(counts));
+    const action=[signalAction,...families].find(a=>a!==lastAction&&counts[a]<=minCount+1)??signalAction;
+    holds.push({t:s.t,hold:s.hold,action});
+    counts[action]++;recent=s.t;lastEnd=s.end;lastAction=action;
+  }
+  return holds.sort((a,b)=>a.t-b.t);
+}
+
+const compactAlternatives={"double-gate":"gate",tunnel:"beam",barricade:"crate"};
+const motionSpacing=(action,cfg)=>Math.max(cfg.spacing,ACTIONS[action].lock+.06);
 function fitCloseObstacles(obstacles,cfg){
   for(let i=1;i<obstacles.length;i++){
-    const a=obstacles[i-1],b=obstacles[i];
-    if(a.hold||b.t-a.t>quickLimit(cfg))continue;
-    const pair=chainedShapes[a.action+":"+b.action];
-    if(!pair)continue;
-    a.variant=pair[0];b.variant=pair[1];b.chain=true;
+    const a=obstacles[i-1],b=obstacles[i],gap=b.t-a.t;
+    if(a.hold||b.connector||gap>Math.max(.79,cfg.spacing+.10)||a.action===b.action)continue;
+    a.variant=compactAlternatives[a.variant]??a.variant;
+    if(gap<.65&&a.variant==="gap"&&b.action==="slide")a.variant="gate";
+    if(gap<.55&&a.variant==="canopy"&&b.action==="jump")a.variant="beam";
+    b.chain=true;
   }
+}
+
+function tapAnchors(candidates,holds,cfg){
+  const pool=candidates.filter(p=>p.score>0&&holds.every(h=>{
+    const lead=h.connector ? .36 : .25;
+    const tail=h.connector ? .46 : .23;
+    return !(p.t>h.t-lead&&p.t<h.t+h.hold+tail);
+  }));
+  const total=new Float64Array(pool.length+1),take=new Uint8Array(pool.length),prev=new Int32Array(pool.length);
+  for(let i=0;i<pool.length;i++){
+    const row=pool[i];
+    let j=i;
+    while(j>0&&row.t-pool[j-1].t<Math.max(row.gap,pool[j-1].gap)-.0001)j--;
+    const yes=total[j]+row.score;
+    if(yes>total[i]+1e-8){prev[i]=j;take[i]=1;total[i+1]=yes;}
+    else total[i+1]=total[i];
+  }
+  const chosen=[];
+  for(let i=pool.length-1;i>=0;)if(take[i]){chosen.push(pool[i]);i=prev[i]-1;}else i--;
+  return chosen.reverse();
 }
 
 export function buildRunChart(analysis,difficulty){
@@ -117,51 +215,35 @@ export function buildRunChart(analysis,difficulty){
   const duration=round(analysis?.duration);
   if(!cfg||!finite(duration)||duration<6)throw Error("Choose a song at least six seconds long.");
   const candidates=candidatePeaks(analysis,cfg,duration);
-  const route=sectionsFor(candidates,analysis,duration);
-  const obstacles=[];
-  const recently={jump:0,slide:0,paw:0},variantCount={jump:0,slide:0,paw:0};
-  let nextTime=.55,index=0,section=0,prior=null,lastHold=-Infinity,profile=sectionMotion(candidates,route[0]);
-  for(let i=0;i<candidates.length;i++){
-    const first=candidates[i];
-    if(first.t+1e-6<nextTime)continue;
-    let chosen=first,j=i;
-    while(j+1<candidates.length&&candidates[j+1].t-first.t<=cfg.spacing*.30){
-      const option=candidates[++j];
-      if(option.accent-chosen.accent>.14)chosen=option;
+  const sustains=supportedHolds(analysis,candidates,duration);
+  const {route,notes}=routeFrom(sustains,duration);
+  const holds=audioHolds(sustains,notes,cfg);
+  const timeline=[...tapAnchors(candidates,holds,cfg),...holds].sort((a,b)=>a.t-b.t);
+  const obstacles=[],variants={jump:0,slide:0,paw:0};
+  for(let i=0;i<timeline.length;i++){
+    const row=timeline[i],t=round(row.t),next=timeline[i+1],previous=obstacles.at(-1);
+    if(row.hold){
+      obstacles.push({t,action:row.action,hold:row.hold,...row.connector&&{connector:row.connector,transition:row.transition}});
+      continue;
     }
-    i=j;
-    const t=round(chosen.t);
-    while(route[section+1]?.t<=t){
-      section++;
-      prior=null;index=0;profile=sectionMotion(candidates,route[section],route[section-1]);
-    }
-    const next=route[section+1]?.t??Infinity,lead=connectorRadius(route[section+1]);
-    if(section>0&&t-route[section].t<connectorRadius(route[section])+.34||next-t<lead+.33)continue;
-    const {beat}=pulseAt(analysis,t);
-    const canHold=t-lastHold>(difficulty==="easy"?9:6.5)
-      &&t>.9&&Math.min(next-lead-.34,duration-.24)-t>=beat*2
-      &&(chosen.accent>=profile.intensity+.11||profile.sparse||t-lastHold>17);
-    const least=families.reduce((a,b)=>recently[a]<=recently[b]?a:b);
-    const quick=prior&&!prior.hold&&t-prior.t<=quickLimit(cfg);
-    const action=canHold?least:choreography(prior,chosen,profile,index,quick);
-    const choices=VARIANTS[action];
-    const variant=choices[(variantCount[action]++ + Math.floor(chosen.accent*2))%choices.length];
-    const hold=canHold?round(beat*(difficulty!=="easy"&&chosen.accent>profile.intensity+.37&&Math.min(next-lead-.34,duration-.24)-t>=beat*3?3:2)):0;
-    obstacles.push({t,action,variant,...hold&&{hold}});
-    if(hold){lastHold=t;recently[action]++;}
-    prior={action,t,hold,run:prior?.action===action?prior.run+1:1};index++;
-    nextTime=t+Math.max(cfg.spacing,ACTIONS[action].lock+.08,hold?hold+.22:0)+.001;
+    if(previous&&t-previous.t+1e-6<Math.max(motionSpacing(previous.action,cfg),previous.hold?previous.hold+.22:0))continue;
+    const nextGap=(next?round(next.t):Infinity)-t;
+    const byTone=row.band<=1?"jump":row.band>=3?"paw":"slide";
+    const candidates=[byTone,...families].filter(action=>nextGap+1e-6>=motionSpacing(action,cfg));
+    if(!candidates.length)continue;
+    const close=previous&&t-previous.t<(row.beat??.5)*.8;
+    const action=close&&candidates[0]===previous.action?candidates.find(a=>a!==previous.action)??candidates[0]:candidates[0];
+    const profiles=VARIANTS[action],variant=profiles[variants[action]++%profiles.length];
+    obstacles.push({t,action,variant});
   }
   if(obstacles.length<3)throw Error("Not enough clear rhythmic accents for a WuffRun chart.");
   fitCloseObstacles(obstacles,cfg);
-  const chart={version:CHART_VERSION,difficulty,duration,route,obstacles};
-  assertRunChart(chart);
-  return chart;
+  return assertRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles});
 }
 
 export function assertRunChart(chart){
   const cfg=DIFFICULTIES[chart?.difficulty];
-  if(!cfg||![1,2,CHART_VERSION].includes(chart.version)||!finite(chart.duration)||chart.duration<6||
+  if(!cfg||![1,2,3,CHART_VERSION].includes(chart.version)||!finite(chart.duration)||chart.duration<6||
      !Array.isArray(chart.obstacles)||chart.obstacles.length<3||chart.obstacles.length>10000)throw Error("Invalid WuffRun chart.");
   const route=chart.route??[{t:0,dir:1,level:0}];
   if(!Array.isArray(route)||!route.length||route[0].t!==0||route[0].dir!==1||
@@ -170,16 +252,25 @@ export function assertRunChart(chart){
        chart.version>=3&&(!Object.hasOwn(CONNECTORS,point.connector)||!finite(point.span)||point.span<1.4||point.span>2.4||
        point.level===route[i-1].level||(point.connector==="zipline")!==(point.level<route[i-1].level)))))throw Error("Invalid WuffRun route.");
   let prior,section=0;
+  const crossings=new Map(route.slice(1).map(point=>[point.t,point]));
+  const scored=new Set();
   for(const row of chart.obstacles){
     while(route[section+1]?.t<=row?.t)section++;
-    const hold=row?.hold??0;
+    const hold=row?.hold??0,connector=row?.connector?crossings.get(row.transition):null;
+    const action=row?.action;
+    const lead=route[section+1],after=route[section];
     if(!finite(hold)||hold<0||hold>3||hold&&hold<.55||row?.t+hold>chart.duration-.18||
-      row?.variant&&!VARIANTS[row.action]?.includes(row.variant)||
-      section>0&&row?.t-route[section].t<connectorRadius(route[section])+.30||
-      route[section+1]&&route[section+1].t-row?.t-hold<connectorRadius(route[section+1])+.21||
-      !finite(row?.t)||row.t<.55||row.t>chart.duration-.18||!Object.hasOwn(ACTIONS,row.action)||
-      prior&&row.t-prior.t+1e-6<Math.max(cfg.spacing,ACTIONS[prior.action].lock+.08,prior.hold?prior.hold+.22:0))throw Error("Unplayable WuffRun obstacle sequence.");
+      row?.variant&&!VARIANTS[action]?.includes(row.variant)||
+      row?.connector&&(!connector||row.connector!==connector.connector||CONNECTORS[row.connector]?.action!==action||
+        scored.has(row.transition)||Math.abs(connector.span-hold)>.002||Math.abs(row.t+hold/2-connector.t)>.002)||
+      !row?.connector&&(section>0&&row.t-after.t<connectorRadius(after)+(chart.version===4?.22:.30)||
+        lead&&lead.t-row.t-hold<connectorRadius(lead)+(chart.version===4?.20:.21))||
+      !finite(row?.t)||row.t<.55||row.t>chart.duration-.18||!Object.hasOwn(ACTIONS,action)||
+      prior&&row.t-prior.t+1e-6<Math.max(motionSpacing(prior.action,cfg),prior.hold?prior.hold+.22:0))
+      throw Error("Unplayable WuffRun obstacle sequence.");
+    if(row.connector)scored.add(row.transition);
     prior=row;
   }
+  if(chart.version===4&&scored.size!==crossings.size)throw Error("Each WuffRun crossing needs a held cue.");
   return chart;
 }

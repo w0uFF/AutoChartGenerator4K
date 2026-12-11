@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#191817">
   <title>WuffRun | WuffBeat</title>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=connectors3">
+  <link rel="stylesheet" href="./wuffrun.css?v=musical-keys">
 </head>
 <body>
 <header class="top">
@@ -21,7 +21,7 @@
   <div class="run-layout">
     <div class="stage">
       <div class="view">
-        <canvas id="yard" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas>
+        <canvas id="yard" tabindex="-1" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas>
         <div class="hud" id="hud" hidden>
           <div class="stat"><span>SCORE</span><strong id="score">0</strong></div>
           <div class="stat"><span>COMBO</span><strong id="combo">0</strong></div>
@@ -29,15 +29,15 @@
           <button type="button" class="quiet" id="pause">Pause</button>
         </div>
         <div class="cover" id="cover">
-          <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. For a cue marked HOLD, keep the button down until the glowing trail ends. Brahtan takes stairs, ladders and ziplines automatically. Keep your life above zero.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
+          <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. Hold to clear a wide gap, slide through a low duct, or push a cart to its stop. Hold Jump for stairs and Paw to grip ladders and ziplines. Keep your life above zero.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
         </div>
         <div class="pause-layer" id="pauseLayer" hidden><div class="intro"><h2>Paused</h2><div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="restart" class="quiet" type="button">Restart</button><button id="exitRun" class="quiet" type="button">Song list</button></div></div></div>
       </div>
       <div class="progress" aria-label="Track progress"><progress id="progressBar" value="0" max="1"></progress><span id="time">0:00</span></div>
       <div class="controls" aria-label="WuffRun controls">
-        <button type="button" class="control control-jump" data-action="jump"><span aria-hidden="true">↑</span><strong>Jump</strong><kbd>Space</kbd></button>
-        <button type="button" class="control control-slide" data-action="slide"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
-        <button type="button" class="control control-paw" data-action="paw"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>F</kbd></button>
+        <div class="control control-jump"><button type="button" class="control-action" data-action="jump"><span aria-hidden="true">↑</span><strong>Jump</strong></button><button type="button" class="bind-key" data-bind="jump" aria-label="Change Jump key"><kbd>Space</kbd></button></div>
+        <div class="control control-slide"><button type="button" class="control-action" data-action="slide"><span aria-hidden="true">↓</span><strong>Slide</strong></button><button type="button" class="bind-key" data-bind="slide" aria-label="Change Slide key"><kbd>↓</kbd></button></div>
+        <div class="control control-paw"><button type="button" class="control-action" data-action="paw"><span aria-hidden="true">✦</span><strong>Paw</strong></button><button type="button" class="bind-key" data-bind="paw" aria-label="Change Paw key"><kbd>F</kbd></button></div>
       </div>
       <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
     </div>
@@ -58,6 +58,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=1024"></script>
+<script type="module" src="./app.mjs?v=musical-keys"></script>
 </body>
 </html>
