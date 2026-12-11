@@ -33805,11 +33805,15 @@ function updateBannerPreview(state2 = songPreview.state()) {
 var quickHeader = document.querySelector("body > header");
 var selectionPanel = document.querySelector("#libraryView > .selection");
 var filterToolbar = $("freeLibraryToolbar");
+var sectionModeButton = $("sectionSwitchGameMode");
 var measureLibraryDock = () => {
   const header = quickHeader.getBoundingClientRect().height;
   const filters = filterToolbar.hidden ? 0 : filterToolbar.getBoundingClientRect().height;
   document.documentElement.style.setProperty("--quick-header-height", header + "px");
-  const space = header + filters + 12;
+  const modeButton = sectionModeButton.getBoundingClientRect().height;
+  const modeSpace = modeButton ? modeButton + 2 * parseFloat(getComputedStyle(sectionModeButton).marginBlockStart) : 0;
+  document.documentElement.style.setProperty("--game-mode-dock-clearance", modeSpace + "px");
+  const space = header + modeSpace + filters + 12;
   document.documentElement.style.setProperty("--quick-header-clearance", space + "px");
   const dockHeight = selectionPanel.getBoundingClientRect().height;
   selectionPanel.style.setProperty("--selection-dock-top", Math.min(space, innerHeight - dockHeight - 12) + "px");
@@ -33818,6 +33822,7 @@ var libraryDockObserver = new ResizeObserver(measureLibraryDock);
 libraryDockObserver.observe(quickHeader);
 libraryDockObserver.observe(selectionPanel);
 libraryDockObserver.observe(filterToolbar);
+libraryDockObserver.observe(sectionModeButton);
 window.addEventListener("resize", measureLibraryDock);
 function dockMedalShopMusic(slot){
   const player=$("quickPreviewHost"), marker=document.createComment("Menu player position");
@@ -40281,9 +40286,10 @@ function syncLibraryMode() {
   const gameModeLabel=$("sectionSwitchGameMode"), campaign=tab==="campaign"||isCampaignWizardStep(tab);
   if(campaign)banner.dataset.campaignMode=campaignGameMode;
   else delete banner.dataset.campaignMode;
-  gameModeLabel.hidden=!campaign&&tab!=="free";
+  const modeDock=$("sectionModeDock");
+  modeDock.hidden=!campaign&&tab!=="free";
   $("menuKeys").hidden=guitarCampaign();
-  if(!gameModeLabel.hidden)gameModeLabel.textContent="Game mode: "+FREE_PLAY_MODES.find(row=>row.id===(campaign?campaignGameMode:mode)).name;
+  if(!modeDock.hidden)gameModeLabel.textContent="Game mode: "+FREE_PLAY_MODES.find(row=>row.id===(campaign?campaignGameMode:mode)).name;
   if (library) set("sectionModeName", mode === VR_MODE ? VR_MODE_LABEL : mode === WUFFHERO_MODE ? "WuffHero" : GAME_MODES[mode].label);
   if (tab === "free") {
     set("sectionKicker", mode === VR_MODE ? "EXPERIMENTAL VR" : "SONG LIBRARY");

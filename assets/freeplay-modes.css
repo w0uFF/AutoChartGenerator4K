@@ -48,11 +48,22 @@ button.free-mode-card:disabled{opacity:.68}
 @media(max-width:570px){
  #menu #sectionIntro:is([data-mode=wuffhero],[data-mode=kibble-run]) #sectionKicker{display:block;margin-block:0 5px}
 }
-#sectionPageBanner .banner-mode-controls{
- display:flex;align-items:flex-start;justify-content:flex-end;position:absolute;z-index:5;inset-block-start:clamp(.45rem,1.4vw,1.1rem);inset-inline-end:clamp(.45rem,1.4vw,1.1rem);
+#sectionModeDock:not([hidden]){
+ display:flex;align-items:flex-start;justify-content:flex-end;position:sticky;z-index:11;
+ inset-block-start:var(--quick-header-height,60px);block-size:0;pointer-events:none;
 }
-#sectionPageBanner .banner-mode-controls #sectionSwitchGameMode{white-space:nowrap;background:#231a17ed}
-#sectionPageBanner .banner-mode-controls [hidden]{display:none!important}
+#sectionModeDock #sectionSwitchGameMode{
+ --mode-button-edge:clamp(.45rem,1.4vw,1.1rem);
+ margin-block-start:var(--mode-button-edge);margin-inline-end:var(--mode-button-edge);
+ min-block-size:44px;max-inline-size:calc(100% - var(--mode-button-edge) * 2);
+ white-space:nowrap;background:#231a17;pointer-events:auto;
+}
+#menu:has(#sectionModeDock:not([hidden])) #freeLibraryToolbar:not([hidden]){
+ inset-block-start:calc(var(--quick-header-height,60px) + var(--game-mode-dock-clearance,0px));
+}
+@media (forced-colors:active) {
+ #sectionModeDock #sectionSwitchGameMode {background:ButtonFace;color:ButtonText;}
+}
 
 #sectionPageBanner[data-page-banner="campaign"][data-campaign-mode="pulsefour"] {
  --mode-banner-scene:url("campaign-mode-art/wuffmania.webp");
