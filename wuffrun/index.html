@@ -7,7 +7,7 @@
   <title>WuffRun | WuffBeat</title>
   <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=dual-bindings">
+  <link rel="stylesheet" href="./wuffrun.css?v=full-tab">
 </head>
 <body>
 <header class="top">
@@ -33,9 +33,38 @@
         <div class="cover" id="cover">
           <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. When you see HOLD, keep the input down until the end of the line. Press any controller button to show its controls, or select an action below to rebind it.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
         </div>
-        <div class="pause-layer" id="pauseLayer" hidden><div class="intro"><h2>Paused</h2><div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="restart" class="quiet" type="button">Restart</button><button id="exitRun" class="quiet" type="button">Song list</button></div></div></div>
+        <div class="pause-layer" id="pauseLayer" hidden>
+          <div class="intro">
+            <section id="pauseMain" aria-labelledby="pausedTitle">
+              <h2 id="pausedTitle">Paused</h2>
+              <div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="pauseOptionsOpen" class="quiet" type="button">Options</button><button id="restart" class="quiet" type="button">Restart</button><button id="pauseDifficultyOpen" class="quiet" type="button">Change difficulty</button><button id="exitRun" class="quiet" type="button">Song list</button></div>
+            </section>
+            <section id="pauseDifficulty" aria-labelledby="pauseDifficultyTitle" hidden>
+              <div class="pause-options-heading"><h2 id="pauseDifficultyTitle">Restart on a different difficulty</h2><button id="pauseDifficultyBack" class="quiet" type="button">Back</button></div>
+              <div class="pause-buttons" id="pauseDifficultyChoices">
+                <button class="quiet" type="button" data-restart-level="easy">Easy</button>
+                <button class="quiet" type="button" data-restart-level="normal">Normal</button>
+                <button class="quiet" type="button" data-restart-level="hard">Hard</button>
+                <button class="quiet" type="button" data-restart-level="expert">Expert</button>
+              </div>
+            </section>
+            <section id="pauseOptions" aria-labelledby="pauseOptionsTitle" hidden>
+              <div class="pause-options-heading"><h2 id="pauseOptionsTitle">WuffRun options</h2><button id="pauseOptionsBack" class="quiet" type="button">Back</button></div>
+              <div class="pause-option-fields">
+                <label class="volume-option" for="runVolume"><span>Volume</span><output id="runVolumeValue" for="runVolume">100%</output><input id="runVolume" type="range" min="0" max="100" step="1" value="100"></label>
+                <fieldset class="size-option"><legend>Game size</legend><div class="size-preset-row">
+                  <label><input type="radio" name="wuffRunSize" value="full" checked><span>Full tab <small>100%</small></span></label>
+                  <label><input type="radio" name="wuffRunSize" value="comfort"><span>Comfort <small>75%</small></span></label>
+                  <label><input type="radio" name="wuffRunSize" value="compact"><span>Compact <small>60%</small></span></label>
+                </div></fieldset>
+              </div>
+              <div id="pauseInputDock"></div>
+            </section>
+          </div>
+        </div>
       </div>
       <div class="progress" aria-label="Track progress"><progress id="progressBar" value="0" max="1"></progress><span id="time">0:00</span></div>
+      <div id="runInputDock"><div id="runInputControls">
       <div class="controls" aria-label="WuffRun controls">
         <button type="button" class="control-action control-jump" data-action="jump" data-bind="jump" aria-label="Change Jump input"><span aria-hidden="true">↑</span><strong>Jump</strong><kbd>Space</kbd></button>
         <button type="button" class="control-action control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
@@ -50,6 +79,7 @@
         <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
         <label class="hint-setting"><input id="showInputHints" type="checkbox" checked> Show input hints</label>
       </div>
+      </div></div>
     </div>
     <section class="library" id="library" aria-labelledby="library-title">
       <div class="library-head"><div><p class="eyebrow">FREE PLAY</p><h2 id="library-title">Song library</h2></div><label class="upload">Import audio<input id="import" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a"></label></div>
@@ -68,6 +98,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=dual-bindings"></script>
+<script type="module" src="./app.mjs?v=full-tab"></script>
 </body>
 </html>

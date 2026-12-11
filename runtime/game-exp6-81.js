@@ -18,7 +18,7 @@ import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
 import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
-import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=variety-1031";
+import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=full-tab";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -39507,7 +39507,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
       const buffer=await ac.decodeAudioData(bytes3);
       if(buffer.duration<6||buffer.duration>900)throw Error("Choose audio between six seconds and fifteen minutes for WuffRun.");
       progress.step("generate");
-      const {generateRunCharts}=await import("../wuffrun/generate.mjs?v=variety-1031");
+      const {generateRunCharts}=await import("../wuffrun/generate.mjs?v=phrase-shape");
       const runCharts=await generateRunCharts(buffer);
       if(!DIFF.every(level=>runCharts[level]?.obstacles?.length))throw Error("No playable WuffRun course was found for this audio.");
       const title2=cleanImportedSongTitle(songTitle||sourceTitle||await resolveAudioImportTitle(file)||"Imported song");

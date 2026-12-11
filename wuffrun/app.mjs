@@ -1,6 +1,6 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=variety-1031";
-import {generateRunCharts} from "./generate.mjs?v=variety-1031";
+import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=phrase-shape";
+import {generateRunCharts} from "./generate.mjs?v=phrase-shape";
 import {RunSession} from "./session.mjs?v=connectors3";
 import {makeYard} from "./yard.mjs?v=hold-tails";
 import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=dual-bindings";
@@ -27,6 +27,14 @@ try{
   showInputHints=localStorage.getItem(hintStorage)!=="off";
   const savedPads=JSON.parse(localStorage.getItem(padStorage));
   if(savedPads&&typeof savedPads==="object"&&!Array.isArray(savedPads))padSettings=savedPads;
+}catch{}
+const volumeStorage="wuffrun-volume-v1",sizeStorage="wuffrun-size-v1",sizePresets={full:1,comfort:.75,compact:.60};
+let volumeOverride=null, sizePreset="full";
+try{
+  const saved=localStorage.getItem(volumeStorage);
+  if(saved!==null&&Number.isFinite(Number(saved)))volumeOverride=Math.max(0,Math.min(1,Number(saved)));
+  const size=localStorage.getItem(sizeStorage);
+  if(Object.hasOwn(sizePresets,size))sizePreset=size;
 }catch{}
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
@@ -113,7 +121,7 @@ async function prepare(t,replay=null){
     charts=await generateRunCharts(buffer);
   }else{
     const staticCharts=async()=>{
-      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=repeat-limit-1026`,import.meta.url));
+      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=phrase-shape`,import.meta.url));
       if(!response.ok)throw Error("The course could not load.");
       return response.json();
     };
@@ -156,6 +164,7 @@ function drawFrame(){
   raf=requestAnimationFrame(drawFrame);
 }
 function idle(){
+  closePauseOptions(false);closePauseDifficulty(false);
   cancelAnimationFrame(raf);
   stage.draw(0,null,{idle:true});
   $("hud").hidden=true;$("pauseLayer").hidden=true;$("cover").hidden=false;
@@ -243,7 +252,7 @@ function fallOut(r,at){
 function play(payload,track,difficulty,replay=null,exportVideo=false){
   const chart=payload.charts[difficulty],source=ctx.createBufferSource(),gain=ctx.createGain();
   const capture=exportVideo?startVideoCapture($("yard"),ctx):null;
-  source.buffer=payload.buffer;gain.gain.value=runVolume;source.connect(gain);gain.connect(ctx.destination);
+  source.buffer=payload.buffer;gain.gain.value=volumeOverride??runVolume;source.connect(gain);gain.connect(ctx.destination);
   const captureGain=capture?ctx.createGain():null;
   if(captureGain){captureGain.gain.value=.60;source.connect(captureGain);captureGain.connect(capture.audio);}
   stage.reset();
@@ -389,6 +398,7 @@ async function pause(){
     await ctx.suspend();
     if(run!==owned)return;
     owned.paused=true;owned.capture?.pause();cancelAnimationFrame(raf);
+    $("pauseDifficultyOpen").hidden=Boolean(owned.replay);
     toggleBusy=false;
     $("pauseLayer").hidden=false;setControls();$("resume").focus();
     setStatus(owned.replay?"Paused · "+owned.track.title:"Paused · Select Jump, Slide, or Paw to rebind it.");
@@ -397,7 +407,7 @@ async function pause(){
 }
 async function resume(){
   if(!run?.paused||toggleBusy)return;
-  stopBinding();
+  stopBinding();closePauseOptions(false);closePauseDifficulty(false);
   const owned=run;toggleBusy=true;
   try{
     await ctx.resume();
@@ -406,6 +416,52 @@ async function resume(){
     setStatus("Playing "+owned.track.title);$("yard").focus({preventScroll:true});raf=requestAnimationFrame(drawFrame);
   }catch{setStatus("The audio could not resume.");}
   finally{toggleBusy=false;}
+}
+function syncRunOptions(){
+  const percent=Math.round((volumeOverride??runVolume)*100);
+  $("runVolume").value=String(percent);
+  $("runVolumeValue").value=percent+"%";
+  document.querySelectorAll('input[name="wuffRunSize"]').forEach(input=>{input.checked=input.value===sizePreset;});
+  document.documentElement.style.setProperty("--wuffrun-size",String(sizePresets[sizePreset]));
+  document.documentElement.dataset.stageSize=sizePreset;
+}
+function openPauseOptions(){
+  if(!run?.paused||run.dead)return;
+  stopBinding();
+  $("pauseInputDock").append($("runInputControls"));
+  $("pauseMain").hidden=true;$("pauseOptions").hidden=false;
+  $("pauseLayer").toggleAttribute("data-options",true);
+  syncRunOptions();
+  $("pauseOptionsBack").focus({preventScroll:true});
+}
+function closePauseOptions(focus=true){
+  if($("pauseOptions").hidden)return;
+  stopBinding();
+  $("runInputDock").append($("runInputControls"));
+  $("pauseOptions").hidden=true;$("pauseMain").hidden=false;
+  $("pauseLayer").removeAttribute("data-options");
+  if(focus)$("pauseOptionsOpen").focus({preventScroll:true});
+}
+function openPauseDifficulty(){
+  if(!run?.paused||run.dead||run.replay)return;
+  stopBinding();
+  $("pauseMain").hidden=true;$("pauseDifficulty").hidden=false;
+  for(const button of $("pauseDifficultyChoices").querySelectorAll("[data-restart-level]")){
+    button.disabled=button.dataset.restartLevel===run.chart.difficulty;
+  }
+  $("pauseDifficultyBack").focus({preventScroll:true});
+}
+function closePauseDifficulty(focus=true){
+  if($("pauseDifficulty").hidden)return;
+  $("pauseDifficulty").hidden=true;$("pauseMain").hidden=false;
+  if(focus)$("pauseDifficultyOpen").focus({preventScroll:true});
+}
+function restartLevel(level){
+  if(!run?.paused||run.dead||run.replay||!Object.hasOwn(DIFFICULTIES,level)||level===run.chart.difficulty)return;
+  stopBinding();stop();idle();
+  $("difficulty").value=level;
+  $("embeddedDifficulty").textContent=DIFFICULTIES[level].label;
+  void start();
 }
 function closeEmbedded(){
   if(!embedded)return;
@@ -534,7 +590,17 @@ document.addEventListener("keydown",event=>{
     bindInput(event.code);
     return;
   }
-  if(!run||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.target.matches?.("input,select,textarea"))return;
+  if(event.ctrlKey||event.metaKey||event.altKey)return;
+  const formField=event.target.matches?.("input,select,textarea")||event.target.isContentEditable;
+  if(embedded&&!controlsOnly&&!formField&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","PageUp","PageDown","Home","End"].includes(event.code))event.preventDefault();
+  if(!run||event.repeat)return;
+  if(event.code==="Escape"&&run.paused&&!$("pauseOptions").hidden){
+    event.preventDefault();closePauseOptions();return;
+  }
+  if(event.code==="Escape"&&run.paused&&!$("pauseDifficulty").hidden){
+    event.preventDefault();closePauseDifficulty();return;
+  }
+  if(formField)return;
   if(event.code==="Escape"){
     event.preventDefault();
     void (run.paused?resume():pause());
@@ -601,6 +667,30 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.
 $("start").onclick=$("heroStart").onclick=start;
 if($("embedExit"))$("embedExit").onclick=closeEmbedded;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
+$("pauseOptionsOpen").onclick=openPauseOptions;
+$("pauseDifficultyOpen").onclick=openPauseDifficulty;
+$("pauseDifficultyBack").onclick=()=>closePauseDifficulty();
+$("pauseDifficultyChoices").onclick=event=>{
+  const button=event.target.closest("[data-restart-level]");
+  if(button&&!button.disabled)restartLevel(button.dataset.restartLevel);
+};
+$("pauseOptionsBack").onclick=()=>closePauseOptions();
+$("runVolume").oninput=()=>{
+  volumeOverride=Number($("runVolume").value)/100;
+  if(run?.gain&&ctx){
+    run.gain.gain.cancelScheduledValues(ctx.currentTime);
+    run.gain.gain.setValueAtTime(volumeOverride,ctx.currentTime);
+  }
+  try{localStorage.setItem(volumeStorage,String(volumeOverride));}catch{}
+  syncRunOptions();
+};
+for(const input of document.querySelectorAll('input[name="wuffRunSize"]'))input.onchange=()=>{
+  if(!input.checked||!Object.hasOwn(sizePresets,input.value))return;
+  sizePreset=input.value;
+  try{localStorage.setItem(sizeStorage,sizePreset);}catch{}
+  syncRunOptions();
+};
+syncRunOptions();
 $("restart").onclick=()=>{stopBinding();stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
 $("resultsBack").onclick=()=>{$("results").close();backToLibrary();};
@@ -651,6 +741,7 @@ function downloadVideo(blob,title){
 }
 function configureEmbedded({type,track,difficulty,replay,exportVideo=false,volume}){
   if(Number.isFinite(volume))runVolume=Math.max(0,Math.min(1,volume));
+  syncRunOptions();
   const suppliedId=typeof track?.id==="string"?track.id:"";
   let configured=suppliedId?library.find(song=>song.id===suppliedId):selected;
   if(track?.bytes instanceof ArrayBuffer||track?.bytes instanceof Blob){

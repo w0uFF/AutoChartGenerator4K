@@ -1,3 +1,5 @@
+import {phrasePatternPreferences} from "./phrase-patterns.mjs";
+
 export const DIFFICULTIES=Object.freeze({
   easy:{label:"Easy",spacing:.49,window:.150,perfect:.066,threshold:.66,grid:1,bodyBias:.48},
   normal:{label:"Normal",spacing:.36,window:.123,perfect:.050,threshold:.49,grid:1,bodyBias:.38},
@@ -267,9 +269,14 @@ function varietyOptions(row, index) {
 }
 function varietyStates(notes,cfg,analysis){
   const accents=new Map((analysis?.peaks??[]).map(peak=>[round(peak.t),peak]));
-  let candidates=[{index:-1,note:null,run:0,recent:"",cost:0,back:null}];
+  const preference=analysis&&phrasePatternPreferences(notes,{
+    difficulty:Object.keys(DIFFICULTIES).find(level=>DIFFICULTIES[level]===cfg),
+    accentAt:t=>accents.get(round(t)),
+    beatAt:t=>pulseAt(analysis,t).beat
+  });
+  let candidates=[{index:-1,note:null,run:0,streak:0,recent:"",cost:0,back:null}];
   for(let i=0;i<notes.length;i++){
-    const row=notes[i],options=varietyOptions(row,i),states=new Map();
+    const row=notes[i],options=varietyOptions(row,i),states=new Map(),mode=preference?.get(row.t);
     const retain=(key,state)=>{
       if(!states.has(key)||states.get(key).cost>state.cost)states.set(key,state);
     };
@@ -277,7 +284,7 @@ function varietyStates(notes,cfg,analysis){
       const gap=previous.note?row.t-previous.note.t:Infinity;
       const phraseContinues=gap<phraseGap;
       const repeated=!row.hold&&!row.connector&&(previous.note?.action===row.action||notes[i+1]?.action===row.action);
-      if(repeated)retain(previous.index+"|"+previous.recent,{...previous,cost:previous.cost+3.7+(accents.get(row.t)?.s??1)*.35});
+      if(repeated)retain(previous.index+"|"+previous.recent+"|"+previous.streak,{...previous,cost:previous.cost+3.7+(accents.get(row.t)?.s??1)*.35});
       for(let j=0;j<options.length;j++){
         const note=options[j],kept=note===row;
         if(previous.note&&!(previous.note===notes[i-1]&&kept)&&!canFollow(previous.note,note,cfg))continue;
@@ -285,11 +292,15 @@ function varietyStates(notes,cfg,analysis){
         const id=String(families.indexOf(note.action));
         const recent=(phraseContinues?previous.recent:"").slice(-4)+id;
         const run=phraseContinues&&previous.note?.action===note.action?previous.run+1:1;
+        const streak=previous.note?.action===note.action?previous.streak+1:1;
         const dense=gap<Math.max(.60,cfg.spacing*1.35);
         const matching=recent.split(id).length-1;
-        const penalty=(run>=4?8+(run-4)*5:run===3&&dense?.64:0)+(recent.length===5&&matching>=4&&dense?1.35:0);
-        const cost=previous.cost+penalty+(kept?0:1.04+j*.012+(accents.get(row.t)?.s??1)*.10);
-        retain(i+"|"+recent,{index:i,note,run,recent,cost,back:previous});
+        const penalty=(run>=4?14+(run-4)*5:run===3&&dense?.64:0)+(recent.length===5&&matching>=4&&dense?1.35:0)+(streak>=6?10+(streak-6)*5:0);
+        const shapeCost=mode&&note.action!==mode.action?(mode.accent?1.4:1.0):0;
+        const strength=accents.get(row.t)?.s??1;
+        const changeCost=kept?0:(mode?.action===note.action?0.34+j*.012+Math.min(4,strength)*.1:1.04+j*.012+strength*.1);
+        const cost=previous.cost+penalty+shapeCost+changeCost;
+        retain(i+"|"+recent+"|"+streak,{index:i,note,run,streak,recent,cost,back:previous});
       }
     }
     const next=[...states.values()].sort((a,b)=>a.cost-b.cost||b.index-a.index).slice(0,varietyBeam);

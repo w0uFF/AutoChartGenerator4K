@@ -115,3 +115,5 @@ button.free-mode-card:disabled{opacity:.68}
 .wuffrun-settings-frame{display:block;width:100%;height:10rem;border:0;border-radius:.65rem;background:transparent}
 [data-wuffrun-controls]{margin-block:.45rem;min-height:44px}
 #trackOptions[data-wuffrun] .track-options-preferences{display:none}
+
+html:has(.wuffrun-play-frame),body:has(.wuffrun-play-frame){overflow:hidden;overscroll-behavior:none}

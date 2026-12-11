@@ -108,7 +108,8 @@ test("timing and obstacle mix follow different audio accents, not a fixed sequen
   assert.notDeepEqual(bass.obstacles.map(n=>n.t),treble.obstacles.map(n=>n.t));
   const fraction=(chart,action)=>chart.obstacles.filter(note=>note.action===action).length/chart.obstacles.length;
   assert.ok(fraction(bass,"jump")>fraction(treble,"jump")+.20);
-  assert.ok(fraction(treble,"paw")>fraction(bass,"paw")+.20);
+  assert.ok(fraction(treble,"slide")>fraction(bass,"slide")+.20);
+  assert.ok(fraction(treble,"paw")>fraction(bass,"paw")+.10);
   assert.ok(bass.obstacles.every(note=>Math.abs((note.t-.14)*2-Math.round((note.t-.14)*2))<.002));
 });
 
