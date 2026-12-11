@@ -31867,6 +31867,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${onlineMatch ? '<p class="settings-pause-context">This match keeps playing while Settings is open. Saved view, note and HUD skins, scroll speed and volume apply to your current run.</p>' : fromPause ? '<p class="settings-pause-context">Paused. Saved skins, scroll speed, HUD, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>' : ""}</div>
     <span class="options-window-hint" aria-hidden="true">Drag title to move \xB7 Drag corner to resize</span>
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph("M6 4h12v16H6Zm5 13h2")}<span>THIS DEVICE</span></span>
+    <p class="settings-development-note"><strong>Options are still in active development.</strong> Right now, we’re giving you more control over how you play. Next, we’ll make settings easier to find and understand.</p>
    </div>
    <div class="settings-layout">
     <div class="settings-tabs" role="tablist" aria-label="Settings categories">${[0,7,1,2,3,4,5,6].map(i=>[i,sections[i]]).map(([i,[name, , path]]) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
@@ -37053,7 +37054,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1008", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1009", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {

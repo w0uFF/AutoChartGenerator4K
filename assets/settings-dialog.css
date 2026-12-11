@@ -29,6 +29,14 @@
   background:radial-gradient(ellipse at top left,#27464075 1%,transparent 72%),#131c28;
 }
 .settings-shell .settings-header h2{margin:4px 0 0;font-size:clamp(23px,3vw,30px);line-height:1.13}
+.settings-shell .settings-header{flex-wrap:wrap;row-gap:.3rem}
+#settingsModal .settings-development-note{
+  flex:0 0 100%;min-inline-size:0;margin:0;
+  padding-inline-start:clamp(0px,calc(28vw - 200px),17.5rem);
+  color:var(--chrome-muted,#dbc4af);font-size:.77rem;line-height:1.35;
+}
+#settingsModal .settings-development-note strong{color:var(--chrome-text,#fff1de);font-weight:650}
+@media (max-width:660px){#settingsModal .settings-development-note{padding-inline-start:0}}
 .settings-device{
   display:flex;
   align-items:center;
