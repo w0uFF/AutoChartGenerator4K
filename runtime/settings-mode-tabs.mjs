@@ -22,14 +22,19 @@ const appearance = {
 
 export function settingsModeMarkup(category, original) {
   const visibleModes = category === "controls" ? modes.slice(0, 2) : modes;
+  const groupName={controls:"Controls",speed:"Note scroll speed",dogs:"Rival dog specialties",customization:"Customization"}[category];
   const panel = id => `settings-mode-${category}-${id}`;
   return `<div class="settings-mode-nav" data-settings-mode="${category}">
     ${category === "controls" ? '<div class="controls-mode-caption">Game mode</div>' : ""}
-    <div class="settings-mode-tabs" role="tablist" aria-label="${category === "controls" ? "Controls" : category === "speed" ? "Note scroll speed" : "Customization"} game mode">
+    <div class="settings-mode-tabs" role="tablist" aria-label="${groupName} game mode">
       ${visibleModes.map(([id, name, subtitle], i) => `<button type="button" class="secondary settings-mode-tab" data-mode="${id}" role="tab" id="${panel(id)}-tab" aria-controls="${panel(id)}" aria-selected="${i===0}" tabindex="${i===0 ? "0" : "-1"}"><strong>${name}</strong><small>${subtitle}</small></button>`).join("")}
     </div>
     <div id="${panel("mania")}" role="tabpanel" aria-labelledby="${panel("mania")}-tab">${category === "controls" ? '<header class="mode-controls-heading"><h4>WuffMania controls</h4><p>Tap four lanes without strumming. Choose either input below.</p></header>' : ""}${original}</div>
     ${visibleModes.slice(1).map(([id]) => {
+      if(category==="dogs"){
+        const name=id==="hero"?"WuffHero":"WuffbeatVR";
+        return `<section id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>${name} rival specialties</h4><p>Not available yet. WuffMania specialties do not carry over to this mode.</p></header></section>`;
+      }
       if (category === "speed") return `<div id="${panel(id)}" role="tabpanel" aria-labelledby="${panel(id)}-tab" data-mode-speed="${id}" hidden></div>`;
       if (category === "controls") return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden><header class="mode-controls-heading"><h4>WuffHero controls</h4><p>Use a guitar or keyboard. Strum 4K and 5K share the same bindings; 4K ignores the orange fret.</p></header><div data-guitar-binding-editor></div></div>`;
       return `<div id="${panel(id)}" class="settings-group settings-mode-panel" role="tabpanel" aria-labelledby="${panel(id)}-tab" hidden>${appearance[id]}</div>`;

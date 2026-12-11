@@ -2,7 +2,7 @@ import {mountNativeEditor} from "./native-chart-editor.mjs?v=1";
 import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?v=native-editor";
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
 import {loadCatalog as loadVrCatalog,sourceDifficulty as vrSourceDifficulty} from "../vr-a/catalog.mjs?v=display-title";
-import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=native-editor";
+import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=studio-mode-copy";
 import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
@@ -31887,9 +31887,10 @@ import { mountModeSpeedPreview } from "./mode-note-speed.mjs?v=vr-name";
 import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
-import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=hero-preview-width";
+import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=dogs";
+import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=1";
 import { mountModeAppearance } from "./mode-appearance.mjs?v=hero-flat-wuffmania";
-var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6 });
+var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6, DOGS: 8 });
 var sections = [
   ["General", "Your profile and everyday preferences.", "M5 7h14M5 12h14M5 17h14"],
   ["Audio", "Set the volumes of music, previews and effects.", "M4 10v4h4l5 4V6l-5 4Zm12-1a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"],
@@ -31898,7 +31899,8 @@ var sections = [
   ["Display", "Customize the playfield and visibility.", "M4 5h16v11H4Zm5 15h6m-3-4v4"],
   ["Storage", "Keep control of the library on this device.", "M4 6h16v5H4Zm0 7h16v5H4Zm3-5h1m-1 7h1"],
   ["Customization", "Make the game look and sound the way you want.", "m12 4 8 4-8 4-8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4"],
-  ["Song", "Generate or import songs for your local Free Play library.", "M10 17V6l10-2v11M10 17c0 3-6 4-6 1s6-4 6-1Zm10-2c0 3-6 4-6 1s6-4 6-1Z"]
+  ["Song", "Generate or import songs for your local Free Play library.", "M10 17V6l10-2v11M10 17c0 3-6 4-6 1s6-4 6-1Zm10-2c0 3-6 4-6 1s6-4 6-1Z"],
+  ["Dogs", "Meet the rival dogs and learn which rhythm patterns they play best.", "M6 11c-2 0-3-3-2-4s3 0 3 2-1 2-1 2Zm4-3c-2 0-2-4 0-4s2 4 0 4Zm4 0c-2 0-2-4 0-4s2 4 0 4Zm4 3c-2 0-2-3-1-4s3-1 3 1-1 3-2 3ZM6 17c0-3 3-6 6-6s6 3 6 6c0 5-4 2-6 2s-6 3-6-2Z"]
 ];
 var glyph = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 var PERSPECTIVE_WARNING = "Starter Signal notes require Perspective highway. Choose a different note skin in Customization to use a flat direction.";
@@ -31920,7 +31922,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     <p class="settings-development-note"><strong>Options are still in active development.</strong> Right now, we’re giving you more control over how you play. Next, we’ll make settings easier to find and understand.</p>
    </div>
    <div class="settings-layout">
-    <div class="settings-tabs" role="tablist" aria-label="Settings categories">${[0,7,1,2,3,4,5,6].map(i=>[i,sections[i]]).map(([i,[name, , path]]) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
+    <div class="settings-tabs" role="tablist" aria-label="Settings categories">${[0,7,1,2,3,4,5,6,8].map(i=>[i,sections[i]]).map(([i,[name, , path]]) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
     <div class="settings-scroll" id="settingsScroll">
      ${settingsPane(0, `
       <div class="settings-group">
@@ -32085,6 +32087,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
        <button id="settingsOpenImport" type="button" class="secondary"${fromPause||onlineMatch?" disabled":""}>Open Import <span aria-hidden="true">→</span></button>
       </div>
      `)}
+     ${settingsPane(8,settingsModeMarkup("dogs",dogsSettingsMarkup(STAGE_DOGS)))}
     </div>
    </div>
    <div class="settings-actions">
@@ -32685,11 +32688,11 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
       if (active === 6 && isMain && activeCustomization === 4) startCameraByDefault();
       else stopCameraPreview();
     });
-    const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization","Song"];
+    const resetNames = ["General", "Audio", "Timing", "Controls", "Display", "Storage", "Customization","Song","Dogs"];
     let resetScope = null;
     const resetDialog = el("settingsResetConfirm");
     const browsingOtherMode = () => [3,6].includes(active) && !modeSettings.isMain(active===6?"customization":"controls");
-    const noTabDefaults = () => browsingOtherMode() || active === 5 || active === 7 || active === 6 && activeCustomization === 2;
+    const noTabDefaults = () => browsingOtherMode() || active === 5 || active === 7 || active === SETTINGS_SECTION.DOGS || active === 6 && activeCustomization === 2;
     function askReset(scope2) {
       if (!canRestore() || scope2 === "tab" && noTabDefaults()) return;
       resetScope = scope2;
@@ -37109,7 +37112,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1011", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1012", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -40297,7 +40300,7 @@ function renderStudioModePicker(){
     ? "Choose a difficulty to edit a copy. The original stays unchanged. You can remove your own songs here."
     : "Edit a playable copy in the experimental editor, or open a song in Free Play.");
   const libraryButton=$("studioModeLibrary");
-  libraryButton.hidden=studioChartTarget==="pulsefour";
+  libraryButton.hidden=false;
   libraryButton.textContent="Open "+chartTargetLabel(studioChartTarget)+" Free Play";
   libraryButton.onclick=()=>openFreePlayMode(studioChartTarget);
 }

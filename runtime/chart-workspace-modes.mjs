@@ -19,12 +19,9 @@ export function trackSupportsMode(track, target) {
   return track.official === true || (track.chartTarget ?? MANIA) === mode;
 }
 
-export function targetHelp(target, batch = false) {
-  switch (gameMode(target)) {
-    case HERO: return "Generate or manually edit Strum 4K and 5K charts. The manual editor is Experimental.";
-    case VR: return "Generate or manually place left and right paw notes. The manual editor is Experimental.";
-    default: return "Generate or edit 4-key charts. The manual editor is Experimental.";
-  }
+export function targetHelp(target) {
+  const name=gameModeLabel(target);
+  return `Generate charts from audio or use the experimental editor. Charts are saved in your ${name} library.`;
 }
 
 export function chartTargets(values) {
