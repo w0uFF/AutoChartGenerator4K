@@ -7,6 +7,7 @@ import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
 import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue} from "./controls.mjs";
+import {gamepadProfile,padBindings,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -254,4 +255,39 @@ test("if an action swap would be unplayable, the limiter can omit one weak tap w
   assert.ok(result.length<=seq.length);
   assert.ok(result.every(x=>seq.some(y=>y.t===x.t)));
   for(let i=5;i<result.length;i++)assert.notEqual(new Set(result.slice(i-5,i+1).map(x=>x.action)).size,1);
+});
+
+test("keyboard arrow hints use four solid directional shapes, not font glyphs",()=>{
+  for(const direction of ["Up","Down","Left","Right"]){
+    assert.equal(bindingCue("Arrow"+direction).shape,direction.toLowerCase());
+  }
+});
+
+test("gamepad hints follow physical positions and keep device profiles separate",()=>{
+  const xbox=gamepadProfile({id:"Xbox Wireless",mapping:"standard"});
+  const ps=gamepadProfile({id:"Wireless Controller (Vendor: 054c Product: 0ce6)",mapping:"standard"});
+  const sw=gamepadProfile({id:"Nintendo Switch Pro Controller",mapping:"standard"});
+  const raw=gamepadProfile({id:"USB Gamepad",mapping:""});
+  assert.equal(padCue(ps,"b0").shape,"cross");
+  assert.equal(padCue(ps,"b3").shape,"triangle");
+  assert.equal(padCue(xbox,"b0").label,"A");
+  assert.equal(padCue(sw,"b0").label,"B");
+  assert.equal(padCue(sw,"b1").label,"A");
+  assert.equal(padCue(sw,"b12").shape,"up");
+  assert.equal(padCue(raw,"b0").label,"B1");
+  assert.equal(padBindings({},raw).jump,null);
+  assert.equal(assignPad({},sw,"jump","b1").conflict,"slide");
+  const persisted=JSON.parse(JSON.stringify(assignPad({},sw,"jump","b3").saved));
+  assert.equal(padBindings(persisted,sw).jump,"b3");
+  assert.equal(padBindings(persisted,xbox).jump,"b0");
+  assert.equal(padCue(raw,"a1-").label,"A2−");
+});
+
+test("gamepad analog input has separate engage and release thresholds",()=>{
+  const sample=(value,axis)=>({buttons:[{value,pressed:false}],axes:[axis]});
+  const first=pressedPadInputs(sample(.72,-.8));
+  assert.deepEqual([...first],["b0","a0-"]);
+  assert.deepEqual([...pressedPadInputs(sample(.5,-.51),first)],["b0","a0-"]);
+  assert.equal(pressedPadInputs(sample(.4,-.44),first).size,0);
+  assert.equal(pressedPadInputs(sample(.5,-.51)).size,0);
 });

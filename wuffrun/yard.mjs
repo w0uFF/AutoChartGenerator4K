@@ -1,5 +1,6 @@
 import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=repeat-limit-1026";
 
+import {INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
 import {THEMES,COMPANIONS} from "./packs.mjs?v=hold-obstacles";
 
 const straight=[{t:0,dir:1,level:0}];
@@ -216,15 +217,23 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     }
     gfx.restore();
   }
+  const paths=Object.fromEntries(Object.entries(INPUT_SHAPES).map(([name,d])=>[name,new Path2D(d)]));
+  function inputShape(x,y,name,ink){
+    gfx.save();gfx.translate(x-9,y-9);gfx.scale(.75,.75);
+    gfx.fillStyle=ink;gfx.strokeStyle=ink;gfx.lineWidth=2.8;gfx.lineCap="round";gfx.lineJoin="round";
+    if(shapeIsFilled(name))gfx.fill(paths[name]);else gfx.stroke(paths[name]);
+    gfx.restore();
+  }
   function cueBadge(x,y,action,alpha){
     if(x<-45||x>W+45)return;
     const hint=inputHint(action),accent=color[action],glyph=symbol[action];
     const label=hint?.label??glyph;
-    const separate=Boolean(hint&&label!==glyph);
+    const separate=Boolean(hint&&(hint.shape||hint.pad||label!==glyph));
+    const stick=hint?.shape&&hint.pad&&/^[LR]S$/.test(hint.label??"");
     gfx.save();gfx.globalAlpha=alpha;
     gfx.font="850 15px system-ui";
-    const text=separate?Math.min(83,gfx.measureText(label).width):0;
-    const width=separate?32+text+(hint.button?23:9):28;
+    const text=separate&&!hint.button&&!hint.shape?Math.min(83,gfx.measureText(label).width):0;
+    const width=separate?(hint.button||hint.shape?(stick?74:55):41+text):28;
     const center=clamp(x,width/2+3,W-width/2-3),left=center-width/2;
     gfx.fillStyle="#101413d6";gfx.beginPath();gfx.roundRect(left,y-12,width,29,8);gfx.fill();
     const shade=gfx.createLinearGradient(0,y-14,0,y+14);
@@ -238,9 +247,49 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     gfx.font="950 17px system-ui";gfx.fillStyle=accent;gfx.textAlign="center";gfx.textBaseline="middle";
     gfx.fillText(glyph,sx,y);
     if(separate){
-      if(hint.button)mouseGlyph(left+38,y,hint.button,accent);
-      gfx.font="850 15px system-ui";gfx.fillStyle="#fff6e8";gfx.textAlign="left";
-      gfx.fillText(label,left+(hint.button?49:32),y,83);
+      if(hint.button)mouseGlyph(left+39,y,hint.button,accent);
+      else if(hint.shape){
+        if(stick){
+          gfx.fillStyle="#fff6e8";gfx.font="850 11px system-ui";gfx.fillText(hint.label,left+39,y);
+        }
+        inputShape(left+(stick?59:40),y,hint.shape,hint.ink??"#fff6e8");
+      }else{
+        gfx.font="850 15px system-ui";gfx.fillStyle=hint.ink??"#fff6e8";gfx.textAlign="left";
+        gfx.fillText(label,left+32,y,83);
+      }
+    }
+    gfx.restore();
+  }
+  function holdBadge(x,y,action,alpha,{progress=null,end=null,dir=1}={}){
+    if(x<-49||x>W+49)return;
+    const accent=color[action],width=105,mid=clamp(x,width/2+4,W-width/2-4),left=mid-width/2;
+    gfx.save();gfx.globalAlpha=alpha;
+    if(end!=null){
+      const edge=mid+dir*(width/2-2);
+      if((end-edge)*dir>1){
+        const tail=Math.max(-20,Math.min(W+20,end)),lineY=y-2;
+        gfx.lineCap="round";
+        for(const [stroke,size,offset] of [["#151616ef",12,0],[accent,7,0],["#fff6e8aa",2,-1]]){
+          gfx.strokeStyle=stroke;gfx.lineWidth=size;gfx.beginPath();
+          gfx.moveTo(edge,lineY+offset);gfx.lineTo(tail,lineY+offset);gfx.stroke();
+        }
+        gfx.fillStyle="#171816";gfx.strokeStyle=accent;gfx.lineWidth=2;
+        gfx.beginPath();gfx.arc(tail,lineY,5,0,Math.PI*2);gfx.fill();gfx.stroke();
+      }
+    }
+    gfx.fillStyle="#151616e8";gfx.beginPath();gfx.roundRect(left,y-14,width,31,8);gfx.fill();
+    gfx.fillStyle="#282521";gfx.strokeStyle=accent;gfx.lineWidth=2;
+    gfx.beginPath();gfx.roundRect(left,y-16,width,29,8);gfx.fill();gfx.stroke();
+    gfx.fillStyle=accent;gfx.beginPath();gfx.roundRect(left+4,y-12,31,21,5);gfx.fill();
+    gfx.strokeStyle="#22251f";gfx.lineWidth=2;gfx.lineCap="round";
+    gfx.beginPath();gfx.moveTo(left+11,y-1);gfx.lineTo(left+28,y-1);
+    gfx.moveTo(left+11,y-5.5);gfx.lineTo(left+11,y+3.5);
+    gfx.moveTo(left+28,y-5.5);gfx.lineTo(left+28,y+3.5);gfx.stroke();
+    gfx.font="950 17px system-ui";gfx.fillStyle="#fff6e8";gfx.textAlign="center";gfx.textBaseline="middle";
+    gfx.fillText("HOLD",left+68,y-2);
+    if(progress!=null){
+      gfx.fillStyle="#302e28";gfx.fillRect(left+5,y+11,width-10,4);
+      gfx.fillStyle=accent;gfx.fillRect(left+5,y+11,(width-10)*clamp(progress,0,1),4);
     }
     gfx.restore();
   }
@@ -297,7 +346,9 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
       baseRing(start,color[action],dt<=.28?.93:.38,floor);
       const tag=start+dir*38;
       cueBadge(tag,markerY,action,dt<=.38?1:.79);
-      if(dt<=1.18)title("HOLD · "+type.label.toUpperCase(),tag,markerY-30,{size:17,fill:color[action]});
+      holdBadge(tag,markerY-34,action,dt<=.55?1:.90,{end,dir});
+    }else if(latched){
+      holdBadge(pose.x,markerY-34,action,1,{progress:(t-note.t)/hold,end,dir});
     }
     gfx.restore();
   }
@@ -316,7 +367,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     if(!label||x<-70||x>W+70)return;
     baseRing(x,color[note.action],eta<.35?.95:.65,at.floor);
     cueBadge(x,y,note.action,1);
-    title("HOLD · "+label.toUpperCase(),x,y-29,{size:17,fill:color[note.action]});
+    holdBadge(x,y-34,note.action,1,{end:x+at.dir*note.hold*SPEED,dir:at.dir});
   }
   function crossingProgress(note,t,session){
     const x=W/2,width=166,y=102,percent=clamp((t-note.t)/note.hold,0,1);
@@ -326,7 +377,10 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     gfx.fillStyle=miss?"#a85848":held?color[note.action]:"#987453";gfx.beginPath();
     gfx.roundRect(x-width/2,y,Math.max(4,width*percent),11,5);gfx.fill();
     gfx.restore();
-    if(!miss&&!held)cueBadge(x,y+29,note.action,1);
+    if(!miss){
+      holdBadge(x-56,y+34,note.action,1,{progress:held?percent:null,end:x+Math.max(0,1-percent)*155});
+      if(!held)cueBadge(x,y+67,note.action,1);
+    }
   }
   function obstacle(note,t,verdict,pose,route,activeHold){
     if(note.connector){if(!verdict)approachingCrossing(note,t,pose,route);return;}

@@ -2,19 +2,25 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {ACTIONS,DIFFICULTIES,assertRunChart} from "./chart.mjs?v=repeat-limit-1026";
 import {generateRunCharts} from "./generate.mjs?v=repeat-limit-1026";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard} from "./yard.mjs?v=cue-mouse-1026";
-import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding,mouseInput,bindingCue} from "./controls.mjs?v=cue-mouse-1026";
+import {makeYard} from "./yard.mjs?v=hold-tails";
+import {DEFAULT_BINDINGS,BINDING_NAMES,keyLabel,readBindings,changeBinding,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
+import {gamepadProfile,padBindings,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=device-cues";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
 const $=id=>document.getElementById(id);
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
 const bindButtons=Array.from(document.querySelectorAll("[data-bind]"));
 const bindStorage="wuffrun-keybinds-v1",hintStorage="wuffrun-input-hints-v1";
+const padStorage="wuffrun-gamepad-bindings-v1";
+let padSettings={},activePad=null,activePadCues=null;
+const padStates=new Map();
 let showInputHints=true;
 let bindings={...DEFAULT_BINDINGS},bindingTarget=null;
 try{
   bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));
   showInputHints=localStorage.getItem(hintStorage)!=="off";
+  const savedPads=JSON.parse(localStorage.getItem(padStorage));
+  if(savedPads&&typeof savedPads==="object"&&!Array.isArray(savedPads))padSettings=savedPads;
 }catch{}
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
@@ -224,22 +230,54 @@ async function setStage({roll=false}={}){
   const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
   const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
   if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
-  const yard=await makeYard($("yard"),{...pair,inputHint:action=>showInputHints?bindingCue(bindings[action]):null});
+  const yard=await makeYard($("yard"),{...pair,inputHint:action=>showInputHints?inputCue(action):null});
   equipped=pair;
   $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
   $("activeWorld").textContent=THEMES[pair.theme].label;
   $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
   return stage=yard;
 }
+function inputCue(action){
+  return activePadCues?.[action]??bindingCue(bindings[action]);
+}
+function refreshPadCues(){
+  const map=activePad&&padBindings(padSettings,activePad);
+  activePadCues=map&&Object.fromEntries(Object.entries(map).map(([action,code])=>[action,padCue(activePad,code)]));
+}
+function paintKeycap(node,cue){
+  node.replaceChildren();
+  if(cue.shape){
+    const ns="http://www.w3.org/2000/svg";
+    const svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");
+    svg.setAttribute("viewBox","0 0 24 24");
+    svg.setAttribute("aria-hidden","true");
+    path.setAttribute("d",INPUT_SHAPES[cue.shape]);
+    path.setAttribute("fill",shapeIsFilled(cue.shape)?"currentColor":"none");
+    path.setAttribute("stroke",shapeIsFilled(cue.shape)?"none":"currentColor");
+    path.setAttribute("stroke-width","2.8");
+    path.setAttribute("stroke-linecap","round");
+    path.setAttribute("stroke-linejoin","round");
+    svg.append(path);
+    node.append(svg);
+    if(cue.pad&&/^[LR]S$/.test(cue.label??""))node.prepend(document.createTextNode(cue.label+" "));
+  }else node.textContent=cue.label??"";
+  node.style.color=cue.ink??"";
+}
 function paintBindings(refreshPreview=true){
   for(const button of bindButtons){
-    const action=button.dataset.bind,key=keyLabel(bindings[action]),active=action===bindingTarget&&!run;
-    button.querySelector("kbd").textContent=active?"…":key;
-    button.setAttribute("aria-label",run?BINDING_NAMES[action]:active?"Press a key or click for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" input: "+key);
+    const action=button.dataset.bind,cue=inputCue(action),key=activePad?cue.name:cue.shape?"Arrow "+cue.shape:keyLabel(bindings[action]),active=action===bindingTarget&&!run;
+    paintKeycap(button.querySelector("kbd"),active?{label:"…"}:activePad?cue:{...cue,label:key});
+    button.setAttribute("aria-label",run?BINDING_NAMES[action]:active?"Press an input for "+BINDING_NAMES[action]:"Change "+BINDING_NAMES[action]+" input: "+key);
     button.toggleAttribute("data-binding",active);
-    button.title=run?BINDING_NAMES[action]:active?"Press a key or click a mouse button. Escape cancels.":"Change "+BINDING_NAMES[action]+" input";
+    button.title=run?BINDING_NAMES[action]:active?"Press a keyboard, mouse or controller button. Escape cancels.":"Change "+BINDING_NAMES[action]+" input: "+key;
   }
   if(refreshPreview&&!run)stage?.draw(0,null,{idle:true});
+}
+function showInputDevice(profile=null,index=null){
+  if((activePad?.key??null)===(profile?.key??null)&&(activePad?.index??null)===index)return;
+  activePad=profile?{...profile,index}:null;
+  refreshPadCues();
+  paintBindings();
 }
 function stopBinding(status){
   if(!bindingTarget)return;
@@ -255,7 +293,7 @@ for(const button of bindButtons)button.onclick=()=>{
   if(loading||run)return;
   if(bindingTarget===button.dataset.bind){stopBinding("Key binding unchanged.");return;}
   bindingTarget=button.dataset.bind;paintBindings();
-  setStatus("Press a key or click a mouse button for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
+  setStatus("Press a key, mouse button or controller input for "+BINDING_NAMES[bindingTarget]+". Escape cancels.");
 };
 async function start(){
   if(loading||run||!stage||!selected)return;
@@ -341,6 +379,7 @@ function bindInput(code){
   if(outcome.error==="in-use"){setStatus("That input is already used for "+BINDING_NAMES[outcome.conflict]+". Try another.");return;}
   if(outcome.error){setStatus("That input is reserved. Try another, or press Escape to cancel.");return;}
   bindings=outcome.bindings;
+  showInputDevice();
   try{localStorage.setItem(bindStorage,JSON.stringify(bindings));}catch{}
   stopBinding(BINDING_NAMES[action]+" is now "+keyLabel(bindings[action])+".");
 }
@@ -361,6 +400,7 @@ function mouseDown(event){
   }
   const action=onPlayfield(event)&&actionFor(code);
   if(action){
+    showInputDevice();
     consumedMouse.set(event.button,Infinity);
     cancelMouse(event);press(action,code);
   }
@@ -400,9 +440,60 @@ document.addEventListener("keydown",event=>{
   }else if(!run.paused){
     const focused=(event.code==="Space"||event.code==="Enter")?event.target.closest?.("[data-action]")?.dataset.action:null;
     const action=focused||actionFor(event.code);
-    if(action){event.preventDefault();press(action,"key:"+event.code);}
+    if(action){event.preventDefault();showInputDevice();press(action,"key:"+event.code);}
   }
 });
+function pollPads(){
+  let pads=[];
+  try{if(!document.hidden&&document.hasFocus())pads=Array.from(navigator.getGamepads?.()??[]).filter(pad=>pad?.connected);}catch{}
+  const present=new Set();
+  for(const pad of pads){
+    present.add(pad.index);
+    let state=padStates.get(pad.index);
+    if(!state||state.id!==pad.id||state.mapping!==pad.mapping){
+      if(state)for(const code of state.down)release("pad:"+pad.index+":"+code);
+      state={id:pad.id,mapping:pad.mapping,profile:gamepadProfile(pad),down:new Set(),neutralAxes:new Set()};
+      padStates.set(pad.index,state);
+    }
+    pad.axes.forEach((value,i)=>{if(Math.abs(value)<.40)state.neutralAxes.add(i);});
+    const down=pressedPadInputs(pad,state.down);
+    for(const code of down){
+      if(code[0]==="a"&&!state.neutralAxes.has(Number(code.slice(1,-1))))down.delete(code);
+    }
+    for(const code of state.down)if(!down.has(code))release("pad:"+pad.index+":"+code);
+    const fresh=[...down].filter(code=>!state.down.has(code));
+    state.down=down;
+    if(!fresh.length)continue;
+    showInputDevice(state.profile,pad.index);
+    if(bindingTarget){
+      const action=bindingTarget,code=fresh[0],result=assignPad(padSettings,state.profile,action,code);
+      if(result.conflict)setStatus("That input is already used for "+BINDING_NAMES[result.conflict]+". Try another.");
+      else if(result.saved){
+        padSettings=result.saved;
+        refreshPadCues();
+        try{localStorage.setItem(padStorage,JSON.stringify(padSettings));}catch{}
+        stopBinding(BINDING_NAMES[action]+" is now "+padCue(state.profile,code).name+".");
+      }
+      continue;
+    }
+    const current=padBindings(padSettings,state.profile);
+    for(const code of fresh){
+      const action=Object.keys(current).find(key=>current[key]===code);
+      if(action)press(action,"pad:"+pad.index+":"+code);
+    }
+  }
+  for(const [index,state] of padStates)if(!present.has(index)&&!document.hidden&&document.hasFocus()){
+    for(const code of state.down)release("pad:"+index+":"+code);
+    padStates.delete(index);
+    if(activePad?.index===index)showInputDevice();
+  }
+  // Sample releases while unfocused without buffering fresh presses for the run.
+  if(document.hidden||!document.hasFocus()){
+    for(const [index,state] of padStates)for(const code of state.down)release("pad:"+index+":"+code);
+  }
+  requestAnimationFrame(pollPads);
+}
+if(typeof navigator.getGamepads==="function")requestAnimationFrame(pollPads);
 document.addEventListener("keyup",event=>release("key:"+event.code));
 window.addEventListener("blur",()=>{for(const key of heldInputs.keys())release(key);consumedMouse.clear();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.paused)void pause();});

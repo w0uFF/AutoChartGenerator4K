@@ -92,3 +92,4 @@ dialog::backdrop{background:#12100dc0}
 .life-stat progress::-moz-progress-bar{background:#bbd985;}
 .life-stat progress[data-low]::-webkit-progress-value{background:#ff9367;}
 .life-stat progress[data-low]::-moz-progress-bar{background:#ff9367;}
+.control-action kbd svg{inline-size:1.04rem;block-size:1.04rem;vertical-align:middle}

@@ -34,5 +34,20 @@ const MOUSE_CUES=Object.freeze({
   Mouse4:{button:"forward",label:"M5"}
 });
 export function bindingCue(code){
-  return Object.hasOwn(MOUSE_CUES,code)?MOUSE_CUES[code]:{button:null,label:keyLabel(code)};
+  const shape=keyboardShape(code);
+  return Object.hasOwn(MOUSE_CUES,code)?MOUSE_CUES[code]:shape?{shape,label:keyLabel(code)}:{button:null,label:keyLabel(code)};
 }
+
+export const INPUT_SHAPES=Object.freeze({
+  up:"M 12 3 22 13 H 16 V 21 H 8 V 13 H 2 Z",
+  down:"M 12 21 2 11 H 8 V 3 H 16 V 11 H 22 Z",
+  left:"M 3 12 13 2 V 8 H 21 V 16 H 13 V 22 Z",
+  right:"M 21 12 11 22 V 16 H 3 V 8 H 11 V 2 Z",
+  cross:"M 5 5 L 19 19 M 19 5 L 5 19",
+  circle:"M 12 4 A 8 8 0 1 1 12 20 A 8 8 0 1 1 12 4",
+  square:"M 5 5 H 19 V 19 H 5 Z",
+  triangle:"M 12 4 21 20 H 3 Z"
+});
+const ARROW_NAMES={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+export function keyboardShape(code){return ARROW_NAMES[code]??null;}
+export function shapeIsFilled(shape){return ["up","down","left","right"].includes(shape);}
