@@ -188,3 +188,12 @@ html:not([data-wuffrun-embed])[data-stage-size] .run-paint{width:calc(100% * var
   html[data-wuffrun-embed="stage"] .intro h2{font-size:clamp(1.8rem,1.2vw,2.7rem)}
   html[data-wuffrun-embed="stage"] .intro :is(p:not(.eyebrow),label,legend,button,select){font-size:clamp(.85rem,.53vw,1.25rem)}
 }
+
+#coverSettingsDock:empty,#pauseSettingsDock:empty{display:none}
+#coverSettingsDock #pauseDifficultyRow select{grid-row:1}
+#coverSettingsDock .size-preset-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cover .intro{max-height:100%;overflow:auto;overscroll-behavior:contain}
+@media (max-height:500px){
+ .cover{align-content:stretch;align-items:center;padding:.35rem}
+ .cover .intro{padding:.45rem .65rem}
+}

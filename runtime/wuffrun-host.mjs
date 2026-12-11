@@ -40,7 +40,7 @@ export function loadWuffRunCharts(track,fetcher=fetch){
 }
 export function wuffRunFrameURL({controls=false,track,difficulty}={}){
   const href=new URL(root);
-  href.searchParams.set("ui","pause-companion-hd");
+  href.searchParams.set("ui","preflight-settings");
   href.searchParams.set("embed",controls?"controls":"1");
   if(track?.official)href.searchParams.set("track",track.id);
   if(WUFFRUN_DIFFICULTIES.includes(difficulty))href.searchParams.set("difficulty",difficulty);

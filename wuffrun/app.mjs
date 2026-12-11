@@ -58,6 +58,7 @@ function setControls(){
   const changingAllowed=!loading&&(!run&&!replayRequest||run?.paused&&!run.replay&&!run.dead&&!toggleBusy);
   $("chooseDog").disabled=$("chooseWorld").disabled=!changingAllowed;
   for(const id of ["resume","restart","pauseDifficultySelect"])$(id).disabled=lookLoading;
+  $("runSettings").hidden=controlsOnly;
   $("runLook").hidden=Boolean(run?.replay||replayRequest)||($("companionChoice").hidden&&$("worldChoice").hidden);
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
@@ -181,6 +182,7 @@ function drawFrame(){
 }
 function idle(){
   $("coverLookDock").append($("runLook"));
+  showRunSettings(false);
   cancelAnimationFrame(raf);
   stage.draw(0,null,{idle:true});
   $("hud").hidden=true;$("pauseLayer").hidden=true;$("cover").hidden=false;
@@ -469,6 +471,13 @@ async function start(){
   }catch(error){const message=error.message||"This track could not start.";setStatus(message);if(embedded)postRun("error",{message});}
   finally{loading=false;setControls();}
 }
+function showRunSettings(paused){
+  $(paused?"pauseSettingsDock":"coverSettingsDock").append($("runSettings"));
+  $("pauseDifficultyRow").hidden=Boolean(run?.replay||replayRequest);
+  $("pauseDifficultyHint").hidden=!paused;
+  $("pauseDifficultySelect").value=paused&&run?run.chart.difficulty:$("difficulty").value;
+  syncRunOptions();
+}
 async function pause(){
   if(!run||run.paused||run.dead||toggleBusy)return;
   const owned=run;toggleBusy=true;
@@ -476,10 +485,8 @@ async function pause(){
     await ctx.suspend();
     if(run!==owned)return;
     owned.paused=true;owned.capture?.pause();cancelAnimationFrame(raf);
-    $("pauseDifficultyRow").hidden=Boolean(owned.replay);
-    $("pauseDifficultySelect").value=owned.chart.difficulty;
+    showRunSettings(true);
     $("pauseLookDock").append($("runLook"));
-    syncRunOptions();
     stage.draw(now(owned),owned.session,{paused:true});
     toggleBusy=false;
     $("pauseLayer").hidden=false;setControls();$("resume").focus();
@@ -738,7 +745,16 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.
 $("start").onclick=$("heroStart").onclick=start;
 if($("embedExit"))$("embedExit").onclick=closeEmbedded;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
-$("pauseDifficultySelect").onchange=event=>restartLevel(event.target.value);
+function chooseDifficulty(level){
+  if(!Object.hasOwn(DIFFICULTIES,level)||replayRequest)return;
+  if(run?.paused){restartLevel(level);return;}
+  if(run||loading)return;
+  $("difficulty").value=level;
+  $("pauseDifficultySelect").value=level;
+  $("embeddedDifficulty").textContent=DIFFICULTIES[level].label;
+}
+$("pauseDifficultySelect").onchange=event=>chooseDifficulty(event.target.value);
+$("difficulty").onchange=event=>chooseDifficulty(event.target.value);
 $("runVolume").oninput=()=>{
   volumeOverride=Number($("runVolume").value)/100;
   if(run?.gain&&ctx){
@@ -825,6 +841,7 @@ function configureEmbedded({type,track,difficulty,replay,exportVideo=false,volum
   if(Object.hasOwn(DIFFICULTIES,level))$("difficulty").value=level;
   embeddedReady=true;
   choose(configured);
+  showRunSettings(false);
   if($("embeddedTitle"))$("embeddedTitle").textContent=configured.title;
   if($("embeddedDifficulty"))$("embeddedDifficulty").textContent=DIFFICULTIES[$("difficulty").value]?.label??"";
   const label=replayRequest?(exportVideo?"Export video":"Watch replay"):"Play track";
