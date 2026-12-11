@@ -30,7 +30,7 @@ export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, preview
   const fallback = new URL(modeUrl);
   const ownUrl = new URL(modeUrl);
   ownUrl.searchParams.set('embed', surface);
-  ownUrl.searchParams.set('content','solo-go');
+  ownUrl.searchParams.set('content','live-paws');
   if (surface === 'multiplayer') {
    fallback.searchParams.set('mode', 'multiplayer');
    const back = new URL(requested);

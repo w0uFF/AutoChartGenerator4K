@@ -141,7 +141,11 @@ function parkPaws(){
 }
 parkPaws();
 if($('dog').value!=='random')applyDog($('dog').value);
-$('dog').onchange=()=>{if(!campaignStage)writeVrAppearance({dog:$('dog').value});if($('dog').value!=='random')applyDog($('dog').value);};
+$('dog').onchange=()=>{
+ const id=$('dog').value;
+ if(!campaignStage)writeVrAppearance({dog:id});
+ applyDog(id);
+};
 const kibbleFlight=[];
 const looseKibble=new T.IcosahedronGeometry(.043,1);
 const snacks=colors.map(mat);
@@ -259,7 +263,8 @@ function refresh(){
  $('audio').disabled=importing||starting||Boolean(running||session);
  $('difficulty').disabled=importing||starting||locked||Boolean(selected?.manualDifficulty);
  $('song').disabled=!trackOptions.size||$('audio').disabled;
- $('dog').disabled=$('tempo').disabled=$('arrows').disabled=$('note-speed').disabled=$('audio').disabled;
+ $('dog').disabled=importing||starting||locked;
+ $('tempo').disabled=$('arrows').disabled=$('note-speed').disabled=$('audio').disabled;
  $('stop').disabled=!running&&!session;
  for(const {input} of fitInputs.values())input.disabled=$('audio').disabled;
  $('reset-fit').disabled=$('audio').disabled;$('gates').disabled=$('audio').disabled||Boolean(selected?.manualDifficulty);
