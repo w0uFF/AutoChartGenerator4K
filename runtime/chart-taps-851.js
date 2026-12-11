@@ -991,6 +991,12 @@ function chartMode(value) {
 self.onmessage = ({ data }) => {
   try {
     const pcm = new Float32Array(data.pcm);
+    if (data.task === "wuffrun-pulse") {
+      const {duration,bpm,period,phase,confidence,peaks,sections}=analyze(pcm,data.rate);
+      self.postMessage({pulse:{duration,bpm,period,phase,confidence,sections,
+        peaks:peaks.map(({t,s,band})=>({t,s,band}))}});
+      return;
+    }
     let charts;
     if (chartMode(data.engine) === "exp3") {
       const analysis = analyze(pcm, data.rate);
