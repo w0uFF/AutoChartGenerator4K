@@ -17,7 +17,7 @@ import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-dr
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
-import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun";
+import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
 import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=1";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
