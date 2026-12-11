@@ -1,5 +1,5 @@
 import {BOSS_TRACK} from "./campaign-procedural-872.mjs?v=892";
-import {DOG_SPECIALTY,practiceSpecialty} from "../beta/group/match/practice-patterns.mjs?v=850";
+import {DOG_SPECIALTY,practiceSpecialty} from "../beta/group/match/practice-patterns.mjs?v=billie-shields";
 
 const PERKS = Object.freeze([
   {id:"pressure",kind:"upgrade",label:"Pressure",description:"Rivals play a little less precisely throughout the next track."},

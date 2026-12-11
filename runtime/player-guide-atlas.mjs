@@ -1,4 +1,4 @@
-import {dogSpecialtyGridMarkup} from "./settings-dogs.mjs?v=guide";
+import {dogSpecialtyGridMarkup} from "./settings-dogs.mjs?v=billie-shields";
 import {STAGE_DOGS} from "./stage-dog-roster.mjs?v=1";
 import {COMPANION_MASTERY_TIERS} from "./companion-mastery.mjs?v=finale-routes";
 

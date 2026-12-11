@@ -6,7 +6,7 @@ const patterns={
   handstreams:["Handstreams","Steady streams that include three-key chords."],
   jacks:["Jacks","Three or more fast repeated notes in one lane."],
   trills:["Trills","Fast notes alternating between two lanes."],
-  shields:["Shields","A tap immediately before a long note in the same lane."],
+  shields:["Shields & Reverse Shields","A quick tap just before a long note starts or just after it ends, in the same lane."],
   chordjacks:["Chordjacks","Fast chords repeatedly using a shared lane."],
   anchors:["Anchors","A heavily repeated lane with other notes woven around it."],
 };
@@ -58,7 +58,9 @@ export function classifyPracticePatterns(notes,bpm){
   }
   for(const lane of lanes)for(let i=1;i<lane.length;i++){
     const a=lane[i-1],b=lane[i];
-    if(b.end>b.t&&!(a.end>a.t)&&b.t-a.t>0&&b.t-a.t<=maxGap)mark([a,b],"shields");
+    const aHold=a.end>a.t,bHold=b.end>b.t;
+    const gap=b.t-(aHold?a.end:a.t);
+    if(aHold!==bHold&&gap>0&&gap<=maxGap)mark([a,b],"shields");
   }
   const adjacent=(a,b)=>b.t-a.t>=.023 && b.t-a.t<=maxGap;
   const single=g=>g.notes.length===1;

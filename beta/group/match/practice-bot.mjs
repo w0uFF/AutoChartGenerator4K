@@ -1,4 +1,4 @@
-import { DOG_SPECIALTY, classifyPracticePatterns } from "./practice-patterns.mjs?v=850";
+import { DOG_SPECIALTY, classifyPracticePatterns } from "./practice-patterns.mjs?v=billie-shields";
 const LEVELS = Object.freeze({
   easy: Object.freeze({ miss: .18, jitter: .145, release: .16 }),
   normal: Object.freeze({ miss: .08, jitter: .092, release: .075 }),

@@ -43,3 +43,34 @@ test("Bloom specializes in taps during a hold, not a held note by itself",()=>{
  assert.ok(bloom>baseline,"Bloom misses fewer taps during holds");
  assert.ok(bloomDropped<baselineDropped,"Bloom releases fewer overlapping holds early");
 });
+
+test("Billie's shields include the tap before a hold and the retap after release in the same lane",()=>{
+ const before={t:.9,lane:1}, hold={t:1,lane:1,end:1.75}, during={t:1.25,lane:2};
+ const reverse={t:1.85,lane:1}, late={t:2.55,lane:1}, otherLane={t:1.85,lane:3};
+ for(const [notes,expected] of [
+  [[before,hold,during,reverse,late,otherLane],[before,hold,reverse]],
+  [[hold,reverse],[hold,reverse]],
+  [[hold,{t:1.74,lane:1} ],[]],
+  [[hold,{t:1.75,lane:1} ],[]],
+  [[hold,{t:1.86,end:2.2,lane:1} ],[]],
+  [[hold,late,otherLane],[]],
+ ]){
+  const tags=classifyPracticePatterns(notes,150);
+  assert.deepEqual(notes.filter(n=>tags.get(n)?.has("shields")),expected);
+ }
+ assert.equal(practiceSpecialty("staffie")[0],"Shields & Reverse Shields");
+});
+
+test("Billie bot benefits on quick retaps after holds but not isolated holds",()=>{
+ const holds=Array.from({length:64},(_,i)=>({t:1+i*3,end:1.5+i*3,lane:1}));
+ const reverse=holds.flatMap(n=>[n,{t:n.end+.10,lane:1}]);
+ let billieHits=0, baselineHits=0;
+ for(let seed=0;seed<36;seed++){
+  const config={difficulty:"normal",seed,bpm:150};
+  const actions=(notes,dogId)=>preparePracticeBot(notes,{...config,dogId});
+  assert.deepEqual(actions(holds,"staffie"),actions(holds,"unknown"));
+  billieHits+=actions(reverse,"staffie").filter(x=>x.down).length;
+  baselineHits+=actions(reverse,"unknown").filter(x=>x.down).length;
+ }
+ assert.ok(billieHits>baselineHits);
+});

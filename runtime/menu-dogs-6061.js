@@ -75,36 +75,43 @@ function mount(){
  }
 }
 mount();
-function anchorHomeDog(button){
+function anchorBackgroundDog(button){
  const landing=document.getElementById('landingView');
  const tools=landing?.querySelector('.pf-utility-grid');
  if(!tools)return;
- const blocks=[tools,landing.querySelector('.pf-landing-grid'),landing.querySelector('.arcade-essentials')].filter(Boolean);
+ const homeBlocks=[tools,landing.querySelector('.pf-landing-grid'),landing.querySelector('.arcade-essentials')].filter(Boolean);
+ const pages=[...menu.children].filter(node=>node!==landing&&node.id!=='menuFooter'&&node.tagName!=='DIALOG');
  // The center of the paw line is a fixed point on the lower-left terrace artwork.
  const sceneWidth=1672,sceneHeight=941,anchorX=153,anchorY=878;
  function place(){
-  if(landing.hidden)return;
   const {clientWidth:width,clientHeight:height}=document.documentElement;
   const scale=Math.max(width/sceneWidth,height/sceneHeight);
-  const edge=Math.min(...blocks.map(block=>block.getBoundingClientRect().left));
   const size=Math.round(Math.min(90,Math.max(64,height/11)));
+  const blocks=landing.hidden?pages:homeBlocks;
+  const edge=Math.min(width,...blocks.filter(block=>block.getClientRects().length)
+    .map(block=>block.getBoundingClientRect().left));
   const centered=(width-sceneWidth*scale)/2;
   const missingSpace=size/2+5-(centered+anchorX*scale);
   const shift=Math.min(24,Math.max(0,missingSpace))*Math.min(1,Math.max(0,(edge-size)/12));
   const cropX=Math.min(0,centered+shift);
   const cropY=Math.max(height-sceneHeight*scale,Math.min(0,height-8-anchorY*scale));
   const pawX=cropX+anchorX*scale,pawY=cropY+anchorY*scale;
-  document.body.style.setProperty('--home-scene-x',cropX+'px');
-  document.body.style.setProperty('--home-scene-y',cropY+'px');
-  document.body.style.setProperty('--home-scene-size',sceneWidth*scale+'px '+sceneHeight*scale+'px');
-  button.style.setProperty('--home-dog-x',pawX+'px');
-  button.style.setProperty('--home-dog-y',pawY+'px');
-  button.style.setProperty('--home-dog-size',size+'px');
-  button.toggleAttribute('data-home-platform',pawX-size/2>=4&&pawX+size/2<=edge-8&&pawY<=height-4&&pawY>=size/1.12);
+  const px=value=>value.toFixed(3)+'px';
+  document.body.style.setProperty('--home-scene-x',px(cropX));
+  document.body.style.setProperty('--home-scene-y',px(cropY));
+  document.body.style.setProperty('--home-scene-size',px(sceneWidth*scale)+' '+px(sceneHeight*scale));
+  button.style.setProperty('--home-dog-x',px(pawX));
+  button.style.setProperty('--home-dog-y',px(pawY));
+  button.style.setProperty('--home-dog-size',px(size));
+  button.toggleAttribute('data-scene-platform',pawX-size/2>=4&&pawX+size/2<=edge-8&&pawY<=height-4&&pawY>=size/1.12);
  }
- window.addEventListener('resize',place,{passive:true});
- const observer=new ResizeObserver(place);
- for(const block of blocks)observer.observe(block);
+ let pending=0;
+ const schedule=()=>{if(!pending)pending=requestAnimationFrame(()=>{pending=0;place();});};
+ window.addEventListener('resize',schedule,{passive:true});
+ const observer=new ResizeObserver(schedule);
+ for(const block of [...homeBlocks,...pages])observer.observe(block);
+ const switched=new MutationObserver(schedule);
+ for(const page of [landing,...pages])switched.observe(page,{attributes:true,attributeFilter:['hidden']});
  place();
 }
 const footer=document.getElementById('menuFooter');
@@ -112,7 +119,7 @@ if(footer) {
  const backgroundDog=dog('background');
  footer.append(backgroundDog);
  document.body.dataset.backgroundDogReady='';
- anchorHomeDog(backgroundDog);
+ anchorBackgroundDog(backgroundDog);
 }
 if(!document.getElementById('campaignProfilesView')){
  const observer=new MutationObserver(()=>{

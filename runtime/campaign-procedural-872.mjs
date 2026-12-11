@@ -1,4 +1,4 @@
-import {classifyPracticePatterns} from "../beta/group/match/practice-patterns.mjs?v=850";
+import {classifyPracticePatterns} from "../beta/group/match/practice-patterns.mjs?v=billie-shields";
 export const BOSS_TRACK = "cat-boss-finale";
 export const CAMPAIGN_LENGTHS = Object.freeze(["3", "5", "7", "all"]);
 export const routeLength = id => CAMPAIGN_LENGTHS.find(length => id === "route-" + length) ?? null;

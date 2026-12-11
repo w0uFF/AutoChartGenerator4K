@@ -27,19 +27,19 @@ import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
 import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=finale-routes";
-import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=render-benchmark-2";
+import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=billie-shields";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows,coopBossMasteryFinish} from "./companion-mastery.mjs?v=finale-routes";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
 import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=916";
-import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=892";
+import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=billie-shields";
 import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_DEFAULT_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=974";
 import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
 import {mountCampaignActiveEffects,soloHighStakesActive} from "./campaign-active-effects.mjs?v=968";
-import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,rogueTimingWindowScale,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=944";
+import {perkOffers,validPerkDraft,replaceRetiredRisk,roguePerk,roguePerkDescription,roguePerkReward,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus,roguePlayerModifier,rogueTimingWindowScale,ghostNoteCutoff,rogueRandom} from "./rogue-intermission.mjs?v=billie-shields";
 import { highwayReadAhead } from "./highway-read-ahead-863.mjs";
 import { highwayReadAhead as legacyHighwayReadAhead } from "./highway-read-ahead-855.mjs";
 import { normalizeGroupHighwayZoom, normalizeOpponentHighwayZoom } from "../beta/group/layout/geometry.mjs?v=857";
@@ -31889,7 +31889,7 @@ import { inputCap as deviceInputCap } from "../wuffhero/device-labels.mjs?v=1";
 import { readControls as readGuitarControls } from "../wuffhero/bindings.mjs?v=990";
 import { mountGuitarBindingEditor } from "../wuffhero/binding-editor.mjs?v=individual-remap";
 import { settingsModeMarkup, mountSettingsModeTabs } from "./settings-mode-tabs.mjs?v=dogs";
-import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=guide";
+import {dogsSettingsMarkup} from "./settings-dogs.mjs?v=billie-shields";
 import { mountModeAppearance } from "./mode-appearance.mjs?v=hero-flat-wuffmania";
 var SETTINGS_SECTION = Object.freeze({ GENERAL: 0, TIMING: 2, CONTROLS: 3, DISPLAY: 4, CUSTOMIZATION: 6, DOGS: 8 });
 var sections = [
@@ -31920,7 +31920,7 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     <div><span class="eyebrow">PERSONAL PREFERENCES</span><h2 id="settingsTitle"><span data-wordmark="settings"><span class="word-copy">Player settings</span></span></h2>${onlineMatch ? '<p class="settings-pause-context">This match keeps playing while Settings is open. Saved view, note and HUD skins, scroll speed and volume apply to your current run.</p>' : fromPause ? '<p class="settings-pause-context">Paused. Saved skins, scroll speed, HUD, scroll direction, hallway and volume apply now. Other changes apply to the next run.</p>' : ""}</div>
     <span class="options-window-hint" aria-hidden="true">Drag title to move \xB7 Drag corner to resize</span>
     <span class="settings-device" aria-label="Settings are stored on this device">${glyph("M6 4h12v16H6Zm5 13h2")}<span>THIS DEVICE</span></span>
-    <p class="settings-development-note"><strong>Options are still in active development.</strong> Right now, we’re giving you more control over how you play. Next, we’ll make settings easier to find and understand.</p>
+    <p class="settings-development-note"><strong>Options are still in active development.</strong> Our priority is to give you as much control as possible over how you play. We’ll make those settings easier to find and understand without taking options away.</p>
    </div>
    <div class="settings-layout">
     <div class="settings-tabs" role="tablist" aria-label="Settings categories">${[0,7,1,2,3,4,5,6,8].map(i=>[i,sections[i]]).map(([i,[name, , path]]) => `<button type="button" class="settings-tab" id="settingsTab${i}" role="tab" data-settings-section="${i}" aria-controls="settingsPane${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? "0" : "-1"}">${glyph(path)}<span data-wordmark="${name.toLowerCase()}"><span class="word-copy">${name}</span></span></button>`).join("")}</div>
@@ -36054,8 +36054,8 @@ async function startRivalsRun(profileId,level,index){
   let boardModule,botModule,results;
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=938"),
-    import("../beta/group/match/practice-bot.mjs?v=905"),
-    import("../beta/group/match/group-match.mjs?v=chart-workspace"),
+    import("../beta/group/match/practice-bot.mjs?v=billie-shields"),
+    import("../beta/group/match/group-match.mjs?v=billie-shields"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -36387,9 +36387,9 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
   let board,bot,legacy,results;
   try{[board,bot,legacy,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=859"),
-    import("../beta/group/match/practice-bot.mjs?v=905"),
+    import("../beta/group/match/practice-bot.mjs?v=billie-shields"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=chart-workspace"),
+    import("../beta/group/match/group-match.mjs?v=billie-shields"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -43761,10 +43761,10 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=chart-workspace");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=billie-shields");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=billie-shields");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = (mode="wuffmania") => [...tracks,...custom].filter(track=>canPickRoomTrack(track)&&trackSupportsMode(track,mode));
   const lobbyFingerprints=new WeakMap();

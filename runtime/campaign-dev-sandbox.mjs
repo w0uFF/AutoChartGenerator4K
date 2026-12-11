@@ -2,7 +2,7 @@ import {BOSS_TRACK,CAMPAIGN_LENGTHS,routeLength,routeTitle,selectCampaignRoute} 
 import {bossChallenge} from "./campaign-route-871.mjs";
 import {campaignRivalTeam} from "./campaign-rival-variety.mjs?v=910";
 import {perkOffers,rogueRandom,rogueRivalPressure,rogueRivalPressureWindow,rogueRivalScoreBonus} from "./rogue-intermission.mjs?v=907";
-import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=905";
+import {createPracticeBotRun} from "../beta/group/match/practice-bot.mjs?v=billie-shields";
 import {mountGroupBoard,groupParticipantLabel} from "../beta/group/integration/group-board.mjs?v=865";
 
 const LEVELS=["easy","normal","hard","expert"];

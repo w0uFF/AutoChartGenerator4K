@@ -4,19 +4,19 @@ import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mj
 import {highStakesWearLabel} from "../../runtime/campaign-economy.mjs?v=971";
 import {gearAvailability} from "../../runtime/campaign-gear-ui.mjs?v=900";
 import {localCoopProfileKey,readCoopCheckpoint,saveCoopCheckpoint,listCoopCheckpoints} from "../group/match/coop-checkpoint.mjs?v=hero-multi-preview";
-import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=944";
+import {roguePerk,roguePerkDescription} from "../../runtime/rogue-intermission.mjs?v=billie-shields";
 import {mountCampaignActiveEffects} from "../../runtime/campaign-active-effects.mjs?v=968";
 import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=viewport-dock";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
 import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
-import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=850";
+import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=billie-shields";
 import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room-places.mjs?v=839";
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=chart-workspace";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=billie-shields";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 

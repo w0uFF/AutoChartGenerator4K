@@ -1,4 +1,4 @@
-import {practiceSpecialty, DOG_SPECIALTY} from '../beta/group/match/practice-patterns.mjs?v=850';
+import {practiceSpecialty, DOG_SPECIALTY} from '../beta/group/match/practice-patterns.mjs?v=billie-shields';
 
 const examples={
   rolls:'Quick notes on lanes 1 → 2 → 3 → 4, or the reverse.',
@@ -7,7 +7,7 @@ const examples={
   trills:'Alternate two lanes quickly, like 2 → 3 → 2 → 3.',
   jacks:'Tap lane 2 three or more times in a row.',
   anchors:'Return to lane 2 repeatedly while the other notes change lanes.',
-  shields:'Tap a lane, then immediately start a hold in that same lane.',
+  shields:'Tap, hold, release, then quickly tap again on the same lane.',
   jumpstreams:'Alternate single taps with pairs like lanes 1 + 3.',
   chordjacks:'Play 1 + 3, then 1 + 4, then 1 + 2 in quick succession.'
 };

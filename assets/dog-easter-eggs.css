@@ -33,11 +33,6 @@ body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
 #menu .menu-dog--background .menu-dog-art {
  inline-size:clamp(42px,6.1vw,90px);aspect-ratio:1.12;opacity:.81;
 }
-@media(min-width:1350px){
- #menu button.menu-dog--background {
-  position:fixed;left:clamp(8px,2.1vw,36px);bottom:clamp(17px,7vh,65px);z-index:1;
- }
-}
 @media (max-width:570px) {
  #menu .menu-dog--banner .menu-dog-art {inline-size:36px;block-size:29px;}
 }
@@ -45,17 +40,17 @@ body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
  #menu button.menu-dog:focus-visible {outline-color:Highlight;}
 }
 
-body[data-background-dog-ready]:has(#game[hidden]):has(#landingView:not([hidden]))::before {
+body[data-background-dog-ready]:has(#game[hidden]):has(#menu)::before {
  background-position:center,var(--home-scene-x,50%) var(--home-scene-y,0px);
  background-size:auto,var(--home-scene-size,cover);
 }
-body:has(#landingView:not([hidden])) #menu button.menu-dog--background {
+#menu button.menu-dog--background {
  position:fixed;inset:auto;left:var(--home-dog-x,0px);top:var(--home-dog-y,0px);
  transform:translate(-50%,-100%);align-items:end;z-index:1;
 }
-body:has(#landingView:not([hidden])) #menu button.menu-dog--background:not([data-home-platform]) {
+#menu button.menu-dog--background:not([data-scene-platform]) {
  visibility:hidden;
 }
-body:has(#landingView:not([hidden])) #menu .menu-dog--background .menu-dog-art {
+#menu .menu-dog--background .menu-dog-art {
  inline-size:var(--home-dog-size,44px);transform-origin:center bottom;
 }
