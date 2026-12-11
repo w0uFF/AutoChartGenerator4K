@@ -9,9 +9,13 @@ import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 const $=id=>document.getElementById(id);
 const $tracks=$("tracks"),$status=$("status"),$library=$("library");
 const bindButtons=Array.from(document.querySelectorAll("[data-bind]"));
-const bindStorage="wuffrun-keybinds-v1";
+const bindStorage="wuffrun-keybinds-v1",hintStorage="wuffrun-input-hints-v1";
+let showInputHints=true;
 let bindings={...DEFAULT_BINDINGS},bindingTarget=null;
-try{bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));}catch{}
+try{
+  bindings=readBindings(JSON.parse(localStorage.getItem(bindStorage)));
+  showInputHints=localStorage.getItem(hintStorage)!=="off";
+}catch{}
 const clockLabel=t=>[Math.floor(Math.max(0,t)/60),String(Math.floor(Math.max(0,t)%60)).padStart(2,"0")].join(":");
 const actions=Array.from(document.querySelectorAll("[data-action]"));
 const heldInputs=new Map();
@@ -220,7 +224,7 @@ async function setStage({roll=false}={}){
   const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
   const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
   if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
-  const yard=await makeYard($("yard"),{...pair,inputHint:action=>bindingCue(bindings[action])});
+  const yard=await makeYard($("yard"),{...pair,inputHint:action=>showInputHints?bindingCue(bindings[action]):null});
   equipped=pair;
   $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
   $("activeWorld").textContent=THEMES[pair.theme].label;
@@ -408,6 +412,13 @@ $("restart").onclick=()=>{stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
 $("resultsBack").onclick=()=>{$("results").close();backToLibrary();};
 $("results").addEventListener("close",()=>{if(!run&&!loading)$("start").focus();});
+$("showInputHints").checked=showInputHints;
+$("showInputHints").onchange=()=>{
+  showInputHints=$("showInputHints").checked;
+  try{localStorage.setItem(hintStorage,showInputHints?"on":"off");}catch{}
+  if(!run)stage?.draw(0,null,{idle:true});
+  if(run?.paused)stage?.draw(now(run),run.session,{paused:true});
+};
 $("search").oninput=renderLibrary;
 $("import").onchange=()=>{
   const file=$("import").files?.[0];$("import").value="";

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#191817">
   <title>WuffRun | WuffBeat</title>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=input-cues-1026">
+  <link rel="stylesheet" href="./wuffrun.css?v=input-hints-toggle">
 </head>
 <body>
 <header class="top">
@@ -39,7 +39,10 @@
         <button type="button" class="control-action control-slide" data-action="slide" data-bind="slide" aria-label="Change Slide input"><span aria-hidden="true">↓</span><strong>Slide</strong><kbd>↓</kbd></button>
         <button type="button" class="control-action control-paw" data-action="paw" data-bind="paw" aria-label="Change Paw input"><span aria-hidden="true">✦</span><strong>Paw</strong><kbd>F</kbd></button>
       </div>
-      <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
+      <div class="control-footer">
+        <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
+        <label class="hint-setting"><input id="showInputHints" type="checkbox" checked> Show input hints</label>
+      </div>
     </div>
     <section class="library" id="library" aria-labelledby="library-title">
       <div class="library-head"><div><p class="eyebrow">FREE PLAY</p><h2 id="library-title">Song library</h2></div><label class="upload">Import audio<input id="import" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a"></label></div>
@@ -58,6 +61,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=cue-mouse-1026"></script>
+<script type="module" src="./app.mjs?v=input-hints-toggle"></script>
 </body>
 </html>
