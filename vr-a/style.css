@@ -49,3 +49,5 @@
 .vr-library-pages{justify-content:space-between}
 
 .vr-library-art{position:relative;overflow:hidden}.vr-library-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+.vr-library-size{display:flex;align-items:center;gap:.35rem;font-size:.81rem}.vr-library-size select{margin:0;padding:.3rem .45rem;border-color:#805d45;background:#321f18;color:#fbe2ca}

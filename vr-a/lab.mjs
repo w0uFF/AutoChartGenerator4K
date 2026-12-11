@@ -1,3 +1,4 @@
+import {LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize,fillLibraryPageSizeOptions} from "../runtime/free-library-pages.mjs?v=track-sizes";
 import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=native-editor";
 import {noteApproach} from './note-spacing.mjs';
 import {parseRoomFragment} from './room-invite.mjs';
@@ -420,7 +421,22 @@ async function loadTrack(id,{fromSession=null}={}) {
  }catch(error){say(error.message);return false;}
  finally{importing=false;syncSong();refresh();renderVrLibrary();}
 }
-let vrScope='all',vrPage=0;
+let vrScope='all',vrPage=0,vrPageSize=LIBRARY_PAGE_SIZE;
+try{vrPageSize=normalizeLibraryPageSize(localStorage.getItem(LIBRARY_PAGE_SIZE_KEY));}catch{}
+const vrSizeChoice=$('vr-library-page-size');
+fillLibraryPageSizeOptions(document,vrSizeChoice);
+vrSizeChoice.value=String(vrPageSize);
+function changeVrLibrarySize(value,persist){
+ const size=normalizeLibraryPageSize(value);
+ if(size===vrPageSize)return;
+ vrPage=Math.floor(vrPage*vrPageSize/size);
+ vrPageSize=size;
+ vrSizeChoice.value=String(size);
+ if(persist)try{localStorage.setItem(LIBRARY_PAGE_SIZE_KEY,String(size));}catch{}
+ renderVrLibrary();
+}
+vrSizeChoice.onchange=()=>changeVrLibrarySize(vrSizeChoice.value,true);
+window.addEventListener('storage',event=>{if(event.key===LIBRARY_PAGE_SIZE_KEY)changeVrLibrarySize(event.newValue,false);});
 const coverUrls=new Map();
 async function syncLocalTracks(){
  if(!useSongLibrary)return;
@@ -440,7 +456,7 @@ function renderVrLibrary(){
  if(!useSongLibrary)return;
  const q=$('vr-library-search').value.trim().toLocaleLowerCase();
  const pool=[...(vrScope!=='local'?trackOptions.values():[]),...(vrScope!=='built-in'?localOptions.values():[])].filter(track=>track.title.toLocaleLowerCase().includes(q));
- const size=30;
+ const size=vrPageSize;
  vrPage=Math.max(0,Math.min(vrPage,Math.ceil(pool.length/size)-1));
  const list=$('vr-library-list'), focus=list.querySelector('button:focus')?.dataset.track;
  list.replaceChildren(...pool.slice(vrPage*size,(vrPage+1)*size).map(track=>{

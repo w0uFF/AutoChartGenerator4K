@@ -95,3 +95,5 @@
  .playlist-picker-actions p{flex:1 1 100%;}
  .playlist-picker-actions button{flex:1 1 auto;}
 }
+.playlist-add-track #playlistAddNewFields:not([hidden]){display:grid;gap:.3rem}
+#trackOptions #trackAddToPlaylist{display:flex;align-items:center;justify-content:space-between;font:inherit;font-weight:700;text-transform:none;min-height:44px}

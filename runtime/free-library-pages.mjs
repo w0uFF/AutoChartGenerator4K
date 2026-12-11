@@ -1,5 +1,6 @@
 export const LIBRARY_PAGE_SIZE = 30;
-export const LIBRARY_PAGE_SIZES = Object.freeze([30,50]);
+export const LIBRARY_PAGE_SIZE_KEY = "wuffbeat.free-library-page-size.v1";
+export const LIBRARY_PAGE_SIZES = Object.freeze([10,30,50,90]);
 export const normalizeLibraryPageSize = value => LIBRARY_PAGE_SIZES.includes(Number(value)) ? Number(value) : LIBRARY_PAGE_SIZE;
 
 export function libraryPage(rows, requestedPage = 1, revealId = null, size = LIBRARY_PAGE_SIZE) {
@@ -56,6 +57,12 @@ export function createPageJump(doc, nav, onPage, className = "free-library-page-
   return { show:showJump, close:()=>closeJump?.() };
 }
 
+export function fillLibraryPageSizeOptions(doc, choice){
+  for(const size of LIBRARY_PAGE_SIZES){
+    const option=doc.createElement("option");option.value=option.textContent=String(size);choice.append(option);
+  }
+}
+
 export function createLibraryPager(doc, name, onPage, onPageSize) {
   const nav = doc.createElement("nav");
   nav.className = "free-library-pagination";
@@ -66,7 +73,7 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
   return {
     nav,
     update({page,count,start}, total, shown, size) {
-      nav.hidden = count < 2 && !(onPageSize && total > LIBRARY_PAGE_SIZE);
+      nav.hidden = count < 2 && !(onPageSize && total > 0);
       if (nav.hidden) {jump.close();return;}
       const key = [page,count,start,total,shown,size].join("/");
       if (key===previousState) return;
@@ -110,9 +117,7 @@ export function createLibraryPager(doc, name, onPage, onPageSize) {
         label.className="free-library-page-size";
         label.textContent="Tracks per page";
         choice.setAttribute("data-native-select","");
-        for(const count of LIBRARY_PAGE_SIZES){
-          const option=doc.createElement("option");option.value=option.textContent=String(count);choice.append(option);
-        }
+        fillLibraryPageSizeOptions(doc,choice);
         choice.value=String(size);
         choice.onchange=()=>onPageSize(Number(choice.value));
         label.append(choice);

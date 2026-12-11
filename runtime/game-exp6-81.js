@@ -7,10 +7,10 @@ import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=editor-vr-audio";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=track-sizes";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
-import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=patch-page-jump";
+import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=track-sizes";
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
@@ -33275,6 +33275,55 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
     };
     switchTarget(initial?.id ?? "");
   }
+  function addTrack(track, {onDone=()=>{},restoreFocus=()=>{}} = {}) {
+    if(!personalPlaylistTrack(track)||!tracks2().some(candidate=>candidate.id===track.id))return false;
+    sync({reload:true});
+    show(`<section class="library-modal personal-playlist-modal playlist-add-track">
+      <span class="eyebrow">FREE PLAY · LOCAL LIBRARY</span><h2 id="playlistAddTrackTitle">Add to playlist</h2>
+      <p>Save <strong id="playlistAddTrackName"></strong> in a personal playlist.</p>
+      <form id="playlistAddTrackForm">
+        <label for="playlistAddDestination">Playlist</label><select id="playlistAddDestination" data-native-select></select>
+        <div id="playlistAddNewFields" hidden><label for="playlistAddNewName">New playlist name</label>
+        <input id="playlistAddNewName" type="text" maxlength="${PLAYLIST_NAME_LIMIT}" placeholder="e.g. Warm-up" autocomplete="off"></div>
+        <p id="playlistAddStatus" role="status"></p>
+        <div class="playlist-modal-actions">
+          <button type="submit" class="primary" id="playlistAddConfirm">Add song</button>
+          <button type="button" class="secondary" id="playlistAddCancel">Cancel</button>
+        </div>
+      </form></section>`,{playlistAddCancel:close});
+    const get=id=>modal2.querySelector("#"+id), target=get("playlistAddDestination"), name=get("playlistAddNewName");
+    const status=get("playlistAddStatus"), submit=get("playlistAddConfirm"), fields=get("playlistAddNewFields");
+    get("playlistAddTrackName").textContent=track.title;
+    const eligible=playlists.find(item=>item.id===currentId&&!item.trackIds.includes(track.id))??playlists.find(item=>!item.trackIds.includes(track.id));
+    target.replaceChildren(...playlists.map(item=>new win.Option(item.name+(item.trackIds.includes(track.id)?" · Already added":""),item.id)),new win.Option("Create a new playlist",""));
+    target.value=eligible?.id??"";
+    function paint(){
+      const creating=!target.value, already=playlists.find(item=>item.id===target.value)?.trackIds.includes(track.id);
+      fields.hidden=!creating;name.required=creating;name.disabled=!creating;
+      submit.disabled=!available2||already;
+      submit.textContent=creating?"Create playlist and add":"Add song";
+      status.textContent=!available2?"Playlist storage is unavailable in this browser.":already?"This playlist already contains the song.":"";
+    }
+    target.onchange=paint;
+    get("playlistAddTrackForm").onsubmit=event=>{
+      event.preventDefault();
+      if(submit.disabled)return;
+      try{
+        const id=target.value;
+        const latest=id?readPersonalPlaylists(store2()).find(item=>item.id===id):null;
+        if(id&&!latest)throw Error("This playlist was deleted. Choose a different one.");
+        if(latest?.trackIds.includes(track.id)){status.textContent="This playlist already contains the song.";submit.disabled=true;return;}
+        const item=savePersonalPlaylist(store2(),{id:id||undefined,name:latest?.name??name.value,trackIds:[...(latest?.trackIds??[]),track.id]});
+        load();
+        close();
+        onDone(item);
+      }catch(error){status.textContent=error.message||"Could not save your playlist.";}
+    };
+    modal2.addEventListener("close",restoreFocus,{once:true});
+    paint();
+    (target.value?target:name).focus({preventScroll:true});
+    return true;
+  }
   manage.onclick = () => showManager(currentId || playlists[0]?.id);
   win.addEventListener("storage", (event) => {
     if (event.key === PLAYLISTS_KEY || event.key === null) load();
@@ -33291,6 +33340,7 @@ function createPersonalPlaylists({ root, modal: modal2, show, close, tracks: tra
       return current() ? current().trackIds.some((id) => tracks2().some((t) => t.id === id)) ? "No songs in this playlist match the current filters." : "This playlist is empty. Use Manage playlists to add songs." : "";
     },
     filter: (rows) => filterPersonalPlaylist(rows, current()),
+    addTrack,
     createImport(name, tracks) {
       const trackIds = cleanIds(Array.from(tracks, track => track?.persisted ? track.id : null));
       if (!trackIds.length) return null;
@@ -36830,6 +36880,14 @@ var trackOptions = createTrackOptions($("trackOptionsSlot"), $("trackOptionsTogg
     return true;
   }
 });
+$("trackAddToPlaylist").onclick=()=>{
+  if(game||busy||tab!=="free"||!selected)return;
+  trackOptions.close(false);
+  personalPlaylists.addTrack(selected,{
+    onDone:item=>toast("Added to "+item.name+"."),
+    restoreFocus:()=>$("trackOptionsToggle").focus({preventScroll:true})
+  });
+};
 $("trackMoreOptions").onclick = () => {
   if (settingsModal.open || game || busy || tab !== "free") return;
   const returnToTrack = trackOptions.suspend();
@@ -37112,7 +37170,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1013", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1014", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -37248,6 +37306,7 @@ function renderMenuTab(t, { focus, restoreFree, scrollTop }) {
   if (pageChanged && t !== "campaign") campaignMedalDialog.close();
   if (pageChanged) message("");
   if (tab === "free" && t !== "free") lastFreeSelection = { track: selected, difficulty: diff };
+  if(tab==="campaign"&&t!=="campaign")campaignPageContext="";
   trackOptions.close();
   tab = t;
   vrModeEntry.sync({ page: t, solo: activeGameMode === VR_MODE });
@@ -37396,28 +37455,30 @@ function drawArtwork(root, image2, t) {
 }
 var librarySearchState = { query: "", scope: "all", sort: DEFAULT_LIBRARY_SORT };
 var freeScrollMemory = createLibraryScrollMemory();
-let freePage = 1, freePageSize = LIBRARY_PAGE_SIZE;
-const freePageSizeKey="wuffbeat.free-library-page-size.v1";
-try {freePageSize=normalizeLibraryPageSize(localStorage.getItem(freePageSizeKey));}catch{}
-function changeFreePageSize(value) {
-  if (busy || game || tab !== "free") return;
+let freePage = 1, campaignLibraryPage = 1, campaignPageContext = "", freePageSize = LIBRARY_PAGE_SIZE;
+try {freePageSize=normalizeLibraryPageSize(localStorage.getItem(LIBRARY_PAGE_SIZE_KEY));}catch{}
+const songListCanPaginate=()=>tab==="free"?!vrModeEntry.isSolo():tab==="campaign"&&!blindCampaignRoute();
+function changeFreePageSize(value,{persist=true}={}) {
+  if (persist&&(busy||game||!songListCanPaginate())) return;
   const size=normalizeLibraryPageSize(value);
   if(size===freePageSize)return;
   const first=$("trackList").querySelector('[data-track]')?.dataset.track;
   const top=window.scrollY,left=window.scrollX;
   freePageSize=size;
-  try {localStorage.setItem(freePageSizeKey,String(size));}catch{}
+  if(persist)try {localStorage.setItem(LIBRARY_PAGE_SIZE_KEY,String(size));}catch{}
+  if(busy||game||!songListCanPaginate())return;
   renderTrackList(first);
   window.scrollTo({top,left,behavior:"instant"});
   saveFreeScroll();
 }
 function changeFreePage(page) {
-  if (busy || game || tab !== "free" || page === freePage) return;
-  freePage = page;
+  if (busy || game || !songListCanPaginate() || page === (tab==="campaign"?campaignLibraryPage:freePage)) return;
+  if(tab==="campaign")campaignLibraryPage=page;
+  else freePage=page;
   renderTrackList();
   const topPager = freePagerTop.nav;
   const toolbar = $("freeLibraryToolbar").getBoundingClientRect();
-  const bounds = topPager.getBoundingClientRect(), reserved = Math.max(0, toolbar.bottom);
+  const bounds = topPager.getBoundingClientRect(), reserved = Math.max(0, tab==="campaign"?quickHeader.getBoundingClientRect().bottom:toolbar.bottom);
   if (bounds.top < reserved || bounds.top >= innerHeight) {
     window.scrollBy({top:bounds.top-reserved,behavior:"instant"});
   }
@@ -37428,6 +37489,9 @@ const freePagerTop = createLibraryPager(document,"Song library pages (top)",chan
 const freePagerBottom = createLibraryPager(document,"Song library pages (bottom)",changeFreePage,changeFreePageSize);
 $("trackList").before(freePagerTop.nav);
 $("trackList").after(freePagerBottom.nav);
+window.addEventListener("storage",event=>{
+  if(event.key===LIBRARY_PAGE_SIZE_KEY)changeFreePageSize(event.newValue,{persist:false});
+});
 function currentFreeScrollKey() {
   return libraryScrollKey({ ...librarySearchState, playlist: personalPlaylists.currentId });
 }
@@ -37680,16 +37744,24 @@ function renderTrackList(revealId = null) {
   if (starsSort) for (const { track } of candidates) ratings.ensure(track);
   const pending = starsSort && candidates.some(({ track }) => ratings.get(track)?.pending);
   const results = free2 ? sortLibraryRows(candidates, sort, referenceRating) : candidates;
-  const pageData = free2 ? libraryPage(results,freePage,revealId,freePageSize) : {start:0,rows:results};
-  if (free2) {
-    freePage=pageData.page;
-    if(!guitar&&!starsSort)for(const {track} of pageData.rows)ratings.ensure(track);
-    if(!guitar&&selected)ratings.ensure(selected);
+  if(campaign){
+    const context=[campaignPageChoice.id,campaignGameMode,activeChapter,campaignClassic].join("/");
+    if(context!==campaignPageContext){campaignPageContext=context;campaignLibraryPage=1;revealId??=selected?.id;}
+  }
+  const paged=free2||campaign;
+  const pageData = paged ? libraryPage(results,campaign?campaignLibraryPage:freePage,revealId,freePageSize) : {start:0,rows:results};
+  if(paged){
+    if(campaign)campaignLibraryPage=pageData.page;
+    else freePage=pageData.page;
     freePagerTop.update(pageData,results.length,pageData.rows.length,freePageSize);
     freePagerBottom.update(pageData,results.length,pageData.rows.length,freePageSize);
+  }else freePagerTop.nav.hidden=freePagerBottom.nav.hidden=true;
+  if (free2) {
+    if(!guitar&&!starsSort)for(const {track} of pageData.rows)ratings.ensure(track);
+    if(!guitar&&selected)ratings.ensure(selected);
     freePreviewOrder = results.map((row) => row.track);
     updateBannerPreview();
-  } else freePagerTop.nav.hidden=freePagerBottom.nav.hidden=true;
+  }
   const focused = list2.contains(document.activeElement) ? document.activeElement?.dataset?.track : null;
   $("librarySearch").hidden = !free2;
   $("libraryClearQuery").hidden = !libraryQuery.value;

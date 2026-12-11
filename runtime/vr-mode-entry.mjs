@@ -30,7 +30,7 @@ export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, onAudio
   const fallback = new URL(modeUrl);
   const ownUrl = new URL(modeUrl);
   ownUrl.searchParams.set('embed', surface);
-  ownUrl.searchParams.set('content','studio-catalog');
+  ownUrl.searchParams.set('content','track-sizes');
   if (surface === 'multiplayer') {
    fallback.searchParams.set('mode', 'multiplayer');
    const back = new URL(requested);
