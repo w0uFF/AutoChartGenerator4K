@@ -1,7 +1,7 @@
 const collections = [
-  ['Starter Playlist', 'tracks-starter-673.json'],
-  ['Dog Campaign', 'tracks-dog-campaign.json'],
-  ['L’Empire du Gaming', 'tracks-empire-gaming.json']
+  ['Starter Playlist', 'tracks-starter-673.json', 'starter-playlist.webp'],
+  ['Dog Campaign', 'tracks-dog-campaign.json', 'dog-campaign.webp'],
+  ['L’Empire du Gaming', 'tracks-empire-gaming.json', 'empire-gaming.webp']
 ];
 const assets = new URL('../assets/', import.meta.url);
 
@@ -16,24 +16,24 @@ export function assetURL(value, folder, ext) {
 
 export async function loadCatalog(fetcher = fetch) {
   const seen = new Set();
-  const manifests = await Promise.allSettled(collections.map(async ([label, file]) => {
+  const manifests = await Promise.allSettled(collections.map(async ([label, file, cover]) => {
     const response = await fetcher(new URL(file, assets));
     if (!response.ok) throw Error(`Could not load ${label}.`);
     const rows = await response.json();
     if (!Array.isArray(rows)) throw Error(`Invalid ${label} track list.`);
-    return {label, rows};
+    return {label, rows, cover};
   }));
   const groups = [];
   for (const result of manifests) {
     if (result.status !== 'fulfilled') continue;
-    const {label, rows} = result.value;
+    const {label, rows, cover} = result.value;
     const tracks = [];
     for (const track of rows) {
       if (!track?.id || !track.title || seen.has(track.id) || track.collectionOnly || track.hidden) continue;
       try {
         const chart = assetURL(track.chart, 'charts', 'json');
         const audio = assetURL(track.audio, 'audio', 'mp3|wav|ogg|m4a|flac');
-        tracks.push({id:track.id, title:track.title.replace(' - ', ' – '), chart, audio});
+        tracks.push({id:track.id, title:typeof track.displayTitle === "string" && track.displayTitle.trim() ? track.displayTitle.trim() : track.title, chart, audio,cover:new URL("albums/"+cover,assets).href});
         seen.add(track.id);
       } catch { /* A malformed track should not block the rest of the library. */ }
     }

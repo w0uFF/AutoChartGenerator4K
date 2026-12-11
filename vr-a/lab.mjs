@@ -1,6 +1,7 @@
+import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=chart-workspace";
 import {noteApproach} from './note-spacing.mjs';
 import {parseRoomFragment} from './room-invite.mjs';
-import {assetURL,loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=2';
+import {assetURL,loadCatalog,difficulties,sourceDifficulty} from './catalog.mjs?v=display-title';
 import {sliceChart,noteDepth,validCut,timingWindow} from './chart.mjs?v=12';
 
 import {handReach,hitDepth,chooseHandPose} from './paw-fit.mjs';
@@ -186,6 +187,7 @@ function drawGates(run,now,frame,poses,dt){
 const active=[], tmp=new T.Vector3(), tip=new T.Vector3();
 const euler=new T.Euler(0,0,0,'YXZ'), rot=new T.Quaternion(), previousBlade=[null,null];
 const trackOptions = new Map();
+const localOptions = new Map();
 const fitInputs = new Map();
 let calibration;
 try{calibration=normalizeCalibration(JSON.parse(localStorage.getItem(calibrationKey)));}
@@ -241,6 +243,9 @@ const params=new URLSearchParams(location.search);
 const groupRole=['host','guest'].includes(params.get('groupLobby'))&&window.parent!==window?params.get('groupLobby'):null;
 const roomRequested=Boolean(groupRole)||params.get('embed')==='multiplayer'||params.get('mode')==='multiplayer'||
  Boolean(parseRoomFragment(location.hash));
+const useSongLibrary=!roomRequested&&!embeddedCampaign;
+$('vr-library').hidden=!useSongLibrary;
+$('vr-legacy-picker').hidden=useSongLibrary;
 let room,roomPresent=false;
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
 let sessionStartTime=0,endMessage='';
@@ -267,7 +272,7 @@ function makeRun(mode){
  const difficulty=campaignStage?.difficulty??$('difficulty').value;
  const modifiers=campaignStage?vrModifiers('standard','visible'):vrModifiers($('tempo').value,$('arrows').value);
  const chart=selected.charts[sourceDifficulty[difficulty]];
- const notes=previewNotes(fitNotes(sliceChart(chart,{difficulty}),calibration),modifiers);
+ const notes=previewNotes(fitNotes(selected.vrCharts?.[difficulty]??sliceChart(chart,{difficulty}),calibration),modifiers);
  const enabled=Boolean(campaignStage)||$('gates').checked;
  const duration=selected.buffer.duration/modifiers.rate;
  const sustains=chart.notes.filter(n=>Number.isFinite(n?.end)&&Number.isFinite(n?.t)&&n.end-n.t>=.8)
@@ -276,7 +281,7 @@ function makeRun(mode){
  const sequence=planGateSwipes(notes,baseGates,{difficulty,enabled,duration,sustains});
  if(!notes.length)throw Error('No playable notes in this difficulty.');
  const dog=applyDog($('dog').value);
- const mastery=embeddedFreePlay&&mode==='xr'&&!roomRequested&&selected.id!=='local'&&enabled&&
+ const mastery=embeddedFreePlay&&mode==='xr'&&!roomRequested&&!selected.local&&enabled&&
   modifiers.rate===1&&modifiers.arrows==='visible'?{token:crypto.randomUUID(),trackId:selected.id,dog}:null;
  const approach=noteApproach(difficulty,normalizeNoteSpeed($('note-speed').value)/100);
  return {mode,notes:sequence.notes,modifiers,mastery,collectionAttempt:null,noteSpeed:approach.speed,noteHorizon:approach.horizon,gates:sequence.gates,gateCursor:0,gateMisses:0,cursor:0,combo:0,hits:0,misses:0,source:null,start:0,last:0,centered:false};
@@ -366,17 +371,24 @@ async function detectXR(){
 function syncSong() {
  const picker=$('song'), local=picker.querySelector('option[data-local]');
  local?.remove();
- if(selected?.id==='local'){
-  const option=new Option(selected.title,'local');option.dataset.local='';picker.append(option);
+ if(selected?.local){
+  const option=new Option(selected.title,selected.id);option.dataset.local='';picker.append(option);
  }
  picker.value=selected?.id??'';
 }
 async function loadTrack(id,{fromSession=null}={}) {
- const track=trackOptions.get(id);
+ const track=trackOptions.get(id)??localOptions.get(id);
  if(!track||importing||starting||(!fromSession&&(session||running)))return false;
  if(selected?.id===id)return true;
- importing=true;refresh();say('Loading '+track.title+'…');
+ importing=true;refresh();renderVrLibrary();say('Loading '+track.title+'…');
  try {
+  if(track.local){
+   const record=await savedVrTrack(id);
+   if(!record)throw Error('This saved VR song is no longer available.');
+   const buffer=await audio.decodeAudioData(await record.file.arrayBuffer());
+   if(fromSession&&session!==fromSession)return false;
+   selected={...track,charts:record.charts,vrCharts:record.vrCharts,buffer};say(xrHint);return true;
+  }
   const [chartResponse,audioResponse]=await Promise.all([fetch(track.chart),fetch(track.audio)]);
   if(!chartResponse.ok||!audioResponse.ok)throw Error('This track could not load. Try again or pick another track.');
   const charts=await chartResponse.json();
@@ -386,8 +398,52 @@ async function loadTrack(id,{fromSession=null}={}) {
   selected={...track,charts,buffer};
   say(xrHint);return true;
  }catch(error){say(error.message);return false;}
- finally{importing=false;syncSong();refresh();}
+ finally{importing=false;syncSong();refresh();renderVrLibrary();}
 }
+let vrScope='all',vrPage=0;
+const coverUrls=new Map();
+async function syncLocalTracks(){
+ if(!useSongLibrary)return;
+ for(const {id,title,addedAt,cover} of await savedVrTracks()){
+  if(cover instanceof Blob&&!coverUrls.has(id))coverUrls.set(id,URL.createObjectURL(cover));
+  localOptions.set(id,{id,title,addedAt,local:true,cover:coverUrls.get(id)});
+ }
+ renderVrLibrary();
+}
+let localUpdates;
+try{localUpdates=new BroadcastChannel(VR_LIBRARY_CHANNEL);}catch{}
+if(localUpdates&&useSongLibrary){
+ localUpdates.onmessage=()=>void syncLocalTracks().catch(()=>{});
+ window.addEventListener('pagehide',e=>{if(!e.persisted){localUpdates.close();for(const url of coverUrls.values())URL.revokeObjectURL(url);}});
+}
+function renderVrLibrary(){
+ if(!useSongLibrary)return;
+ const q=$('vr-library-search').value.trim().toLocaleLowerCase();
+ const pool=[...(vrScope!=='local'?trackOptions.values():[]),...(vrScope!=='built-in'?localOptions.values():[])].filter(track=>track.title.toLocaleLowerCase().includes(q));
+ const size=30;
+ vrPage=Math.max(0,Math.min(vrPage,Math.ceil(pool.length/size)-1));
+ const list=$('vr-library-list'), focus=list.querySelector('button:focus')?.dataset.track;
+ list.replaceChildren(...pool.slice(vrPage*size,(vrPage+1)*size).map(track=>{
+  const li=document.createElement('li'),button=document.createElement('button'),icon=document.createElement('span'),copy=document.createElement('span'),title=document.createElement('strong'),meta=document.createElement('small');
+  button.type='button';button.className='vr-library-row';button.dataset.track=track.id;button.disabled=importing;button.setAttribute('aria-pressed',String(selected?.id===track.id));
+  icon.className='vr-library-art';icon.setAttribute('aria-hidden','true');icon.textContent=track.local?'♪':'♫';
+  if(track.cover){const photo=document.createElement('img');photo.src=track.cover;photo.alt='';photo.loading='lazy';photo.onerror=()=>photo.remove();icon.append(photo);}
+  title.textContent=track.title;meta.textContent=track.local?'My songs · VR chart':track.collection||'Default Songs';copy.append(title,meta);button.append(icon,copy);li.append(button);
+  button.onclick=()=>void loadTrack(track.id);
+  return li;
+ }));
+ if(focus)list.querySelector('[data-track="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+ $('vr-library-prev').disabled=vrPage===0;$('vr-library-next').disabled=(vrPage+1)*size>=pool.length;
+ $('vr-library-count').textContent=pool.length?`${vrPage*size+1}–${Math.min((vrPage+1)*size,pool.length)} of ${pool.length}`:'No songs found';
+}
+$('vr-library-search').oninput=()=>{vrPage=0;renderVrLibrary();};
+$('vr-library-prev').onclick=()=>{vrPage--;renderVrLibrary();};
+$('vr-library-next').onclick=()=>{vrPage++;renderVrLibrary();};
+for(const button of document.querySelectorAll('[data-vr-scope]'))button.onclick=()=>{
+ vrScope=button.dataset.vrScope;vrPage=0;
+ for(const other of document.querySelectorAll('[data-vr-scope]'))other.setAttribute('aria-pressed',String(other===button));
+ renderVrLibrary();
+};
 $('song').onchange=()=>void loadTrack($('song').value);
 void (async()=>{
  await detectXR();
@@ -406,12 +462,17 @@ void (async()=>{
   picker.replaceChildren(placeholder);
   for(const {label,tracks} of groups){
    const group=document.createElement('optgroup');group.label=label;
-   for(const track of tracks){trackOptions.set(track.id,track);group.append(new Option(track.title,track.id));}
+   for(const track of tracks){trackOptions.set(track.id,{...track,collection:label});group.append(new Option(track.title,track.id));}
    picker.append(group);
   }
   if(partial){
    $('catalog-note').hidden=false;
    $('catalog-note').textContent='Part of the library did not load. Reload to see all tracks.';
+  }
+  if(useSongLibrary){
+   try{await syncLocalTracks();}
+   catch{say('Saved VR songs are not accessible in this browser session.');}
+   renderVrLibrary();
   }
   syncSong();refresh();
   if(!selected&&!importing)await loadTrack(trackOptions.has('dog-force')?'dog-force':trackOptions.keys().next().value);
@@ -429,8 +490,9 @@ function generate(pcm){
   try{worker.postMessage({pcm:pcm.buffer,rate:22050,engine:'exp3'},[pcm.buffer]);}catch(error){done(error);}
  });
 }
-$('audio').onchange=async()=>{
- const file=$('audio').files?.[0];if(!file||importing||starting||session||running)return;
+async function generateLocalAudio(file,title=file?.name){
+ if(!file||importing||starting||session||running||!useSongLibrary)return false;
+ if(/\.(?:osu|osz|pfmap)$/i.test(file.name)){say('Existing osu!mania and .pfmap charts can only be imported into WuffMania. Choose audio to generate VR charts.');return false;}
  importing=true;refresh();say('Decoding local audio…');
  try{
   if(file.size>180*1024*1024)throw Error('Choose an audio file smaller than 180 MB for this preview.');
@@ -440,11 +502,43 @@ $('audio').onchange=async()=>{
   source.buffer=buffer;source.connect(context.destination);source.start();
   say('Generating WuffBeat maps and adapting the notes for VR…');
   const charts=await generate((await context.startRendering()).getChannelData(0));
-  if(!difficulties.every(d=>charts?.[sourceDifficulty[d]]?.notes?.length))throw Error('Not enough musical notes detected.');
-  selected={id:'local',title:file.name,charts,buffer};syncSong();
-  say('Local chart is ready. '+xrHint);
- }catch(error){say(error.message);}finally{importing=false;$('audio').value='';refresh();}
+  const vrCharts=Object.fromEntries(difficulties.map(d=>[d,sliceChart(charts?.[sourceDifficulty[d]],{difficulty:d})]));
+  if(!Object.values(vrCharts).every(notes=>notes.length))throw Error('Not enough musical notes detected.');
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
+  const id='vr-local-'+[...bytes].map(value=>value.toString(16).padStart(2,'0')).join('');
+  const storedTitle=String(title||file.name).replace(/\.[a-z0-9]{2,5}$/i,'').trim().slice(0,120)||'Imported song';
+  selected={id,title:storedTitle,charts,vrCharts,buffer,local:true};syncSong();
+  try{
+   const addedAt=Date.now();
+   await saveVrTrack({id,title:storedTitle,charts,vrCharts,file,addedAt});
+   localOptions.set(id,{id,title:storedTitle,addedAt,local:true});
+   const yours=document.querySelector('[data-vr-scope=local]');yours.click();
+   $('vr-library-search').value='';renderVrLibrary();
+   say('Saved in your WuffbeatVR library. '+xrHint);
+  }catch{say('Local VR chart is ready for this session, but could not be saved.');}
+  return true;
+ }catch(error){say(error.message);return false;}finally{importing=false;$('audio').value='';refresh();}
+}
+$('audio').onchange=()=>{
+ const file=$('audio').files?.[0];
+ if(embeddedFreePlay&&file){
+  $('audio').value='';
+  if(/\.(?:osu|osz|pfmap)$/i.test(file.name)){say('Existing map files can only be imported into WuffMania. Choose audio to generate new charts.');return;}
+  masteryMessage({type:'wuffbeat-vr-audio-picked',file});
+ }else void generateLocalAudio(file);
 };
+if(embeddedFreePlay){
+ window.addEventListener('message',async event=>{
+  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='wuffbeat-vr-open-saved'||!/^vr-local-[a-f0-9]{64}$/.test(event.data.track))return;
+  try{
+   await syncLocalTracks();
+   const yours=document.querySelector('[data-vr-scope=local]');yours.click();
+   await loadTrack(event.data.track);
+  }catch{say("Couldn't open this saved VR chart.");}
+ });
+ masteryMessage({type:'wuffbeat-vr-import-ready'});
+}
+
 function center(frame,space){
  const view=frame.getViewerPose(space)?.transform;if(!view)return false;
  const {x,y,z}=view.position,{orientation:q}=view;
@@ -593,7 +687,7 @@ function renderMenu(frame,space){
   if(room?.role==='host'&&roomPresent)rows.push({label:'Start Room Track',primary:true,action:{type:'roomStart'}});
   rows.push({label:'Back to room setup',action:{type:'exit'}});
  }else if(menu.view==='songs'){
-  const tracks=[...trackOptions.values()];
+  const tracks=[...trackOptions.values(),...localOptions.values()];
   rows=tracks.slice(menu.page*pageSize,(menu.page+1)*pageSize).map(track=>({
    label:track.title,action:{type:'song',id:track.id}
   }));

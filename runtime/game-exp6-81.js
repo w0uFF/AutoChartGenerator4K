@@ -1,8 +1,12 @@
+import {saveVrTrack,savedVrTrack} from "../vr-a/local-library.mjs?v=chart-workspace";
+import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
+import {sourceDifficulty as vrSourceDifficulty} from "../vr-a/catalog.mjs?v=display-title";
+import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=1";
 import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=room-first";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=chart-workspace";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=971";
@@ -28333,7 +28337,7 @@ function updateSong(id, patch, { create = false, keepExisting = false } = {}) {
     tx.onabort = () => reject(writeError ?? tx.error ?? Error("Local song no longer exists."));
   }));
 }
-function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt, customTitle }, file, { keepExisting = false } = {}) {
+function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, source: source2, sourceArtwork, artworkOverride, subtitle, osuDifficulties, chartNames, addedAt, customTitle, chartTarget, guitarCharts }, file, { keepExisting = false } = {}) {
   return updateSong(id, {
     ...cleanImportedSongTitle(customTitle) ? { customTitle: cleanImportedSongTitle(customTitle) } : {},
     title: title2,
@@ -28343,6 +28347,8 @@ function saveSong({ id, title: title2, color: color2, charts, embeddedArtwork, s
     embeddedArtwork,
     source: source2 === "youtube" || source2 === "link" || source2 === "studio" || source2 === "osu" || source2 === "native" ? source2 : "file",
     artScanned: true,
+    ...(chartTarget ? { chartTarget:chartTargetMode(chartTarget) } : {}),
+    ...(guitarCharts ? { guitarCharts } : {}),
     addedAt: typeof addedAt === "number" && Number.isFinite(addedAt) && addedAt > 0 ? addedAt : Date.now(),
     ...source2 === "osu" || source2 === "native" ? { subtitle, osuDifficulties, chartNames } : {},
     ...sourceArtwork === void 0 ? {} : { sourceArtwork },
@@ -28364,13 +28370,13 @@ var readSong = async (id) => (await query3("readonly", (store2) => store2.get(id
 var readLibrary = async () => {
   const records = await query3("readonly", (store2) => store2.getAll());
   const playable = (entry) => typeof entry?.id === "string" && entry.file instanceof Blob && ["easy", "normal", "hard", "expert"].every((level) => Array.isArray(entry.charts?.[level]?.notes));
-  return Promise.all(records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(async ({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, customTitle }) => {
+  return Promise.all(records.filter(playable).sort((a, b) => a.addedAt - b.addedAt).map(async ({ id, title: title2, file, color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, customTitle, chartTarget, guitarCharts }) => {
     const version = charts?.normal?.version;
     const stored = cleanImportedSongTitle(title2);
     const displayTitle = cleanImportedSongTitle(customTitle) || (stored && !isTemporaryAudioTitle(stored)
       ? legacyChartTitle(stored, version)
       : chartTitle(await resolveAudioImportTitle(file) || "Imported song", version));
-    return { id, title: displayTitle, customTitle: cleanImportedSongTitle(customTitle), color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, official: false, persisted: true };
+    return { id, title: displayTitle, customTitle: cleanImportedSongTitle(customTitle), color: color2, charts, source: source2, sourceArtwork, artworkOverride, embeddedArtwork, artScanned, subtitle, osuDifficulties, chartNames, addedAt, chartTarget, guitarCharts, official: false, persisted: true };
   }));
 };
 
@@ -30015,17 +30021,18 @@ function chartModeFields(id, engine = DEFAULT_CHART_MODE) {
   <p class="muted chart-mode-help">Applies to new charts only.</p></fieldset>`;
 }
 var readChartMode = (fieldset) => chartMode(fieldset.querySelector("input:checked")?.value);
-function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYouTube, chooseOsu, chooseOsuFolder }) {
+function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYouTube, chooseOsu, chooseOsuFolder, readTarget, setTarget }) {
   const el = (id) => modal2.querySelector("#" + id);
   function open2(_stem = null, _cover = null, intent = "auto", initialFlow = "generate", _trim = false, engine = DEFAULT_CHART_MODE) {
-    let flow = initialFlow;
+    let flow = initialFlow, target = chartTargetMode(readTarget());
     const options2 = { ...intent === "manual" ? { manual: true } : {}, engine: chartMode(engine) };
     show(`<span class="eyebrow">FREE PLAY \xB7 LOCAL LIBRARY</span><h2 id="importTitle" data-dialog-title><span data-wordmark="import-generate"><span class="word-copy">Import or generate</span></span></h2>
+   ${chartTargetPicker("sourceChartTarget",target)}
    <div class="import-flow" role="group" aria-label="What do you want to do?">
     <button id="pickSongGenerate" type="button" class="secondary" aria-pressed="false"><span data-wordmark="generate-audio"><span class="word-copy">Generate from audio</span></span></button>
     <button id="pickMapImport" type="button" class="secondary" aria-pressed="false"><span data-wordmark="import-map"><span class="word-copy">Import a map</span></span></button>
    </div>
-   <p id="importFlowHelp"></p>
+   <p id="importFlowHelp"></p><button id="switchImportToMania" type="button" class="secondary" hidden>Switch to WuffMania</button>
    <h3 id="importSourceHeading" class="import-source-heading">Choose a source</h3>
    <div class="song-import-sources" role="group" aria-labelledby="importSourceHeading">
     <button id="importYouTube" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z M10 9l5 3-5 3z"/></svg></span><span><strong>Import from YouTube or SoundCloud</strong><small>Paste a link to a public track or video from a supported platform.</small></span><span aria-hidden="true">\u2192</span></button>
@@ -30034,9 +30041,10 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
     <button id="chooseOsuFolder" class="song-import-choice secondary" type="button"><span class="song-import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z M9 13l3 3 3-3 M12 11v5"/></svg></span><span><strong>Choose osu! Songs folder</strong><small>Find existing 4K osu!mania maps in a folder you select.</small></span><span aria-hidden="true">\u2192</span></button>
    </div>
    <div class="modal-actions"><button type="button" class="secondary" id="cancelSongImport"><span data-wordmark="cancel"><span class="word-copy">Cancel</span></span></button></div>`, {
-      chooseImportFile: () => chooseFile(options2),
-      chooseOsuPackage: chooseOsu,
-      chooseOsuFolder,
+      chooseImportFile: () => chooseFile({...options2,chartTarget:target}),
+      chooseOsuPackage: () => canImportChart(target) && chooseOsu(),
+      chooseOsuFolder: () => canImportChart(target) && chooseOsuFolder(),
+      switchImportToMania: () => { target="pulsefour"; el("sourceChartTarget").querySelector("input[value=pulsefour]").checked=true;setTarget(target);sync(); },
       pickMapImport: () => {
         flow = "import";
         sync();
@@ -30045,19 +30053,23 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
         flow = "generate";
         sync();
       },
-      importYouTube: () => chooseYouTube(options2, () => open2(null, null, intent, flow, false, options2.engine)),
+      importYouTube: () => chooseYouTube({...options2,chartTarget:target}, () => open2(null, null, intent, flow, false, options2.engine)),
       cancelSongImport: close
     });
     function sync() {
-      const generate = flow === "generate";
+      const generate = flow === "generate", allowMap = canImportChart(target);
+      const manualBlocked=options2.manual&&!canEditChart(target);
+      el("sourceChartTargetHelp").textContent=targetHelp(target);
       el("pickMapImport").setAttribute("aria-pressed", String(!generate));
       el("pickSongGenerate").setAttribute("aria-pressed", String(generate));
-      el("importFlowHelp").textContent = generate ? "Choose your audio first. You can adjust optional settings after it is ready." : "Add existing charts to your local library without changing their notes.";
-      for (const id of ["chooseImportFile", "importYouTube"]) el(id).hidden = !generate;
-      for (const id of ["chooseOsuPackage", "chooseOsuFolder"]) el(id).hidden = generate;
+      el("importFlowHelp").textContent = generate ? "Choose your audio first. You can adjust optional settings after it is ready." : (allowMap ? "Add existing WuffMania charts without changing their notes." : MANIA_MAP_ONLY);
+      for (const id of ["chooseImportFile", "importYouTube"]) { el(id).hidden = !generate;el(id).disabled=manualBlocked; }
+      el("switchImportToMania").hidden=generate||allowMap;
+      for (const id of ["chooseOsuPackage", "chooseOsuFolder"]) el(id).hidden = generate || !allowMap;
       el("importLocalLabel").textContent = options2.manual ? "Choose an audio file" : "Choose audio files";
       el("importLocalHelp").textContent = options2.manual ? "Choose one song for Chart Studio." : "Choose one or more songs from this device.";
     }
+    el("sourceChartTarget").onchange=event=>{target=chartTargetMode(event.target.value);setTarget(target);sync();};
     sync();
     el(flow === "generate" ? "pickSongGenerate" : "pickMapImport").focus({ preventScroll: true });
   }
@@ -30071,6 +30083,8 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   const defaultTitles = files.map((file, i) => options2.sourceTitles?.[i] || defaultAudioImportTitle(file, i, batch));
   const titleDefaults = defaultTitles.map((name, i) => options2.songTitles?.[i] || name);
   let titleFields = [];
+  let targets=chartTargets(options2.chartTargets??options2.chartTarget);
+  if(!targets.length)targets=["pulsefour"];
   let intent = !batch && options2.manual ? "manual" : "auto", engine = chartMode(options2.engine ?? DEFAULT_CHART_MODE);
   let cover = options2.artworkOverride ? { name: "Custom cover", blob: options2.artworkOverride } : null, stem2 = options2.stem ?? null;
   let previewUrl = "", revision = 0;
@@ -30081,9 +30095,10 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
     else close();
   };
   show(`<span class="eyebrow">FREE PLAY \xB7 AUDIO READY</span><h2 id="importOptionsTitle" data-dialog-title>${batch ? "Generate charts" : "Finish importing audio"}</h2>
-  <p><strong id="importOptionSource"></strong><br>All settings below are optional. Continue with the defaults or make changes first.</p>
+  <p><strong id="importOptionSource"></strong><br>Choose the game mode first. Other settings are optional.</p>
+  ${chartTargetPicker("importChartTarget",targets,{multiple:true})}
   ${batch ? '<details id="importSongTitleDetails" class="song-import-options"><summary>Song titles (optional)</summary><div id="importSongTitles" class="song-title-list"></div></details>' : '<div id="importSongTitles" class="song-title-list"></div>'}
-  ${batch ? '<p class="muted">Chart mode applies to all tracks. Import one track at a time to trim it or add a cover or hold guide.</p>' : `
+  ${batch ? '<p class="muted">The selected game mode applies to all tracks. Import one track at a time to trim it or add a cover or hold guide.</p>' : `
    <fieldset id="importIntent" class="chart-mode import-intent"><legend>Chart creation <small>(optional)</small></legend>
     <div class="import-intent-options">
      <label class="chart-mode-card"><input type="radio" name="importIntent" value="auto"${intent === "auto" ? " checked" : ""}>
@@ -30102,7 +30117,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
      <button id="clearImportCover" type="button" class="secondary" hidden>Remove selected cover</button></div>
     </div>
    </details>`}
-  <details id="importChartOptions" class="song-import-options"><summary>Chart mode (optional) <span id="importModeSummary"></span></summary>
+  <details id="importChartOptions" class="song-import-options"><summary>Generator settings (optional) <span id="importModeSummary"></span></summary>
    ${chartModeFields("importEngine", engine)}
   </details>
   ${batch ? "" : `<details id="holdGuide" class="song-import-options"${stem2 ? " open" : ""}>
@@ -30122,7 +30137,8 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
         const value = cleanImportedSongTitle(input.value);
         return value && value !== defaultTitles[i] ? value : null;
       });
-      const next = { ...options2, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
+      if(intent==="auto"&&!targets.length){button.disabled=false;return;}
+      const next = { ...options2, chartTarget:targets[0], chartTargets:intent==="manual"?["pulsefour"]:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
@@ -30158,19 +30174,28 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   modal2.addEventListener("close", handleClose);
   watcher.observe(modal2, { childList: true, subtree: true });
   function sync() {
-    const auto = intent === "auto", mode = CHART_MODES[engine];
+    const auto=intent==="auto", mode=CHART_MODES[engine], vrOnly=targets.length===1&&targets[0]===VR_MODE;
+    for(const input of el("importChartTarget").querySelectorAll("input")){
+      input.disabled=!auto&&input.value!=="pulsefour";
+      input.checked=auto?targets.includes(input.value):input.value==="pulsefour";
+    }
+    const manualRadio=el("importIntent")?.querySelector("[value=manual]");
+    if(manualRadio)manualRadio.disabled=auto&&!(targets.length===1&&targets[0]==="pulsefour");
+    el("importChartTargetHelp").textContent=auto?(targets.length?"Each selected mode gets its own chart set. osu!mania imports are WuffMania only.":"Select at least one mode."):"The manual editor currently supports WuffMania 4K. Switch to Auto to generate charts for other modes.";
+    el("continueSongImport").disabled=auto&&!targets.length;
     el("importModeSummary").textContent = mode.label;
-    el("importChartOptions").hidden = !auto;
+    el("importChartOptions").hidden = !auto || vrOnly;
     if (!batch) {
       el("importTrimOption").hidden = !auto;
       el("importTrimAudio").disabled = !auto;
-      el("holdGuide").hidden = !auto || !mode.holds;
+      el("holdGuide").hidden = !auto || !mode.holds || vrOnly;
       el("guideFile").disabled = !auto || !mode.holds;
       el("clearGuide").hidden = !stem2;
       el("guideNote").textContent = stem2 ? `Selected: ${stem2.name}` : "No guide selected.";
     }
-    el("continueSongImport").textContent = auto ? el("importTrimAudio")?.checked ? "Continue to trim" : "Generate charts" : "Continue to Chart Studio";
+    el("continueSongImport").textContent = auto ? el("importTrimAudio")?.checked ? "Continue to trim" : targets.length===1 ? "Generate for "+chartTargetLabel(targets[0]) : "Queue charts for "+targets.length+" modes" : "Continue to Chart Studio";
   }
+  el("importChartTarget").onchange=()=>{targets=readChartTargets(el("importChartTarget"));sync();};
   el("importEngine").onchange = () => {
     engine = readChartMode(el("importEngine"));
     sync();
@@ -33304,6 +33329,9 @@ try { wuffheroFrets = localStorage.getItem("wuffhero-freeplay-frets") === "5" ? 
 let wuffheroRun = null, wuffheroStarting = false, guitarRoomActive = false;
 const wuffheroCharts = new WeakMap();
 function selectedWuffHeroChart(track, difficulty, frets) {
+  if(!trackSupportsMode(track,"wuffhero")&&!track?.roomGuitarAudio)return null;
+  const saved=track?.guitarCharts?.[frets]?.[difficulty];
+  if(saved?.version==="wuffhero-2"&&saved.frets===frets&&saved.notes?.length)return saved;
   const base = track?.charts?.[difficulty];
   if (!base?.notes?.length) return null;
   let cache = wuffheroCharts.get(base);
@@ -35576,7 +35604,7 @@ var campaignProgress = () => {
   return campaignVrActive()&&slot?{...slot,cleared:vrCollectionsClears(slot)}:slot??EMPTY_CAMPAIGN;
 };
 function isUnlocked(t) {
-  if (tab !== "campaign") return tab!=="free"||freePlayTrackVisible(t);
+  if (tab !== "campaign") return tab!=="free"||freePlayTrackVisible(t)&&trackSupportsMode(t,activeGameMode);
   if(!campaignClassic)return rogueTrackStatus(t).allowed;
   const cleared = campaignProgress().cleared;
   return campaignStageUnlocked(t, publishedChapters(tracks), cleared);
@@ -35585,7 +35613,7 @@ var activeChapter = CLASSIC_CHAPTER;
 function blindCampaignRoute(){return tab==="campaign"&&!campaignClassic&&Boolean(routeLength(activeChapter));}
 var currentChapter = () => proceduralCampaignCourses().find(c=>c.id===activeChapter) ?? CAMPAIGN_CHAPTERS.find((chapter) => chapter.id === activeChapter) ?? CAMPAIGN_CHAPTERS[0];
 function available() {
-  return tab === "campaign" ? campaignClassic?chapterTracks(tracks,activeChapter):rogueChapterTracks(activeChapter) : previewCatalog();
+  return tab === "campaign" ? campaignClassic?chapterTracks(tracks,activeChapter):rogueChapterTracks(activeChapter) : previewCatalog().filter(track=>tab!=="free"||trackSupportsMode(track,activeGameMode));
 }
 var chapterPicker = document.createElement("section");
 chapterPicker.className = "campaign-chapter-picker";
@@ -35946,7 +35974,7 @@ async function startRivalsRun(profileId,level,index){
   try{[boardModule,botModule,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=938"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
-    import("../beta/group/match/group-match.mjs?v=910"),
+    import("../beta/group/match/group-match.mjs?v=chart-workspace"),
   ]);}catch{toast("The rivals could not load. Try again.");return;}finally{rivalsLoading=false;}
   if(game||busy||tab!=="campaign-rivals"||activeCampaignSave(store)?.id!==profileId)return;
   closeModal();
@@ -36261,7 +36289,7 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
     import("../beta/group/integration/group-board.mjs?v=859"),
     import("../beta/group/match/practice-bot.mjs?v=905"),
     import("../beta/rivals/campaign.mjs?v=847"),
-    import("../beta/group/match/group-match.mjs?v=910"),
+    import("../beta/group/match/group-match.mjs?v=chart-workspace"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
   if(game||busy||tab!=="campaign"||campaignClassic||activeCampaignSave(store)!==slot||activeChapter!==chapter||diff!==level||roguePrefix(slot,chapter,level)!==prefix)return;
   const key=rogueKey(chapter,level), progress=rogueRunState(slot);
@@ -37054,7 +37082,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1009", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1010", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38996,9 +39024,9 @@ function offerGeneratedActions(track, coverMissing) {
   modalOpen(`<section class="library-modal generated-ready"><span class="eyebrow">FREE PLAY \xB7 GENERATED</span>
   <h2 id="generatedReadyTitle">Your charts are ready</h2><p id="generatedTrackName"></p>
   <p id="generatedCoverStatus" class="song-work-note" hidden></p>
-  <p>Play the generated charts as they are, or open a copy in Chart Studio to edit it.</p>
+  <p>${track.chartTarget==="wuffhero"?"Your WuffHero charts are ready in Free Play. Choose Strum 4K or 5K to play.":"Play the generated charts as they are, or open a copy in Chart Studio to edit it."}</p>
   <div class="modal-actions"><button type="button" class="primary" id="continueGenerated">Continue without editing</button>
-  <button type="button" class="secondary" id="editGenerated">Edit in Chart Studio</button></div>
+  <button type="button" class="secondary" id="editGenerated"${track.chartTarget==="wuffhero"?" hidden":""}>Edit in Chart Studio</button></div>
  </section>`, { continueGenerated: continueWithGenerated, editGenerated: () => void prepareStudio(track) });
   set("generatedTrackName", track.title);
   if (coverMissing) {
@@ -39007,11 +39035,21 @@ function offerGeneratedActions(track, coverMissing) {
   }
   $("continueGenerated").focus({ preventScroll: true });
 }
+let studioChartTarget="pulsefour";
+let sourceChartTarget=null;
+function chartWorkMode(){return tab==="studio"?studioChartTarget:tab==="free"?activeGameMode:"pulsefour";}
+function setChartWorkMode(target){
+  if(tab==="studio"){studioChartTarget=target;renderStudioModePicker();}
+  else if(tab==="free")setGameMode(target);
+}
+function rejectMapMode(){toast(MANIA_MAP_ONLY);return false;}
 var pendingLocalImport = null;
 var showSongImport = createSongImportMenu({
   modal,
   show: modalOpen,
   close: closeModal,
+  readTarget:()=>sourceChartTarget??chartWorkMode(),
+  setTarget:target=>{sourceChartTarget=target;},
   chooseFile: (options2) => {
     pendingLocalImport = options2;
     const input = $("file");
@@ -39020,26 +39058,28 @@ var showSongImport = createSongImportMenu({
     input.click();
   },
   chooseOsu: () => {
+    setChartWorkMode("pulsefour");
     $("osuPackageFile").multiple = true;
     $("osuPackageFile").click();
   },
-  chooseOsuFolder: () => $("osuFolder").click(),
+  chooseOsuFolder: () => {setChartWorkMode("pulsefour");$("osuFolder").click();},
   chooseYouTube: (options2, onBack) => openYouTubeImport({
     modal,
     show: modalOpen,
     close: closeModal,
     onBack,
     onPlaylist: options2.manual ? undefined : (listing, bridge, retry) =>
-      openFolderGenerationSetup(listing.tracks, { playlist: { ...listing, ...bridge, retry } }),
+      openFolderGenerationSetup(listing.tracks, { chartTarget:options2.chartTarget, playlist: { ...listing, ...bridge, retry } }),
     importFile: (file, thumbnail, source2, retryLink, coverHint) => showAudioImportOptions([file], { ...options2, source: source2, thumbnail, retryLink, coverHint }, retryLink)
   })
 });
 function showAudioImportOptions(files, options2 = {}, onBack = () => showSongImport(null, null, options2.manual ? "manual" : "auto", "generate")) {
   if (busy || game || !files.length) return;
-  openSongImportOptions({ modal, show: modalOpen, close: closeModal, files, options: options2, onBack, onContinue: (next) => {
+  openSongImportOptions({ modal, show: modalOpen, close: closeModal, files, options: {...options2,chartTarget:options2.chartTarget??chartWorkMode()}, onBack, onContinue: (next) => {
     const backToOptions = () => showAudioImportOptions(files, next, onBack);
     if (files.length > 1) {
-      void importBatch(files, { engine: next.engine, songTitles: next.songTitles, sourceTitles: next.sourceTitles });
+      closeModal();
+      startChartQueue(files,next);
       return;
     }
     return importWithIntent(files[0], { ...next, backToOptions });
@@ -39049,6 +39089,7 @@ function openSongImport(flow = "generate", intent = "auto", engine = DEFAULT_CHA
   if (busy || game || !selected && !tracks.length) return;
   if (tab !== "free" && tab !== "studio") tabTo("free");
   songPreview.pause();
+  sourceChartTarget=chartWorkMode();
   showSongImport(null, null, intent, flow === "import" ? "import" : "generate", false, engine);
 }
 async function prepareTrimmedImport(file, options2) {
@@ -39111,18 +39152,25 @@ async function prepareTrimmedImport(file, options2) {
     busy = false;
   }
 }
+function startChartQueue(files, options={}){
+  if(folderGeneration){toast("A generation queue is already running.");return;}
+  const targets=chartTargets(options.chartTargets??options.chartTarget);
+  if(!targets.length)return;
+  void generateSongFolder(files,{...options,chartTargets:targets});
+}
 async function importWithIntent(file, options2 = {}) {
-  if (options2.manual) {
+  const targets=chartTargets(options2.chartTargets??options2.chartTarget??chartWorkMode());
+  if(!targets.length)return;
+  if(options2.trim && !options2.manual){await prepareTrimmedImport(file,{...options2,chartTargets:targets});return;}
+  if (options2.manual && targets.length===1 && canEditChart(targets[0])) {
     await prepareStudio(null, file, options2.artworkOverride ?? options2.thumbnail, void 0, options2.retryLink, options2.songTitle || options2.sourceTitle || await resolveAudioImportTitle(file));
     return;
   }
-  if (options2.trim) {
-    await prepareTrimmedImport(file, options2);
-    return;
-  }
-  await importFile(file, options2);
+  closeModal();
+  startChartQueue([file],{...options2,chartTargets:targets});
 }
-async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle, sourceTitle } = {}, batch = null) {
+async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle, sourceTitle, chartTarget = "pulsefour" } = {}, batch = null) {
+  chartTarget=chartTargetMode(chartTarget);
   if (!file || busy && !batch || !batch?.background && (game || !selected)) return;
   engine = chartMode(engine);
   if (!CHART_MODES[engine].holds) stem2 = null;
@@ -39141,11 +39189,14 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     const bytes3 = await file.arrayBuffer();
     const digest2 = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes3));
     const hash = Array.from(digest2, (x) => x.toString(16).padStart(2, "0")).join("");
-    if(batch?.background){
-      const existing = custom.find(song=>song.id==="local-"+CHART_MODES[engine].version+"-"+hash);
+    const prefix=chartTarget==="wuffhero"?"hero-local-":"local-";
+    if(chartTarget===VR_MODE){const row=await savedVrTrack("vr-local-"+hash).catch(()=>null);if(row)return {duplicate:true,track:{id:row.id,title:row.title,persisted:true,chartTarget:VR_MODE}};}
+    if(batch?.background&&chartTarget!==VR_MODE&&!stem2){
+      const existing = custom.find(song=>song.id===prefix+CHART_MODES[engine].version+"-"+hash);
       if(existing?.persisted)return {duplicate:true,track:existing};
     }
     const buf = await ac.decodeAudioData(bytes3);
+    if(chartTarget===VR_MODE&&(buf.duration<2||buf.duration>900))throw Error("Choose audio between two seconds and fifteen minutes for WuffbeatVR.");
     if (buf.duration < 0.25 || buf.duration > 1800) throw Error("Choose audio between a quarter second and 30 minutes.");
     let guide = null, stemKey = "";
     if (stem2) {
@@ -39154,9 +39205,18 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
       stemKey = "-guide-" + Array.from(stemDigest, (x) => x.toString(16).padStart(2, "0")).join("");
       guide = await ac.decodeAudioData(stemBytes);
     }
-    const charts = await generateCharts(buf, engine, guide, progress.step, undefined, batch?.background);
+    const charts = await generateCharts(buf, chartTarget===VR_MODE?"exp3":engine, chartTarget===VR_MODE?null:guide, progress.step, undefined, batch?.background);
+    if(chartTarget===VR_MODE){
+      const vrCharts=Object.fromEntries(Object.entries(vrSourceDifficulty).map(([difficulty,level])=>[difficulty,buildVrNotes(charts[level],{difficulty})]));
+      if(!Object.values(vrCharts).every(notes=>notes.length))throw Error("Not enough musical notes for a playable VR chart.");
+      const record={id:"vr-local-"+hash,title:cleanImportedSongTitle(songTitle||sourceTitle||await resolveAudioImportTitle(file)||"Imported song"),charts,vrCharts,file,addedAt:Date.now(),cover:artworkOverride??sourceArtwork??await extractTrackArtwork(file)};
+      progress.step("save");await saveVrTrack(record);
+      return {track:{id:record.id,title:record.title,chartTarget:VR_MODE,persisted:true},count:5};
+    }
     progress.step("cover");
-    const id = "local-" + charts.normal.version + "-" + hash + stemKey;
+    const guitarCharts=chartTarget==="wuffhero"?Object.fromEntries([4,5].map(frets=>[frets,Object.fromEntries(DIFF.map(difficulty=>[difficulty,generateGuitarChart(charts,{difficulty,frets})]))])):undefined;
+    if(guitarCharts&&!Object.values(guitarCharts).every(levels=>Object.values(levels).every(chart=>chart?.notes?.length)))throw Error("Not enough usable notes to generate playable guitar charts.");
+    const id = prefix + charts.normal.version + "-" + hash + stemKey;
     const previous = custom.find((song) => song.id === id);
     const customTitle = cleanImportedSongTitle(songTitle) || previous?.customTitle;
     const title2 = customTitle || chartTitle(sourceTitle || await resolveAudioImportTitle(file) || "Imported song", charts.normal.version);
@@ -39172,12 +39232,13 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     let persisted = false, saveIssue = "";
     progress.step("save");
     try {
-      await saveSong({ id, title: title2, customTitle, color: "#88d8ff", charts, ...artwork, source: source2, addedAt }, file);
+      await saveSong({ id, title: title2, customTitle, color: "#88d8ff", charts, ...artwork, source: source2, addedAt, chartTarget, guitarCharts }, file);
       persisted = true;
     } catch (e) {
       saveIssue = localSaveIssue(e);
     }
-    const track = selectGenerated(id, title2, "#88d8ff", persisted ? null : buf, charts, { persisted, imported: true, source: source2, addedAt, customTitle, sourceFile: persisted ? null : file, ...artwork, artScanned: true, saveIssue }, !batch);
+    if(!batch)rememberFreePlayMode(chartTarget);
+    const track = selectGenerated(id, title2, "#88d8ff", persisted ? null : buf, charts, { persisted, imported: true, source: source2, chartTarget, guitarCharts, addedAt, customTitle, sourceFile: persisted ? null : file, ...artwork, artScanned: true, saveIssue }, !batch);
     if (batch) return { track, count: DIFF.length, skipped: 0, unsaved: !track.persisted };
     void soundFx.play("generated", store.settings.soundFx);
     message(selected.persisted ? "Saved to Free Play in this browser. Audio was not uploaded." : "Not saved. This copy is available for this session only.");
@@ -39206,6 +39267,7 @@ $("osuPackageFile").onchange = () => {
 function openPickedMapFiles(files, audio) {
   const file = files[0];
   if (!file || busy || game) return;
+  if(!canImportChart(chartWorkMode()))return rejectMapMode();
   if (files.length > 1) {
     if (files.some((item) => !/\.(pfmap|osz)$/i.test(item.name))) {
       toast("Choose .pfmap or .osz packs in bulk, or one .osu with its audio.");
@@ -39243,7 +39305,7 @@ function mapImportView() {
 }
 function renderAfterMapImport() {
   renderMenu();
-  if (tab === "studio") studioLibrary.render([...tracks, ...custom]);
+  if (tab === "studio") renderStudioLauncher();
 }
 async function readPickedMap(file, audio) {
   if (/\.pfmap$/i.test(file.name)) return { songs: [await importNativeMapPack(file)], skipped: 0 };
@@ -39254,6 +39316,8 @@ async function readPickedMap(file, audio) {
 }
 async function importOsu(file, audio, batch = null, packed = null) {
   if (!file && !packed || busy && !batch || game || !mapImportView() && !(tab === "multiplayer" && batch?.guard)) return;
+  const mode=batch?.roomGameMode??chartWorkMode();
+  if(!canImportChart(mode)){if(batch)throw Error(MANIA_MAP_ONLY);return rejectMapMode();}
   const native = /\.pfmap$/i.test(file?.name ?? "");
   if (!batch) {
     busy = true;
@@ -39375,6 +39439,7 @@ $("osuFolder").onchange = () => {
   if (files.length) void scanOsuFolder(files);
 };
 async function scanOsuFolder(files) {
+  if(!canImportChart(chartWorkMode()))return rejectMapMode();
   if (busy || game || !mapImportView()) return;
   busy = true;
   songPreview.release();
@@ -39479,7 +39544,7 @@ function finishImportedPlaylist(name, tracks) {
     return { playlist: null, note: "Songs are in Free Play, but the playlist couldn’t be saved." };
   }
 }
-function openFolderGenerationSetup(files,{returnToSettings=true,playlist=null,playlistName=playlist?.title||(playlist?(playlist.platform==="soundcloud"?"SoundCloud playlist":"YouTube playlist"):importedFolderName(files))}={}){
+function openFolderGenerationSetup(files,{returnToSettings=true,chartTarget=chartWorkMode(),playlist=null,playlistName=playlist?.title||(playlist?(playlist.platform==="soundcloud"?"SoundCloud playlist":"YouTube playlist"):importedFolderName(files))}={}){
   if(folderGeneration){toast("A folder is already generating.");return;}
   let hideWarning=false;
   try{hideWarning=localStorage.getItem(songFolderNoticeKey)==="1";}catch{}
@@ -39491,7 +39556,8 @@ function openFolderGenerationSetup(files,{returnToSettings=true,playlist=null,pl
     ${playlist?.skipped?'<p>'+playlist.skipped+' unavailable or repeated entries were skipped.</p>':""}
     ${playlist?.limited?'<p>Only the first 250 entries are included.</p>':""}
     <label>Title prefix <small>Optional</small><input type="text" id="folderSongPrefix" maxlength="40" placeholder="e.g. Road Trip"></label>
-    <label>Chart mode<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
+    ${chartTargetPicker("folderGameMode",chartTarget,{multiple:true})}
+    <label>Generator settings<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
     ${playlist?"":`<div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       <button id="folderChooseCover" type="button" class="secondary">Choose shared cover</button>
       <span id="folderCoverName">Optional · same cover for every song</span></div>`}
@@ -39517,17 +39583,22 @@ function openFolderGenerationSetup(files,{returnToSettings=true,playlist=null,pl
       await songLibraryReady;
       if(!submit.isConnected||!modal.open||game||busy||folderGeneration)return;
       if(remember)try{localStorage.setItem(songFolderNoticeKey,"1");}catch{}
+      const targets=readChartTargets($("folderGameMode"));
+      if(!targets.length){submit.disabled=false;error.hidden=false;error.textContent="Select at least one game mode.";return;}
       closeModal();
-      void generateSongFolder(files,{engine,prefix,artworkOverride,playlistName,playlist});
+      startChartQueue(files,{engine,prefix,artworkOverride,playlistName,playlist,chartTargets:targets});
     }
   });
+  $("folderGameMode").onchange=()=>{$("queueFolderGeneration").disabled=!readChartTargets($("folderGameMode")).length;};
   const cover=$("folderCoverFile");
   if(cover)cover.onchange=()=>set("folderCoverName",cover.files[0]?.name||"Optional · same cover for every song");
 }
 function openGeneratedFolderTrack(id, playlistId) {
   if(game||busy)return false;
+  if(id.startsWith("vr-local-")){openFreePlayMode(VR_MODE);vrModeEntry.selectSavedTrack(id);return true;}
   const track=custom.find(song=>song.id===id);
   if(!track){toast("This song is no longer in your library.");return false;}
+  rememberFreePlayMode(track.chartTarget??"pulsefour");
   tabTo("free");
   if(tab!=="free")return false;
   if(playlistId){
@@ -39550,73 +39621,95 @@ function openGeneratedFolderTrack(id, playlistId) {
   }
   return true;
 }
-async function generateSongFolder(files,{engine,prefix,artworkOverride,playlistName,playlist}){
+async function generateSongFolder(files,{engine=DEFAULT_CHART_MODE,prefix="",artworkOverride,playlistName,playlist,chartTargets:targets,songTitles=[],sourceTitles=[],songTitle,sourceTitle,thumbnail:singleCover,source:singleSource,stem}){
   const job=folderGeneration={stop:false};
   const dock=$("folderGenerationDock"), status=$("folderGenerationStatus"), bar=$("folderGenerationBar"), stop=$("folderGenerationStop"), close=$("folderGenerationClose"), open=$("folderGenerationOpen");
   dock.hidden=false;stop.hidden=false;stop.disabled=false;close.hidden=true;
   open.hidden=true;open.title="";open.onclick=null;
   let firstGenerated=null;
+  const destinations=$("folderGenerationModes"), firstInMode=new Map();
+  destinations.replaceChildren();destinations.hidden=true;
   const playable = [];
   const details=$("folderGenerationIssues");details.hidden=true;details.open=false;
   const errors=$("folderGenerationErrors");errors.replaceChildren();
   stop.onclick=()=>{job.stop=true;stop.disabled=true;set("folderGenerationStep","Finishing the current song…");};
   close.onclick=()=>{dock.hidden=true;};
-  bar.max=files.length;bar.value=0;
+  const total=files.length*targets.length;
+  bar.max=total;bar.value=0;
   let added=0,duplicates=0,sessionOnly=0,failed=0,processed=0;
+  const reportFailure=(title,error)=>{
+    failed++;
+    const li=document.createElement("li");li.textContent=`${title}: ${error.message||"This file could not be read."}`;errors.append(li);
+  };
   try{
     for(const [index,file] of files.entries()){
       if(job.stop)break;
-      const title=playlist?file.title:defaultAudioImportTitle(file,index,true);
-      status.textContent=`${index+1} / ${files.length} · ${title}`;
+      const title=playlist?file.title:sourceTitles[index]||sourceTitle||defaultAudioImportTitle(file,index,files.length>1);
+      status.textContent=`${processed+1} / ${total} · ${title}`;
       status.title=title;
       set("folderGenerationStep",playlist?"Downloading audio…":"Reading audio…");
+      let audio=file,thumbnail=singleCover;
       try{
-        let audio=file,thumbnail;
         if(playlist){
           const options={url:file.url,code:playlist.code,authorized:true};
           const soundCloud=playlist.platform==="soundcloud";
           audio=await (soundCloud?fetchMediaAudio:fetchYouTubeAudio)({...options,signal:AbortSignal.timeout(240000)});
-          if(playlist.covers){
-            if(!job.stop)set("folderGenerationStep","Getting the song’s cover…");
+          if(playlist.covers&&!job.stop){
+            set("folderGenerationStep","Getting the song’s cover…");
             thumbnail=await (soundCloud?fetchSoundCloudThumbnail:fetchYouTubeThumbnail)({...options,signal:AbortSignal.timeout(6000)});
           }
         }
-        const finalTitle=playlist?.platform==="soundcloud"?defaultAudioImportTitle(audio,index,true):title;
-        const result=await importFile(audio,{engine,artworkOverride,thumbnail,source:playlist?(playlist.platform==="soundcloud"?"link":"youtube"):undefined,songTitle:prefix?prefix+" "+finalTitle:playlist?finalTitle:undefined},{
-          background:true,
-          step:value=>{if(!job.stop)set("folderGenerationStep",(stepLabel[value]||"Preparing song")+"…");}
-        });
-        if(result?.track?.persisted)playable.push(result.track);
-        if(result?.duplicate)duplicates++;
-        else if(result?.track){
-          firstGenerated??=result.track;
-          added++;sessionOnly+=Number(result.unsaved);refreshFolderLibrary();
-        }
-        else throw Error("No playable chart was found.");
       }catch(error){
-        failed++;
-        const li=document.createElement("li");
-        li.textContent=`${playlist?file.title:file.name}: ${error.message||"This file could not be read."}`;
-        errors.append(li);
+        for(const target of targets){reportFailure(title+" · "+chartTargetLabel(target),error);processed++;}
+        bar.value=processed;
         if(playlist&&[401,403,503].includes(error.bridgeStatus))job.stop=true;
+        continue;
       }
-      bar.value=++processed;
-      if(processed<files.length&&!job.stop)await new Promise(resolve=>setTimeout(resolve,gameplayHasPriority()?700:100));
+      const finalTitle=songTitles[index]||songTitle||(prefix?prefix+" "+title:playlist?title:undefined);
+      for(const chartTarget of targets){
+        if(job.stop)break;
+        const mode=chartTargetLabel(chartTarget);
+        status.textContent=`${processed+1} / ${total} · ${title} · ${mode}`;
+        try{
+          const result=await importFile(audio,{engine,chartTarget,artworkOverride,thumbnail,stem,source:playlist?(playlist.platform==="soundcloud"?"link":"youtube"):singleSource,songTitle:finalTitle,sourceTitle:title},{
+            background:true,
+            step:value=>{if(!job.stop)set("folderGenerationStep",mode+" · "+(stepLabel[value]||"Preparing song")+"…");}
+          });
+          if(result?.track?.persisted&&chartTarget!==VR_MODE)playable.push(result.track);
+          if(result?.duplicate)duplicates++;
+          else if(result?.track){added++;sessionOnly+=Number(result.unsaved);refreshFolderLibrary();}
+          else throw Error("No playable chart was found.");
+          firstGenerated??=result.track;
+          if(result?.track&&!firstInMode.has(chartTarget))firstInMode.set(chartTarget,result.track);
+        }catch(error){reportFailure(title+" · "+mode,error);}
+        bar.value=++processed;
+        if(processed<total&&!job.stop)await new Promise(resolve=>setTimeout(resolve,gameplayHasPriority()?700:100));
+      }
     }
   }finally{
     folderGeneration=null;
     stop.hidden=true;close.hidden=false;details.hidden=!failed;
     status.title="";
-    status.textContent=job.stop&&processed<files.length?"Generation stopped":"Generation complete";
-    const {playlist,note}=finishImportedPlaylist(playlistName,playable);
-    const first=playlist?playable[0]:firstGenerated;
+    status.textContent=job.stop&&processed<total?"Generation stopped":"Generation complete";
+    const {playlist,note}=playlistName?finishImportedPlaylist(playlistName,playable):{};
+    const first=firstGenerated??playable[0];
     if(first){
       const {id,title}=first;
       open.title=playlist?`Open ${playlist.name} in Free Play`:`Open ${title} in Free Play`;
-      open.hidden=false;
-      open.onclick=()=>{if(openGeneratedFolderTrack(id,playlist?.id))dock.hidden=true;};
+      if(firstInMode.size===1){
+        open.hidden=false;
+        open.onclick=()=>{if(openGeneratedFolderTrack(id,playable.some(track=>track.id===id)?playlist?.id:null))dock.hidden=true;};
+      }else{
+        destinations.hidden=false;
+        for(const [mode,track] of firstInMode){
+          const button=document.createElement("button");button.type="button";button.className="secondary";
+          button.textContent="Open "+chartTargetLabel(mode);
+          button.onclick=()=>{if(openGeneratedFolderTrack(track.id,mode===VR_MODE?null:playlist?.id))dock.hidden=true;};
+          destinations.append(button);
+        }
+      }
     }
-    set("folderGenerationStep",[`${added} added`,note,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<files.length?`${files.length-processed} not processed`:""].filter(Boolean).join(" · "));
+    set("folderGenerationStep",[`${added} chart sets saved`,note,duplicates?`${duplicates} already in library`:"",failed?`${failed} failed`:"",sessionOnly?`${sessionOnly} session only`:"",processed<total?`${total-processed} not processed`:""].filter(Boolean).join(" · "));
   }
 }
 async function startOptionsSongFolder(kind,files){
@@ -39629,6 +39722,7 @@ async function startOptionsSongFolder(kind,files){
     return;
   }
   if(audio){openFolderGenerationSetup(picked,{playlistName:importedFolderName(files)});return;}
+  if(!canImportChart(chartWorkMode()))return rejectMapMode();
   closeSettings();
   if(tab!=="free")tabTo("free");
   let jobs=picked.map(file=>({file})), warnings=[], skipped=0, notScanned=0;
@@ -40077,6 +40171,7 @@ function setGameMode(value) {
   rememberFreePlayMode(value);
   vrModeEntry.sync({ page: tab, solo: activeGameMode === VR_MODE });
   syncLibraryMode();
+  if(selected&&!trackSupportsMode(selected,activeGameMode))selected=available()[0]??null;
   renderFreeSortChange();
   renderSelection();
 }
@@ -40147,13 +40242,28 @@ var studioLibrary = createStudioLibraryList($("studioLaunchLibrary"), {
   canRemove: removableLocalSong,
   onRemove: (track) => confirmSongRemoval([track], { studio: true })
 });
+function renderStudioModePicker(){
+  const mount=$("studioModePicker");
+  mount.innerHTML=chartTargetPicker("studioChartTarget",studioChartTarget);
+  mount.onchange=event=>{studioChartTarget=chartTargetMode(event.target.value);renderStudioLauncher();
+    mount.querySelector("input:checked")?.focus({preventScroll:true});};
+  $("studioLaunchAudio").disabled=!canEditChart(studioChartTarget);
+  $("studioLaunchMapMenu").querySelector("[data-map-action=import]").disabled=!canImportChart(studioChartTarget);
+  $("studioLaunchLibrary").hidden=!canEditChart(studioChartTarget);
+  const libraryButton=$("studioModeLibrary");
+  libraryButton.hidden=canEditChart(studioChartTarget);
+  libraryButton.textContent="Open "+chartTargetLabel(studioChartTarget)+" Free Play";
+  libraryButton.onclick=()=>openFreePlayMode(studioChartTarget);
+}
 function renderStudioLauncher({ focus = false } = {}) {
-  studioLibrary.render([...tracks, ...custom]);
+  renderStudioModePicker();
+  studioLibrary.render([...tracks, ...custom].filter(t=>trackSupportsMode(t,"pulsefour")));
   if (focus) $("studioLauncherTitle").focus({ preventScroll: true });
-  showStudioDrafts($("studioDrafts"));
+  if(canEditChart(studioChartTarget))showStudioDrafts($("studioDrafts"));else $("studioDrafts").hidden=true;
 }
 async function prepareStudio(track, file = null, artworkOverride, preferredDifficulty = diff, retryLink, songTitle) {
   if (busy || game) return;
+  if(track&&!trackSupportsMode(track,"pulsefour")){toast("This chart is not editable in the WuffMania editor.");return;}
   songPreview.release();
   busy = true;
   renderSelection();
@@ -42562,6 +42672,7 @@ $("campaignExportSave").onclick = () => {
 };
 const vrModeEntry = mountVrModeEntry({
   quietPreview: () => songPreview.pause(),
+  onAudio:file=>showAudioImportOptions([file],{chartTarget:VR_MODE}),
   getMasteryProfile:captureFreePlayMasteryProfile, awardMastery:awardFreePlayRank
 });
 $("vrMasteryProfile").onclick=()=>$("freePlayMastery").click();
@@ -42613,7 +42724,7 @@ $("studioLaunchMapMenu").onclick = (event) => {
   if (action) openSongImport(action === "import" ? "import" : "generate", action === "create" ? "manual" : "auto");
 };
 modal.addEventListener("close", () => {
-  if (tab === "studio" && !modal.open && !game) showStudioDrafts($("studioDrafts"));
+  if (tab === "studio" && canEditChart(studioChartTarget) && !modal.open && !game) showStudioDrafts($("studioDrafts"));
 });
 $("landingOptions").onclick = () => openSettings();
 $("landingCalibration").onclick = () => {
@@ -42650,7 +42761,7 @@ $("file").onchange = () => {
       return;
     }
     if (/\.(osz|pfmap)$/i.test(file.name)) {
-      void importOsu(file);
+      if(!canImportChart(chartWorkMode()))rejectMapMode();else void importOsu(file);
       return;
     }
     toast("Use Import a map to add a .osu chart with its original audio.");
@@ -43411,12 +43522,12 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=hero-vr-room");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=chart-workspace");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=905");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
-  const listGroupTracks = () => [...tracks,...custom].filter(canPickRoomTrack);
+  const listGroupTracks = (mode="wuffmania") => [...tracks,...custom].filter(track=>canPickRoomTrack(track)&&trackSupportsMode(track,mode));
   const lobbyFingerprints=new WeakMap();
   async function coopMusicImports(roomId,active){
     const saved=await readLibrary().catch(()=>[]);
@@ -43501,7 +43612,7 @@ async function mountFourPlayerBeta() {
       charts,chartNames:track.chartNames,subtitle:track.subtitle,source:"native",artworkOverride:track.artworkOverride},track.duelAudio);
     return {...track,sourceId:local.id,roomSaveIssue:local.saveIssue};
   }
-  function openRoomGenerator({valid,onTrack,droppedFile=null,droppedAudio=null}){
+  function openRoomGenerator({valid,onTrack,droppedFile=null,droppedAudio=null,roomGameMode="wuffmania"}){
     if(game||busy||modal.open||settingsModal.open||!valid())return;
     let inputFile=droppedFile, mapAudio=droppedAudio, thumbnail=null, source="file", draftTitle="", draftLink="", generated=null, startOnDrop=Boolean(droppedFile);
     const permitted=()=>!game&&!busy&&tab==="multiplayer"&&valid();
@@ -43617,6 +43728,7 @@ async function mountFourPlayerBeta() {
         }
         const file=inputFile;
         const isMap=isDroppedMap(file), originalAudio=mapAudio;
+        if(isMap&&!canImportChart(roomGameMode)){error.hidden=false;error.textContent=MANIA_MAP_ONLY;return;}
         if((!isMap&&file.size>=MAX_ROOM_TRACK_BYTES)||file.size<1){
           error.hidden=false;error.textContent="Choose an audio file smaller than 32 MiB so the charts also fit.";
           return;
@@ -43640,7 +43752,7 @@ async function mountFourPlayerBeta() {
             const pack=await readPickedMap(file,originalAudio);checked();
             if(pack.songs.length!==1)throw Error(pack.songs.length?"This package contains more than one song. Import it in Free Play, then add a song from the lobby library.":"No playable 4K charts were found.");
             if(pack.songs[0].audio.size>=MAX_ROOM_TRACK_BYTES)throw Error("Choose a map with audio smaller than 32 MiB so the room package fits.");
-            const imported=await importOsu(file,originalAudio,{step:checked,guard:checked,titles:[cleanImportedSongTitle(draftTitle)||null]},pack);
+            const imported=await importOsu(file,originalAudio,{step:checked,guard:checked,roomGameMode,titles:[cleanImportedSongTitle(draftTitle)||null]},pack);
             checked();
             local=imported.track;
             $("groupSongSort")?.dispatchEvent(new Event("catalogupdate"));
@@ -43655,8 +43767,8 @@ async function mountFourPlayerBeta() {
                 roomAudioKey(file),resolveAudioImportTitle(file),extractTrackArtwork(file).catch(()=>null),
                 thumbnail?normalizeTrackArtwork(thumbnail).catch(()=>null):null
               ]);checked();
-              const id="local-"+charts.normal.version+"-"+hash;
-              generated={id,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
+              const chartTarget=chartTargetMode(roomGameMode), id=(chartTarget==="wuffhero"?"hero-local-":"local-")+charts.normal.version+"-"+hash;
+              generated={id,chartTarget,title:cleanImportedSongTitle(draftTitle)||name||"Imported song",color:"#88d8ff",charts,
                 sourceFile:file,imported:true,official:false,source,embeddedArtwork,sourceArtwork};
             }
             progress.textContent="Saving the song to your library…";
@@ -43791,7 +43903,7 @@ async function mountFourPlayerBeta() {
   async function beginGuitarRoom(round,callbacks){
     closeGuitarRoom();
     if(game||busy||wuffheroRun)throw Error("Leave the current activity before starting WuffHero.");
-    const own=round.roster.find(row=>row.seat===round.seat), track=callbacks.roomTrack??groupTrack(round.track);
+    const own=round.roster.find(row=>row.seat===round.seat), track=callbacks.roomTrack ? {...callbacks.roomTrack,roomGuitarAudio:true} : groupTrack(round.track);
     const local=own??round.roster[0], chart=selectedWuffHeroChart(track,local?.difficulty,round.frets);
     if(!chart?.notes.length)throw Error("The shared song has no playable WuffHero chart.");
     busy=true;showPlayPreparation("Loading WuffHero round…");songPreview.release();

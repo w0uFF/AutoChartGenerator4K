@@ -16,7 +16,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=hero-vr-room";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=chart-workspace";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -257,7 +257,7 @@ export function mountGroupBeta(bridge){
   let previewTransfer=null, previewKey=null, previewOffer=null, previewRequested=false, previewMessage="";
   const previewOffered=new Set();
   const resolveTrack=id=>downloaded.get(id)??queuedSources.get(id)??bridge.getTrack(id);
-  const localLibrary=()=>bridge.listTracks();
+  const localLibrary=()=>bridge.listTracks(lastView?.gameMode??"wuffmania");
   const importId=key=>"import:"+key;
   const activeSong=()=>lastView?.queue?.[0];
   const overrideSong=()=>lastView?.queue?.find(row=>row.id===lastView?.previewTrack)??null;
@@ -526,8 +526,9 @@ export function mountGroupBeta(bridge){
   function showGenerator(droppedFile=null,droppedAudio=null){
     if(!canGenerate()||packing||!bridge.openGenerator)return false;
     const session=epoch;
-    const valid=()=>session===epoch&&canGenerate();
-    bridge.openGenerator({valid,droppedFile,droppedAudio,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
+    const roomGameMode=lastView?.gameMode??"wuffmania";
+    const valid=()=>session===epoch&&canGenerate()&&(lastView?.gameMode??"wuffmania")===roomGameMode;
+    bridge.openGenerator({valid,roomGameMode,droppedFile,droppedAudio,onTrack:(track,active)=>enqueueSong(track,{ask:false,valid:()=>valid()&&active()})});
     return true;
   }
   if(generator){
@@ -690,6 +691,10 @@ export function mountGroupBeta(bridge){
   const rulesButtons=[...ruleset?.querySelectorAll("[data-game-rules]")??[]];
   for(const button of rulesButtons)button.onclick=()=>{
     const game=button.dataset.gameRules, count=Number(button.dataset.frets)||null;
+    if(game!==(lastView?.gameMode??"wuffmania")&&lastView?.queue.some(row=>row.import)){
+      emit("Remove imported maps from the playlist before changing game modes.");
+      return;
+    }
     if(!coordinator?.changeGameMode(game,count))emit("The room is not accepting a different game mode.");
   };
   ffa.onclick=()=>coordinator?.changeMode("ffa");

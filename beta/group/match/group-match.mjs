@@ -128,6 +128,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   const guitarPeers=new Set();
   const guitarPeersReady=()=>[...channels].every(peer=>guitarPeers.has(peer));
   const vrPresent = new Set();
+  let lastFlatMode="wuffmania";
   let places = new Map(), swapSerial = 0, botSerial = 0;
   const dogs = [...new Map(dogRoster.filter(dog=>mapIdOk(dog?.id)&&typeof dog.name==="string"&&dog.name.trim()).map(dog=>[dog.id,dog])).values()];
   const bots = new Map();
@@ -895,17 +896,18 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     return wire(0,"mode",{value});
   }
   function applyGameMode(from,game,count){
+    if(game!==gameMode&&game!=="kibble-run"&&game!==lastFlatMode&&queue.some(row=>row.import))return false;
     if(game==="kibble-run"||gameMode==="kibble-run"){
       if(game===gameMode||!lobbyGameModeChange(view,from,game).ok||
          (game!=="kibble-run"&&(!guitarRoomOptions(game,count)||(game==="wuffhero"&&!guitarMultiplayer))))return false;
-      gameMode=game;frets=count;vrPresent.clear();players.clear();cancelSwaps();revision++;
+      gameMode=game;frets=count;if(game!=="kibble-run")lastFlatMode=game;vrPresent.clear();players.clear();cancelSwaps();revision++;
       publish();
       return true;
     }
     if(!guitarMultiplayer||!canAct(from)||from!==hostSeat||!guitarRoomOptions(game,count)||
        game===gameMode&&count===frets||coop()&&game!==gameMode&&(campaignCourse||loadoutBallot))return false;
     const changed=gameMode!==game;
-    gameMode=game;frets=count;
+    gameMode=game;frets=count;lastFlatMode=game;
     if(changed){savedCampaigns.clear();queriedPairs.clear();answeredPairs.clear();}
     if(checkpoint&&game==="wuffhero"){checkpoint.frets=count;storeCheckpoint();}
     if(coop())unreadyCampaignPlayers();else players.clear();

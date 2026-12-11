@@ -2,14 +2,14 @@ import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
 export const VR_MODE_LABEL = 'WuffbeatVR';
 
-export function mountVrModeEntry({ quietPreview, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
+export function mountVrModeEntry({ quietPreview, onAudio=()=>{}, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
  const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
  const byId = id => document.getElementById(id);
  const multiplayer = byId('multiplayerView');
  const multiplayerPane = byId('multiplayerKibbleRun');
  const soloPane = byId('soloKibbleRun');
  const landing = byId('libraryView');
- let current = null, frame = null, tab = 'home', soloChoice = false;
+ let current = null, frame = null, tab = 'home', soloChoice = false, importReady = false, queuedTrack = null;
  const modeUrl = new URL('vr-a/', document.baseURI);
  const requested = new URL(location.href);
  let invite = new URLSearchParams(requested.hash.slice(1)).get('vrroom') ?? '';
@@ -21,6 +21,7 @@ export function mountVrModeEntry({ quietPreview, getMasteryProfile=()=>null, awa
   mastery.clear();
   frame?.remove();
   frame = null;
+  importReady=false;queuedTrack=null;
   if (current) current.hidden = true;
   current = pane;
   if (!pane) return;
@@ -60,8 +61,15 @@ export function mountVrModeEntry({ quietPreview, getMasteryProfile=()=>null, awa
  const observer = new MutationObserver(paint);
  observer.observe(groupPanel, { attributes: true, attributeFilter: ['hidden'] });
  observer.observe(multiplayer, { attributes: true, attributeFilter: ['data-group-room-active'] });
+ function deliverSavedTrack(){
+  if(!importReady||!queuedTrack||current!==soloPane||!frame?.contentWindow)return;
+  frame.contentWindow.postMessage({type:'wuffbeat-vr-open-saved',track:queuedTrack},modeUrl.origin);
+  queuedTrack=null;
+ }
  window.addEventListener('message', event => {
   if (!frame || event.origin !== modeUrl.origin || event.source !== frame.contentWindow) return;
+  if (current===soloPane&&event.data?.type==='wuffbeat-vr-audio-picked'&&event.data.file instanceof File){onAudio(event.data.file);return;}
+  if (current===soloPane&&event.data?.type==='wuffbeat-vr-import-ready'){importReady=true;deliverSavedTrack();return;}
   if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-start'){mastery.start(event.data);return;}
   if (current===soloPane&&event.data?.type==='wuffbeat-vr-mastery-finish'){
    const message=mastery.finish(event.data);
@@ -74,6 +82,7 @@ export function mountVrModeEntry({ quietPreview, getMasteryProfile=()=>null, awa
  window.addEventListener('pagehide', event => { if (!event.persisted) show(null); });
  return {
   sync({ page, solo }) { tab = page; soloChoice = solo; paint(); },
+  selectSavedTrack(id){ if(current!==soloPane||!/^vr-local-[a-f0-9]{64}$/.test(id))return false;queuedTrack=id;deliverSavedTrack();return true; },
   isSolo() { return tab === 'free' && soloChoice; }
  };
 }

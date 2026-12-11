@@ -2,6 +2,7 @@
   {
     "id": "mon-petit",
     "title": "Mon petit du matin",
+    "subtitle": "w0uFF",
     "audio": "assets/audio/mon-petit.mp3",
     "chart": "assets/charts/mon-petit.json",
     "color": "#53e1ce",
@@ -11,6 +12,7 @@
   {
     "id": "quel-luxe-original",
     "title": "Quel luxe au matin",
+    "subtitle": "w0uFF",
     "audio": "assets/audio/quel-luxe-original.mp3",
     "chart": "assets/charts/quel-luxe-original.json",
     "color": "#bda0ff",
@@ -22,6 +24,7 @@
   {
     "id": "quel-luxe-final",
     "title": "L’éclat du matin",
+    "subtitle": "w0uFF",
     "audio": "assets/audio/quel-luxe-final.mp3",
     "chart": "assets/charts/quel-luxe-final.json",
     "color": "#ffad83",
