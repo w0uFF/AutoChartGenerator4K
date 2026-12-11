@@ -1,4 +1,4 @@
-import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=phrase-shape";
+import {DIFFICULTIES,buildRunChart} from "./chart.mjs?v=three-actions";
 
 export function downmix(buffer,rate=22050){
   const shape=buffer.sampleRate/rate,len=Math.floor(buffer.length/shape);

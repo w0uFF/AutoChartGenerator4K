@@ -7,7 +7,7 @@ import {RunSession} from "./session.mjs";
 import {connectorPoint,routePose} from "./yard.mjs";
 import {pickRunPacks,THEMES,COMPANIONS} from "./packs.mjs";
 import {DEFAULT_BINDINGS,changeBinding,readBindings,keyLabel,mouseInput,bindingCue,CONTROL_PRESETS,presetFor,readAlternates,assignInput,actionForInput} from "./controls.mjs";
-import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs";
+import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs,applyPadPreset,padPresetFor} from "./gamepad.mjs";
 
 const pulse={
   duration:15,period:.5,phase:0,confidence:.6,
@@ -325,4 +325,20 @@ test("keyboard presets use physical positions and show the actual writing key",(
   assert.equal(bindingCue("KeyW",new Map([["KeyW","z"]])).label,"Z");
   assert.equal(keyLabel("KeyW",new Map([["KeyW","w"]])),"W");
   assert.equal(bindingCue("ArrowRight",new Map([["ArrowRight","right"]])).shape,"right");
+});
+
+test("controller presets reset only the selected standard profile and keep compatible alternates",()=>{
+  const saved={xbox:{jump:"b3",slide:"b1",paw:"b2",alternate:{jump:"b4",slide:"b0"}},"raw:usb pad":{jump:"b8"}};
+  const {profile,saved:next}=applyPadPreset(saved,"pad-xbox");
+  assert.deepEqual(padBindings(next,profile),{jump:"b0",slide:"b1",paw:"b2"});
+  assert.deepEqual(padAlternates(next,profile),{jump:"b4",slide:null,paw:null});
+  assert.equal(next["raw:usb pad"],saved["raw:usb pad"]);
+  assert.equal(padPresetFor(next,profile),"pad-xbox");
+  assert.equal(padPresetFor(saved,profile),"custom");
+  assert.equal(padPresetFor(next,gamepadProfile({id:"USB Pad",mapping:""})),"custom");
+  assert.equal(applyPadPreset(saved,"__proto__"),null);
+  for(const [preset,face] of [["pad-xbox",["A","B","X"]],["pad-playstation",["×","○","□"]],["pad-generic",["B1","B2","B3"]]]){
+    const value=applyPadPreset(saved,preset);
+    assert.deepEqual(Object.values(padBindings(value.saved,value.profile)).map(code=>padCue(value.profile,code).label),face);
+  }
 });

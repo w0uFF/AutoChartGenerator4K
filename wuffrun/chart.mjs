@@ -328,6 +328,52 @@ export function varyRunChart(chart,analysis){
   return assertRunChart({...chart,variety:VARIETY_VERSION,obstacles});
 }
 
+export function mixTapPhrases(chart,analysis){
+  const cfg=DIFFICULTIES[chart.difficulty];
+  const notes=[...chart.obstacles];
+  const peaks=new Map((analysis.peaks??[]).map(peak=>[round(peak.t),peak]));
+  const size=chart.difficulty==="easy"?7:6;
+  let start=0;
+  let changed=false;
+  const mixed=(first,last,replace=-1,action="")=>new Set(notes.slice(first,last+1).map((row,offset)=>first+offset===replace?action:row.action)).size;
+  for(let i=0;i<notes.length;i++){
+    const row=notes[i],previous=notes[i-1];
+    if(row.hold||row.connector){start=i+1;continue;}
+    if(previous&&row.t-previous.t>Math.max(.82,pulseAt(analysis,row.t).beat*1.65))start=i;
+    const first=i-size+1;
+    if(first<start||mixed(first,i)!==2)continue;
+    const missing=families.find(action=>!notes.slice(first,i+1).some(note=>note.action===action));
+    let best=null;
+    for(let j=first+1;j<=i;j++){
+      const before=notes[j-1],source=notes[j],after=notes[j+1];
+      if(source.hold||source.connector||adjacentRun(notes,j,missing)>=3)continue;
+      const note={...source,action:missing,variant:compact[missing]};
+      if(mixed(first,i,j,missing)!==3||!canFollow(before,note,cfg)||!canFollow(note,after,cfg))continue;
+      const peak=peaks.get(source.t);
+      if(!peak)continue;
+      const tone=peak.band<=1?"jump":peak.band>=3?"paw":"slide";
+      let score=tone===missing?2.8:tone===source.action?-.40:0;
+      const strong=peak.s??1;
+      score-=Math.min(7,strong)*(tone===missing?0:.18);
+      if(before.action===after?.action&&tone!==missing)score-=.20;
+      score+=(j-first)*.12;
+      if(j>=first+2&&mixed(Math.max(start,first-1),i-1,j,missing)===3)score+=.16;
+      if(!best||score>best.score)best={j,note,score};
+    }
+    if(!best)continue;
+    notes[best.j]=best.note;
+    changed=true;
+  }
+  if(!changed)return chart;
+  const obstacles=notes.map(note=>{
+    if(note.hold||note.connector)return note;
+    const {chain,...tap}=note;
+    return tap;
+  });
+  fitCloseObstacles(obstacles,cfg);
+  return assertRunChart({...chart,obstacles});
+}
+
 export function buildRunChart(analysis,difficulty){
   const cfg=DIFFICULTIES[difficulty];
   const duration=round(analysis?.duration);
@@ -355,7 +401,7 @@ export function buildRunChart(analysis,difficulty){
     obstacles.push({t,action,variant});
   }
   if(obstacles.length<3)throw Error("Not enough clear rhythmic accents for a WuffRun chart.");
-  return varyRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles},analysis);
+  return mixTapPhrases(varyRunChart({version:CHART_VERSION,difficulty,duration,route,obstacles},analysis),analysis);
 }
 
 export function assertRunChart(chart){

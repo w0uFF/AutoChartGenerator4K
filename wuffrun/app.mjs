@@ -1,10 +1,10 @@
 import {loadRunLibrary} from "./catalog.mjs";
-import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=phrase-shape";
-import {generateRunCharts} from "./generate.mjs?v=phrase-shape";
+import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";
+import {generateRunCharts} from "./generate.mjs?v=three-actions";
 import {RunSession} from "./session.mjs?v=connectors3";
 import {makeYard} from "./yard.mjs?v=crisp-cues";
 import {DEFAULT_BINDINGS,CONTROL_PRESETS,presetFor,visibleWritingKey,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=layout-presets";
-import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs} from "./gamepad.mjs?v=layout-presets";
+import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs,padPresetFor,applyPadPreset} from "./gamepad.mjs?v=pad-presets";
 import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=crisp-cues";
 import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
 
@@ -57,7 +57,7 @@ function setControls(){
   $("pause").disabled=!run||run.paused||run.dead;
   for(const button of bindButtons)button.disabled=loading||Boolean(run?.dead);
   const editing=!run||run.paused&&!run.replay&&!run.dead;
-  $("runKeyPreset").value=presetFor(bindings);
+  $("runKeyPreset").value=activePad?padPresetFor(padSettings,activePad):presetFor(bindings);
   $("runPresetRow").hidden=!editing;
   for(const button of bindButtons)if(button.dataset.altBind)button.hidden=!editing;
   paintBindings(false);
@@ -126,7 +126,7 @@ async function prepare(t,replay=null){
     charts=await generateRunCharts(buffer);
   }else{
     const staticCharts=async()=>{
-      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=phrase-shape`,import.meta.url));
+      const response=await fetch(new URL(`./charts/${encodeURIComponent(t.id)}.json?v=three-actions`,import.meta.url));
       if(!response.ok)throw Error("The course could not load.");
       return response.json();
     };
@@ -355,7 +355,7 @@ function paintBindings(refreshPreview=true){
     button.toggleAttribute("data-binding",active);
     button.title=!canBind?name:active?"Press a keyboard, mouse or controller button. Escape cancels."+(isAlt?" Delete clears.":""):"Change "+name+" input: "+key;
   }
-  $("runKeyPreset").value=presetFor(bindings);
+  $("runKeyPreset").value=activePad?padPresetFor(padSettings,activePad):presetFor(bindings);
   if(refreshPreview&&!run)stage?.draw(0,null,{idle:true});
   else if(refreshPreview&&run?.paused&&!run.dead)stage?.draw(now(run),run.session,{paused:true});
 }
@@ -542,7 +542,21 @@ function saveKeyboardBindings(){
   try{localStorage.setItem(bindStorage,JSON.stringify(bindings));localStorage.setItem(altStorage,JSON.stringify(alternate));}catch{}
 }
 function applyPreset(value){
-  if(!bindingAvailable()||!Object.hasOwn(CONTROL_PRESETS,value))return;
+  if(!bindingAvailable())return;
+  const padPreset=applyPadPreset(padSettings,value);
+  if(padPreset){
+    stopBinding();
+    padSettings=padPreset.saved;
+    try{localStorage.setItem(padStorage,JSON.stringify(padSettings));}catch{}
+    const index=[...padStates].find(([,state])=>state.profile.key===padPreset.profile.key)?.[0]??null;
+    showInputDevice(padPreset.profile,index);
+    refreshPadCues();
+    paintBindings();
+    const label=$("runKeyPreset").selectedOptions[0].textContent;
+    setStatus(label+" preset selected. Controllers without a standard mapping can be bound manually.");
+    return;
+  }
+  if(!Object.hasOwn(CONTROL_PRESETS,value))return;
   stopBinding();
   bindings={...CONTROL_PRESETS[value]};
   alternate=readAlternates(alternate,bindings);

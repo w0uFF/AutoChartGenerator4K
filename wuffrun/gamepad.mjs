@@ -13,6 +13,31 @@ export function gamepadProfile(pad){
   return {family,standard,key:standard?family:"raw:"+id.slice(0,200)};
 }
 
+const PRESET_FAMILIES=Object.freeze({
+  "pad-playstation":"playstation","pad-xbox":"xbox","pad-generic":"generic"
+});
+
+export function gamepadPresetProfile(preset){
+  if(!Object.hasOwn(PRESET_FAMILIES,preset))return null;
+  const family=PRESET_FAMILIES[preset];
+  return {family,standard:true,key:family};
+}
+
+export function padPresetFor(saved,profile){
+  if(!profile?.standard)return "custom";
+  const name=Object.keys(PRESET_FAMILIES).find(preset=>PRESET_FAMILIES[preset]===profile.key);
+  const primary=padBindings(saved,profile);
+  return name&&ACTIONS.every(action=>primary[action]===DEFAULTS[action])?name:"custom";
+}
+
+export function applyPadPreset(saved,preset){
+  const profile=gamepadPresetProfile(preset);
+  return profile&&{
+    profile,
+    saved:{...saved,[profile.key]:{...DEFAULTS,alternate:padAlternates(saved,profile,DEFAULTS)}}
+  };
+}
+
 const validCode=code=>typeof code==="string"&&/^(b\d{1,2}|a\d{1,2}[+-])$/.test(code);
 
 export function padBindings(saved,profile){

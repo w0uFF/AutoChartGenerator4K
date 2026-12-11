@@ -79,7 +79,11 @@
           <button type="button" class="control-action control-alt control-paw" data-alt-bind="paw" aria-label="Add alternate Paw input"><kbd>+</kbd></button>
         </div>
       </div>
-      <label id="runPresetRow" class="control-presets"><span>Keyboard presets</span><select id="runKeyPreset"><option value="keyboard">Keyboard</option><option value="keyboard-mouse">Keyboard + mouse</option><option value="custom" disabled>Custom</option></select></label>
+      <label id="runPresetRow" class="control-presets"><span>Control presets</span><select id="runKeyPreset">
+        <optgroup label="Keyboard and mouse"><option value="keyboard">Keyboard</option><option value="keyboard-mouse">Keyboard + mouse</option></optgroup>
+        <optgroup label="Controllers"><option value="pad-playstation">PlayStation</option><option value="pad-xbox">Xbox</option><option value="pad-generic">Generic gamepad (standard)</option></optgroup>
+        <option value="custom" disabled>Custom</option>
+      </select></label>
       <div class="control-footer">
         <p class="status" id="status" role="status">Loading the Night Training Yard…</p>
         <label class="hint-setting"><input id="showInputHints" type="checkbox" checked> Show input hints</label>
@@ -103,6 +107,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=crisp-cues"></script>
+<script type="module" src="./app.mjs?v=three-actions"></script>
 </body>
 </html>
