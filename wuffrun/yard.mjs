@@ -2,7 +2,7 @@ import {cueBackingSize} from "./cue-pixels.mjs";
 import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=repeat-limit-1026";
 
 import {INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
-import {THEMES,COMPANIONS} from "./packs.mjs?v=hold-obstacles";
+import {THEMES,COMPANIONS} from "./packs.mjs?v=worlds-restored";
 
 const straight=[{t:0,dir:1,level:0}];
 const W=960,H=540,X=220,FLOOR=421,SPEED=405;
@@ -15,7 +15,7 @@ function image(name){
   return new Promise((resolve,reject)=>{
     const img=new Image();
     img.onload=()=>resolve([name,img]);
-    img.onerror=()=>reject(Error("The Night Training Yard artwork could not load."));
+    img.onerror=()=>reject(Error("WuffRun artwork could not load."));
     img.src=new URL(`./art/${name}.webp`,import.meta.url).href;
   });
 }
@@ -83,6 +83,20 @@ export function routePose(route=straight,time){
   return onDeck(route.at(-1),route.length-1);
 }
 
+const artCache=new Map();
+function loadArtImage(name){
+  if(!artCache.has(name))artCache.set(name,image(name).catch(error=>{artCache.delete(name);throw error;}));
+  return artCache.get(name);
+}
+export async function loadYardArt({theme,companion}){
+  const decor=THEMES[theme],sprites=COMPANIONS[companion];
+  if(!decor||!sprites)throw Error("This world or companion is not available in the preview.");
+  const assetNames=[...[decor.background,decor.ground,decor.jump,decor.slide,decor.paw],...Object.values(decor.connectors),...Object.values(decor.holds),...sprites.runs,...sprites.climb,...sprites.hang,...sprites.push,sprites.jump,sprites.slide,sprites.paw,sprites.miss];
+  const pics=Object.fromEntries(await Promise.all(assetNames.map(loadArtImage)));
+  const props={jump:pics[decor.jump],slide:pics[decor.slide],paw:pics[decor.paw]};
+  return {decor,sprites,pics,props};
+}
+
 export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null,cueCanvas=null}={}){
   const gfx=canvas.getContext("2d",{alpha:false});
   if(!gfx)throw Error("This browser could not open the playfield.");
@@ -105,11 +119,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     for(const box of cueDamage)cues.clearRect(...box);
     cueDamage.length=0;
   }
-  const decor=THEMES[theme],sprites=COMPANIONS[companion];
-  if(!decor||!sprites)throw Error("This world or companion is not available in the preview.");
-  const assetNames=[...[decor.background,decor.ground,decor.jump,decor.slide,decor.paw],...Object.values(decor.connectors),...Object.values(decor.holds),...sprites.runs,...sprites.climb,...sprites.hang,...sprites.push,sprites.jump,sprites.slide,sprites.paw,sprites.miss];
-  const pics=Object.fromEntries(await Promise.all(assetNames.map(image)));
-  const props={jump:pics[decor.jump],slide:pics[decor.slide],paw:pics[decor.paw]};
+  let {decor,sprites,pics,props}=await loadYardArt({theme,companion});
   const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const glaze=gfx.createLinearGradient(0,0,0,FLOOR);
   glaze.addColorStop(0,"#10202814");glaze.addColorStop(.65,"#111f2830");glaze.addColorStop(1,"#122022a8");
@@ -548,6 +558,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
   }
   return {
     draw,destroy,
+    setArt(art){({decor,sprites,pics,props}=art);},
     reset(){move=null;message=null;sparks.length=0;},
     move(action,at){move={action,at};},
     feedback(note,kind,at,route){

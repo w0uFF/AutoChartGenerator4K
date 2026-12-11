@@ -4,8 +4,8 @@ const VERSION=1;
 const MAX_EVENTS=60000;
 const scoreFormat=new Intl.NumberFormat("en");
 
-export function makeReplay({chart,events,companion,theme,endedAt,failed}){
-  return assertReplay({version:VERSION,difficulty:chart.difficulty,chart,events,companion,theme,endedAt,failed});
+export function makeReplay({chart,events,companion,theme,appearance,endedAt,failed}){
+  return assertReplay({version:VERSION,difficulty:chart.difficulty,chart,events,companion,theme,appearance,endedAt,failed});
 }
 
 export function assertReplay(replay){
@@ -15,6 +15,17 @@ export function assertReplay(replay){
   const chart=assertRunChart(replay.chart);
   if(replay.difficulty!==chart.difficulty||replay.endedAt<0||replay.endedAt>chart.duration+.5||
     !replay.failed&&Math.abs(replay.endedAt-chart.duration)>.25)throw Error("This WuffRun replay does not match the course.");
+  if(replay.appearance!==undefined){
+    const changes=replay.appearance;
+    if(!Array.isArray(changes)||changes.length>2048)throw Error("Invalid WuffRun appearance changes.");
+    let last=-3;
+    for(const entry of changes){
+      if(!entry||!Number.isFinite(entry.t)||entry.t<last||entry.t>replay.endedAt||
+        ![entry.companion,entry.theme].every(id=>typeof id==="string"&&/^[a-z0-9-]{1,48}$/.test(id)))
+        throw Error("Invalid WuffRun appearance changes.");
+      last=entry.t;
+    }
+  }
   let prior=0;
   const held=new Set();
   for(const event of replay.events){

@@ -184,3 +184,8 @@ html[data-wuffrun-embed="stage"][data-stage-size="compact"] .run-paint{object-fi
 html:not([data-wuffrun-embed])[data-stage-size] .run-paint{width:calc(100% * var(--wuffrun-size,1));margin-inline:auto}
 #pauseMain .pause-buttons{max-width:29rem}
 #pauseDifficulty .pause-options-heading h2{font-size:clamp(1rem,3vw,1.42rem)}
+
+.run-look:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));gap:.5rem;text-align:start;margin:.45rem 0 .65rem}
+.run-look label{min-width:0}
+.run-look select{width:100%;min-width:0}
+#pauseLookDock:empty,#coverLookDock:empty{display:none}

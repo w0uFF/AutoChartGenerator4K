@@ -121,7 +121,7 @@ test("an explicit or random world never changes the chosen companion",()=>{
   };
   assert.deepEqual(pickRunPacks({theme:"workshop",companion:"brahtan"},fixtures),{theme:"workshop",companion:"brahtan"});
   assert.deepEqual(pickRunPacks({theme:"random",companion:"billie",previousTheme:"garden"},fixtures),{theme:"workshop",companion:"billie"});
-  assert.deepEqual(pickRunPacks({theme:"random",companion:"brahtan"}),{theme:"night-yard",companion:"brahtan"});
+  assert.deepEqual(pickRunPacks({companion:"brahtan"}),{theme:"night-yard",companion:"brahtan"});
 });
 
 
@@ -154,8 +154,8 @@ test("world crossing art and dedicated companion poses ship independently",async
     assert.equal(Object.keys(world.holds).length,6);
     await Promise.all([...Object.values(world.connectors),...Object.values(world.holds)].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
   }
-  for(const dog of Object.values(COMPANIONS)){
-    assert.equal(dog.climb.length,4);assert.equal(dog.hang.length,2);assert.equal(dog.push.length,3);
+  for(const [id,dog] of Object.entries(COMPANIONS)){
+    assert.equal(dog.climb.length,4);assert.equal(dog.hang.length,2);assert.equal(dog.push.length,id==="brahtan"?3:2);
     assert.ok([...dog.climb,...dog.hang,...dog.push].every(name=>!dog.runs.includes(name)));
     await Promise.all([...dog.climb,...dog.hang,...dog.push].map(name=>access(new URL("./art/"+name+".webp",import.meta.url))));
   }

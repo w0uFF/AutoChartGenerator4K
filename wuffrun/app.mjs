@@ -2,11 +2,11 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";
 import {generateRunCharts} from "./generate.mjs?v=three-actions";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard} from "./yard.mjs?v=crisp-cues";
+import {makeYard,loadYardArt} from "./yard.mjs?v=worlds-restored";
 import {DEFAULT_BINDINGS,CONTROL_PRESETS,presetFor,visibleWritingKey,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=layout-presets";
 import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs,padPresetFor,applyPadPreset} from "./gamepad.mjs?v=pad-presets";
-import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=crisp-cues";
-import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=hold-obstacles";
+import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=worlds-restored";
+import {COMPANIONS,THEMES,pickRunPacks} from "./packs.mjs?v=worlds-restored";
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
@@ -44,14 +44,21 @@ const heldInputs=new Map();
 const consumedMouse=new Map();
 let pointerType="mouse";
 let library=[],selected=null,stage=null,ctx=null,prepared=null,run=null;
-let equipped=null;
+let equipped=null,lookVersion=0,lookLoading=false,acceptedLook=null;
+const lastWorldKey="wuffrun-last-world-v1";
+let lastPlayedWorld=null;
+try{lastPlayedWorld=localStorage.getItem(lastWorldKey);}catch{}
 let loading=false,toggleBusy=false,sequence=0,raf=0,localId=0;
 
 function setStatus(text){$status.textContent=text;}
 function setControls(){
   const blocked=loading||Boolean(run);
-  for(const node of [$("start"),$("heroStart")])node.disabled=blocked||!stage||!selected||!embeddedReady;
-  $("difficulty").disabled=$("chooseDog").disabled=$("chooseWorld").disabled=blocked;
+  for(const node of [$("start"),$("heroStart")])node.disabled=blocked||lookLoading||!stage||!selected||!embeddedReady;
+  $("difficulty").disabled=blocked;
+  const changingAllowed=!loading&&(!run&&!replayRequest||run?.paused&&!run.replay&&!run.dead&&!toggleBusy);
+  $("chooseDog").disabled=$("chooseWorld").disabled=!changingAllowed;
+  $("resume").disabled=lookLoading;
+  $("runLook").hidden=Boolean(run?.replay||replayRequest)||($("companionChoice").hidden&&$("worldChoice").hidden);
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
   $("pause").disabled=!run||run.paused||run.dead;
@@ -154,6 +161,10 @@ function drawFrame(){
   if(!run||run.paused||run.dead)return;
   const r=run,t=now(r),display=Math.max(0,t);
   if(r.replay){
+    while(r.visualIndex<r.visuals.length&&r.visuals[r.visualIndex].change.t<=t){
+      const {pair,art}=r.visuals[r.visualIndex++];
+      applyLook(pair,art);
+    }
     r.cursor.advance(t,r.session,event=>{
       const button=actions.find(a=>a.dataset.action===event.action);
       button?.classList.toggle("active",event.down);
@@ -201,7 +212,7 @@ function finish(r,{failed=false}={}){
   const video=r.capture?.stop();
   if(!r.replay&&embedded){
     try{
-      const replay=makeReplay({chart:r.chart,events:r.events,companion:equipped.companion,theme:equipped.theme,
+      const replay=makeReplay({chart:r.chart,events:r.events,companion:r.initialLook.companion,theme:r.initialLook.theme,appearance:r.appearance.length?r.appearance:undefined,
         endedAt:failed?Math.max(0,Math.min(r.chart.duration+.5,r.failedAt)):r.chart.duration,failed});
       postRun("result",{replay,score,failed,track:{id:r.track.id,title:r.track.title}});
     }catch(error){postRun("error",{message:error.message});}
@@ -254,7 +265,7 @@ function fallOut(r,at){
   }
   raf=requestAnimationFrame(descend);
 }
-function play(payload,track,difficulty,replay=null,exportVideo=false){
+function play(payload,track,difficulty,replay=null,exportVideo=false,visuals=[]){
   const chart=payload.charts[difficulty],source=ctx.createBufferSource(),gain=ctx.createGain();
   const capture=exportVideo?startVideoCapture($("yard"),ctx,$("yardCues")):null;
   source.buffer=payload.buffer;gain.gain.value=volumeOverride??runVolume;source.connect(gain);gain.connect(ctx.destination);
@@ -263,7 +274,7 @@ function play(payload,track,difficulty,replay=null,exportVideo=false){
   stage.reset();
   const start=ctx.currentTime+3;
   const session=new RunSession(chart,{onJudge:(note,kind,at)=>{stage.feedback(note,kind,at,chart.route);if(run){labelRun(run);if(run.session.failed&&!run.replay)fallOut(run,at);}}});
-  const r={source,gain,start,session,track,chart,paused:false,events:[],replay,capture,captureGain,cursor:replay?new ReplayCursor(replay):null};
+  const r={source,gain,start,session,track,chart,initialLook:equipped,appearance:[],visualIndex:0,visuals,paused:false,events:[],replay,capture,captureGain,cursor:replay?new ReplayCursor(replay):null};
   if(capture){
     try{capture.begin();}catch(error){source.disconnect();gain.disconnect();captureGain?.disconnect();throw error;}
   }
@@ -288,28 +299,68 @@ function fillStageChoices(){
   for(const [id,pack] of Object.entries(THEMES))world.add(new Option(pack.label,id));
   $("companionChoice").hidden=dog.options.length<=1;
   $("worldChoice").hidden=Object.keys(THEMES).length<=1;
-  if($("worldChoice").hidden)world.value=Object.keys(THEMES)[0];
+  world.value=Object.keys(THEMES)[0];
   try{
     const previous=JSON.parse(localStorage.getItem("wuffrun-packs-v1")||"{}");
     if(Object.hasOwn(COMPANIONS,previous?.companion))dog.value=previous.companion;
     if(!$("worldChoice").hidden&&(previous?.theme==="random"||Object.hasOwn(THEMES,previous?.theme)))world.value=previous.theme;
-    const save=()=>localStorage.setItem("wuffrun-packs-v1",JSON.stringify({companion:dog.value,theme:world.value}));
-    dog.addEventListener("change",()=>{try{save();}catch{}});
-    world.addEventListener("change",()=>{try{save();}catch{}});
   }catch{}
+  acceptedLook={dog:dog.value,world:world.value};
+  dog.onchange=world.onchange=event=>void changeLook(event.target===world);
 }
-async function setStage({roll=false,replay=null}={}){
-  const requested=replay?.theme??$("chooseWorld").value,companion=replay?.companion??$("chooseDog").value;
-  const theme=!roll&&requested==="random"?(equipped?.theme??Object.keys(THEMES)[0]):requested;
-  const pair=pickRunPacks({theme,companion,previousTheme:equipped?.theme});
-  if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
-  const yard=await makeYard($("yard"),{...pair,cueCanvas:$("yardCues"),inputHint:action=>showInputHints?inputCue(action):null});
+function applyLook(pair,art){
+  if(art)stage.setArt(art);
   equipped=pair;
   $("activeDog").textContent=COMPANIONS[pair.companion].label.toUpperCase();
   $("activeWorld").textContent=THEMES[pair.theme].label;
   $("courseName").textContent=COMPANIONS[pair.companion].label.toUpperCase()+"’S COURSE";
-  stage?.destroy();
-  return stage=yard;
+}
+async function setStage({roll=false,replay=null,keepWorld=false,guard=()=>true,forRun=false}={}){
+  const requested=replay?.theme??$("chooseWorld").value,companion=replay?.companion??$("chooseDog").value;
+  const theme=keepWorld||(!roll&&requested==="random")?(equipped?.theme??Object.keys(THEMES)[0]):requested;
+  const pair=pickRunPacks({theme,companion,previousTheme:forRun?(lastPlayedWorld??equipped?.theme):equipped?.theme});
+  if(pair.theme===equipped?.theme&&pair.companion===equipped?.companion)return stage;
+  if(stage){
+    const art=await loadYardArt(pair);
+    if(!guard())return stage;
+    applyLook(pair,art);
+  }else{
+    stage=await makeYard($("yard"),{...pair,cueCanvas:$("yardCues"),inputHint:action=>showInputHints?inputCue(action):null});
+    applyLook(pair);
+  }
+  return stage;
+}
+async function changeLook(worldChanged){
+  if(!stage||loading||replayRequest||run&&(!run.paused||run.replay||run.dead||toggleBusy))return;
+  const owner=run, previous=equipped, ticket=++lookVersion;
+  const stillCurrent=()=>ticket===lookVersion&&run===owner;
+  lookLoading=true;setControls();
+  try{
+    await setStage({roll:worldChanged,keepWorld:!worldChanged&&$("chooseWorld").value==="random",guard:stillCurrent});
+    if(!stillCurrent())return;
+    if(owner){
+      const t=Math.min(owner.chart.duration,Math.max(-3,now(owner)));
+      if(equipped!==previous){
+        const change={t,...equipped};
+        if(owner.appearance.at(-1)?.t===t)owner.appearance[owner.appearance.length-1]=change;
+        else owner.appearance.push(change);
+      }
+      stage.draw(now(owner),owner.session,{paused:true});
+    }else stage.draw(0,null,{idle:true});
+    acceptedLook={dog:$("chooseDog").value,world:$("chooseWorld").value};
+    try{localStorage.setItem("wuffrun-packs-v1",JSON.stringify({companion:acceptedLook.dog,theme:acceptedLook.world}));}catch{}
+  }catch(error){
+    if(stillCurrent()){
+      $("chooseDog").value=acceptedLook.dog;$("chooseWorld").value=acceptedLook.world;
+      setStatus(error.message);
+    }
+  }finally{if(ticket===lookVersion){lookLoading=false;setControls();}}
+}
+async function replayVisuals(replay){
+  return Promise.all((replay?.appearance??[]).map(async change=>{
+    const pair=pickRunPacks(change);
+    return {change,pair,art:await loadYardArt(pair)};
+  }));
 }
 function inputCue(action){
   return activePadCues?.[action]??bindingCue(bindings[action],keyLayout);
@@ -399,7 +450,7 @@ for(const button of bindButtons)button.onclick=()=>{
   setStatus("Press an input for "+BINDING_NAMES[target.action]+(target.slot==="alt"?" (alternate). Escape cancels; Delete clears.":". Escape cancels."));
 };
 async function start(){
-  if(loading||run||!stage||!selected||!embeddedReady)return;
+  if(loading||lookLoading||run||!stage||!selected||!embeddedReady)return;
   stopBinding();
   const request=replayRequest, replay=request?.replay??null, exportVideo=Boolean(request?.exportVideo);
   if(exportVideo&&!canRecordVideo($("yard"))){const message="Video export is not supported by this browser.";setStatus(message);postRun("error",{message});return;}
@@ -407,10 +458,14 @@ async function start(){
   loading=true;setControls();setStatus("Loading "+track.title+"…");
   try{
     await getAudio().resume();
-    const [payload]=await Promise.all([prepare(track,replay),setStage({roll:true,replay})]);
+    const [payload,,visuals]=await Promise.all([prepare(track,replay),setStage({roll:true,replay,forRun:!replay}),replayVisuals(replay)]);
     if(sequence!==ticket)return;
     if(ctx.state!=="running")await ctx.resume();
-    play(payload,track,level,replay,exportVideo);
+    play(payload,track,level,replay,exportVideo,visuals);
+    if(!replay){
+      lastPlayedWorld=equipped.theme;
+      try{localStorage.setItem(lastWorldKey,lastPlayedWorld);}catch{}
+    }
   }catch(error){const message=error.message||"This track could not start.";setStatus(message);if(embedded)postRun("error",{message});}
   finally{loading=false;setControls();}
 }
@@ -429,7 +484,7 @@ async function pause(){
   finally{toggleBusy=false;}
 }
 async function resume(){
-  if(!run?.paused||toggleBusy)return;
+  if(!run?.paused||toggleBusy||lookLoading)return;
   stopBinding();closePauseOptions(false);closePauseDifficulty(false);
   const owned=run;toggleBusy=true;
   try{
@@ -452,6 +507,7 @@ function openPauseOptions(){
   if(!run?.paused||run.dead)return;
   stopBinding();
   $("pauseInputDock").append($("runInputControls"));
+  $("pauseLookDock").append($("runLook"));
   $("pauseMain").hidden=true;$("pauseOptions").hidden=false;
   $("pauseLayer").toggleAttribute("data-options",true);
   syncRunOptions();
@@ -461,6 +517,7 @@ function closePauseOptions(focus=true){
   if($("pauseOptions").hidden)return;
   stopBinding();
   $("runInputDock").append($("runInputControls"));
+  $("coverLookDock").append($("runLook"));
   $("pauseOptions").hidden=true;$("pauseMain").hidden=false;
   $("pauseLayer").removeAttribute("data-options");
   if(focus)$("pauseOptionsOpen").focus({preventScroll:true});

@@ -7,7 +7,7 @@
   <title>WuffRun | WuffBeat</title>
   <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=crisp-cues">
+  <link rel="stylesheet" href="./wuffrun.css?v=worlds-restored-crisp-cues">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,9 @@
           <button type="button" class="quiet" id="pause">Pause</button>
         </div>
         <div class="cover" id="cover">
-          <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. When you see HOLD, keep the input down until the end of the line. Press any controller button to show its controls, or select an action below to rebind it.</p><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
+          <div class="intro"><span class="eyebrow" id="courseName">BRAHTAN’S COURSE</span><h2>Run to the beat</h2><p>Jump, slide or paw on the beat. When you see HOLD, keep the input down until the end of the line. Press any controller button to show its controls, or select an action below to rebind it.</p><div id="coverLookDock"><div id="runLook" class="run-look" hidden>        <label id="companionChoice" class="difficulty" hidden>Companion<select id="chooseDog"></select></label>
+        <label id="worldChoice" class="difficulty" hidden>World<select id="chooseWorld"></select></label>
+</div></div><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
         </div>
         <div class="pause-layer" id="pauseLayer" hidden>
           <div class="intro">
@@ -58,6 +60,7 @@
                   <label><input type="radio" name="wuffRunSize" value="compact"><span>Compact <small>60%</small></span></label>
                 </div></fieldset>
               </div>
+              <div id="pauseLookDock"></div>
               <div id="pauseInputDock"></div>
             </section>
           </div>
@@ -96,8 +99,6 @@
       <div id="tracks" class="tracks" role="group" aria-label="Songs"></div>
       <div class="selection"><div class="track-meta"><strong id="chosen">Choose a song</strong><span id="chosenGroup">Built-in songs</span></div>
         <label class="difficulty">Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
-        <label id="companionChoice" class="difficulty" hidden>Companion<select id="chooseDog"></select></label>
-        <label id="worldChoice" class="difficulty" hidden>World<select id="chooseWorld"></select></label>
         <button id="start" type="button" class="primary" disabled>Play track</button>
       </div>
     </section>
@@ -107,6 +108,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=three-actions"></script>
+<script type="module" src="./app.mjs?v=worlds-restored"></script>
 </body>
 </html>
