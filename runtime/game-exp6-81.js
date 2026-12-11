@@ -18,7 +18,7 @@ import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
 import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
-import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=nine-worlds";
+import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=pause-hd";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -37301,7 +37301,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1036", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1037", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38118,7 +38118,7 @@ function syncMobilePlayDock() {
   syncWuffHeroFrets();
   if(!visible)return;
   action.disabled=play.disabled;
-  textIfChanged(action,busy?"Loading…":tab==="campaign"?(play.disabled?"Locked":"Challenge"):soloWuffRun()?"Open Stage":"Play Track");
+  textIfChanged(action,busy?"Loading…":tab==="campaign"?(play.disabled?"Locked":"Challenge"):"Play Track");
   textIfChanged($("mobilePlayTitle"),selected.title);
   const items=DIFF.filter(level=>soloWuffRun()?(selected.official||selected.runCharts?.[level]?.obstacles?.length):selected.charts[level]?.notes?.length).map(level=>[level,difficultyName(selected,level)]);
   if(levels.children.length!==items.length||items.some(([id,name],i)=>levels.children[i].dataset.diff!==id||levels.children[i].textContent!==name)){
@@ -38212,7 +38212,7 @@ function renderSelection() {
   }else if (guitarSelection()||campaignVrActive()) { set("best", "—"); $("bestRank").hidden = true; }
   else renderPersonalBest(t, diff);
   $("play").disabled = busy || !isUnlocked(t) || !displayNotes.length;
-  $("play").innerHTML = campaignVrActive()&&isUnlocked(t)?"OPEN VR STAGE":!isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : runner ? "OPEN STAGE" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
+  $("play").innerHTML = campaignVrActive()&&isUnlocked(t)?"OPEN VR STAGE":!isUnlocked(t) ? "STAGE LOCKED <span>\xD7</span>" : busy ? "LOADING AUDIO\u2026" : '<span data-wordmark="play"><span class="word-copy">PLAY TRACK</span></span> <span aria-hidden="true">\u2192</span>';
   set("playHint", !isUnlocked(t) ? "See the campaign route to unlock this stage." : campaignVrActive()?"Open the stage to hear this track. In VR, select Go to start. Reach 75% to advance.":runner?(c?"Open the stage to check controls and start.":runChartFailures.has(t)?"WuffRun chart unavailable. Try another track.":"Loading WuffRun chart…"):"Play Track to start \xB7 ESC for settings");
   syncMobilePlayDock();
 }

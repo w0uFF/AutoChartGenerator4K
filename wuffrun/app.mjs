@@ -2,7 +2,7 @@ import {loadRunLibrary} from "./catalog.mjs";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";
 import {generateRunCharts} from "./generate.mjs?v=three-actions";
 import {RunSession} from "./session.mjs?v=connectors3";
-import {makeYard,loadYardArt} from "./yard.mjs?v=worlds-restored";
+import {makeYard,loadYardArt} from "./yard.mjs?v=pause-companion-hd";
 import {DEFAULT_BINDINGS,CONTROL_PRESETS,presetFor,visibleWritingKey,BINDING_NAMES,keyLabel,readBindings,readAlternates,assignInput,actionForInput,mouseInput,bindingCue,INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=layout-presets";
 import {gamepadProfile,padBindings,padAlternates,assignPad,padCue,pressedPadInputs,padPresetFor,applyPadPreset} from "./gamepad.mjs?v=pad-presets";
 import {assertReplay,makeReplay,ReplayCursor,startVideoCapture,canRecordVideo} from "./replay.mjs?v=worlds-restored";
@@ -57,7 +57,7 @@ function setControls(){
   $("difficulty").disabled=blocked;
   const changingAllowed=!loading&&(!run&&!replayRequest||run?.paused&&!run.replay&&!run.dead&&!toggleBusy);
   $("chooseDog").disabled=$("chooseWorld").disabled=!changingAllowed;
-  $("resume").disabled=lookLoading;
+  for(const id of ["resume","restart","pauseDifficultySelect"])$(id).disabled=lookLoading;
   $("runLook").hidden=Boolean(run?.replay||replayRequest)||($("companionChoice").hidden&&$("worldChoice").hidden);
   $("search").disabled=$("import").disabled=blocked;
   for(const btn of $tracks.querySelectorAll("button"))btn.disabled=blocked;
@@ -180,7 +180,7 @@ function drawFrame(){
   raf=requestAnimationFrame(drawFrame);
 }
 function idle(){
-  closePauseOptions(false);closePauseDifficulty(false);
+  $("coverLookDock").append($("runLook"));
   cancelAnimationFrame(raf);
   stage.draw(0,null,{idle:true});
   $("hud").hidden=true;$("pauseLayer").hidden=true;$("cover").hidden=false;
@@ -325,7 +325,7 @@ async function setStage({roll=false,replay=null,keepWorld=false,guard=()=>true,f
     if(!guard())return stage;
     applyLook(pair,art);
   }else{
-    stage=await makeYard($("yard"),{...pair,cueCanvas:$("yardCues"),inputHint:action=>showInputHints?inputCue(action):null});
+    stage=await makeYard($("yard"),{...pair,cueCanvas:$("yardCues"),companionCanvas:$("yardCompanion"),inputHint:action=>showInputHints?inputCue(action):null});
     applyLook(pair);
   }
   return stage;
@@ -476,7 +476,11 @@ async function pause(){
     await ctx.suspend();
     if(run!==owned)return;
     owned.paused=true;owned.capture?.pause();cancelAnimationFrame(raf);
-    $("pauseDifficultyOpen").hidden=Boolean(owned.replay);
+    $("pauseDifficultyRow").hidden=Boolean(owned.replay);
+    $("pauseDifficultySelect").value=owned.chart.difficulty;
+    $("pauseLookDock").append($("runLook"));
+    syncRunOptions();
+    stage.draw(now(owned),owned.session,{paused:true});
     toggleBusy=false;
     $("pauseLayer").hidden=false;setControls();$("resume").focus();
     setStatus(owned.replay?"Paused · "+owned.track.title:"Paused · Select Jump, Slide, or Paw to rebind it.");
@@ -485,7 +489,7 @@ async function pause(){
 }
 async function resume(){
   if(!run?.paused||toggleBusy||lookLoading)return;
-  stopBinding();closePauseOptions(false);closePauseDifficulty(false);
+  stopBinding();
   const owned=run;toggleBusy=true;
   try{
     await ctx.resume();
@@ -502,39 +506,6 @@ function syncRunOptions(){
   document.querySelectorAll('input[name="wuffRunSize"]').forEach(input=>{input.checked=input.value===sizePreset;});
   document.documentElement.style.setProperty("--wuffrun-size",String(sizePresets[sizePreset]));
   document.documentElement.dataset.stageSize=sizePreset;
-}
-function openPauseOptions(){
-  if(!run?.paused||run.dead)return;
-  stopBinding();
-  $("pauseInputDock").append($("runInputControls"));
-  $("pauseLookDock").append($("runLook"));
-  $("pauseMain").hidden=true;$("pauseOptions").hidden=false;
-  $("pauseLayer").toggleAttribute("data-options",true);
-  syncRunOptions();
-  $("pauseOptionsBack").focus({preventScroll:true});
-}
-function closePauseOptions(focus=true){
-  if($("pauseOptions").hidden)return;
-  stopBinding();
-  $("runInputDock").append($("runInputControls"));
-  $("coverLookDock").append($("runLook"));
-  $("pauseOptions").hidden=true;$("pauseMain").hidden=false;
-  $("pauseLayer").removeAttribute("data-options");
-  if(focus)$("pauseOptionsOpen").focus({preventScroll:true});
-}
-function openPauseDifficulty(){
-  if(!run?.paused||run.dead||run.replay)return;
-  stopBinding();
-  $("pauseMain").hidden=true;$("pauseDifficulty").hidden=false;
-  for(const button of $("pauseDifficultyChoices").querySelectorAll("[data-restart-level]")){
-    button.disabled=button.dataset.restartLevel===run.chart.difficulty;
-  }
-  $("pauseDifficultyBack").focus({preventScroll:true});
-}
-function closePauseDifficulty(focus=true){
-  if($("pauseDifficulty").hidden)return;
-  $("pauseDifficulty").hidden=true;$("pauseMain").hidden=false;
-  if(focus)$("pauseDifficultyOpen").focus({preventScroll:true});
 }
 function restartLevel(level){
   if(!run?.paused||run.dead||run.replay||!Object.hasOwn(DIFFICULTIES,level)||level===run.chart.difficulty)return;
@@ -701,17 +672,10 @@ document.addEventListener("keydown",event=>{
   const formField=event.target.matches?.("input,select,textarea")||event.target.isContentEditable;
   if(embedded&&!controlsOnly&&!formField&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","PageUp","PageDown","Home","End"].includes(event.code))event.preventDefault();
   if(!run||event.repeat)return;
-  if(event.code==="Escape"&&run.paused&&!$("pauseOptions").hidden){
-    event.preventDefault();closePauseOptions();return;
-  }
-  if(event.code==="Escape"&&run.paused&&!$("pauseDifficulty").hidden){
-    event.preventDefault();closePauseDifficulty();return;
-  }
-  if(formField)return;
   if(event.code==="Escape"){
     event.preventDefault();
     void (run.paused?resume():pause());
-  }else if(!run.paused){
+  }else if(!formField&&!run.paused){
     const focused=(event.code==="Space"||event.code==="Enter")?event.target.closest?.("[data-action]")?.dataset.action:null;
     const action=focused||actionFor(event.code);
     if(action){event.preventDefault();showInputDevice();press(action,"key:"+event.code);}
@@ -774,14 +738,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&run&&!run.
 $("start").onclick=$("heroStart").onclick=start;
 if($("embedExit"))$("embedExit").onclick=closeEmbedded;
 $("pause").onclick=pause;$("resume").onclick=resume;$("exitRun").onclick=backToLibrary;
-$("pauseOptionsOpen").onclick=openPauseOptions;
-$("pauseDifficultyOpen").onclick=openPauseDifficulty;
-$("pauseDifficultyBack").onclick=()=>closePauseDifficulty();
-$("pauseDifficultyChoices").onclick=event=>{
-  const button=event.target.closest("[data-restart-level]");
-  if(button&&!button.disabled)restartLevel(button.dataset.restartLevel);
-};
-$("pauseOptionsBack").onclick=()=>closePauseOptions();
+$("pauseDifficultySelect").onchange=event=>restartLevel(event.target.value);
 $("runVolume").oninput=()=>{
   volumeOverride=Number($("runVolume").value)/100;
   if(run?.gain&&ctx){
@@ -802,7 +759,7 @@ $("runKeyPreset").onchange=event=>applyPreset(event.target.value);
 window.addEventListener("focus",refreshKeyLayout);
 navigator.keyboard?.addEventListener?.("layoutchange",refreshKeyLayout);
 void refreshKeyLayout();
-$("restart").onclick=()=>{stopBinding();stop();idle();void start();};
+$("restart").onclick=()=>{if(!run?.paused||lookLoading||toggleBusy)return;stopBinding();stop();idle();void start();};
 $("retry").onclick=()=>{$("results").close();void start();};
 $("resultsBack").onclick=()=>{$("results").close();backToLibrary();};
 $("results").addEventListener("close",()=>{if(!run&&!loading)$("start").focus();});

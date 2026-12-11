@@ -1,4 +1,4 @@
-import {cueBackingSize} from "./cue-pixels.mjs";
+import {cueBackingSize} from "./cue-pixels.mjs?v=pause-companion-hd";
 import {ACTIONS,CONNECTORS,connectorRadius,holdObstacle} from "./chart.mjs?v=repeat-limit-1026";
 
 import {INPUT_SHAPES,shapeIsFilled} from "./controls.mjs?v=device-cues";
@@ -97,10 +97,11 @@ export async function loadYardArt({theme,companion}){
   return {decor,sprites,pics,props};
 }
 
-export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null,cueCanvas=null}={}){
+export async function makeYard(canvas,{theme="night-yard",companion="brahtan",inputHint=()=>null,cueCanvas=null,companionCanvas=null}={}){
   const gfx=canvas.getContext("2d",{alpha:false});
   if(!gfx)throw Error("This browser could not open the playfield.");
   const cues=cueCanvas?.getContext("2d")??gfx;
+  const companionCtx=companionCanvas?.getContext("2d");
   let cueDirty=true,cueDpr,lastFrame=null,resizeFrame=0;
   const cueDamage=[];
   const markCue=(left,top,right,bottom)=>{if(cues!==gfx)cueDamage.push([left-3,top-3,right-left+6,bottom-top+6]);};
@@ -118,6 +119,23 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     cues.setTransform(cueCanvas.width/W,0,0,cueCanvas.height/H,0,0);
     for(const box of cueDamage)cues.clearRect(...box);
     cueDamage.length=0;
+  }
+  function previewCompanionContext(show){
+    if(!companionCtx)return gfx;
+    if(!show){
+      if(!companionCanvas.hidden){companionCanvas.hidden=true;companionCanvas.width=companionCanvas.height=1;}
+      return gfx;
+    }
+    companionCanvas.hidden=false;
+    const size=cueBackingSize(companionCanvas.clientWidth,companionCanvas.clientHeight,window.devicePixelRatio||1,getComputedStyle(companionCanvas).objectFit,240);
+    if(companionCanvas.width!==size.width||companionCanvas.height!==size.height){
+      companionCanvas.width=size.width;companionCanvas.height=size.height;
+    }
+    companionCtx.setTransform(1,0,0,1,0,0);
+    companionCtx.clearRect(0,0,size.width,size.height);
+    companionCtx.setTransform(size.width/W,0,0,size.height/H,0,0);
+    companionCtx.imageSmoothingQuality="high";
+    return companionCtx;
   }
   let {decor,sprites,pics,props}=await loadYardArt({theme,companion});
   const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -451,7 +469,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
       cueBadge(cx,ground-h-19,action,dt<=.38?1:.76);
     }
   }
-  function dog(t,running,pose,held,fall,overPit){
+  function dog(t,running,pose,held,fall,overPit,render){
     let frame=sprites.runs[1],rise=0,x=pose.x-3*pose.dir,scale=.365,desiredHeight=0;
     if(running&&t>0&&!reduced)frame=sprites.runs[Math.floor(t*13)%4];
     const obstacleHold=held&&!held.note.connector?held:null;
@@ -483,18 +501,18 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
       }
     }
     if(fall!=null){frame=sprites.miss;rise=14*Math.sin(Math.min(1,fall/.18)*Math.PI)-fall*fall*410;}
-    gfx.save();
     if(fall==null&&!overPit&&(!pose.transfer||pose.transfer.point.connector==="stairs")){
       gfx.fillStyle="#1718166e";gfx.beginPath();gfx.ellipse(x,pose.floor-1,39,9,0,0,Math.PI*2);gfx.fill();
     }
     const sprite=pics[frame];
-    if(desiredHeight)scale=desiredHeight/sprite.naturalHeight;
+    scale=desiredHeight?desiredHeight/sprite.naturalHeight:scale*372/pics[sprites.runs[1]].naturalHeight;
     const w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;
-    gfx.translate(x,hang?pose.floor-99:pose.floor-h-rise);
-    gfx.scale(face,1);
-    if(fall!=null)gfx.rotate(Math.min(.45,fall*.72));
-    gfx.drawImage(sprite,-w*.49,0,w,h);
-    gfx.restore();
+    render.save();
+    render.translate(x,hang?pose.floor-99:pose.floor-h-rise);
+    render.scale(face,1);
+    if(fall!=null)render.rotate(Math.min(.45,fall*.72));
+    render.drawImage(sprite,-w*.49,0,w,h);
+    render.restore();
   }
   function effect(t){
     for(let i=sparks.length-1;i>=0;i--){
@@ -528,7 +546,7 @@ export async function makeYard(canvas,{theme="night-yard",companion="brahtan",in
     }else if(idle){
       for(const [i,action] of actions.entries())obstacle({t:.34+i*.52,action},0,null,pose,route,null);
     }
-    dog(t,!idle&&!paused,pose,session?.activeHold,fall,overPit);
+    dog(t,!idle&&!paused,pose,session?.activeHold,fall,overPit,previewCompanionContext((idle||paused)&&fall==null));
     if(pose.transfer&&fall==null){
       const {point}=pose.transfer,connector=CONNECTORS[point.connector??"stairs"];
       title(connector.label.toUpperCase(),W/2,83,{size:28});

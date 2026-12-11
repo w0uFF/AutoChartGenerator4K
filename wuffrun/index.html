@@ -7,7 +7,7 @@
   <title>WuffRun | WuffBeat</title>
   <script>if(parent!==window){const mode=new URLSearchParams(location.search).get("embed");if(mode)document.documentElement.dataset.wuffrunEmbed=mode==="controls"?"controls":"stage";}</script>
   <link rel="icon" href="../favicon.ico">
-  <link rel="stylesheet" href="./wuffrun.css?v=worlds-restored-crisp-cues">
+  <link rel="stylesheet" href="./wuffrun.css?v=pause-companion-hd">
 </head>
 <body>
 <header class="top">
@@ -23,7 +23,7 @@
   <div class="run-layout">
     <div class="stage">
       <div class="view">
-        <div class="run-paint"><canvas id="yard" tabindex="-1" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas><canvas id="yardCues" class="input-overlay" width="960" height="540" aria-hidden="true"></canvas></div>
+        <div class="run-paint"><canvas id="yard" tabindex="-1" width="960" height="540" aria-label="WuffRun rhythm playfield"></canvas><canvas id="yardCompanion" class="input-overlay" width="1" height="1" aria-hidden="true" hidden></canvas><canvas id="yardCues" class="input-overlay" width="960" height="540" aria-hidden="true"></canvas></div>
         <div class="hud" id="hud" hidden>
           <div class="stat"><span>SCORE</span><strong id="score">0</strong></div>
           <div class="stat"><span>COMBO</span><strong id="combo">0</strong></div>
@@ -35,34 +35,22 @@
         <label id="worldChoice" class="difficulty" hidden>World<select id="chooseWorld"></select></label>
 </div></div><button id="heroStart" type="button" class="primary" disabled>Play track</button></div>
         </div>
-        <div class="pause-layer" id="pauseLayer" hidden>
+        <div class="pause-layer" id="pauseLayer" role="region" aria-labelledby="pausedTitle" hidden>
           <div class="intro">
-            <section id="pauseMain" aria-labelledby="pausedTitle">
-              <h2 id="pausedTitle">Paused</h2>
-              <div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="pauseOptionsOpen" class="quiet" type="button">Options</button><button id="restart" class="quiet" type="button">Restart</button><button id="pauseDifficultyOpen" class="quiet" type="button">Change difficulty</button><button id="exitRun" class="quiet" type="button">Song list</button></div>
-            </section>
-            <section id="pauseDifficulty" aria-labelledby="pauseDifficultyTitle" hidden>
-              <div class="pause-options-heading"><h2 id="pauseDifficultyTitle">Restart on a different difficulty</h2><button id="pauseDifficultyBack" class="quiet" type="button">Back</button></div>
-              <div class="pause-buttons" id="pauseDifficultyChoices">
-                <button class="quiet" type="button" data-restart-level="easy">Easy</button>
-                <button class="quiet" type="button" data-restart-level="normal">Normal</button>
-                <button class="quiet" type="button" data-restart-level="hard">Hard</button>
-                <button class="quiet" type="button" data-restart-level="expert">Expert</button>
-              </div>
-            </section>
-            <section id="pauseOptions" aria-labelledby="pauseOptionsTitle" hidden>
-              <div class="pause-options-heading"><h2 id="pauseOptionsTitle">WuffRun options</h2><button id="pauseOptionsBack" class="quiet" type="button">Back</button></div>
-              <div class="pause-option-fields">
-                <label class="volume-option" for="runVolume"><span>Volume</span><output id="runVolumeValue" for="runVolume">100%</output><input id="runVolume" type="range" min="0" max="100" step="1" value="100"></label>
-                <fieldset class="size-option"><legend>Game size</legend><div class="size-preset-row">
-                  <label><input type="radio" name="wuffRunSize" value="full" checked><span>Full tab <small>100%</small></span></label>
-                  <label><input type="radio" name="wuffRunSize" value="comfort"><span>Comfort <small>75%</small></span></label>
-                  <label><input type="radio" name="wuffRunSize" value="compact"><span>Compact <small>60%</small></span></label>
-                </div></fieldset>
-              </div>
-              <div id="pauseLookDock"></div>
-              <div id="pauseInputDock"></div>
-            </section>
+            <h2 id="pausedTitle">Paused</h2>
+            <div id="pauseLookDock"></div>
+            <label id="pauseDifficultyRow" class="difficulty" for="pauseDifficultySelect">Difficulty <small>Changing restarts the track</small>
+              <select id="pauseDifficultySelect"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select>
+            </label>
+            <div class="pause-option-fields">
+              <label class="volume-option" for="runVolume"><span>Volume</span><output id="runVolumeValue" for="runVolume">100%</output><input id="runVolume" type="range" min="0" max="100" step="1" value="100"></label>
+              <fieldset class="size-option"><legend>Game size</legend><div class="size-preset-row">
+                <label><input type="radio" name="wuffRunSize" value="full" checked><span>Full tab <small>100%</small></span></label>
+                <label><input type="radio" name="wuffRunSize" value="comfort"><span>Comfort <small>75%</small></span></label>
+                <label><input type="radio" name="wuffRunSize" value="compact"><span>Compact <small>60%</small></span></label>
+              </div></fieldset>
+            </div>
+            <div class="pause-buttons"><button id="resume" class="primary" type="button">Resume</button><button id="restart" class="quiet" type="button">Restart track</button><button id="exitRun" class="quiet" type="button">Song list</button></div>
           </div>
         </div>
       </div>
@@ -108,6 +96,6 @@
     <dl id="resultsStats"></dl><div class="result-buttons"><button type="button" class="primary" id="retry">Play again</button><button type="button" class="quiet" id="resultsBack">Song list</button></div>
   </dialog>
 </main>
-<script type="module" src="./app.mjs?v=worlds-restored"></script>
+<script type="module" src="./app.mjs?v=pause-companion-hd"></script>
 </body>
 </html>

@@ -11,3 +11,8 @@ test("minimum and maximum texture budgets keep exact 16:9 dimensions",()=>{
   assert.deepEqual(cueBackingSize(390,640,2,"contain"),{width:960,height:540});
   assert.deepEqual(cueBackingSize(8192,4480,2,"cover"),{width:2560,height:1440});
 });
+
+test("a companion preview uses a 4K surface without increasing the gameplay cue budget",()=>{
+  assert.deepEqual(cueBackingSize(3840,1980,1,"cover",240),{width:3840,height:2160});
+  assert.deepEqual(cueBackingSize(3840,1980,1,"cover"),{width:2560,height:1440});
+});
