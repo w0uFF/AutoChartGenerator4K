@@ -1,4 +1,4 @@
-import {loadRunLibrary} from "./catalog.mjs";
+import {loadRunLibrary} from "./catalog.mjs?v=catalog-1039";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";
 import {generateRunCharts} from "./generate.mjs?v=three-actions";
 import {RunSession} from "./session.mjs?v=connectors3";
