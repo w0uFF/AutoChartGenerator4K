@@ -3,7 +3,7 @@ import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
 import {loadCatalog as loadVrCatalog,sourceDifficulty as vrSourceDifficulty} from "../vr-a/catalog.mjs?v=display-title";
 import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=wuffrun";
-import { loadRunLibrary } from "../wuffrun/catalog.mjs";
+import { loadRunLibrary } from "../wuffrun/catalog.mjs?v=catalog-1039";
 import { normalizeWuffRunResult, saveWuffRunReplay, readWuffRunReplay, wuffRunReplayIds, clearWuffRunReplays } from "./wuffrun-history.mjs?v=1";
 import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
@@ -18,7 +18,7 @@ import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
 import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
-import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=preflight";
+import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=catalog-1039";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -2084,7 +2084,6 @@ var CAMPAIGN_CHAPTERS = Object.freeze([
   Object.freeze({ id: DOG_CHAPTER, title: "Dog Campaign", cover: "assets/albums/dog-campaign.webp", label: "Dog Campaign", trackCover: true, description: "Seven playful tracks for the pack, with a few parody twists. " + SEQUENTIAL_CHAPTER_COPY }),
   Object.freeze({ id: EMPIRE_FIRST, title: "L’Empire du Gaming · Part I", cover: "assets/albums/empire-gaming.webp", trackCover: true, notice: "Explicit lyrics", description: "From the first queue to the price of playing." }),
   Object.freeze({ id: EMPIRE_SECOND, title: "L’Empire du Gaming · Part II", cover: "assets/albums/empire-gaming.webp", trackCover: true, notice: "Explicit lyrics", description: "The other side of the screen: ego, balance, and family." }),
-  Object.freeze({ id: MAMAN_COLLECTION, title: "Maman est en haut", cover: "assets/albums/maman-est-en-haut/maman-est-en-haut-06.webp", trackCover: true, description: "Six songs across six ages. " + SEQUENTIAL_CHAPTER_COPY }),
   Object.freeze({ id: BOSS_CHAPTER, title: "Boss Finale", trackCover: true, unlockAfter: [[EMPIRE_FIRST],[EMPIRE_SECOND]], description: "One last duel. Purrgath awaits." })
 ]);
 function chapterTracks(tracks2, chapter) {
@@ -33410,6 +33409,10 @@ var pauseSettingsGame = null;
 var liveHudEditor = null;
 var tracks = [];
 var custom = [];
+const archivedReplayTracks = new Map();
+const historyTrack = id => tracks.find(track => track.id === id)
+  ?? custom.find(track => track.id === id)
+  ?? archivedReplayTracks.get(id);
 var tab = "home";
 let rememberedGameMode=readRememberedGameMode(freePlaySession());
 var activeGameMode = rememberedGameMode??DEFAULT_GAME_MODE;
@@ -33536,7 +33539,7 @@ async function startWuffHero() {
 }
 let wuffRunFrame=null;
 async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVideo=false,historyRun=null}={}){
-  if(busy||game||wuffRunFrame||(!replay&&!soloWuffRun())||!wuffRunTrackSupported(track))return;
+  if(busy||game||wuffRunFrame||(!replay&&(!soloWuffRun()||track?.archivedReplayOnly))||!wuffRunTrackSupported(track))return;
   const from=tab, resumeFocus=document.activeElement, origin=location.origin, scrollTop=window.scrollY;
   const topHeader=document.querySelector("body > header"), headerWasHidden=topHeader?.hidden;
   const frame=document.createElement("iframe");
@@ -33574,7 +33577,7 @@ async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVi
   try{
     const charts=replay?{[difficulty]:replay.chart}:await loadWuffRunCharts(track);
     if(!charts[difficulty]?.obstacles?.length)throw Error("No WuffRun chart is available for this difficulty.");
-    const audio=track.official?null:await studioSourceFile(track);
+    const audio=track.official&&!track.archivedReplayOnly?null:await studioSourceFile(track);
     const bytes=audio?await audio.arrayBuffer():null;
     const runnerTrack={id:track.id,title:track.title,cover:artworkURL(track),charts,bytes};
     payload={channel:"wuffbeat-run",type:replay?"replay":"load",track:runnerTrack,difficulty,replay,exportVideo,volume:store.settings.volume};
@@ -37301,7 +37304,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1038", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1039", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -38217,7 +38220,7 @@ function renderSelection() {
   syncMobilePlayDock();
 }
 function replayTrack(run) {
-  const t = [...tracks, ...custom].find((t2) => t2.id === run.trackId);
+  const t = historyTrack(run.trackId);
   return t && t.charts[run.difficulty] && chartFingerprint(t.charts[run.difficulty]) === run.fingerprint ? t : null;
 }
 var storedDuelIds = /* @__PURE__ */ new Set();
@@ -38298,7 +38301,7 @@ function recordWuffRunResult(message){
   });
 }
 function findWuffRunHistoryTrack(run){
-  const track=[...tracks,...custom].find(t=>t.id===run.trackId);
+  const track=historyTrack(run.trackId);
   return track&&(track.official||track.chartTarget===WUFFRUN_MODE)?track:null;
 }
 async function openWuffRunHistoryReplay(run,exportVideo=false){
@@ -39182,7 +39185,7 @@ function askClearHistory() {
 }
 function renderScores() {
   renderVideoExports();
-  const byId = new Map([...tracks, ...custom].map((track) => [track.id, track]));
+  const byId = new Map([...archivedReplayTracks, ...[...tracks, ...custom].map(track => [track.id, track])]);
   const legacyScores = [
     ...Object.entries(store.leaderboardExp58),
     ...(store.campaignSaves?.slots ?? []).flatMap(slot => Object.entries(slot.scores ?? {}).map(([key, rows]) => [key, Array.isArray(rows) ? rows.map(row => ({ ...row, mode: "campaign", nickname: row.nickname || slot.nickname })) : []]))
@@ -43740,7 +43743,7 @@ if (wantsGuide()) tabTo("guide", { focus: false });
 if (new URLSearchParams(location.search).get("view") === "studio") tabTo("studio", { focus: false });
 if (!reloadMenuScreen && tab === "home") rememberMenuScreen("home");
 async function addAlbumChapters(customLibraryReady) {
-  const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter(), loadBossChapter(), loadMamanCollection()]);
+  const albums = await Promise.allSettled([loadDogChapter(), loadEmpireChapter(), loadBossChapter()]);
   const known = new Set(tracks.map((track) => track.id));
   for (const album of albums) {
     if (album.status === "rejected") {
@@ -43802,6 +43805,11 @@ if (!rendererToken) songLibraryReady = (async () => {
       }
     })();
     void addAlbumChapters(customLibraryReady);
+    // Retired songs retain their IDs and charts for old History entries only.
+    void loadMamanCollection().then(archive => {
+      for (const track of archive) archivedReplayTracks.set(track.id, { ...track, archivedReplayOnly: true });
+      if (tab === "scores" && !game) renderScores();
+    }).catch(error => console.warn("Archived replay tracks unavailable:", error.message));
     await customLibraryReady;
   } catch (e) {
     message("Failed to load tracks: " + e.message);

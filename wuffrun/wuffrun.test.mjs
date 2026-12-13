@@ -29,11 +29,19 @@ test("a deterministic native course uses musical accents, never an old chart lan
   }
   assert.throws(()=>buildRunChart({duration:12,peaks:[]},"normal"),/rhythmic accents/);
 });
-test("each of the 30 built-ins has a full-length, validated course in all four difficulties",async()=>{
+test("each active built-in has a full-length, validated course in all four difficulties",async()=>{
   const tracks=await loadRunLibrary(async url=>({ok:true,json:async()=>JSON.parse(await readFile(url,"utf8"))}));
-  assert.equal(tracks.length,30);
+  assert.equal(tracks.length,24);
+  const archives=JSON.parse(await readFile(new URL("../assets/tracks-maman-est-en-haut.json",import.meta.url),"utf8"));
+  assert.equal(archives.length,6);
+  assert.ok(!tracks.some(track=>archives.some(archive=>archive.id===track.id)));
   const stores=await readdir(new URL("./charts/",import.meta.url));
-  assert.deepEqual(stores.sort(),tracks.map(t=>t.id+".json").sort());
+  assert.deepEqual(stores.sort(),[...tracks,...archives].map(t=>t.id+".json").sort());
+  for(const archive of archives){
+    await access(new URL("../"+archive.audio,import.meta.url));
+    const saved=JSON.parse(await readFile(new URL(`./charts/${archive.id}.json`,import.meta.url),"utf8"));
+    for(const level of Object.keys(DIFFICULTIES))assert.equal(assertRunChart(saved[level]).difficulty,level);
+  }
   for(const row of tracks){
     await access(new URL(row.audio));
     const saved=JSON.parse(await readFile(new URL(`./charts/${row.id}.json`,import.meta.url),"utf8"));

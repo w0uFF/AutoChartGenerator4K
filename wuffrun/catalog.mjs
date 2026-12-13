@@ -2,8 +2,7 @@ const root=new URL("../assets/",import.meta.url);
 export const collections=[
   ["Starter Playlist","tracks-starter-673.json","starter-playlist.webp"],
   ["Dog Campaign","tracks-dog-campaign.json","dog-campaign.webp"],
-  ["L’Empire du Gaming","tracks-empire-gaming.json","empire-gaming.webp"],
-  ["Maman est en haut","tracks-maman-est-en-haut.json",null]
+  ["L’Empire du Gaming","tracks-empire-gaming.json","empire-gaming.webp"]
 ];
 
 function asset(value,folder,ext){
