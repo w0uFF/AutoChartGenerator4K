@@ -8,6 +8,7 @@ export function campaignGuitarChart(track, difficulty, frets){
 }
 
 const rates={easy:.70,normal:.81,hard:.9,expert:.95};
+const rivalLevels=Object.keys(rates);
 const mask=frets=>frets.reduce((bits,fret)=>bits|1<<fret,0);
 function seededRandom(seed){
   let state=2166136261;
@@ -18,10 +19,13 @@ function seededRandom(seed){
   };
 }
 
-export function createCampaignGuitarRival(chart,{difficulty=chart.difficulty,seed,pressure=1,windowScale=1}={}){
+export function createCampaignGuitarRival(chart,{difficulty=chart.difficulty,seed,pressure=1,windowScale=1,levelBlend=0}={}){
   const hitWindow=.10*Math.max(.65,Math.min(1.35,Number(windowScale)||1));
   const random=seededRandom(seed), session=createGuitarSession(chart,{window:hitWindow});
-  const target=Math.max(.35,Math.min(.99,(rates[difficulty]??rates.normal)*(Number.isFinite(pressure)?pressure:1)));
+  const level=Object.hasOwn(rates,difficulty)?difficulty:"normal";
+  const base=rates[level], next=rates[rivalLevels[rivalLevels.indexOf(level)+1]]??base;
+  const blend=Number.isFinite(levelBlend)?Math.min(1,Math.max(0,levelBlend)):0;
+  const target=Math.max(.35,Math.min(.99,(base+(next-base)*blend)*(Number.isFinite(pressure)?pressure:1)));
   const commands=[];
   let previousMiss=-Infinity;
   for(const note of chart.notes){

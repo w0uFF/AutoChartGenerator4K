@@ -12,6 +12,7 @@ export function bossChallenge(level) {
   const index=ROGUE_LEVELS.indexOf(level);
   if(index<0)return null;
   return {difficulty:ROGUE_LEVELS[Math.min(index+1,ROGUE_LEVELS.length-1)],
+    rivalLevel:level,rivalBlend:level==="expert"?0:1/3,
     modifier:level==="expert"?"boss-timing":"standard",window:level==="expert"?EXPERT_BOSS_WINDOW:1};
 }
 export function splitEmpireProgress(progress, ids) {

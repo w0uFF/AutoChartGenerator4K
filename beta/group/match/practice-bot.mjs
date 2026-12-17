@@ -22,8 +22,15 @@ function randomStream(seed) {
   };
 }
 
-export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed, pressure = 1, pressureWindow } = {}) {
-  const profile = Object.hasOwn(LEVELS, difficulty) ? LEVELS[difficulty] : difficulty==="casual" ? LEVELS.easy : LEVELS.normal;
+export function preparePracticeBot(notes, { difficulty = "normal", seed = 0, windowScale = 1, dogId, bpm, attemptSeed, pressure = 1, pressureWindow, levelBlend = 0 } = {}) {
+  const level = Object.hasOwn(LEVELS, difficulty) ? difficulty : difficulty==="casual" ? "easy" : "normal";
+  const base = LEVELS[level], next = LEVELS[practiceBotLevels[practiceBotLevels.indexOf(level) + 1]];
+  const blend = Number.isFinite(levelBlend) ? Math.min(1, Math.max(0, levelBlend)) : 0;
+  const profile = next && blend > 0 ? {
+    miss: base.miss + (next.miss - base.miss) * blend,
+    jitter: base.jitter + (next.jitter - base.jitter) * blend,
+    release: base.release + (next.release - base.release) * blend,
+  } : base;
   const clampPressure = value => Math.max(.7,Math.min(1.3,value));
   const pressureFactor=Number.isFinite(pressure)?clampPressure(pressure):1;
   const phase=pressureWindow?.phase;
@@ -164,7 +171,7 @@ export function createPracticeBotRun(chart, bot, { JudgeEngine, snapshot, scorin
   if (Number.isSafeInteger(bot.attempt)) {
     let references = rivalReferences.get(chart);
     if (!references) rivalReferences.set(chart, references = new Map());
-    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, bot.pressure, bot.pressureWindow?.phase, bot.pressureWindow?.multiplier, scoring]);
+    const key = JSON.stringify([bot.dogId, bot.difficulty, bot.seed, bot.windowScale, bot.pressure, bot.pressureWindow?.phase, bot.pressureWindow?.multiplier, bot.levelBlend, scoring]);
     const entry = references.get(key);
     const variant = previewRivalVariant(chart,bot,bot.attempt,JudgeEngine,scoring,entry?.judge===JudgeEngine ? entry.baseline : null);
     if (references.size >= 4 && !references.has(key)) references.delete(references.keys().next().value);

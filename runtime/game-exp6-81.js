@@ -16,7 +16,7 @@ import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,n
 import {pickDroppedSongDirectory,collectDroppedSongFiles} from "./song-folder-drop.mjs";
 import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
-import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=campaign";
+import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=purrgath-balance";
 import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
 import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=catalog-1039";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
@@ -37,7 +37,7 @@ import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=billie-shields";
-import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs";
+import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs?v=purrgath-balance";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_DEFAULT_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=974";
 import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
@@ -35879,12 +35879,12 @@ function renderBlindCampaignSetup(open){
   const expedition=run?.expedition, perkId=expedition?.stages.find(stage=>stage.index===index)?.perk;
   const finale=songs[index]?.id===BOSS_TRACK?bossChallenge(diff):null;
   const paidGear=expedition?.modifier==="high-stakes"?campaignSlotEconomy(slot).runs[run.id]?.loadout:null;
-  soloActiveEffects(expedition&&!done&&!lost?{perkId,level:diff,rivalLevels:finale?.difficulty??diff,
+  soloActiveEffects(expedition&&!done&&!lost?{perkId,level:diff,rivalLevels:finale?.rivalLevel??diff,
     pending:waiting,loadout:expedition.modifier,retryUsed:expedition.secondChanceUsed,
     stakeActive:soloHighStakesActive(expedition,index,run.tracks.length),stakePercent:paidGear?paidGear.stake?.bonusPercent??null:undefined, durableStake:paidGear?.stake?.durable===true,
     bossWindow:finale?.window}:null);
   const dogs=done||lost?[]:rogueLineupFor(slot,activeChapter,diff)[index]??[];
-  renderCampaignRivalPreview(rival,dogs,songs[index]?.id===BOSS_TRACK?bossChallenge(diff).difficulty:diff);
+  renderCampaignRivalPreview(rival,dogs,finale?.rivalLevel??diff);
   rival.hidden=false;
   if(!dogs.length)$("campaignRivalPreviewTitle").textContent="Rival display";
   const action=$("campaignBlindStart");
@@ -36500,7 +36500,7 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
   let board,bot,legacy,results;
   try{[board,bot,legacy,results]=await Promise.all([
     import("../beta/group/integration/group-board.mjs?v=859"),
-    import("../beta/group/match/practice-bot.mjs?v=billie-shields"),
+    import("../beta/group/match/practice-bot.mjs?v=purrgath-balance"),
     import("../beta/rivals/campaign.mjs?v=847"),
     import("../beta/group/match/group-match.mjs?v=billie-shields"),
   ]);}catch{toast("The Stage Dogs couldn’t load. Try again.");return;}finally{rogueLoading=false;}
@@ -36516,7 +36516,7 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
   if(!dogs?.length)return;
   selected=track;
   const roster=[{seat:0,id:"campaign-player",name:playerName(slot.nickname),difficulty:chartLevel},...dogs.map((dogId,i)=>({
-    seat:i+1,id:"campaign-"+dogId,name:rivalTitle(dogId)+" (Bot)",difficulty:chartLevel,bot:true,dogId,strength:chartLevel
+    seat:i+1,id:"campaign-"+dogId,name:rivalTitle(dogId)+" (Bot)",difficulty:chartLevel,bot:true,dogId,strength:challenge?.rivalLevel??chartLevel
   }))];
   const attempt=isExpedition?Math.floor(rogueRandom(run.id+":"+index+":"+run.attempts)()*4294967296)+1:
     crypto.getRandomValues(new Uint32Array(1))[0]+1;
@@ -36524,8 +36524,8 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
   const risk=soloHighStakesActive(run?.expedition,index,ids.length) ? .82 : 1;
   const pressure=risk*rogueRivalPressure(checkpoint?.perk);
   let bossHud=null;
-  const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:isGuitar?createCampaignGuitarRival(chart,{difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel)+":"+attempt,pressure:row.ally?1:pressure,windowScale:challenge?.window??1}):bot.createPracticeBotRun(chart,
-    {difficulty:chartLevel,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk),
+  const botRuns=[...roster.slice(1),...allyRows].map(row=>({seat:row.seat,run:isGuitar?createCampaignGuitarRival(chart,{difficulty:row.strength??chartLevel,levelBlend:row.dogId===BOSS_RIVAL?challenge?.rivalBlend:0,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel)+":"+attempt,pressure:row.ally?1:pressure,windowScale:challenge?.window??1}):bot.createPracticeBotRun(chart,
+    {difficulty:row.strength??chartLevel,levelBlend:row.dogId===BOSS_RIVAL?challenge?.rivalBlend:0,seed:legacy.rivalSeed(track.id,row.dogId,chartLevel),attempt,dogId:row.dogId,beatable:true,windowScale:challenge?.window??1,pressure:row.ally?1:pressure,pressureWindow:row.ally?undefined:rogueRivalPressureWindow(checkpoint?.perk),
       scoreBonus:row.ally?undefined:combo=>rogueRivalScoreBonus(checkpoint?.perk,level,chart.notes.length,combo)},
     {JudgeEngine,snapshot:opponentSnapshot,scoring:{modifier:challenge?.modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}})}));
   const arena={isGuitar,frets,profileId:slot.id,level,chapter,index,rematch,run,isExpedition,perk:checkpoint?.perk??null,
@@ -38050,7 +38050,7 @@ function renderCampaignGoals(track, chart) {
   if(!campaignClassic){
     const slot=activeCampaignSave(store),stage=rogueTrackStatus(track),dogs=rogueLineupFor(slot,activeChapter)[stage.index]??[];
     const boss = track.id===BOSS_TRACK?bossChallenge(diff):null;
-    renderCampaignRivalPreview(rivalPreview, dogs, boss?.difficulty??diff);
+    renderCampaignRivalPreview(rivalPreview, dogs, boss?.rivalLevel??diff);
     if(boss)$("campaignRivalPreviewTitle").textContent="Boss Finale · "+title(boss.difficulty)+(boss.modifier==="boss-timing"?" · Tighter timing":"");
     set("campaignRoute","Stage objectives");
     set("campaignUnlock",stage.allowed?(boss?"Outscore Purrgath to save the kibble.":"Beat "+(dogs.length===2?"both dogs":"the dog")+" to advance. Medals can be earned even in a defeat."):"Win the previous track on "+title(diff)+" to unlock this one.");
