@@ -266,6 +266,8 @@ function refresh(){
  $('xr-fit').disabled=!xr||importing||starting||locked;
  $('preview').disabled=!selected||importing||starting||locked;
  $('audio').disabled=importing||starting||Boolean(running||session);
+ $('regenerate-vr').hidden=!embeddedFreePlay;
+ $('regenerate-vr').disabled=!selected||importing||starting||locked;
  $('difficulty').disabled=importing||starting||locked||Boolean(selected?.manualDifficulty);
  $('song').disabled=!trackOptions.size||$('audio').disabled;
  $('dog').disabled=importing||starting||locked;
@@ -591,6 +593,11 @@ async function generateLocalAudio(file,title=file?.name){
   return true;
  }catch(error){say(error.message);return false;}finally{importing=false;$('audio').value='';refresh();}
 }
+$('regenerate-vr').onclick=()=>{
+ if(!embeddedFreePlay||$('regenerate-vr').disabled||!selected)return;
+ if(running?.mode==='preview'){stopPreview();notifyMenuAudio(false);}
+ masteryMessage({type:'wuffbeat-vr-regenerate',track:{id:selected.id,title:selected.title}});
+};
 $('audio').onchange=()=>{
  const file=$('audio').files?.[0];
  if(embeddedFreePlay&&file){
