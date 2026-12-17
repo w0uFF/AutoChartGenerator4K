@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {accuracyMasteryRank,createVrMasteryGate} from './freeplay-mastery-result.mjs';
+import {accuracyMasteryRank,createVrMasteryGate,wuffRunMasteryCompanion} from './freeplay-mastery-result.mjs';
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus} from './companion-mastery.mjs';
 
 test('guitar overstrums count against the rank and invalid hit counts cannot award mastery',()=>{
@@ -41,4 +41,14 @@ test('new modes share one rank per track and first boss wins give a separate bon
   assert.equal(companionMasteryStatus(readCompanionMastery(JSON.parse(JSON.stringify(win.state)),{strict:true}),'beauceron').points,1.5);
   assert.equal(awardCompanionMastery(win.state,{...boss,mode:'coop',bossWon:true}).earned,0);
   assert.equal(awardCompanionMastery(win.state,{...boss,mode:'coop',companionId:'staffie',bossWon:true}).earned,1);
+});
+
+test("completed WuffRun courses credit the actual dog, not failed, early or mixed-companion laps",()=>{
+  const summary={failed:false,endAt:40}, replay={failed:false,chart:{duration:40},companion:"billie"};
+  assert.equal(wuffRunMasteryCompanion(summary,replay),"staffie");
+  assert.equal(wuffRunMasteryCompanion(summary,{...replay,appearance:[{companion:"billie",theme:"other"}]}),"staffie");
+  assert.equal(wuffRunMasteryCompanion({...summary,failed:true},replay),null);
+  assert.equal(wuffRunMasteryCompanion({...summary,endAt:39},replay),null);
+  assert.equal(wuffRunMasteryCompanion(summary,{...replay,appearance:[{companion:"bloom"}]}),null);
+  assert.equal(wuffRunMasteryCompanion(summary,{...replay,companion:"unknown"}),null);
 });

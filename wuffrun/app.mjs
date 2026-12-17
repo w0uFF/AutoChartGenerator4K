@@ -243,6 +243,8 @@ function finish(r,{failed=false}={}){
     term.textContent=name;valueEl.textContent=value;div.append(term,valueEl);stats.push(div);
   }
   $("resultsStats").replaceChildren(...stats);
+  $("resultsMastery").textContent="";
+  $("resultsMastery").hidden=true;
   $("results").showModal();
   setStatus((failed?"Run failed · ":"Track complete · ")+r.track.title);
 }
@@ -810,6 +812,11 @@ async function init(){
     if(embedded){
       const onMessage=event=>{
         if(event.source!==window.parent||event.origin!==location.origin||event.data?.channel!=="wuffbeat-run")return;
+        if(event.data.type==="mastery-result"&&$("results").open&&typeof event.data.message==="string"){
+          $("resultsMastery").textContent=event.data.message;
+          $("resultsMastery").hidden=false;
+          return;
+        }
         if(!["load","replay"].includes(event.data.type)||loading||run)return;
         try{configureEmbedded(event.data);}catch(error){setStatus(error.message);postRun("error",{message:error.message});}
       };

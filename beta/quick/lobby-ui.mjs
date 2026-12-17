@@ -1070,7 +1070,7 @@ export function mountGroupBeta(bridge){
         showCampaignError(error.message);
       });
     }
-    void import("../../runtime/campaign-duel-comic.mjs?v=rival-dialogue").then(({playCampaignDuelComic,showCampaignMatchup})=>{
+    void import("../../runtime/campaign-duel-comic.mjs?v=confirm-return-1046").then(({playCampaignDuelComic,showCampaignMatchup})=>{
       if(campaignIntro!==scene)return;
       const signal=scene.controller.signal;
       if(gate.phase==="intro"){

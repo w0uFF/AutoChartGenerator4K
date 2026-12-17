@@ -1,4 +1,4 @@
-const vrCompanions=Object.freeze({
+const freePlayCompanions=Object.freeze({
   brahtan:'beauceron',torro:'corgi',bloom:'collie',gamine:'husky',biscuit:'beagle',
   bleiz:'swiss',siouda:'aussie',spike:'malinois',billie:'staffie'
 });
@@ -12,8 +12,8 @@ export function normalizeVrMasteryAttempt(message){
   const {token,trackId,dog}=message??{};
   if(typeof token!=='string'||!/^[a-z0-9-]{8,80}$/iu.test(token)||
     typeof trackId!=='string'||!/^[a-z0-9][a-z0-9_-]{0,95}$/u.test(trackId)||
-    !Object.hasOwn(vrCompanions,dog))return null;
-  return {token,trackId,companionId:vrCompanions[dog]};
+    !Object.hasOwn(freePlayCompanions,dog))return null;
+  return {token,trackId,companionId:freePlayCompanions[dog]};
 }
 
 export function createVrMasteryGate(getProfile,award){
@@ -32,4 +32,14 @@ export function createVrMasteryGate(getProfile,award){
       return rank?award({...attempt,rank}):"";
     }
   };
+}
+
+export function wuffRunMasteryCompanion(summary,replay){
+  if(summary?.failed!==false||replay?.failed!==false||
+    !Number.isFinite(replay.chart?.duration)||!Number.isFinite(summary.endAt)||
+    Math.abs(summary.endAt-replay.chart.duration)>.25||
+    !Object.hasOwn(freePlayCompanions,replay.companion))return null;
+  if(replay.appearance!==undefined&&(!Array.isArray(replay.appearance)||
+    !replay.appearance.every(change=>change?.companion===replay.companion)))return null;
+  return freePlayCompanions[replay.companion];
 }

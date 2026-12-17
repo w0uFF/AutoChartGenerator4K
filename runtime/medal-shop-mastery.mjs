@@ -18,7 +18,7 @@ export function mountMedalShopMastery(host, {dogs = [], selected, status, onSele
   const methods = node("ul", "medal-mastery-methods");
   for (const [label,copy] of [
     ["Campaign","Complete track objectives. Finish a route and beat the Boss Finale for a separate bonus per new difficulty, including easier ones on that route. Longer routes earn more."],
-    ["Free Play","Set a new rank (A, S, SS or SSS) on an official track in WuffMania, WuffHero or WuffbeatVR. Enter VR to earn Mastery; previews do not count."],
+    ["Free Play","Set a new rank (A, S, SS or SSS) on an official track in WuffMania, WuffHero, WuffRun or WuffbeatVR. In WuffRun, finish the course with the same dog. In WuffbeatVR, play in a headset; previews do not count."],
   ]) {
     const row = node("li");
     row.append(node("strong","",label+": "),node("span","",copy));

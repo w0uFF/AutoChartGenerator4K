@@ -5,7 +5,7 @@ import {loadCatalog as loadVrCatalog,sourceDifficulty as vrSourceDifficulty} fro
 import { chartTargetPicker, chartTargets, readChartTargets, gameMode as chartTargetMode, gameModeLabel as chartTargetLabel, canEditChart, canImportChart, targetHelp, trackSupportsMode, MANIA_MAP_ONLY } from "./chart-workspace-modes.mjs?v=wuffrun";
 import { loadRunLibrary } from "../wuffrun/catalog.mjs?v=catalog-1039";
 import { normalizeWuffRunResult, saveWuffRunReplay, readWuffRunReplay, wuffRunReplayIds, clearWuffRunReplays } from "./wuffrun-history.mjs?v=1";
-import {accuracyMasteryRank} from "./freeplay-mastery-result.mjs?v=1";
+import {accuracyMasteryRank,wuffRunMasteryCompanion} from "./freeplay-mastery-result.mjs?v=wuffrun-mastery";
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
@@ -18,7 +18,7 @@ import {mountQuickMore} from "./quick-more.mjs?v=free-modes";
 import {createVrCollectionGate,readVrCollections,recordVrCollection,resetVrCollections} from "./vr-collections.mjs?v=1";
 import {createCampaignGuitarRival,guitarCampaignGoals,guitarCampaignStats} from "../wuffhero/campaign-rivals.mjs?v=purrgath-balance";
 import {FREE_PLAY_MODES,WUFFRUN_MODE,entryAcceptsMode,readRememberedGameMode,saveFreePlayMode} from "./freeplay-modes.mjs?v=wuffrun-platformer";
-import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=catalog-1039";
+import {wuffRunTrackSupported,readyWuffRunCharts,loadWuffRunCharts,wuffRunFrameURL} from "./wuffrun-host.mjs?v=wuffrun-mastery";
 import {mountPatchNotesPagination} from "./patch-notes-pagination.mjs?v=page-jump";
 import {collectionPlayfield,collectionPlayfieldMarkup,mountCollectionPlayfieldPreview} from "./collection-playfields.mjs?v=937";
 import {readMenuMusicSession,saveMenuMusicSession,menuMusicSessionTrack} from "./menu-music-session.mjs?v=935";
@@ -29,7 +29,7 @@ import {SHOP_PERSPECTIVE_NOTES,shopPerspectiveNote,shopPerspectiveNoteForFlat} f
 import {gearAvailability,openGearQuickBuy} from "./campaign-gear-ui.mjs?v=918";
 import {mountMedalShopPreview} from "./medal-shop-preview.mjs?v=900";
 import {mountMedalShopCatalog} from "./medal-shop-catalog.mjs?v=950";
-import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=finale-routes";
+import {mountMedalShopMastery} from "./medal-shop-mastery.mjs?v=wuffrun-mastery";
 import {installCampaignDevSandbox,launchCampaignDevGameplay,isCampaignDevGroup} from "./campaign-dev-sandbox.mjs?v=billie-shields";
 import {awardCompanionMastery,awardFreePlayMastery,readCompanionMastery,companionMasteryStatus,companionMasteryAllows,coopBossMasteryFinish} from "./companion-mastery.mjs?v=finale-routes";
 import {CAMPAIGN_COSMETICS,HIGH_STAKES_BONUS_PERCENT,highStakesWearLabel,readCampaignEconomy,migrateCampaignEconomy,recordCampaignShopClear,campaignShopProgress,campaignObjectiveGoals,earnedCampaignObjectives,quoteCampaignLoadout,quoteCampaignGear,buyCampaignGear,buyCampaignLoadout,awardCampaignEconomy} from "./campaign-economy.mjs?v=971";
@@ -33551,6 +33551,7 @@ async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVi
   const frame=document.createElement("iframe");
   frame.className="wuffrun-play-frame";frame.title=replay?"WuffRun replay":"WuffRun stage";
   frame.allow="autoplay";
+  const masteryProfile=!replay&&track.official?captureFreePlayMasteryProfile():null;
   let timer=0, ready=false, closed=false;
   const restore=()=>{
     if(closed)return;
@@ -33576,7 +33577,10 @@ async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVi
       frame.focus({preventScroll:true});
     }else if(data.type==="close")restore();
     else if(data.type==="error"){restore();toast(String(data.message||"WuffRun could not open."));}
-    else if(data.type==="result"&&!replay&&data.track?.id===track.id)void recordWuffRunResult(data);
+    else if(data.type==="result"&&!replay&&data.track?.id===track.id){
+      const mastery=recordWuffRunResult(data,{masteryProfile,official:track.official===true});
+      if(mastery)frame.contentWindow?.postMessage({channel:"wuffbeat-run",type:"mastery-result",message:mastery},origin);
+    }
     else if(data.type==="video"&&replay&&data.blob instanceof Blob)void receiveWuffRunVideo(data,historyRun);
   }
   busy=true;wuffRunFrame=frame;songPreview.release();showPlayPreparation("Loading WuffRun…");
@@ -36552,7 +36556,7 @@ async function startRogueTrack(track,level,{fromResults=false}={}){
     rogueLoading=true;
     songPreview.release();
     try {
-      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=rival-dialogue");
+      const {playCampaignDuelComic,showCampaignMatchup}=await import("./campaign-duel-comic.mjs?v=confirm-return-1046");
       const stillHere=()=>!game&&!busy&&tab==="campaign"&&activeCampaignSave(store)===slot&&activeChapter===chapter&&diff===level;
       if(!stillHere())return;
       const own=roguePlayerDog(slot,chapter);
@@ -38314,7 +38318,7 @@ function refreshWuffRunReplays(){
     if(tab==="scores"&&!game)renderScores();
   });
 }
-function recordWuffRunResult(message){
+function recordWuffRunResult(message,{masteryProfile,official}={}){
   const summary=normalizeWuffRunResult(message);
   if(!summary)return;
   const {run}=saveRun({...summary,nickname:store.settings.nickname});
@@ -38322,6 +38326,11 @@ function recordWuffRunResult(message){
   void saveWuffRunReplay(run.id,message.replay,run.date).then(refreshWuffRunReplays).catch(()=>{
     if(tab==="scores"&&!game)renderScores();
   });
+  const dog=official?wuffRunMasteryCompanion(summary,message.replay):null;
+  const rank=dog?soloScoreRank(summary.score):null;
+  return ["A","S","SS","SSS"].includes(rank)
+    ?awardFreePlayRank({profile:masteryProfile,companionId:dog,trackId:summary.trackId,rank})
+    :"";
 }
 function findWuffRunHistoryTrack(run){
   const track=historyTrack(run.trackId);
@@ -43436,6 +43445,8 @@ function handleMenuMusicKey(event){
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || wuffheroRun || wuffheroStarting || guitarRoomActive&&!modal.open) return;
   if (e.code === "Escape") {
+    // The pre-track dialog owns Escape, including its lobby return vote.
+    if (document.querySelector("dialog.duel-matchup[open]")) return;
     e.preventDefault();
     if (e.repeat) return;
     if (modal.open && $("playlistSongPicker")?.hidden === false) {
@@ -44027,7 +44038,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=vr-player-panel");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=confirm-return-1046");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=billie-shields");

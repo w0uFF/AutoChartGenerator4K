@@ -487,14 +487,17 @@ export function showCampaignMatchup(options = {}) {
   status.setAttribute("role","status");
   const returnPrompt=element("section","duel-matchup-return");
   returnPrompt.hidden=true;
-  const returnTitle=element("strong",null,"Return to the lobby?");
+  const returnTitle=element("strong",null,options.onReturnVote?"Return to the lobby?":"Return to the Campaign menu?");
   const returnStatus=element("p",null);
   returnStatus.setAttribute("role","status");
   const decisions=element("div","duel-matchup-return-actions");
-  const yes=element("button","primary","Agree"), no=element("button","secondary","Stay");
+  const yes=element("button","primary",options.onReturnVote?"Agree":"Return to menu"), no=element("button","secondary","Stay");
   yes.type=no.type="button";
-  yes.addEventListener("click",()=>options.onReturnVote?.(true));
-  no.addEventListener("click",()=>options.onReturnVote?.(false));
+  yes.addEventListener("click",()=>options.onReturnVote ? options.onReturnVote(true) : options.onCancel?.());
+  no.addEventListener("click",()=>{
+    if(options.onReturnVote) options.onReturnVote(false);
+    else cancelLocalReturn();
+  });
   decisions.append(yes,no);returnPrompt.append(returnTitle,returnStatus,decisions);
   action.append(ready,status,returnPrompt);
   panel.append(eyebrow,track,matchup,action);
@@ -504,17 +507,39 @@ export function showCampaignMatchup(options = {}) {
     back.draggable = false;
     back.setAttribute("aria-label",options.onReturnVote?"Propose returning to the lobby":"Back to campaign");
     back.title=options.onReturnVote?"Vote to return to the lobby (Esc)":"Back to campaign (Esc)";
-    back.addEventListener("click",()=>options.onCancel?.());
+    back.addEventListener("click",requestReturn);
     dialog.append(back);
   }
   dialog.append(visual,panel);
 
   let active = true;
   let confirmed = false;
-  let waiting = [], returnVote=null;
+  let waiting = [], returnVote=null, localReturn=false;
+  function requestReturn(){
+    if(!active||options.spectator||!options.onCancel||returnVote||localReturn)return;
+    if(options.onReturnVote) options.onCancel();
+    else {
+      localReturn=true;
+      render();
+      no.focus({preventScroll:true});
+    }
+  }
+  function cancelLocalReturn(){
+    if(!localReturn)return;
+    localReturn=false;
+    render();
+    (confirmed||options.autoAdvance?panel:ready).focus({preventScroll:true});
+  }
   const render = () => {
-    ready.hidden=Boolean(confirmed||options.spectator||options.autoAdvance||returnVote);
-    returnPrompt.hidden=!returnVote;
+    ready.hidden=Boolean(confirmed||options.spectator||options.autoAdvance||returnVote||localReturn);
+    returnPrompt.hidden=!returnVote&&!localReturn;
+    if(localReturn){
+      returnStatus.textContent="The track won’t start. You can resume from Campaign.";
+      decisions.hidden=false;
+      yes.disabled=false;
+      status.hidden=true;
+      return;
+    }
     if(returnVote){
       const proposer=tidy(returnVote.proposer,32)||"A teammate";
       returnStatus.textContent=proposer+" proposed returning. "+returnVote.agreed+"/"+returnVote.required+" agreed. Everyone must agree.";
@@ -542,20 +567,21 @@ export function showCampaignMatchup(options = {}) {
     }
   };
   const confirm = () => {
-    if (!active || confirmed || options.spectator || options.autoAdvance || returnVote) return;
+    if (!active || confirmed || options.spectator || options.autoAdvance || returnVote || localReturn) return;
     confirmed = true;
     ready.hidden = true;
     render();
     options.onReady?.();
   };
   const keydown = event => {
+    if (!active) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat && !options.spectator && !returnVote) options.onCancel?.();
+      if (!event.repeat) (localReturn ? cancelLocalReturn : requestReturn)();
       return;
     }
-    if (!keyCanReady(event) || options.spectator || options.autoAdvance || returnVote) return;
+    if (!keyCanReady(event) || options.spectator || options.autoAdvance || returnVote || localReturn) return;
     if ((event.key === "Enter" || space(event)) && event.target instanceof Element && event.target.closest(".duel-matchup-back")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -584,7 +610,10 @@ export function showCampaignMatchup(options = {}) {
     if (selection && !selection.isCollapsed && dialog.contains(selection.anchorNode)) return;
     confirm();
   });
-  dialog.addEventListener("cancel",event=>event.preventDefault());
+  dialog.addEventListener("cancel",event=>{
+    event.preventDefault();
+    (localReturn ? cancelLocalReturn : requestReturn)();
+  });
   dialog.addEventListener("close",close);
   if (!showModal(dialog)) { close(); return {close,updateWaiting,updateReturnVote}; }
   panel.focus({preventScroll:true});
