@@ -36640,6 +36640,13 @@ function guitarResultDetails(stats){
   const metrics=[["Hits",stats.hits],["Misses",stats.misses],["Extra strums",stats.overstrums],["Completed holds",stats.completedHolds]];
   return '<dl class="failed-scoreboard-metrics">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+number.format(value)+'</dd></div>').join("")+'</dl>';
 }
+function openCampaignResultOptions(button, isGuitar) {
+  if (!modal.open || settingsModal.open) return;
+  openSettings({ controlsMode: isGuitar ? "hero" : null });
+  if (settingsModal.open) settingsModal.addEventListener("close", () => {
+    if (!settingsModal.open && modal.open && button.isConnected) button.focus({ preventScroll: true });
+  }, { once: true });
+}
 function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,allies=[]){
   const slot=activeCampaignSave(store),{level,chapter,index,rematch,run,expectedRun,isExpedition,perk,isGuitar,frets}=arena;
   if(!g||!slot||arena.profileId!==slot.id)return;
@@ -36717,7 +36724,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     if(revenge)void launchBlindCampaign(true);
     else $("campaignBlindStart")?.focus({preventScroll:true});
   };
-  modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2>'+resultTrackMarkup+
+  modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span><div class="campaign-result-heading"><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2><button id="campaignResultOptions" class="secondary" type="button" aria-haspopup="dialog" aria-controls="settingsModal" data-ui-hover>Options</button></div>'+resultTrackMarkup+
    '<p id="rogueOutcome"></p>'+ (draft?'<section class="rogue-intermission campaign-result-next" aria-labelledby="rivalsDraftTitle"><h3 id="rivalsDraftTitle">'+(next.id===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track")+'</h3><div id="rivalsResultPerks" class="rogue-choice-list" role="group" aria-labelledby="rivalsDraftTitle"></div><p id="rivalsNextStatus" role="status"></p><div id="rivalsResultFrets" class="wuffhero-fret-choice" role="group" aria-label="Next track fret count" hidden></div></section>':"")+(next?'<div class="campaign-result-continue"><button id="rivalsNext" class="primary" type="button"'+(draft?" disabled":"")+'>'+(next.id===BOSS_TRACK?"Play Boss Finale":"Next Track")+'</button></div>':"")+ (bossReward&&persisted?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':'')+'<p id="rogueEarned"></p><p id="rogueFinal"></p>'+
    (isGuitar?guitarResultDetails(stats)+'<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>':
      resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>'))+
@@ -36726,7 +36733,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
    (completeExpedition?'<button id="rivalsNewRoute" class="primary" type="button">New route</button>'+
    '<button id="rivalsRevenge" class="secondary" type="button">Revenge</button>':'')+
    '<button id="rivalsReturn" class="'+(!next&&!retry&&!completeExpedition?"primary":"secondary")+'" type="button">'+backLabel+'</button></div></section>',
-   {...next&&{rivalsNext:()=>{
+   {campaignResultOptions:event=>openCampaignResultOptions(event.currentTarget,isGuitar),...next&&{rivalsNext:()=>{
      if(draft&&!pendingPerk)return;
      if(draft&&!chooseSoloCheckpoint(slot,chapter,level,run.id,index+1,pendingPerk,{fromResult:g})){
        set("rivalsNextStatus","The Campaign checkpoint changed. Save and quit to reopen it.");

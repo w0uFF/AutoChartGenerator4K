@@ -207,3 +207,18 @@
     border-color:ButtonText;
   }
 }
+
+/* Results keep their own close button; Options opens a separate dialog. */
+#modal .campaign-result-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.35rem .75rem;
+  margin-block:.28rem .65rem;
+}
+#modal .campaign-result-heading > h2 {margin:0;}
+#modal #campaignResultOptions {width:auto;min-block-size:2.5rem;padding:.38rem .8rem;}
+@media (max-width:560px) {
+  #modal #campaignResultOptions {min-block-size:44px;}
+}
