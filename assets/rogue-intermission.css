@@ -175,3 +175,35 @@
 #modal .campaign-result-next .rogue-choice-card[aria-pressed="true"] {outline:2px solid #e8ba82;outline-offset:-2px;}
 #modal .campaign-result-next p[role="status"]:empty {display:none;}
 #modal .campaign-result-continue {display:flex;justify-content:flex-end;margin-bottom:.75rem;}
+
+/* A loadout's persistent selection must not look like a transient hover. */
+#menu #rogueSoloChoices > .rogue-choice-tile > .rogue-choice-card[aria-pressed]::after {
+  content:"✓ Selected" / "";
+  grid-column:1/-1;
+  justify-self:start;
+  margin-block-start:.16rem;
+  padding:.11rem .45rem;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:#ffe2a9;
+  color:#302218;
+  font-size:.72rem;
+  font-weight:800;
+  line-height:1.25;
+  visibility:hidden;
+}
+#menu #rogueSoloChoices > .rogue-choice-tile > .rogue-choice-card[aria-pressed="true"] {
+  border-color:#ffe2a9;
+  box-shadow:inset 0 0 0 1px #ffe2a9;
+}
+#menu #rogueSoloChoices > .rogue-choice-tile > .rogue-choice-card[aria-pressed="true"]::after {
+  visibility:visible;
+}
+@media (forced-colors:active) {
+  #menu #rogueSoloChoices > .rogue-choice-tile > .rogue-choice-card[aria-pressed="true"] {
+    border-color:Highlight;
+  }
+  #menu #rogueSoloChoices > .rogue-choice-tile > .rogue-choice-card[aria-pressed="true"]::after {
+    border-color:ButtonText;
+  }
+}
