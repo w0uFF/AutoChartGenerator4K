@@ -10,13 +10,13 @@ import {mountCoopRoomChat} from "./coop-room-chat.mjs?v=viewport-dock";
 import {createRoomTabGuard} from "./room-tab-guard.mjs?v=880";
 import {createBossCinematic} from "../../runtime/boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK} from "../../runtime/campaign-procedural-872.mjs?v=892";
-import {BOSS_RIVAL,BOSS_NAME,bossChallenge} from "../../runtime/campaign-route-871.mjs";
+import {BOSS_RIVAL,BOSS_NAME,bossChallenge,coopBossRivalSkill} from "../../runtime/campaign-route-871.mjs?v=coop-purrgath-1048";
 import { practiceSpecialty } from "../group/match/practice-patterns.mjs?v=billie-shields";
 import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room-places.mjs?v=839";
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=billie-shields";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=coop-purrgath-1048";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -1125,7 +1125,8 @@ export function mountGroupBeta(bridge){
     const loadout=c.loadout;
     coopActiveEffects(active&&c.strategic&&c.runStatus==="active"&&c.collection&&!c.teamChanged?{
       coop:true,level:myLevel,perkId:c.stage?.perk,pending:Boolean(c.decision),
-      rivalLevels:roguePerk(c.stage?.perk)?.bossOnly?c.baseDifficulty:c.stage?.rivalDifficulties??myLevel,
+      rivalLevels:roguePerk(c.stage?.perk)?.bossOnly?c.baseDifficulty:
+        c.stage?.rivalDifficulties?.map((chartLevel,index)=>coopBossRivalSkill(c.stage.rivals?.[index],chartLevel,c.baseDifficulty??c.stage.rivalLevel).difficulty)??myLevel,
       loadout:loadout?.kind,retryUsed:loadout?.used,durableStake:true,stakeActive:c.stage?.stake==="high-stakes",
       bossWindow:boss?bossChallenge(myLevel)?.window:1
     }:null);
@@ -1198,7 +1199,8 @@ export function mountGroupBeta(bridge){
         art.className="campaign-dog-art";art.dataset.companionArt=id;art.setAttribute("aria-hidden","true");
         name.textContent=id===BOSS_RIVAL?BOSS_NAME:bridge.dogRoster.find(d=>d.id===id)?.name??id;
         text.append(name);
-        const level=c.stage?.rivalDifficulties?.[index];
+        const chartLevel=c.stage?.rivalDifficulties?.[index];
+        const level=coopBossRivalSkill(id,chartLevel,c.baseDifficulty??c.stage?.rivalLevel).difficulty;
         if(level){
           const badge=document.createElement("small");
           badge.textContent=botLevelLabel(level)+(c.stage.rivalModifiers?.[index]==="boss-timing"?" · Tighter timing":"");

@@ -37,7 +37,7 @@ import {openingTrack,menuMusicNeighbor} from "./menu-music-order.mjs?v=889";
 import {coopHumanAwards,appendCoopResultPlayer,renderCoopRivalResults} from "./coop-results-879.mjs?v=879";
 import {playSoloBossCinematic} from "./boss-cinematic-872.mjs?v=916";
 import {BOSS_TRACK,CAMPAIGN_LENGTHS,describeCampaignChart,routeLength,routeTitle,selectCampaignRoute} from "./campaign-procedural-872.mjs?v=billie-shields";
-import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,splitEmpireProgress} from "./campaign-route-871.mjs?v=purrgath-balance";
+import {EMPIRE_FIRST,EMPIRE_SECOND,EMPIRE_PROLOGUE_COUNT,BOSS_CHAPTER,BOSS_RIVAL,BOSS_NAME,BOSS_TITLE,EXPERT_BOSS_WINDOW,bossChallenge,coopBossRivalSkill,splitEmpireProgress} from "./campaign-route-871.mjs?v=coop-purrgath-1048";
 import {ROGUE_LEVELS,rogueKey,rogueRank,emptyRogueBucket,readRogueProgress,createRogueRun,rogueActiveIndex,rogueGoals,rogueResult,rogueLineup,newSoloExpedition,createSoloRevenge,settleSoloExpedition} from "./campaign-roguelike-860.mjs?v=909";
 import {SCROLL_MIN_LEAD,SCROLL_MAX_LEAD,SCROLL_DEFAULT_LEAD,SCROLL_VALUE_MIN,SCROLL_VALUE_MAX,scrollSpeedLabel,scrollSpeedSeconds} from "./scroll-speed.mjs?v=974";
 import {soloCampaignLineup} from "./campaign-rival-variety.mjs?v=910";
@@ -980,6 +980,10 @@ function mountModifierCards(root, { solo = false, change, totalsHost = null } = 
     const pct = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(cap / 10000);
     textIfChanged(summary, pct + "% score");
     const parts = [[pct + "%", "score"], ["", "Max score: " + numberFormat.format(cap)], ["", "Max rank: " + rank]];
+    if (solo && next.difficulty) {
+      const bonus = soloDifficultyBonus(RAW_MAX, next.difficulty, mode.id, noFail);
+      if (bonus) parts.push(["", "Max score with difficulty bonus: " + numberFormat.format(cap + bonus)]);
+    }
     if (!solo && next.duel && next.difficulty) parts.push(["", "Max match points: " + numberFormat.format(versusPoints(RAW_MAX, next.difficulty, mode.id))]);
     const key = JSON.stringify(parts);
     if (totals.dataset.values !== key) {
@@ -25607,7 +25611,9 @@ function bestScoredResult(rows) {
   let best = null;
   for (const row of rows) {
     if (!Number.isFinite(row?.score)) continue;
-    if (!best || row.score > best.score || row.score === best.score && (row.accuracy ?? -1) > (best.accuracy ?? -1)) best = row;
+    const candidate = scoreWithDifficultyBonus(row);
+    const previous = best ? scoreWithDifficultyBonus(best) : -Infinity;
+    if (candidate > previous || candidate === previous && (row.accuracy ?? -1) > (best?.accuracy ?? -1)) best = row;
   }
   return best;
 }
@@ -27960,7 +27966,7 @@ function getSeasonScores(id, diff2) {
 }
 function recordSeason(id, diff2, result) {
   const key = scoreKey(id, diff2);
-  state.leaderboardExp58[key] = retainRankMetadata([...getSeasonScores(id, diff2), { ...result, date: result.date ?? (/* @__PURE__ */ new Date()).toISOString() }].sort((a, b) => b.score - a.score || b.accuracy - a.accuracy), 10, (row) => row?.mode === "free" || row && !row.mode);
+  state.leaderboardExp58[key] = retainRankMetadata([...getSeasonScores(id, diff2), { ...result, date: result.date ?? (/* @__PURE__ */ new Date()).toISOString() }].sort((a, b) => scoreWithDifficultyBonus(b) - scoreWithDifficultyBonus(a) || b.accuracy - a.accuracy), 10, (row) => row?.mode === "free" || row && !row.mode);
   save();
 }
 function readSavedCampaignState() {
@@ -28830,6 +28836,8 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     Object.fromEntries(["hits","misses","overstrums","completedHolds","total"].map(key=>[key,raw.guitarStats[key]])):null;
   const savedResults = legacy ? null : normalizeHistoryResult(raw.savedResults);
   const id = trim(raw.historyId ?? raw.runId ?? raw.id, 128) || (legacy ? `old|${trackId}|${difficulty}|${date}|${score}|${accuracy}` : makeId());
+  const difficultyBonusTier=mode==="campaign"&&raw.rivals===true&&!guitarHistory&&
+    ["normal","hard","expert"].includes(raw.difficultyBonusTier)?raw.difficultyBonusTier:null;
   return {
     id,
     trackId,
@@ -28846,6 +28854,11 @@ function normalize2(raw, { isNew = false, legacy = false } = {}) {
     date,
     nickname: normalizeNickname(raw.nickname),
     score: Math.round(score),
+    ...(difficultyBonusTier?{difficultyBonusTier,difficultyBonus:soloDifficultyBonus(score,difficultyBonusTier,"standard",false)}:
+      mode !== "multiplayer" && !runnerHistory && !guitarHistory && !raw.rivals &&
+      Number.isFinite(raw.rawScore) && raw.difficultyBonus > 0 &&
+      raw.difficultyBonus === soloDifficultyBonus(raw.rawScore, difficulty, modifier, settings2.noFail)
+      ? { difficultyBonus: raw.difficultyBonus } : {}),
     accuracy,
     titleStyle: raw.titleStyle === 1 ? 1 : 0,
     maxCombo: Math.round(clamp7(raw.maxCombo, 0, 1e6, 0)),
@@ -29057,7 +29070,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       (!filters.replay || (filters.replay === "replay" ? hasStoredReplay(r) && canWatch(r) : filters.replay === "video" ? hasVideo(r) : !(hasStoredReplay(r) && canWatch(r)) && !hasVideo(r)))
     );
     if (filters.order === "oldest") matches.reverse();
-    else if (filters.order === "score") matches.sort((a,b)=>b.score-a.score);
+    else if (filters.order === "score") matches.sort((a,b)=>scoreWithDifficultyBonus(b)-scoreWithDifficultyBonus(a));
     else if (filters.order === "accuracy") matches.sort((a,b)=>b.accuracy-a.accuracy);
     const pageSize = 15;
     pageCount = Math.max(1, Math.ceil(matches.length/pageSize));
@@ -29103,7 +29116,7 @@ function renderRunHistory(host, { entries: entries2 = readRunHistory(), onWatch,
       detail.append(titleRow, meta, credits);
       identity.append(cover, detail);
       const stats = el("dl", "run-history-stats");
-      for (const [name, value] of [["Score", fmtNumber.format(run.score)], ["Accuracy", run.accuracy.toFixed(2) + "%"], ["Combo", run.historyComboUnavailable ? "—" : fmtNumber.format(run.maxCombo)]]) {
+      for (const [name, value] of [["Score", fmtNumber.format(scoreWithDifficultyBonus(run))], ["Accuracy", run.accuracy.toFixed(2) + "%"], ["Combo", run.historyComboUnavailable ? "—" : fmtNumber.format(run.maxCombo)]]) {
         const metric = el("div", "run-history-metric");
         metric.append(el("dt", "", name), el("dd", "", value));
         stats.append(metric);
@@ -36721,7 +36734,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const details=scoreRows.map(row=>({...row,difficultyLabel:difficultyName(g.track,row.difficulty),
     result:row.seat===0&&row.result?{...row.result,...stats}:row.result}));
   const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),
-    mode:"campaign",rivals:true,roguelike:true,...(isGuitar?{gameMode:"wuffhero",frets,guitarStats:stats}:{}),nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
+    mode:"campaign",rivals:true,roguelike:true,...(isGuitar?{gameMode:"wuffhero",frets,guitarStats:stats}:{difficultyBonusTier:level}),nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
   if(won&&!isGuitar&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
   const masteryRoute=isExpedition&&delta?.won&&delta.done?chapter:null;
@@ -36729,10 +36742,13 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const persisted=save();
   const next=delta?.won&&!delta.done?rogueChapterTracks(chapter,slot,level)[index+1]:null;
   const draft=isExpedition&&next?delta.bucket.run.expedition.stages.find(stage=>stage.index===index+1&&!stage.perk):null;
-  let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?ownTeamScore.toLocaleString():"—")+" · Purrgath: "+(botScores[0]?.toLocaleString()??"—"):
+  const displayTier=isGuitar?null:level;
+  let copy=allies.length&&stillCurrent?(won?"The pack shut off Purrgath’s beam.":"Purrgath still controls the beam.")+" · Your pack: "+(Number.isFinite(ownTeamScore)?soloCampaignDifficultyScore(ownTeamScore,displayTier).toLocaleString():"—")+" · Purrgath: "+(soloCampaignDifficultyScore(botScores[0],displayTier)?.toLocaleString()??"—"):
     !stillCurrent?"Campaign selection changed; no new run progress was saved.":won?(delta?.done?"Campaign run completed.":"You beat "+(botScores.length===2?"both Stage Dogs.":"the Stage Dog.")):"Beat "+(botScores.length===2?"both Stage Dogs":"the Stage Dog")+" to advance. A tie does not clear a stage.";
   if(lost)copy+=" Run ended. You keep the medals you earned.";
   else if(retrySaved)copy+=" Second Chance used. You can retry this duel once.";
+  const displayBonus=displayTier?(partyDuelScore(RAW_MAX,displayTier)-RAW_MAX)/10000:0;
+  if(displayBonus)copy+=" Both sides’ results include a +"+displayBonus+"% difficulty bonus.";
 
   const retry=!isExpedition||retrySaved;
   const backLabel=isExpedition&&next?"Save and quit":"Back to Campaign";
@@ -36805,9 +36821,9 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const fmtScore=new Intl.NumberFormat(),motion=liveGroupDogMotion(g.group.showDogs);
   for(const row of scoreRows){
     const dog=motion==="off"?null:row.bot?row.dogId:stageDogForGame(g);
-    appendRoundPlayer($("rivalsResults"),row,0,g.track,fmtScore,dog,motion,!won&&row.seat===0);
+    appendRoundPlayer($("rivalsResults"),soloCampaignResultRow(row,displayTier),0,g.track,fmtScore,dog,motion,!won&&row.seat===0);
   }
-  if(!isGuitar)mountResultLab($("resultLab"),details.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:row.result})),g.resultTimeline);
+  if(!isGuitar)mountResultLab($("resultLab"),details.map(row=>({seat:row.seat,name:row.name,you:row.seat===0,difficulty:row.difficultyLabel,result:soloCampaignResultRow(row,displayTier).result})),g.resultTimeline);
 }
 function abandonSoloExpedition(g){
   const slot=activeCampaignSave(store),arena=g?.group?.rivals;
@@ -37070,12 +37086,38 @@ const soloModifiers = mountModifierCards($("soloGameplayModifiers"), { solo: tru
 } });
 function updateSoloModifiers() {
   const hasHolds = !selected || chartHasHolds(selected.charts?.[diff]);
-  soloModifiers.update({ modifier: holdModifierForChart(soloGameplayModifier, hasHolds), hasHolds, noFail: !store.settings.soloHealthEnabled });
+  soloModifiers.update({ modifier: holdModifierForChart(soloGameplayModifier, hasHolds), hasHolds, noFail: !store.settings.soloHealthEnabled, difficulty: diff });
 }
 updateSoloModifiers();
 function soloFinalScore(raw, modifier, noFail) {
   const score = modifierAdjustedScore(raw, modifier);
   return noFail === true ? Math.round(score / 2) : score;
+}
+// Add the existing multiplayer tier bonus to solo points, not to the rank input.
+function soloDifficultyBonus(raw, difficulty, modifier, noFail) {
+  const base = Number.isFinite(raw) ? Math.min(RAW_MAX, Math.max(0, Math.round(raw))) : 0;
+  const bonus = partyDuelScore(base, difficulty) - base;
+  if (!noFail) return bonus;
+  const adjusted = modifierAdjustedScore(base, modifier);
+  return Math.round((adjusted + bonus) / 2) - Math.round(adjusted / 2);
+}
+function soloRunDifficultyBonus(g, raw) {
+  if (g.replay) return g.replay.difficultyBonus ?? 0;
+  if (!["free","campaign"].includes(g.mode) || g.online || g.group || g.studioReturn || g.editorPreview || g.offlineRender) return 0;
+  return soloDifficultyBonus(raw,g.diff,g.modifier,g.prefs.noFail);
+}
+function scoreWithDifficultyBonus(run) {
+  const bonus = run?.difficultyBonus;
+  return run?.score + (Number.isSafeInteger(bonus) && bonus > 0 && bonus <= 30000 ? bonus : 0);
+}
+function difficultyBonusCopy(bonus) {
+  return bonus > 0 ? '<p>Difficulty bonus: +' + bonus.toLocaleString() + ' points · Grade uses the score before this bonus.</p>' : "";
+}
+function soloCampaignDifficultyScore(score, level) {
+  return level && Number.isFinite(score) ? score + soloDifficultyBonus(score,level,"standard",false) : score;
+}
+function soloCampaignResultRow(row,level) {
+  return level && row.result ? {...row,result:{...row.result,score:soloCampaignDifficultyScore(row.result.score,level)}} : row;
 }
 function versusPoints(raw, difficulty, modifier) {
   const base2 = Math.min(1e6, Math.max(0, Math.round(raw) || 0));
@@ -38174,7 +38216,7 @@ $("mobilePlayTrack").onclick=()=>{
 function renderPersonalBest(track, difficulty) {
   const rows = tab === "campaign" && track.official ? getCampaignScores(activeCampaignSave(store), track.id, difficulty) : profileFreePlayScores(track.id, difficulty);
   const best = bestScoredResult(rows);
-  set("best", best?.score.toLocaleString() ?? "\u2014");
+  set("best", best ? scoreWithDifficultyBonus(best).toLocaleString() : "\u2014");
   const rank = soloScoreRank(best?.score);
   const badge = rankBadge(document, rank, { label: `Personal best rank ${rank} \xB7 ${difficultyName(track, difficulty)}` });
   $("bestRank").replaceChildren(...badge ? [badge] : []);
@@ -39113,10 +39155,10 @@ function showHistoryResults(run,track,trigger) {
     ${resultViews(`<div id="historyResultSummary" class="failed-scoreboard-summary">
       <div class="failed-grade-area"><div id="historyResultGrade"></div><span>Final grade</span></div>
       <dl class="failed-scoreboard-metrics">
-        <div><dt>Score</dt><dd>${number.format(run.score)}</dd></div>
+        <div><dt>Score</dt><dd>${number.format(scoreWithDifficultyBonus(run))}</dd></div>
         <div><dt>Accuracy</dt><dd>${run.accuracy.toFixed(2)}%</dd></div>
         <div><dt>Max combo</dt><dd>${run.historyComboUnavailable?"—":number.format(run.maxCombo)}</dd></div>
-      </dl></div><div id="historyResultNote" role="status"></div><ol class="round-scoreboard" id="historyResultPlayers" aria-label="Player scoreboard" hidden></ol>`)}
+      </dl>${difficultyBonusCopy(run.difficultyBonus)}</div><div id="historyResultNote" role="status"></div><ol class="round-scoreboard" id="historyResultPlayers" aria-label="Player scoreboard" hidden></ol>`)}
     <div class="modal-actions"><button type="button" class="primary" id="historyResultsBack">Back to History</button></div>
     </section>`,{historyResultsBack:closeModal});
   modal.addEventListener("close",()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
@@ -39128,6 +39170,7 @@ function showHistoryResults(run,track,trigger) {
   const root=$("resultLab"), note=$("historyResultNote"), list=$("historyResultPlayers");
   function paint(players,ownSeat,samples,complete) {
     if(!modal.open||!root.isConnected)return;
+    if(run.difficultyBonusTier)players=players.map(row=>soloCampaignResultRow(row,run.difficultyBonusTier));
     const local=players.find(row=>row.seat===ownSeat)?.result;
     if(multi&&complete){
       list.hidden=false;
@@ -42402,6 +42445,7 @@ function failSoloLife(g) {
   g.clock.pause();
   cancelAnimationFrame(g.raf);
   const offsets = g.engine.offsets;
+  const difficultyBonus = soloRunDifficultyBonus(g,g.engine.score);
   const failed = saveRun({
     trackId: g.track.id, title: g.track.title, titleStyle: 1, difficulty: g.diff, mode: g.mode,
     nickname: g.nickname, failed: true,
@@ -42409,7 +42453,7 @@ function failSoloLife(g) {
     chartVersion: g.chart.version ?? "", fingerprint: chartFingerprint(g.chart),
     appearance: replaySkinSnapshot(g.appearance,g.replaySkinIds),
     events: g.recorder.snapshot(), useRecordedAdvance: true, stageCompanion:g.runStageCompanion,
-    score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score,
+    score: soloFinalScore(g.engine.score, g.modifier, g.prefs.noFail), rawScore: g.engine.score, difficultyBonus,
     accuracy: g.engine.accuracy, maxCombo: g.engine.maxCombo, settings: g.prefs,
     savedResults: captureSoloHistoryResult(g,g.engine.result(false)),
     stats: { counts: g.engine.counts, noteMisses: g.engine.counts.Miss - g.engine.emptyPresses, completedHolds: g.engine.completedHolds, total: g.chart.notes.length,
@@ -42424,7 +42468,7 @@ function failSoloLife(g) {
   const showFall = STAGE_DOG_TUMBLE_ORDER.includes(dog) &&
     (dogMode==="animated"&&!stageDogReducedMotion.matches||defeated&&dogMode!=="off");
   const result=g.engine.result(false);
-  const finalScore=soloFinalScore(result.score,g.modifier,g.prefs.noFail);
+  const finalScore=soloFinalScore(result.score,g.modifier,g.prefs.noFail)+difficultyBonus;
   const scoreText=String(finalScore).padStart(7,"0");
   for(const id of ["score","liveScoreCompact"])textIfChanged($(id),scoreText);
   textIfChanged($("accuracy"),result.accuracy.toFixed(2)+"%");
@@ -42453,7 +42497,7 @@ function failSoloLife(g) {
       <dl class="failed-judgment-strip" aria-label="Judgment breakdown">
         ${JUDGES.map(j=>`<div data-judgment="${j.toLowerCase()}"><dt>${j}</dt><dd>${formatJudgmentCount(result,j)}</dd></div>`).join("")}
       </dl>`)}
-      <div class="failed-scoreboard-note">${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}<p>${historyNote} ${where}</p></div>
+      ${difficultyBonusCopy(difficultyBonus)}<div class="failed-scoreboard-note">${showFall ? '<div id="soloHpFall" class="solo-hp-fall" aria-hidden="true"></div>' : ""}<p>${historyNote} ${where}</p></div>
       <div class="modal-actions failed-scoreboard-actions"><button id="soloLifeRetry" type="button" class="primary">Try again</button><button id="soloLifeLeave" type="button" class="secondary">Back to Song Library</button><button id="soloLifeOptions" type="button" class="secondary">Options</button>${hasReplay ? '<button id="soloLifeWatch" type="button" class="secondary">Watch replay</button>' : ""}</div>
     </section>`,
     { soloLifeRetry: restart, soloLifeLeave: leaveFailedRunForSongs, soloLifeOptions: () => openSettings(), soloLifeWatch: () => {exitGame();watchReplay(failed.run);} }
@@ -42510,6 +42554,7 @@ function finish() {
     return;
   }
   const finalScore = soloFinalScore(r.score, g.modifier, g.prefs.noFail);
+  const difficultyBonus = soloRunDifficultyBonus(g,r.score);
   if (g.videoFormat && g.video) {
     void finishVideo(g);
     return;
@@ -42528,6 +42573,7 @@ function finish() {
       nickname: g.nickname,
       score: finalScore,
       rawScore: r.score,
+      difficultyBonus,
       accuracy: r.accuracy,
       maxCombo: r.maxCombo,
       stats: r,
@@ -42544,7 +42590,7 @@ function finish() {
     completedRun = saved.run;
     freeRankRuns = null;
     if (Array.isArray(entry.events)) completedReplay = { ...entry, id: saved.run?.id };
-    const score = { ...r, score: finalScore, rawScore: r.score, date, historyId: saved.run?.id, mode: g.mode };
+    const score = { ...r, score: finalScore, rawScore: r.score, difficultyBonus, date, historyId: saved.run?.id, mode: g.mode };
     if (g.campaignSave) recordCampaignScore(g.campaignSave, g.track.id, g.diff, score);
     else recordSeason(g.track.id, g.diff, score);
   }
@@ -42575,7 +42621,7 @@ function finish() {
   const campaignDefeat=g.mode==="campaign"&&!g.studioReturn&&!cleared;
   const defeatDog=campaignDefeat&&stageDogMode(g.replayDogLook?.motion??store.settings.stageDogMotion)!=="off"?stageDogForGame(g):null;
   modalOpen(
-    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${campaignDefeat?'<div class="campaign-defeat-line"><strong>Defeat</strong><small>Reach 75% accuracy to clear this stage.</small>'+ (seatedResultDogFrame(defeatDog)?'<div id="campaignDefeatDog" class="solo-hp-fall" aria-hidden="true"></div>':'')+'</div>':""}${resultTrackMarkup} ${resultViews(`<div class="resultbig">${finalScore.toLocaleString()}</div>${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${formatJudgmentCount(r,"Miss")}</b></div><div><small>Average timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div>`)}${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
+    `<span class="eyebrow">${g.studioReturn ? "STUDIO TEST FINISHED" : g.replay ? "REPLAY FINISHED" : g.mode === "campaign" && cleared ? "TRACK CLEARED" : "RUN COMPLETE"}</span><div class="rank-result-row"><span id="completedSongRank"></span><h2>${g.replay?.failed ? "OUT OF HP" : grade ? grade + " RANK" : "RESULTS"}</h2></div>${campaignDefeat?'<div class="campaign-defeat-line"><strong>Defeat</strong><small>Reach 75% accuracy to clear this stage.</small>'+ (seatedResultDogFrame(defeatDog)?'<div id="campaignDefeatDog" class="solo-hp-fall" aria-hidden="true"></div>':'')+'</div>':""}${resultTrackMarkup} ${resultViews(`<div class="resultbig">${(finalScore+difficultyBonus).toLocaleString()}</div>${difficultyBonusCopy(difficultyBonus)}${g.prefs.noFail ? `<p>HP Off · 50% final score</p>` : ""}${g.modifier !== "standard" ? `<p>Raw score: ${r.score.toLocaleString()} · ${modifierLabel(g.modifier)}</p>` : ""}<div class="resultsgrid"><div><small>Accuracy</small><b>${r.accuracy.toFixed(2)}%</b></div><div><small>Max combo</small><b>${r.maxCombo}</b></div><div><small>Misses</small><b>${formatJudgmentCount(r,"Miss")}</b></div><div><small>Average timing</small><b>${r.meanOffset.toFixed(1)} ms</b></div></div>`)}${nextCampaign ? nextTrackResultsMarkup() : ""}<div class="modal-actions"><button id="back" class="${nextCampaign?"secondary":"primary"}">${g.studioReturn ? "BACK TO STUDIO" : g.replay?.failed ? "Back to Song Library" : g.mode === "campaign" && !g.replay ? "BACK TO CAMPAIGN" : "BACK TO MENU"} <span>\u2192</span></button><button id="again" class="secondary">${g.replay ? "Replay again" : "Play again"}</button><button id="resultOptions" type="button" class="secondary">Options</button>${completedReplay ? '<button id="watchRun" class="secondary">Watch replay</button><button id="exportRunVideo" class="secondary" aria-expanded="false" aria-controls="exportVideoFormatPicker">Export video</button>' : ""}</div><p id="campaignResult"></p>${g.online ? '<p id="onlineOpponentScore" role="status">Waiting for the other player to finish\u2026</p>' : ""}${g.autoVideo ? '<p id="resultVideoStatus" role="status"></p>' : ""}`,
     { back: g.replay?.failed ? leaveFailedRunForSongs : leavePlaySession, again: restart, resultOptions: () => openSettings(),
       ...nextCampaign ? {nextCampaignTrack: () => startNextCampaignTrack(g)} : {}, ...completedReplay ? { watchRun: () => {
       exitGame();
@@ -44038,10 +44084,10 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=confirm-return-1046");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=coop-purrgath-1048");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
-  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=billie-shields");
+  const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=purrgath-balance");
   const {rivalSeed}=await import("../beta/rivals/campaign.mjs?v=847");
   const listGroupTracks = (mode="wuffmania") => [...tracks,...custom].filter(track=>canPickRoomTrack(track)&&trackSupportsMode(track,mode));
   const lobbyFingerprints=new WeakMap();
@@ -44364,10 +44410,10 @@ async function mountFourPlayerBeta() {
       completed.add(collection);localStorage.setItem(coopRecordKey(slot,gameMode),JSON.stringify({...data,[level]:[...completed]}));return true;
     } catch {return false;}
   }
-  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake,baseDifficulty}={}){
+  function coopBotRun(chart,difficulty,dogId,trackId,attempt,modifier,{perk,stake,baseDifficulty,bossBaseLevel}={}){
     if(roguePerk(perk)?.bossOnly&&dogId!==BOSS_RIVAL)perk=null;
     const pressure=rogueRivalPressure(perk)*(stake==="high-stakes"?.82:1);
-    return createPracticeBotRun(chart,{difficulty,dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1,
+    return createPracticeBotRun(chart,{...coopBossRivalSkill(dogId,difficulty,bossBaseLevel),dogId,seed:rivalSeed(trackId,dogId,difficulty),attempt,beatable:true,pressure,pressureWindow:rogueRivalPressureWindow(perk),windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1,
       scoreBonus:combo=>rogueRivalScoreBonus(perk,roguePerk(perk)?.bossOnly?baseDifficulty??difficulty:difficulty,chart.notes.length,combo)},
       {JudgeEngine,snapshot:opponentSnapshot,maxActionsPerTick:512,scoring:{modifier,holdScoring:HOLD_SCORING,emptyPressScoring:GAP_TAP_SCORING}});
   }
@@ -44378,7 +44424,7 @@ async function mountFourPlayerBeta() {
       if(!chart?.notes.length)return [];
       return dogs.map(id=>{
         const perk=roguePerk(augment.perk)?.bossOnly&&id!==BOSS_RIVAL?null:augment.perk;
-        const run=createCampaignGuitarRival(chart,{difficulty,seed:rivalSeed(trackId,id,difficulty)+":"+attempt,
+        const run=createCampaignGuitarRival(chart,{...coopBossRivalSkill(id,difficulty,augment.bossBaseLevel),seed:rivalSeed(trackId,id,difficulty)+":"+attempt,
           pressure:rogueRivalPressure(perk)*(augment.stake==="high-stakes"?.82:1),
           windowScale:modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1});
         return {id,...run.finish(),finished:true};
@@ -44662,11 +44708,12 @@ async function mountFourPlayerBeta() {
         return {seat:row.seat,run};
       }):[];
       const rivalStage=round.rivalRound?.stage;
+      const bossBaseLevel=round.rivalRound?.baseDifficulty??rivalStage?.rivalLevel;
       const defaultRivalLevel=round.rivalRound?.difficulty??difficulty;
       const defaultRivalModifier=round.rivalRound?.modifier??"standard";
       const rivalRows=rivalStage?.rivals.map((dogId,i)=>{
         const level=rivalStage.rivalDifficulties?.[i]??defaultRivalLevel;
-        return {seat:4+i,dogId,name:rivalTitle(dogId),coopRivalNumber:i+1,bot:true,strength:level,difficulty:level,
+        return {seat:4+i,dogId,name:rivalTitle(dogId),coopRivalNumber:i+1,bot:true,strength:coopBossRivalSkill(dogId,level,bossBaseLevel).difficulty,difficulty:level,
           modifier:rivalStage.rivalModifiers?.[i]??defaultRivalModifier};
       })??[];
       const allyRows=rivalStage?.allies?.map((dogId,i)=>({
@@ -44677,7 +44724,7 @@ async function mountFourPlayerBeta() {
       for(const bot of [...rivalRows,...allyRows]){
         const chart=track.charts[bot.difficulty];
         if(!chart?.notes?.length)throw Error("A chart for one of the Campaign rivals is unavailable.");
-        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier,bot.seat<32?{...rivalStage,baseDifficulty:round.rivalRound.baseDifficulty}:undefined)});
+        botRuns.push({seat:bot.seat,run:coopBotRun(chart,bot.difficulty,bot.dogId,track.id,round.id,bot.modifier,bot.seat<32?{...rivalStage,bossBaseLevel,baseDifficulty:round.rivalRound.baseDifficulty}:undefined)});
       }
       const coopHud=rivalRows.length?mountCoopRivalHud([...rivalRows,...allyRows],!rivalLanes,networkRound.roster.map(row=>row.seat)):null;
       const drawRound=rivalLanes?{...round,allowFive:true,roster:[...round.roster,...rivalRows]}:round;

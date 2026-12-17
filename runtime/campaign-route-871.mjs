@@ -15,6 +15,12 @@ export function bossChallenge(level) {
     rivalLevel:level,rivalBlend:level==="expert"?0:1/3,
     modifier:level==="expert"?"boss-timing":"standard",window:level==="expert"?EXPERT_BOSS_WINDOW:1};
 }
+export function coopBossRivalSkill(dogId,chartLevel,bossBaseLevel) {
+  const boss=dogId===BOSS_RIVAL?bossChallenge(bossBaseLevel):null;
+  return boss && boss.difficulty===chartLevel
+    ? {difficulty:boss.rivalLevel,levelBlend:boss.rivalBlend}
+    : {difficulty:chartLevel,levelBlend:0};
+}
 export function splitEmpireProgress(progress, ids) {
   const legacyCleared=new Set(progress.legacyCleared);
   const buckets={...progress.buckets};

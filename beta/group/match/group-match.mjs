@@ -1132,7 +1132,9 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
           }
           return ids.map(id=>scores.get(id));
         };
-        opponents=scoreTeam(stage.rivals,stage.rivalDifficulties,stage.rivalModifiers,{perk:stage.perk??null,stake:stage.stake??null,...(roguePerk(stage.perk)?.bossOnly&&{baseDifficulty:rivalRound.baseDifficulty})});
+        opponents=scoreTeam(stage.rivals,stage.rivalDifficulties,stage.rivalModifiers,{perk:stage.perk??null,stake:stage.stake??null,
+          ...(stage.rivals.includes(BOSS_RIVAL)&&{bossBaseLevel:rivalRound.baseDifficulty??stage.rivalLevel??campaignCourse.difficulty}),
+          ...(roguePerk(stage.perk)?.bossOnly&&{baseDifficulty:rivalRound.baseDifficulty})});
         if(stage.allies?.length)allies=scoreTeam(stage.allies,stage.allyDifficulties,stage.allyModifiers);
       }
       catch{stopSync("The rivals could not load.");return;}

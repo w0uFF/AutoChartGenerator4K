@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { bossChallenge, BOSS_RIVAL } from "./campaign-route-871.mjs";
+import { bossChallenge, BOSS_RIVAL, coopBossRivalSkill } from "./campaign-route-871.mjs";
 import { previewRivalVariant } from "../beta/group/match/practice-bot.mjs";
 import { campaignGuitarChart, createCampaignGuitarRival } from "../wuffhero/campaign-rivals.mjs";
 const charts = JSON.parse(readFileSync(new URL("../assets/charts/cat-boss-finale.json", import.meta.url)));
@@ -25,7 +25,10 @@ for(const level of ["easy","normal","hard","expert"]) {
         ? previewRivalVariant(chart,{difficulty,levelBlend,seed,dogId:BOSS_RIVAL,windowScale:boss.window},1,JudgeEngine,
           {modifier:boss.modifier,holdScoring:"head-keeps-combo-v1",emptyPressScoring:"gap-taps-v2"}).result
         : createCampaignGuitarRival(chart,{difficulty,levelBlend,seed,windowScale:boss.window}).finish();
-      const bossScores=seeds.map(seed=>result(boss.rivalLevel,boss.rivalBlend,seed));
+      const coop=coopBossRivalSkill(BOSS_RIVAL,boss.difficulty,level);
+      assert.deepEqual(coop,{difficulty:boss.rivalLevel,levelBlend:boss.rivalBlend});
+      assert.deepEqual(coopBossRivalSkill("staffie",boss.difficulty,level),{difficulty:boss.difficulty,levelBlend:0});
+      const bossScores=seeds.map(seed=>result(coop.difficulty,coop.levelBlend,seed));
       const oldScores=seeds.map(seed=>result(boss.difficulty,undefined,seed));
       if(level==="expert") return assert.deepEqual(bossScores,oldScores);
       const baseScores=seeds.map(seed=>result(level,undefined,seed));
