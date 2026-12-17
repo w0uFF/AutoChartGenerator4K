@@ -33646,7 +33646,7 @@ async function startWuffHero() {
         }):"";
       },
       visitBeats:beatGrid ? (time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit) : null,
-      onRetry:()=>{returnFromWuffHero();void startWuffHero();}});
+      onRetry:()=>{void withDiscordPlaybackHandoff(()=>{returnFromWuffHero();return startWuffHero();});}});
     $("game").scrollIntoView({block:"start"});
   } catch (error) {
     clock?.dispose();
@@ -33721,20 +33721,39 @@ var selected = null;
 var diff = "normal";
 var ctx = null;
 var game = null;
-let richPlayback=null, richLobby=null;
+let richPlayback=null, richLobby=null, discordPlaybackHandoff=null;
 function setRichPlayback(value){richPlayback=value;discordPresence.changed();}
+function currentDiscordPlayback(){
+    if(game?.started&&!game.ended&&!game.replay&&!game.editorPreview&&!game.studioReturn&&!game.offlineRender&&!game.group?.spectating&&!isCampaignDevGroup(game.group)){
+      const multiplayer=game.online?"Versus":game.group&&!game.group.rivals?(game.group.mode==="coop"?"Campaign Co-op":"Free-for-All"):undefined;
+      return playingPresence("WuffMania",game.track.title,difficultyName(game.track,game.diff),multiplayer);
+    }
+    return richPlayback;
+}
+function currentDiscordPresence(){
+  return currentDiscordPlayback() ??
+    (discordPlaybackHandoff?.until > performance.now() ? discordPlaybackHandoff.state : null) ??
+    richLobby ?? {context:"menu"};
+}
+async function withDiscordPlaybackHandoff(launch){
+  const state=currentDiscordPlayback();
+  if(!state)return launch();
+  const handoff={state,until:performance.now()+8000};
+  discordPlaybackHandoff=handoff;
+  try {return await launch();}
+  finally {
+    if(discordPlaybackHandoff===handoff){
+      discordPlaybackHandoff=null;
+      discordPresence.changed();
+    }
+  }
+}
 const discordPresence=createDiscordPresence({
   setup:fetchYouTubeSetup, paired:helperWasPaired,
   onAvailable(value){
     $("landingDiscordPresence").hidden=!value;
   },
-  getState(){
-    if(game?.started&&!game.ended&&!game.replay&&!game.editorPreview&&!game.studioReturn&&!game.offlineRender&&!game.group?.spectating&&!isCampaignDevGroup(game.group)){
-      const multiplayer=game.online?"Versus":game.group&&!game.group.rivals?(game.group.mode==="coop"?"Campaign Co-op":"Free-for-All"):undefined;
-      return playingPresence("WuffMania",game.track.title,difficultyName(game.track,game.diff),multiplayer);
-    }
-    return richPlayback??richLobby??{context:"menu"};
-  }
+  getState:currentDiscordPresence
 });
 var busy = false;
 var toastTimer;
@@ -42287,18 +42306,22 @@ function restart(nextDifficulty) {
   if(game.group?.rivals){game.group.rivals.relaunch();return;}
   const g = game;
   const difficulty = typeof nextDifficulty === "string" && pauseDifficultySlots(g).includes(nextDifficulty) ? nextDifficulty : g.diff;
-  exitGame();
   if (g.studioReturn) {
+    exitGame();
     void start({ track: g.track, difficulty: g.diff, studioReturn: g.studioReturn });
     return;
   }
   if (g.replay) {
+    exitGame();
     watchReplay(g.replay);
     return;
   }
-  selected = g.track;
-  diff = difficulty;
-  void start();
+  void withDiscordPlaybackHandoff(()=>{
+    exitGame();
+    selected = g.track;
+    diff = difficulty;
+    return start();
+  });
 }
 function exitGame() {
   soundFx.stop("game");
