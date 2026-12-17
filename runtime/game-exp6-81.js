@@ -33637,7 +33637,7 @@ async function startWuffHero() {
     wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),hitVolume:wuffHeroHitVolume,
       onReturn:returnFromWuffHero,
       companionName:dogName,
-      onTick:now=>{if(now>=0&&!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,difficulty)));},
+      onTick:()=>{if(!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,difficulty)));},
       onFinish:result=>{
         setRichPlayback(null);
         return track.official?awardFreePlayRank({
@@ -33729,7 +33729,7 @@ const discordPresence=createDiscordPresence({
     $("landingDiscordPresence").hidden=!value;
   },
   getState(){
-    if(game?.started&&!game.ended&&!game.replay&&!game.editorPreview&&!game.studioReturn&&!game.offlineRender&&!game.group?.spectating&&!isCampaignDevGroup(game.group)&&game.clock.now()>=0){
+    if(game?.started&&!game.ended&&!game.replay&&!game.editorPreview&&!game.studioReturn&&!game.offlineRender&&!game.group?.spectating&&!isCampaignDevGroup(game.group)){
       const multiplayer=game.online?"Versus":game.group&&!game.group.rivals?(game.group.mode==="coop"?"Campaign Co-op":"Free-for-All"):undefined;
       return playingPresence("WuffMania",game.track.title,difficultyName(game.track,game.diff),multiplayer);
     }
@@ -36761,8 +36761,9 @@ async function playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challe
     const guitarRun=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName,hitVolume:wuffHeroHitVolume,
       hitWindow:.10*(challenge?.window??1)*(arena.perk==="wide-window"?1.25:1),
       onReturn:leave,onRetry:arena.isExpedition?null:arena.relaunch,visitBeats:beatGrid?(time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit):null,
-      onTick:now=>{if(now>=0){
+      onTick:now=>{
         if(!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,chartLevel)));
+        if(now>=0){
         for(const bot of botRuns)hud.update(bot.seat,bot.run.advance(now));
       }},
       onCampaignFinish:stats=>{
@@ -41602,6 +41603,7 @@ async function start(options2 = {}) {
       current.countdownLead = 3;
       clock.start(-remaining);
       armCountdown(current, clock.anchor, current.countdownLead);
+      discordPresence.changed();
       frame();
       if (autoVideo) void prepareVideo();
       return;
@@ -41609,6 +41611,7 @@ async function start(options2 = {}) {
     current.countdownLead = lead;
     clock.start(-lead * current.countdownStep);
     armCountdown(current, clock.anchor, lead);
+    discordPresence.changed();
     if (!videoFormat && settingsModal.open) {
       pause(false, { showMenu: false });
       pauseSettingsGame = current;
@@ -42324,6 +42327,7 @@ function exitGame() {
     game.stage.dispose();
     game.backgroundArt?.revoke();
     game = null;
+    discordPresence.changed();
   }
   syncStageDog(null);
   paintSoloLife(null);
@@ -42607,6 +42611,7 @@ function failSoloLife(g) {
   if (g.autoVideo) stopAutoVideo(g, "Recording cancelled because the track ended early.");
   sampleResultTimeline(g,g.clock.now(),true);
   g.ended = true;
+  discordPresence.changed();
   g.clock.pause();
   cancelAnimationFrame(g.raf);
   const offsets = g.engine.offsets;
@@ -42708,6 +42713,7 @@ function finish() {
     if (g.life.left === 0) return failSoloLife(g);
   }
   g.ended = true;
+  discordPresence.changed();
   g.clock.pause();
   creditMedalShopFinish(g);
   if (g.group) {
@@ -44731,8 +44737,8 @@ async function mountFourPlayerBeta() {
         roomDeadline:round.deadline,roomSpectator:!own,showRoomDog:callbacks.showDogs,onReturn:callbacks.leave,
         hitWindow:.10*(own?.modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1)*(round.rivalRound?.stage.perk==="wide-window"?1.25:1),
         onRoomTick(now,state){
-          if(now<0)return;
           if(own&&!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,chart.difficulty),round.mode==="coop"?"Campaign Co-op":"Free-for-All"));
+          if(now<0)return;
           if(own)callbacks.progress({score:state.score,maxCombo:state.bestCombo,time:now,accuracy:100*state.hits/Math.max(1,state.hits+state.misses)});
           for(const bot of bots){
             const result=bot.run.advance(now,end);
