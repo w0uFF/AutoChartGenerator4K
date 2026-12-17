@@ -5269,14 +5269,14 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
  <div class="campaign-medal-content">
   <div class="campaign-medal-wallet">
    <div><small>Medal Points</small><strong data-medal-balance></strong></div>
-   <div><small>Shop tier</small><strong data-medal-tier></strong></div>
+   <div><small>Shop level</small><strong data-medal-tier></strong><small class="medal-shop-next-unlock" data-medal-next-tier></small></div>
    <div><small>Earned medals</small><strong data-medal-earned></strong></div>
   </div>
   <aside class="campaign-medal-scope" aria-labelledby="medalShopTips">
-   <strong id="medalShopTips">Tip · Medal Points &amp; shop tiers</strong>
+   <strong id="medalShopTips">How points and shop unlocks work</strong>
    <p><b>Campaign:</b> Win rival duels, beat the boss, and clear the run. Bonus objectives can pay even in defeat. Win with a qualifying perk or finish a High Stakes run for extra points.</p>
    <p><b>Free Play:</b> Earn Medal Points when a new best score takes you to a higher grade on an official track (HP on).</p>
-   <p><b>Shop tiers:</b> Finish different tracks in any mode. Harder difficulties count toward easier tiers too.</p>
+   <p><b>Shop level:</b> Finish different tracks to unlock more items. Each track counts once, at the highest difficulty you cleared it on. Higher difficulties also count toward lower shop levels. Medal Points pay for items separately.</p>
   </aside>
   <button type="button" class="secondary" data-shop-create-profile hidden>Create profile to buy</button>
   <div class="campaign-shop-filters" role="group" aria-label="Shop section"><button type="button" class="secondary" data-shop-skins aria-pressed="true" aria-controls="campaignShopSkins">All</button><button type="button" class="secondary" data-shop-mastery aria-pressed="false" aria-controls="campaignShopSkins">Mastery</button><button type="button" class="secondary" data-shop-gear aria-pressed="false" aria-controls="campaignShopGear">Run Gear</button></div>
@@ -5390,8 +5390,14 @@ function mountCampaignMedalDialog(host, { store: store2, readStore, trackTitle, 
   function render() {
     const wallet = medalWallet(store2);
     find("[data-medal-earned]").textContent=wallet.medals;
-    const shopTier=[...ROGUE_LEVELS].reverse().find(level=>campaignShopProgress(wallet,level).unlocked);
-    find("[data-medal-tier]").textContent=shopTier?title(shopTier):"—";
+    const shopLevels=ROGUE_LEVELS.map(level=>campaignShopProgress(wallet,level));
+    const unlocked=shopLevels.findLastIndex(progress=>progress.unlocked);
+    const nextLevel=shopLevels[unlocked+1];
+    find("[data-medal-tier]").textContent=unlocked>=0?title(shopLevels[unlocked].level)+" unlocked":"Not unlocked yet";
+    const nextText=find("[data-medal-next-tier]");
+    nextText.textContent=!wallet.readable?"Create a profile to track unlocks":nextLevel
+      ?title(nextLevel.level)+": "+nextLevel.completed+"/"+nextLevel.required+" tracks cleared"
+      :"All shop levels unlocked";
     const createProfile=find("[data-shop-create-profile]");
     createProfile.hidden=wallet.readable;
     createProfile.onclick=()=>{
