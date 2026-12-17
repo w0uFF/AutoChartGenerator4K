@@ -3,7 +3,6 @@ const pairingCode = /^[A-Za-z0-9_-]{22}$/;
 const modes = new Set(["WuffMania", "WuffHero", "WuffRun", "WuffBeatVR"]);
 const multiplayerModes = new Set(["Free-for-All", "Campaign Co-op", "Versus"]);
 const contexts = new Set(["menu", "lobby", "playing", "clear"]);
-const roomCode = /^[A-HJ-NP-Z2-9]{6}$/;
 export function cleanPresenceText(value) {
   if (typeof value !== "string") return "";
   const text = value.replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
@@ -16,16 +15,11 @@ export function normalizePresence(input) {
   const mode = modes.has(input.mode) ? input.mode : undefined;
   const multiplayer = multiplayerModes.has(input.multiplayer) ? input.multiplayer : undefined;
   if (context === "lobby") {
-    const joinCode = typeof input.joinCode === "string" && roomCode.test(input.joinCode) ? input.joinCode : undefined;
-    return {context, ...(mode && {mode}), ...(multiplayer && {multiplayer}), ...(joinCode && multiplayer && {joinCode})};
+    return {context, ...(mode && {mode}), ...(multiplayer && {multiplayer})};
   }
   if (!mode) return {context:"menu"};
   const track = cleanPresenceText(input.track) || "Custom track", difficulty = cleanPresenceText(input.difficulty) || "Custom";
   return {context, mode, track, difficulty, ...(multiplayer && {multiplayer})};
-}
-export function presenceInviteCode({host, waiting, full, refreshing, codes} = {}) {
-  if (host !== true || waiting !== true || full !== false || refreshing === true || !Array.isArray(codes)) return "";
-  return codes.find(code => typeof code === "string" && roomCode.test(code)) ?? "";
 }
 export function playingPresence(mode, track, difficulty, multiplayer) {
   return normalizePresence({context:"playing", mode, track, difficulty, multiplayer});

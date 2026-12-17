@@ -1,4 +1,4 @@
-import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=1";
+import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=status-only";
 import {fetchYouTubeSetup, helperWasPaired} from "../src/youtube-import.js?v=discord-presence";
 import {LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize,fillLibraryPageSizeOptions} from "../runtime/free-library-pages.mjs?v=track-sizes";
 import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=native-editor";

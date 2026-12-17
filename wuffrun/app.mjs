@@ -1,4 +1,4 @@
-import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=1";
+import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=status-only";
 import {fetchYouTubeSetup, helperWasPaired} from "../src/youtube-import.js?v=discord-presence";
 import {loadRunLibrary} from "./catalog.mjs?v=catalog-1039";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";

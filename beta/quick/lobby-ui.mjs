@@ -1,4 +1,3 @@
-import { presenceInviteCode } from "../../runtime/discord-presence.mjs?v=1";
 import {lobbyGameModeChange,VR_PLAYER_LIMIT} from "../group/match/lobby-game-mode.mjs";
 import {mountLobbyVR} from "./lobby-vr.mjs?v=discord-presence";
 import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
@@ -1841,12 +1840,8 @@ export function mountGroupBeta(bridge){
     positionBotPicker();
     (cards.querySelector("button")??skill).focus({preventScroll:true});
   }
-  const discordJoin=el("groupDiscordJoin"), discordJoinRow=el("groupDiscordJoinRow");
-  if(discordJoin)discordJoin.onchange=()=>paintInvite();
-  bridge.onDiscordAvailability?.(()=>paintInvite());
   function paintInvite(view=lastView){
     if(!view){
-      if(discordJoin){discordJoin.checked=false;discordJoin.disabled=true;discordJoinRow.hidden=true;}
       bridge.onDiscordLobby?.(null);
       return;
     }
@@ -1854,20 +1849,9 @@ export function mountGroupBeta(bridge){
     const codes=fullVR?[]:freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
     const host=(view.hostSeat??0)===seat;
     const connected=seat!==null&&view.members.some(row=>row.seat===seat&&row.connected);
-    const waiting=connected&&view.phase==="lobby"&&!(view.gameMode==="kibble-run"&&view.vrPresent?.length);
-    const full=fullVR||view.members.filter(row=>!row.bot).length>=ROOM_CAPACITY;
-    const shareableCodes=freshCodes??(seat===0?codeValue.split(" / "):[]);
-    const joinCode=presenceInviteCode({host,waiting,full,refreshing:renewingInvite,codes:shareableCodes});
-    const available=bridge.discordPresenceAvailable?.()===true;
-    if(discordJoin){
-      discordJoinRow.hidden=!available||!host;
-      discordJoin.disabled=!joinCode||!available;
-      if(!host||!waiting)discordJoin.checked=false;
-    }
     bridge.onDiscordLobby?.(connected&&view.phase==="lobby"?{
       context:"lobby",mode:view.gameMode==="wuffhero"?"WuffHero":view.gameMode==="kibble-run"?"WuffBeatVR":"WuffMania",
       multiplayer:view.mode==="coop"?"Campaign Co-op":view.gameMode==="kibble-run"?"Versus":"Free-for-All",
-      ...(discordJoin?.checked&&available&&joinCode&&{joinCode}),
     }:null);
     inviteRow.hidden=!host;
     const sharePath=location.hostname==="wuffbeat.org"&&["/","/index.html"].includes(location.pathname)?"/invite/":location.pathname;
