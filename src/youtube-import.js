@@ -155,7 +155,7 @@ export async function fetchYouTubeSetup({signal,request=fetch}={}){
  const status=await response.json();
  if(status?.version!==2||!['installing','ready','error'].includes(status.status))throw Error('Unexpected local setup response.');
  if(status.status==='ready'&&!codePattern.test(status.code))throw Error('Local setup did not send a valid pairing code.');
- return {youtubePlaylists:status.youtubePlaylists===true,soundCloudPlaylists:status.soundCloudPlaylists===true,status:status.status,step:status.step,code:status.code,mediaPlatforms:Array.isArray(status.mediaPlatforms)?status.mediaPlatforms.filter(p=>typeof p==='string'&&Object.hasOwn(platforms,p)):['youtube'],coverPlatforms:Array.isArray(status.coverPlatforms)?status.coverPlatforms.filter(p=>p==='youtube'||p==='soundcloud'):['youtube'],message:typeof status.message==='string'?status.message.slice(0,230):''};
+ return {discordPresence:status.discordPresence===true,youtubePlaylists:status.youtubePlaylists===true,soundCloudPlaylists:status.soundCloudPlaylists===true,status:status.status,step:status.step,code:status.code,mediaPlatforms:Array.isArray(status.mediaPlatforms)?status.mediaPlatforms.filter(p=>typeof p==='string'&&Object.hasOwn(platforms,p)):['youtube'],coverPlatforms:Array.isArray(status.coverPlatforms)?status.coverPlatforms.filter(p=>p==='youtube'||p==='soundcloud'):['youtube'],message:typeof status.message==='string'?status.message.slice(0,230):''};
 }
 
 const companionKey='pulse-four-youtube-helper-paired:'+new URL('../',import.meta.url).pathname;

@@ -1,3 +1,4 @@
+import {createDiscordPresence, playingPresence} from "./discord-presence.mjs?v=1";
 import {mountNativeEditor} from "./native-chart-editor.mjs?v=1";
 import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?v=native-editor";
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
@@ -9,7 +10,7 @@ import {accuracyMasteryRank,wuffRunMasteryCompanion} from "./freeplay-mastery-re
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=single-generator";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=discord-presence";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=track-sizes";
@@ -21835,7 +21836,7 @@ async function fetchYouTubeSetup({ signal, request: request3 = fetch } = {}) {
   const status = await response.json();
   if (status?.version !== 2 || !["installing", "ready", "error"].includes(status.status)) throw Error("Unexpected local setup response.");
   if (status.status === "ready" && !codePattern.test(status.code)) throw Error("Local setup did not send a valid pairing code.");
-  return {youtubePlaylists:status.youtubePlaylists===true,soundCloudPlaylists:status.soundCloudPlaylists===true, status: status.status, step: status.step, code: status.code, mediaPlatforms: Array.isArray(status.mediaPlatforms) ? status.mediaPlatforms.filter((p) => typeof p === "string" && Object.hasOwn(platforms2, p)) : ["youtube"], coverPlatforms: Array.isArray(status.coverPlatforms) ? status.coverPlatforms.filter((p) => p === "youtube" || p === "soundcloud") : ["youtube"], message: typeof status.message === "string" ? status.message.slice(0, 230) : "" };
+  return {discordPresence:status.discordPresence===true,youtubePlaylists:status.youtubePlaylists===true,soundCloudPlaylists:status.soundCloudPlaylists===true, status: status.status, step: status.step, code: status.code, mediaPlatforms: Array.isArray(status.mediaPlatforms) ? status.mediaPlatforms.filter((p) => typeof p === "string" && Object.hasOwn(platforms2, p)) : ["youtube"], coverPlatforms: Array.isArray(status.coverPlatforms) ? status.coverPlatforms.filter((p) => p === "youtube" || p === "soundcloud") : ["youtube"], message: typeof status.message === "string" ? status.message.slice(0, 230) : "" };
 }
 var companionKey = "pulse-four-youtube-helper-paired:" + new URL("../", import.meta.url).pathname;
 function helperWasPaired(storage) {
@@ -33602,6 +33603,7 @@ function returnFromWuffHero() {
   wuffheroRun?.dispose();
   if(guitarCampaign())closeModal();
   wuffheroRun = null;
+  setRichPlayback(null);
   busy = false;
   $("game").hidden = true;
   $("menu").hidden = false;
@@ -33635,10 +33637,14 @@ async function startWuffHero() {
     wuffheroRun = guitar.mountGuitarFreePlay({track,chart,clock,playEnd:officialPlaybackEnd(track,buffer.duration),hitVolume:wuffHeroHitVolume,
       onReturn:returnFromWuffHero,
       companionName:dogName,
-      onFinish:result=>track.official?awardFreePlayRank({
-        profile,companionId:dog,trackId:track.id,
-        rank:accuracyMasteryRank(result.hits,chart.notes.length,result.overstrums)
-      }):"",
+      onTick:now=>{if(now>=0&&!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,difficulty)));},
+      onFinish:result=>{
+        setRichPlayback(null);
+        return track.official?awardFreePlayRank({
+          profile,companionId:dog,trackId:track.id,
+          rank:accuracyMasteryRank(result.hits,chart.notes.length,result.overstrums)
+        }):"";
+      },
       visitBeats:beatGrid ? (time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit) : null,
       onRetry:()=>{returnFromWuffHero();void startWuffHero();}});
     $("game").scrollIntoView({block:"start"});
@@ -33667,6 +33673,7 @@ async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVi
     closed=true;clearTimeout(timer);
     window.removeEventListener("message",receive);
     frame.remove();wuffRunFrame=null;busy=false;
+    if(!replay)setRichPlayback(null);
     showPlayPreparation();
     $("menu").hidden=false;
     if(topHeader)topHeader.hidden=headerWasHidden;
@@ -33684,6 +33691,8 @@ async function startWuffRun({track=selected,difficulty=diff,replay=null,exportVi
       showPlayPreparation();
       frame.contentWindow.postMessage(payload,origin);
       frame.focus({preventScroll:true});
+    }else if(data.type==="presence"&&!replay&&typeof data.active==="boolean"){
+      setRichPlayback(data.active?playingPresence("WuffRun",track.title,difficultyName(track,difficulty)):null);
     }else if(data.type==="close")restore();
     else if(data.type==="error"){restore();toast(String(data.message||"WuffRun could not open."));}
     else if(data.type==="result"&&!replay&&data.track?.id===track.id){
@@ -33712,6 +33721,24 @@ var selected = null;
 var diff = "normal";
 var ctx = null;
 var game = null;
+let richPlayback=null, richLobby=null, richAvailable=false;
+const presenceAvailability = new EventTarget();
+function setRichPlayback(value){richPlayback=value;discordPresence.changed();}
+const discordPresence=createDiscordPresence({
+  setup:fetchYouTubeSetup, paired:helperWasPaired,
+  onAvailable(value){
+    richAvailable=value;
+    $("landingDiscordPresence").hidden=!value;
+    presenceAvailability.dispatchEvent(new Event("change"));
+  },
+  getState(){
+    if(game?.started&&!game.ended&&!game.replay&&!game.editorPreview&&!game.studioReturn&&!game.offlineRender&&!game.group?.spectating&&!isCampaignDevGroup(game.group)&&game.clock.now()>=0){
+      const multiplayer=game.online?"Versus":game.group&&!game.group.rivals?(game.group.mode==="coop"?"Campaign Co-op":"Free-for-All"):undefined;
+      return playingPresence("WuffMania",game.track.title,difficultyName(game.track,game.diff),multiplayer);
+    }
+    return richPlayback??richLobby??{context:"menu"};
+  }
+});
 var busy = false;
 var toastTimer;
 var loadToken = 0;
@@ -36390,11 +36417,18 @@ function startVrCollectionStage(){
       frame.contentWindow?.postMessage({type:"wuffbeat-vr-audio-paused",request:event.data.request,volume:mix.previewMuted?0:mix.previewVolume},url.origin);
     }
   };
+  const stagePresence=event=>{
+    if(!dialog.open||event.origin!==url.origin||event.source!==frame.contentWindow||event.data?.type!=="wuffbeat-vr-discord-presence"||typeof event.data.active!=="boolean")return;
+    setRichPlayback(event.data.active?playingPresence("WuffBeatVR",track.title,difficultyName(track,difficulty)):null);
+  };
   window.addEventListener("message",gate);
   window.addEventListener("message",stageAudio);
+  window.addEventListener("message",stagePresence);
   dialog.addEventListener("close",()=>{
     window.removeEventListener("message",gate);
     window.removeEventListener("message",stageAudio);
+    window.removeEventListener("message",stagePresence);
+    setRichPlayback(null);
     if(songPreview.state().track===track)songPreview.pause();
     menuAudioHeldByVR=false;updateBannerPreview();
     frame.removeAttribute("src");nextButton.onclick=null;
@@ -36730,8 +36764,12 @@ async function playGuitarCampaignTrack({slot,arena,track,chart,chartLevel,challe
     const guitarRun=guitar.mountGuitarFreePlay({track,chart,clock,playEnd:end,companionName,hitVolume:wuffHeroHitVolume,
       hitWindow:.10*(challenge?.window??1)*(arena.perk==="wide-window"?1.25:1),
       onReturn:leave,onRetry:arena.isExpedition?null:arena.relaunch,visitBeats:beatGrid?(time,lead,visit)=>forEachBeatGuide(beatGrid,time,lead,visit):null,
-      onTick:now=>{if(now>=0)for(const bot of botRuns)hud.update(bot.seat,bot.run.advance(now));},
+      onTick:now=>{if(now>=0){
+        if(!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,chartLevel)));
+        for(const bot of botRuns)hud.update(bot.seat,bot.run.advance(now));
+      }},
       onCampaignFinish:stats=>{
+        setRichPlayback(null);
         run.ended=true;
         run.group.campaignResult=guitarCampaignStats(chart,stats);
         const botResults=new Map(botRuns.map(bot=>[bot.seat,bot.run.finish(end)]));
@@ -43343,6 +43381,7 @@ $("campaignExportSave").onclick = () => {
 };
 const vrModeEntry = mountVrModeEntry({
   quietPreview: () => songPreview.pause(),
+  onDiscordPresence:value=>setRichPlayback(value?.active?playingPresence("WuffBeatVR",value.track,value.difficulty,value.multiplayer?"Versus":undefined):null),
   onAudioActivity(active){
     menuAudioHeldByVR=active;
     if(active) songPreview.pause();
@@ -44276,7 +44315,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=coop-purrgath-1048");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=discord-presence");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=purrgath-balance");
@@ -44664,6 +44703,7 @@ async function mountFourPlayerBeta() {
   function closeGuitarRoom(){
     if(!guitarRoom)return;
     const run=guitarRoom;guitarRoom=null;guitarRoomActive=false;
+    setRichPlayback(null);
     run.session?.dispose();run.hud?.destroy();closeModal();
     $("game").hidden=true;$("menu").hidden=false;document.querySelector("header").hidden=false;
     renderMenu();
@@ -44695,6 +44735,7 @@ async function mountFourPlayerBeta() {
         hitWindow:.10*(own?.modifier==="boss-timing"?EXPERT_BOSS_WINDOW:1)*(round.rivalRound?.stage.perk==="wide-window"?1.25:1),
         onRoomTick(now,state){
           if(now<0)return;
+          if(own&&!richPlayback)setRichPlayback(playingPresence("WuffHero",track.title,difficultyName(track,chart.difficulty),round.mode==="coop"?"Campaign Co-op":"Free-for-All"));
           if(own)callbacks.progress({score:state.score,maxCombo:state.bestCombo,time:now,accuracy:100*state.hits/Math.max(1,state.hits+state.misses)});
           for(const bot of bots){
             const result=bot.run.advance(now,end);
@@ -44702,6 +44743,7 @@ async function mountFourPlayerBeta() {
           }
         },
         onCampaignFinish(stats){
+          setRichPlayback(null);
           current.finished=stats;
           if(own){
             const result=guitarCampaignStats(chart,stats);
@@ -44776,6 +44818,10 @@ async function mountFourPlayerBeta() {
   }
   mountGroupBeta({
     guitarMultiplayer:true,
+    discordPresenceAvailable:()=>richAvailable,
+    onDiscordAvailability:callback=>presenceAvailability.addEventListener("change",callback),
+    onDiscordLobby(value){richLobby=value;discordPresence.changed();},
+    onDiscordVrPlayback:value=>setRichPlayback(value?.active?playingPresence("WuffBeatVR",value.track,value.difficulty,"Versus"):null),
     createTransport,
     dogRoster:STAGE_DOGS.map(([id,name])=>({id,name})),
     showMultiplayer:()=>tabTo("multiplayer",{focus:false}),

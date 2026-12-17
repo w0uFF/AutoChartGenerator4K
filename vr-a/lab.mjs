@@ -1,3 +1,5 @@
+import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=1";
+import {fetchYouTubeSetup, helperWasPaired} from "../src/youtube-import.js?v=discord-presence";
 import {LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize,fillLibraryPageSizeOptions} from "../runtime/free-library-pages.mjs?v=track-sizes";
 import {savedVrTracks,savedVrTrack,saveVrTrack,VR_LIBRARY_CHANNEL} from "./local-library.mjs?v=native-editor";
 import {noteApproach} from './note-spacing.mjs';
@@ -260,6 +262,11 @@ $('vr-legacy-picker').hidden=useSongLibrary;
 let room,roomPresent=false;
 let selected, running, session, starting=false, importing=false, xr=false, xrHint='';
 let sessionStartTime=0,endMessage='';
+let discordPlaying=null;
+const standalonePresence=parent===window?createDiscordPresence({
+ setup:fetchYouTubeSetup,paired:helperWasPaired,
+ getState:()=>discordPlaying??(room?.connected?{context:"lobby",mode:"WuffBeatVR",multiplayer:"Versus"}:{context:"menu"}),
+}):null;
 function refresh(){
  const locked=Boolean(session||(running&&running.mode!=='preview'));
  $('xr').disabled=!xr||!selected||importing||starting||locked||(roomRequested&&!room?.connected);
@@ -337,7 +344,16 @@ function awaitMenuMusicPause(){
   notifyMenuAudio(true,request);
  });
 }
+function notifyDiscordPlayback(active) {
+ const difficulty=$('difficulty').selectedOptions[0]?.textContent??'';
+ if(parent===window){
+  discordPlaying=active?playingPresence("WuffBeatVR",selected?.title,difficulty,room?.connected?"Versus":undefined):null;
+  standalonePresence?.changed();return;
+ }
+ parent.postMessage({type:'wuffbeat-vr-discord-presence',active,...(active?{track:selected?.title,difficulty}: {})},location.origin);
+}
 function halt(message){
+ if(running?.discordStarted)notifyDiscordPlayback(false);
  calibrating=false;autoStart=null;fitVibration='';fitVibrationAttempt++;fitPanel.hide();menu=null;sessionPanel.hide();pawContact=null;
  if(audio.state==='suspended')void audio.resume().catch(()=>{});
  if(running?.source){try{running.source.stop();}catch{}running.source.disconnect();}
@@ -744,6 +760,7 @@ if(roomRequested){
     $('arrows').value=settings.arrows;$('gates').checked=settings.gates;
     const centered=running.centered;
     const hint=menu?.hint;
+    if(running.discordStarted)notifyDiscordPlayback(false);
     if(running.source){try{running.source.stop();}catch{}running.source.disconnect();}
     wipe();running=makeRun('xr');running.centered=centered;menu=roomMenu(hint);
     await audio.resume();
@@ -941,6 +958,7 @@ function step(stamp,frame){
   if(run.source){
    if(menuBusy)return;
    const now=audio.currentTime-run.start,dt=(stamp-run.last)/1000;run.last=stamp;
+   if(run.mode==='xr'&&now>=0&&!run.discordStarted){run.discordStarted=true;notifyDiscordPlayback(true);}
    drawGates(run,now,frame,poses,dt);
    while(run.cursor<run.notes.length&&run.notes[run.cursor].t<=now+run.noteHorizon){
     const note=run.notes[run.cursor++];
@@ -970,6 +988,7 @@ function step(stamp,frame){
       say(won?'Stage cleared. Leave VR and return to Collections for the next stage.':'Stage not cleared. Reach 75% to unlock the next stage.');
      }
      if(run.mastery)masteryMessage({type:'wuffbeat-vr-mastery-finish',token:run.mastery.token,hits:run.hits,notes:run.notes.length});
+     if(run.discordStarted){notifyDiscordPlayback(false);run.discordStarted=false;}
      const old=running.source;old.disconnect();running.source=null;wipe();
      const collectionWon=Boolean(run.collectionAttempt)&&run.hits/run.notes.length>=.75;
      const collectionTitle=run.collectionAttempt?(collectionWon?'Collection stage cleared':'Collection stage not cleared'):'Track complete';
