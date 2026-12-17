@@ -64,6 +64,7 @@ export function phraseChart(chart, peaks) {
     rows.push({t, first:n, last:n, band});
   }
 
+  const repeatedPatterns = new Map();
   let output, holdIndex = 0, lastHoldEnd = -Infinity;
   for (let i = 0; i + 3 < rows.length; i++) {
     const patterns = motif(rows, i, range, chart.difficulty);
@@ -75,8 +76,14 @@ export function phraseChart(chart, peaks) {
     if (lastHoldEnd >= start || holds[holdIndex]?.t <= end) continue;
 
     const from = rows[i].first, to = rows[i + 3].last, current = output ?? notes;
+    // A repeating audible sequence should feel familiar. Reuse its first
+    // fingering when it still fits the neighbouring notes and holds.
+    const part = rows.slice(i, i + 4);
+    const signature = part.map(row=>row.band).join(":") + "@" + Math.round((part[3].t - part[0].t) / .12);
+    const remembered = repeatedPatterns.get(signature);
+    const reuse = remembered && patterns.includes(remembered) && safePattern(current, from, to, remembered);
     let best, cost = Infinity;
-    for (const pattern of patterns) {
+    for (const pattern of reuse ? [remembered] : patterns) {
       if (!safePattern(current, from, to, pattern)) continue;
       const change = pattern.reduce((sum, lane, j) => {
         const original = current[from + j].lane;
@@ -85,6 +92,7 @@ export function phraseChart(chart, peaks) {
       if (change < cost) { cost = change; best = pattern; }
     }
     if (!best) continue;
+    if (!remembered) repeatedPatterns.set(signature, best);
     if (cost) {
       output ??= notes.slice();
       for (let j = 0; j < best.length; j++) if (notes[from + j].lane !== best[j]) output[from + j] = {...notes[from + j], lane:best[j]};

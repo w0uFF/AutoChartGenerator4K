@@ -104,3 +104,14 @@ test("actual workers preserve accepted timings, chord lanes and hold lanes on au
   }
   assert.ok(changed>0,"A real synthesized attack sequence is rephrased");
 });
+
+test("repeated musical figures reuse their fingering without changing timing or damaging holds",()=>{
+  const times=[1,1.17,1.34,1.51,2,3,3.17,3.34,3.51];
+  const base=chart("hard",notesAt(times,[0,3,0,3,2,3,0,3,0]));
+  const peaks=accents(times,[1,3,1,3,0,1,3,1,3]);
+  const out=phraseChart(base,peaks);
+  assert.deepEqual(out.notes.map(n=>n.lane),[0,3,0,3,2,0,3,0,3]);
+  assert.deepEqual(timing(out),timing(base));expectSafe(out);
+  const withHold=chart("hard",[...base.notes.slice(0,5),{t:2.1,lane:1,end:3.58},...base.notes.slice(5)]);
+  assert.deepEqual(phraseChart(withHold,peaks).notes,withHold.notes);
+});

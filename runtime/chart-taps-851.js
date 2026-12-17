@@ -1,5 +1,6 @@
+import { markSustainRipples, rhythmEvidenceWeight } from "./chart-attack-evidence.mjs";
 import { keepSupportedOpeningPeaks } from "./chart-start-evidence.mjs?v=851";
-import { phraseCharts } from "./chart-patterns-852.mjs";
+import { phraseCharts } from "./chart-patterns-852.mjs?v=music-evidence";
 // src/onsets.js
 var BAND_EDGES = [45, 170, 600, 2400, 6200, 11e3];
 var BAND_COUNT = BAND_EDGES.length - 1;
@@ -154,7 +155,7 @@ function detectOnsets(pcm, rate) {
       peaks[peaks.length - 1] = { ...winner, bands };
     }
   }
-  return { peaks: keepSupportedOpeningPeaks(peaks, pcm, rate), activation, dt, duration: pcm.length / rate };
+  return { peaks: markSustainRipples(keepSupportedOpeningPeaks(peaks, pcm, rate), rms, highRms, dt), activation, dt, duration: pcm.length / rate };
 }
 
 // src/chart-exp3.js
@@ -224,7 +225,7 @@ function analyze(pcm, rate) {
   const ref = trusted[Math.floor(trusted.length / 2)] || { period: 0.5, phase: 0, confidence: 0 };
   return { duration, bpm: Math.round(600 / ref.period) / 10, period: ref.period, phase: ref.phase, confidence: ref.confidence, peaks, sections };
 }
-function select(analysis, cfg, inherited) {
+function select(analysis, cfg, inherited, difficulty) {
   const fixed = new Set(inherited);
   let k = 0;
   const candidates = [];
@@ -235,7 +236,9 @@ function select(analysis, cfg, inherited) {
     const fit = analysis.sections[Math.floor(p.t / 8)];
     const d = fit && distance(p.t, fit.period / cfg.grid, fit.phase);
     const grid = fit?.confidence >= 0.15 ? Math.min(1, fit.confidence * 2) * Math.exp(-0.5 * (d / 0.027) ** 2) : 0;
-    const merit = Math.log1p(p.s) - Math.log1p(cfg.min) + 0.08 + cfg.anchor * grid;
+    const weight = rhythmEvidenceWeight(p, difficulty, grid);
+    if (!weight) continue;
+    const merit = (Math.log1p(p.s) - Math.log1p(cfg.min) + 0.08 + cfg.anchor * grid) * weight;
     candidates.push({ p, merit });
   }
   const scores = new Float64Array(candidates.length + 1), prev = new Int32Array(candidates.length);
@@ -321,7 +324,7 @@ function allCharts(analysis) {
   const results = {}, selection = {};
   let selected = [];
   for (const [difficulty, cfg] of Object.entries(DIFFICULTIES)) {
-    selected = select(analysis, cfg, selected);
+    selected = select(analysis, cfg, selected, difficulty);
     selection[difficulty] = selected;
   }
   selection.easy = thinEasy(selection.easy, selection.normal);
