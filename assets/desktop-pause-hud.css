@@ -1,0 +1,3 @@
+@media not (pointer: coarse) {
+  #game .game-top #pause { display: none !important; }
+}
