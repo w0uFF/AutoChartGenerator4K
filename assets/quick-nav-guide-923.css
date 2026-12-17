@@ -70,7 +70,7 @@ body>header #nav #navMore[aria-expanded=true] img{opacity:1}
 
 #campaignMedalDialog .medal-game-navigation{
  flex:none;display:flex;align-items:center;justify-content:center;gap:0 clamp(8px,2vw,27px);
- box-sizing:border-box;min-height:60px;padding:0 max(10px,calc((100vw - 1404px)/2));
+ box-sizing:border-box;min-height:60px;padding:4px max(10px,calc((100vw - 1404px)/2));
  background:var(--chrome-well,#241c19);border-bottom:1px solid var(--chrome-line,#695141);
 }
 #campaignMedalDialog .medal-game-navigation .brand{
@@ -82,17 +82,17 @@ body>header #nav #navMore[aria-expanded=true] img{opacity:1}
 }
 #campaignMedalDialog .medal-game-navigation .brand:has(.brand-wordmark:not([hidden])) .brand-fallback{display:none}
 #campaignMedalDialog .medal-quick-nav{
- display:flex;justify-content:center;align-items:center;gap:0 clamp(4px,.75vw,12px);min-inline-size:0;height:auto;
+ display:flex;justify-content:center;align-items:center;gap:clamp(6px,.87vw,13px);flex:0 1 auto;min-inline-size:0;height:auto;
 }
 #campaignMedalDialog .medal-quick-nav .quick-nav-row{display:contents}
 #campaignMedalDialog .medal-quick-nav .nav-tile{
- display:flex;justify-content:center;align-items:center;gap:3px;position:relative;flex:none;min-width:44px;min-height:44px;height:44px;width:auto;
+ display:grid;place-items:center;grid-template-columns:minmax(0,1fr);position:relative;flex:0 1 auto;min-width:44px;min-height:44px;height:44px;width:auto;
  padding:0 clamp(4px,.46vw,7px);margin:0;border:0;border-radius:7px;color:var(--chrome-text);background:transparent;
  box-shadow:none;font-size:.84rem;font-weight:750;line-height:1.15;
 }
 #campaignMedalDialog .medal-game-navigation .medal-shop-music{flex:none}
 #campaignMedalDialog .medal-game-navigation #quickPreviewHost button.preview-title{white-space:nowrap}
-@media (min-width:1081px){
+@media (min-width:861px){
  #campaignMedalDialog .medal-game-navigation #quickPreviewHost .banner-preview-actions button{height:29px;min-height:0}
 }
 #campaignMedalDialog .medal-quick-nav .nav-tile[hidden]{display:none}
@@ -101,7 +101,8 @@ body>header #nav #navMore[aria-expanded=true] img{opacity:1}
 #campaignMedalDialog .medal-quick-nav .nav-tile[aria-current=page]::after{
  content:"";position:absolute;inset:auto 23% 4px;height:2px;border-radius:100%;background:var(--chrome-primary,#deaf88);pointer-events:none;
 }
-#campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){display:block;width:auto;height:clamp(13px,1.31vw,19px)}
+#campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){display:block;width:auto;height:clamp(13px,1.31vw,19px);max-width:100%;object-fit:contain;opacity:.86;pointer-events:none}
+#campaignMedalDialog .medal-quick-nav .nav-tile:is(:hover,:focus-visible,[aria-current=page]) img{opacity:1}
 #campaignMedalDialog .medal-quick-nav .nav-tile:has(img:not([hidden])) .nav-label{display:none}
 #campaignMedalDialog[data-storefront] .campaign-medal-head:has(.medal-shop-back:first-child){
  grid-template-columns:auto minmax(0,1fr);align-items:center;
@@ -117,7 +118,7 @@ body>header #nav #navMore[aria-expanded=true] img{opacity:1}
  #campaignMedalDialog .medal-game-navigation{flex-wrap:wrap;gap:2px 10px;padding:4px 8px}
  #campaignMedalDialog .medal-game-navigation .medal-shop-music{order:1}
  #campaignMedalDialog .medal-quick-nav{order:2;flex:0 0 100%;flex-wrap:wrap;gap:1px 5px}
- #campaignMedalDialog .medal-quick-nav .nav-tile{padding-inline:3px}
+ #campaignMedalDialog .medal-quick-nav .nav-tile{flex:0 0 auto;padding-inline:3px}
  #campaignMedalDialog .medal-quick-nav .nav-tile img:not([hidden]){height:clamp(12px,1.65vw,16px)}
 }
 @media (max-width:620px){
