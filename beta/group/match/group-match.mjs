@@ -122,6 +122,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   if (!seatOk(seat) || typeof send !== "function" || typeof getTrack !== "function") throw Error("Invalid group match setup.");
   const host = seat === 0;
   let members = [], channels = new Set(), track = null, revision = 0, roundSerial = 0, guestRound = 0, lobbyVersion = 0;
+  let watchRequest = null;
   let players = new Map(), pending = null, intro = null, round = null, closed = false, finishTimer = null, lastSent = -Infinity;
   const shopping=new Set();
   let view = null, hostSeat = 0, gameMode = "wuffmania", frets = null;
@@ -836,6 +837,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         members:members.map(p=>({ ...p, place:places.get(p.id), build:builds.get(p.seat)??null, ...(coop()&&{unlockedStages:stageAccess.get(p.seat)??null,...(strategic()&&{coopProfile:profileKey(p)})}), canPickSong:mayChooseSongs(p.seat), coHost:isCoHost(p.seat), connected:p.seat===0||channels.has(p.seat),
           difficulty:players.get(p.seat)?.difficulty ?? null, ready:players.get(p.seat)?.ready===true, inShop:shopping.has(p.seat) })).concat(
           [...botRows.values()].map(bot=>({...bot,place:places.get(bot.id),connected:true,difficulty:chartForBot()??null,ready:Boolean(chartForBot())}))),
+        ...(round?.gameMode==="wuffmania"&&{watchRound:{id:round.id,track:round.song}}),
         phase:(pending||intro)?"syncing":round?"playing":"lobby", bossIntro:introView() };
       for(let to of channels) wire(to, "lobby", { view });
       if(strategic()&&!checkpoint)requestCheckpoints(true);
@@ -1303,15 +1305,59 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
       !activeView().length||!activeView().every(p=>p.connected&&(automatic?!p.inShop:p.ready))||automatic&&(!view.campaign.stage||view.campaign.teamChanged))return false;
     return wire(0,"launch",{revision:view.revision});
   }
-  function beginRound(id, song, roster, deadline, roundMode="ffa", step=1, rivalRound=null, opponents=null, allies=null,funding=null,roundGame="wuffmania",roundFrets=null){
-    round={id,song,roster,deadline,mode:roundMode,gameMode:roundGame,frets:roundFrets,rivalRound,opponents,allies,funding,results:new Map(),lastProgress:new Map(),positions:new Map(),lastScores:new Map(),departures:new Map(),disconnected:new Set()};
+  function beginRound(id, song, roster, deadline, roundMode="ffa", step=1, rivalRound=null, opponents=null, allies=null,funding=null,roundGame="wuffmania",roundFrets=null,watching=null){
+    round={id,song,roster,deadline,mode:roundMode,gameMode:roundGame,frets:roundFrets,rivalRound,opponents,allies,funding,results:new Map(),lastProgress:new Map(),positions:new Map(),lastScores:new Map(),departures:new Map(),disconnected:new Set(),watchFrames:new Map()};
     lastSent=-Infinity;
     if(host){
       const seconds=Number(localTrack(song)?.duration);
       const timeout=Math.min(3_600_000,Math.max(30_000,Number.isFinite(seconds)?seconds*1000+25_000:900_000));
       finishTimer=timers.setTimeout(()=>endRound(),Math.max(0,deadline-clock())+timeout);
     }
-    onStart({id,track:song,roster,deadline,seat,mode:roundMode,countdownStep:step,rivalRound,gameMode:roundGame,frets:roundFrets,spectating:!roster.some(p=>p.seat===seat)});
+    onStart({id,track:song,roster,deadline,seat,mode:roundMode,countdownStep:step,rivalRound,gameMode:roundGame,frets:roundFrets,spectating:!roster.some(p=>p.seat===seat),...(watching&&{lateSpectating:true,watchSeat:watching.seat})});
+  }
+  const roomWatchRoster = () => round?.roster.filter(p=>!p.bot&&!round.disconnected.has(p.seat)&&!round.results.has(p.seat))??[];
+  function requestLateWatch(){
+    const offer=view?.watchRound, own=view?.members.find(p=>p.seat===seat);
+    if(host||round||!offer||view.phase!=="playing"||!own?.connected||isPlayerPlace(own.place)||
+       offer.id<=guestRound||watchRequest?.id===offer.id||!localTrack(offer.track))return false;
+    const stamp=clock();
+    watchRequest={id:offer.id,stamp};
+    if(wire(0,"late-watch-request",{id:offer.id,stamp})===false){watchRequest=null;return false;}
+    return true;
+  }
+  function sendLateWatch(from,m){
+    const member=members.find(p=>p.seat===from);
+    if(!round||round.gameMode!=="wuffmania"||m.id!==round.id||!finite(m.stamp)||!member||
+       !isRoomPlace(places.get(member.id))||isPlayerPlace(places.get(member.id))||
+       round.roster.some(p=>p.id===member.id||p.seat===from))return;
+    const available=roomWatchRoster();
+    const target=available.find(p=>p.seat===hostSeat)??available.find(p=>p.seat===0)??available[0];
+    if(!target)return;
+    const {id,song,mode,roster,rivalRound,deadline}=round;
+    wire(from,"late-watch-start",{id,track:song,mode,roster,rivalRound,echo:m.stamp,remaining:deadline-clock(),
+      target:target.seat,unavailable:roster.filter(p=>p.bot||!available.includes(p)).map(p=>p.seat)});
+    for(const [player,progress] of round.watchFrames)if(available.some(p=>p.seat===player))wire(from,"progress",{id,seat:player,progress});
+  }
+  function acceptLateWatch(m){
+    if(host||round||view?.phase!=="playing"||view.watchRound?.id!==m.id||view.watchRound?.track!==m.track||
+       !watchRequest||watchRequest.id!==m.id||watchRequest.stamp!==m.echo||!finite(m.remaining)||m.remaining>8000||
+       m.remaining< -3_600_000||m.id<=guestRound||!rosterOk(m.roster,true)||m.roster.some(row=>row.seat===seat)||
+       !m.roster.every(row=>isPlayerPlace(row.place))||new Set(m.roster.map(row=>row.place)).size!==m.roster.length||
+       !Array.isArray(m.unavailable)||m.unavailable.length>m.roster.length||
+       !m.roster.some(row=>!row.bot&&row.seat===m.target&&!m.unavailable.includes(row.seat)))return;
+    const choice=localTrack(m.track), now=clock(), delay=now-m.echo;
+    if(!choice||!m.roster.every(row=>choice.levels.includes(row.difficulty))||!finite(delay)||delay<0||delay>5000)return;
+    const plan=m.rivalRound;
+    if(m.mode!==view.mode||Boolean(plan)!==Boolean(view.campaign)||
+       plan&&(plan.index!==view.campaign.index||plan.collection!==view.campaign.collection||
+       JSON.stringify(plan.stage)!==JSON.stringify(view.campaign.stage)))return;
+    guestRound=m.id;
+    watchRequest=null;
+    beginRound(m.id,m.track,m.roster,now+m.remaining-delay/2,m.mode,1,plan,null,null,null,"wuffmania",null,{seat:m.target});
+    for(const player of m.roster)if(m.unavailable.includes(player.seat)&&!player.bot)onDeparture(player,"connection");
+  }
+  function canAdmitInProgress(){
+    return !round||round.gameMode==="wuffmania"&&[...Array(ROOM_CAPACITY).keys()].some(place=>!isPlayerPlace(place)&&![...places.values()].includes(place));
   }
   function acceptStart(m){
     const playing=activeView(), watching=!playing.some(p=>p.seat===seat);
@@ -1356,6 +1402,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     round.positions.set(from,value.time);
     const progress=sanitizedProgress(value);
     if(progress.time>=0)round.lastScores.set(from,snap(progress));
+    if(round.gameMode==="wuffmania")round.watchFrames.set(from,progress);
     for(const to of channels)if(to!==from)wire(to,"progress",{id,seat:from,progress});
     if(from!==0)onProgress(from,progress);
     return true;
@@ -1476,7 +1523,14 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         const bot=[...bots.values()].at(-1);
         bots.delete(bot.seat);places.delete(bot.id);
       }
-      places=reconcileRoomPlaces(participants(),places);
+      if(round){
+        const assigned=new Map([...places].filter(([id])=>participants().some(p=>p.id===id)));
+        for(const member of list)if(!assigned.has(member.id)){
+          const free=[...Array(ROOM_CAPACITY).keys()].find(place=>!isPlayerPlace(place)&&![...assigned.values()].includes(place));
+          if(free!==undefined)assigned.set(member.id,free);
+        }
+        places=reconcileRoomPlaces(participants(),assigned);
+      }else places=reconcileRoomPlaces(participants(),places);
     }
     if(host&&changed){
       if(intro&&!introLineupUnchanged())cancelBossIntro("The team changed. Start the campaign again.");
@@ -1537,6 +1591,7 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
         }
         publish();
       }
+      else if(m.op==="late-watch-request")sendLateWatch(from,m);
       else if(m.op==="choose"&&m.revision===revision)applyTrack(from,"add",m.track,null);
       else if(m.op==="mode")applyMode(from,m.value);
       else if(m.op==="game-mode")applyGameMode(from,m.game,m.frets);
@@ -1619,9 +1674,11 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
     if(m.op==="lobby"&&Number.isSafeInteger(m.view?.version)&&m.view.version>(view?.version??0)&&rosterOk(m.view.members,false,true)&&m.view.members.some(p=>p.seat===seat)){
       view=m.view;
       publish();
+      requestLateWatch();
     }
     else if(m.op==="ping"&&Number.isSafeInteger(m.id)&&m.id>guestRound&&Number.isInteger(m.i)&&m.i>=0&&m.i<5)wire(0,"pong",{id:m.id,i:m.i,stamp:clock()});
     else if(m.op==="start")acceptStart(m);
+    else if(m.op==="late-watch-start")acceptLateWatch(m);
     else if(m.op==="progress"&&round&&m.id===round.id&&m.seat!==seat&&round.roster.some(p=>p.seat===m.seat)&&progressOk(m.progress,round.gameMode==="wuffhero"))onProgress(m.seat,sanitizedProgress(m.progress));
     else if(m.op==="results"&&round&&m.id===round.id&&Array.isArray(m.rows)&&m.rows.length===round.roster.length&&rosterOk(m.rows,true)&&m.rows.every(p=>round.roster.some(r=>rosterMatches(r,p))&&(p.result===null||resultOk(p.result,round.gameMode==="wuffhero"))&&(p.partial===undefined||p.result===null&&resultOk(p.partial,round.gameMode==="wuffhero")))){
       const summary=m.campaignResult;
@@ -1648,5 +1705,5 @@ export function createGroupMatch({seat, send, getTrack, build, dogRoster = [], c
   }
   const reportBotProgress = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&relayProgress(virtual,value,round.id);
   const finishBot = (virtual,value) => host&&botSeatOk(virtual)&&round?.roster.some(p=>p.bot&&p.seat===virtual)&&receiveResult(virtual,value,round.id);
-  return {addBot,removeBot,setBotStrength,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, changeGameMode, setVRPresence, setCampaignAccess, setCampaignCourse, setLoadoutBallot, cancelLoadoutBallot, refreshLoadoutBallot, voteLoadout, offerLoadout, authorizeLoadout, resumeCoop, voteCoop, manage, startRound, setReady, setShopOpen, setBossIntroAction, requestReturnToLobby, voteReturnToLobby, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
+  return {canAdmitInProgress,requestLateWatch,addBot,removeBot,setBotStrength,reportBotProgress,finishBot,leaveRoom,choosePlace, answerSwap, chooseTrack, choosePreview, editQueue, changeMode, changeGameMode, setVRPresence, setCampaignAccess, setCampaignCourse, setLoadoutBallot, cancelLoadoutBallot, refreshLoadoutBallot, voteLoadout, offerLoadout, authorizeLoadout, resumeCoop, voteCoop, manage, startRound, setReady, setShopOpen, setBossIntroAction, requestReturnToLobby, voteReturnToLobby, roster, peerState, receive, reportProgress, reportResult, close, getState:()=>view};
 }

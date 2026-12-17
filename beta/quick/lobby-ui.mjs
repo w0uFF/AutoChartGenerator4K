@@ -16,7 +16,7 @@ import { PLAYER_PLACES, ROOM_CAPACITY, isPlayerPlace } from "../group/match/room
 import {cleanInviteHost, inviteFragment, parseRoomInvite} from "../../invite/room-link.mjs?v=839";
 import {cleanBuild,compareBuild,lobbyBuildStatus,publishedLobbyBuild,readLobbyBuild} from "../group/match/lobby-build.mjs?v=795";
 import {preferredLobbyDifficulty} from "./lobby-difficulty.mjs?v=781";
-import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=coop-purrgath-1048";
+import {createGroupMatch,DIFFICULTIES,GROUP_QUEUE_LIMIT,PRACTICE_BOT_STRENGTHS,campaignTeamResults,roundScoreboard} from "../group/match/group-match.mjs?v=late-watch-1";
 export {campaignTeamResults,roundScoreboard};
 import {createGroupTrackTransfer} from "./group-track-transfer.mjs?v=766";
 
@@ -1992,8 +1992,10 @@ export function mountGroupBeta(bridge){
     try{
     transport=bridge.createTransport({
       lobbyVR:Boolean(vrLobby),
-      admission:(peers,guest)=>coordinator?.getState()?.gameMode!=="kibble-run"||
-        (guest.lobbyVR?peers.length<VR_PLAYER_LIMIT:"update"),
+      admission:(peers,guest)=>{
+        if(coordinator?.getState()?.gameMode==="kibble-run")return guest.lobbyVR?peers.length<VR_PLAYER_LIMIT:"update";
+        return coordinator?.canAdmitInProgress()!==false;
+      },
       onRoster(view){
         if(token!==epoch)return;
         codeValue=view.code;freshCodes=view.invites;seat=view.seat;roster=view.peers;
@@ -2002,6 +2004,7 @@ export function mountGroupBeta(bridge){
           const own=roster.find(row=>row.seat===seat);
           if(own)rememberMultiplayerNickname(own.name);
           bossCinematic=createBossCinematic({seat,musicVolume:bridge.campaignCinematicVolume,subtitleLanguage:bridge.campaignSubtitleLanguage,onAction:action=>coordinator?.setBossIntroAction(action)});
+          let spectateStarting=null;
           coordinator=createGroupMatch({seat,build:localBuild,dogRoster:bridge.dogRoster,campaignCatalog:bridge.campaignCatalog,rivalScores:bridge.rivalScores,
             guitarMultiplayer:bridge.guitarMultiplayer===true,strategicCoop:bridge.coopStrategic===true,campaignAutoFlow:true,
             readCheckpoint:(keys,gameMode)=>readCoopCheckpoint(keys,roomTabStorage,gameMode),
@@ -2027,6 +2030,8 @@ export function mountGroupBeta(bridge){
               resultsNext?.close();resultsNext=null;startedTrack=round.track;
               latestProgress.clear();latestResults=null;
               syncDogsToggle();
+              let completeSpectatorStart;
+              if(round.lateSpectating)spectateStarting=new Promise(resolve=>{completeSpectatorStart=resolve;});
               try{
                 await bridge.begin(round,{
                   active:()=>token===epoch,
@@ -2043,9 +2048,12 @@ export function mountGroupBeta(bridge){
                   leave:()=>void disconnect(),
                 });
               }catch(e){if(token===epoch){if(round.spectating)emit(e.message);else await disconnect(e.message);}}
+              finally{if(completeSpectatorStart){spectateStarting=null;completeSpectatorStart();}}
             },
             onProgress(from,p){if(lastView?.gameMode==="wuffhero")bridge.guitarUpdate?.(from,p);else{latestProgress.set(from,p.stage);if(p.stage)bridge.update(from,p.stage);}},
-            onResults(rows,teamCampaign){
+            async onResults(rows,teamCampaign){
+              if(spectateStarting)await spectateStarting;
+              if(token!==epoch)return;
               latestResults=rows;
               resultsNext?.close();
               resultsNext=openResultsNext({track:startedTrack,version:lastView?.version??0});

@@ -759,3 +759,47 @@ test("transferred host can switch room modes while the connection owner cannot",
  assert.ok(p.every(room=>room.getState().gameMode==="wuffmania"));
  p.forEach(c=>c.close());
 });
+
+test("late Mania guests spectate the host at song time without joining the scoring roster",()=>{
+ const {players:p,starts,results,advance,progress}=seed([0,24]);
+ p[0].chooseTrack("test");advance(100);p.forEach(c=>c.setReady("hard",true));advance(100);
+ p[0].startRound();advance(5000);
+ const late={seat:2,id:"late",name:"Spectator"};
+ const roster3=[...roster.slice(0,2),late];
+ const watcher=createGroupMatch({seat:2,clock:()=>50000,getTrack:id=>id==="test"?{charts,duration:20}:null,
+  send(to,data){p[to]?.receive(2,data);return true;},
+  onStart:event=>starts.push(event)});
+ // Mirror outbound coordinator traffic through the fixture's player array.
+ p[2]=watcher;
+ watcher.roster(roster3);watcher.peerState(0,"open");
+ p[0].roster(roster3);p[0].peerState(2,"open");advance(150);
+ const viewed=starts.find(event=>event.seat===2);
+ assert.ok(viewed?.lateSpectating);
+ assert.equal(viewed.watchSeat,0);
+ assert.ok(viewed.deadline<50000);
+ assert.deepEqual(viewed.roster.map(row=>row.seat),[0,1]);
+ assert.equal(watcher.getState().members.find(row=>row.seat===2).place,4);
+ assert.equal(watcher.reportResult({score:100,accuracy:100,maxCombo:1}),false);
+ assert.ok(p[0].reportResult({score:50,accuracy:10,maxCombo:1}));
+ let localChart=false;
+ const last={seat:3,id:"last",name:"Last spectator"};
+ const all=[...roster3,last];
+ p[3]=createGroupMatch({seat:3,clock:()=>60000,getTrack:()=>localChart?{charts,duration:20}:null,
+  send(to,data){p[to]?.receive(3,data);return true;},onStart:event=>starts.push(event)});
+ p[3].roster(all);p[3].peerState(0,"open");
+ p[0].roster(all);p[0].peerState(3,"open");advance(150);
+ assert.equal(starts.find(event=>event.seat===3),undefined);
+ assert.equal(p[0].canAdmitInProgress(),false);
+ localChart=true;
+ assert.equal(p[3].requestLateWatch(),true);
+ advance(150);
+ assert.equal(starts.find(event=>event.seat===3)?.watchSeat,1);
+ p[0].peerState(3,"closed");
+ p[0].roster(roster3);advance(100);
+ assert.equal(p[0].canAdmitInProgress(),true);
+ assert.equal(p[0].getState().phase,"playing");
+ assert.ok(p[1].reportResult({score:10,accuracy:5,maxCombo:0}));
+ advance(250);
+ assert.ok(results[0].rows.every(row=>row.seat!==2));
+ p.forEach(c=>c.close());
+});

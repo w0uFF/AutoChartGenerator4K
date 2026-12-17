@@ -41575,7 +41575,7 @@ async function start(options2 = {}) {
       }
     };
     const countdownReady = countdownLoading.then(([voice, go]) => { current.countdownVoice = voice; current.startChime = go; });
-    if (prepareRound) {
+    if (prepareRound && !group?.lateSpectating) {
       await warmPlayfield(current, Promise.all([soundPreparation, countdownReady]), (online ?? group)?.deadline);
       if (game !== current || group?.active?.()===false) return;
     }
@@ -41598,10 +41598,11 @@ async function start(options2 = {}) {
     const lead = videoIntroSeconds({ replay: Boolean(replay), recording: Boolean(current.video), preferred: store.settings.countdown });
     if (online || group&&!group.rivals&&!isCampaignDevGroup(group)) {
       const remaining = ((online ?? group).deadline - performance.now()) / 1e3;
-      if (remaining < 0.25) throw Error("Missed the synced countdown. Create a new room to retry.");
-      current.countdownLead = 3;
+      if (remaining < 0.25 && !group?.lateSpectating) throw Error("Missed the synced countdown. Create a new room to retry.");
+      current.countdownLead = group?.lateSpectating ? 0 : 3;
       clock.start(-remaining);
-      armCountdown(current, clock.anchor, current.countdownLead);
+      if(!group?.lateSpectating)armCountdown(current, clock.anchor, current.countdownLead);
+      else set("countdown", "");
       frame();
       if (autoVideo) void prepareVideo();
       return;
@@ -44312,7 +44313,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=discord-status-only");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=late-watch-1");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=purrgath-balance");
@@ -44942,7 +44943,7 @@ async function mountFourPlayerBeta() {
       if(!round.spectating&&round.mode==="coop"&&!(round.rivalRound?profileSnapshot(callbacks.campaignProfile?.id):profileSnapshot(callbacks.campaignProfile?.id)?.stages.includes(round.track)))throw Error("That stage is locked on your Campaign profile.");
       const networkRound=round;
       const wireToPlace=new Map(round.roster.map(row=>[row.seat,row.place??row.seat]));
-      const local=round.spectating?round.roster[0]:round.roster.find(p=>p.seat===round.seat);
+      const local=round.spectating?(round.roster.find(p=>p.seat===round.watchSeat)??round.roster[0]):round.roster.find(p=>p.seat===round.seat);
       if(!local)throw Error("No player is available to watch.");
       round={...round,seat:wireToPlace.get(local.seat),roster:round.roster.map(row=>({...row,seat:wireToPlace.get(row.seat)}))};
       const track=callbacks.roomTrack??groupTrack(round.track), difficulty=local.difficulty;
