@@ -1,0 +1,69 @@
+name: Build and attest a WuffBridge public Windows update
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/wuffbridge-autoupdate/public-build.txt
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Monotonically increasing Windows build (982+)
+        required: true
+        type: string
+permissions:
+  contents: read
+  attestations: write
+  id-token: write
+jobs:
+  signed-windows-release:
+    if: github.repository_id == '1482205504' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      RELEASE_BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/wuffbridge-autoupdate
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.0'
+          cache: false
+      - name: Build Windows launcher and immutable manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$RELEASE_BUILD" ]]; then RELEASE_BUILD="$(tr -d '[:space:]' < tools/wuffbridge-autoupdate/public-build.txt)"; fi
+          [[ "$RELEASE_BUILD" =~ ^[0-9]{3,6}$ ]]
+          (( 10#$RELEASE_BUILD >= 982 && 10#$RELEASE_BUILD <= 999999 ))
+          mkdir -p ws dist
+          unzip -q tools/wuffbridge-autoupdate/WuffBridge-Attested-Windows-source.zip -d ws
+          cd ws
+          go run -mod=readonly ./cmd/update-trust-root sigstore-public-trusted-root.json
+          sed -i "s/^const installedBridgeBuild = [0-9]*$/const installedBridgeBuild = $RELEASE_BUILD/" self_update.go
+          sed -i "s/WuffBeat-Local-Bridge-[0-9]*-source.zip/WuffBeat-Local-Bridge-$RELEASE_BUILD-source.zip/" welcome_windows.go
+          export GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          go build -mod=readonly -buildvcs=false -trimpath -tags attested_updates -ldflags="-s -w -H windowsgui -X main.discordApplicationID=1583217492950646857" -o "../dist/WuffBeat-Local-Bridge-$RELEASE_BUILD.exe" .
+          cd ../dist
+          name="WuffBeat-Local-Bridge-$RELEASE_BUILD.exe"
+          hash="$(sha256sum "$name" | cut -d' ' -f1)"
+          size="$(wc -c < "$name" | tr -d '[:space:]')"
+          (( size >= 2 && size <= 33554432 ))
+          printf '{"build":%s,"size":%s,"sha256":"%s"}\n' "$RELEASE_BUILD" "$size" "$hash" > wuffbridge-windows-autoupdate.json
+          sha256sum "$name" > "$name.sha256"
+      - name: Prove GitHub provenance of the exact update manifest
+        id: provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/wuffbridge-windows-autoupdate.json
+      - name: Stage attestations with release files
+        shell: bash
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp -- "$BUNDLE" dist/wuffbridge-windows-autoupdate.sigstore.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wuffbridge-attested-windows
+          path: dist/
+          if-no-files-found: error
