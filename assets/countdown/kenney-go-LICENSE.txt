@@ -1,0 +1,5 @@
+Audio cue: Kenney Voiceover Pack (1.0), Audio (Female)/go.ogg.
+Female voice: Giselle. License: CC0 1.0.
+https://kenney.nl/assets/voiceover-pack
+https://creativecommons.org/publicdomain/zero/1.0/
+PCM WAV transcode for Web Audio compatibility.

@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { loadStartChime, playStartChime } from "./runtime/countdown-815.mjs";
+const scheduled=[];
+let calls=0;
+globalThis.fetch=async url=>{
+ assert(url.pathname.endsWith("/assets/countdown/kenney-go.wav")); calls++;
+ const bytes=await readFile(url);
+ assert.equal(bytes.toString("ascii",0,4),"RIFF");
+ return {ok:true,arrayBuffer:async()=>bytes};
+};
+const ctx={state:"running",currentTime:7,destination:{},decodeAudioData:async bytes=>({byteLength:bytes.length}),createGain:()=>({gain:{},connect(){},disconnect(){}}),createBufferSource:()=>({start(at){scheduled.push(at)},stop(){},connect(){},disconnect(){}})};
+const buffer=await loadStartChime(ctx);
+assert(buffer.byteLength>50000);
+assert.equal(await loadStartChime(ctx),buffer);
+assert.equal(calls,1);
+playStartChime(ctx,buffer,10,.5)();
+playStartChime(ctx,buffer,10,0)();
+assert.deepEqual(scheduled,[10]);
+console.log("Pass: local Kenney WAV, one decode per AudioContext, unchanged scheduling and mute.");

@@ -71,7 +71,7 @@ const startChimes = new WeakMap();
 export function loadStartChime(context) {
   if (!context) return Promise.resolve(null);
   if (!startChimes.has(context)) {
-    const loading = fetch(new URL("../assets/countdown/go-922.wav", import.meta.url)).then(async response => {
+    const loading = fetch(new URL("../assets/countdown/kenney-go.wav", import.meta.url)).then(async response => {
       if (!response.ok) throw Error("Start cue unavailable.");
       return context.decodeAudioData(await response.arrayBuffer());
     }).catch(() => { startChimes.delete(context); return null; });
@@ -104,3 +104,4 @@ export function playStartChime(context, buffer, at, volume) {
     clean();
   };
 }
+

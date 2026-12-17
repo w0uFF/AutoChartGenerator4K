@@ -51,7 +51,7 @@ import { normalizeDogDock, placeDogDock } from "../beta/group/layout/dog-dock.mj
 import { normalizeHistoryResult, captureHistoryResult, restoreHistoryTimeline, legacyOpponentTimeline } from "./history-results-856.mjs?v=judgment-shares-1";
 import {officialPlaybackEnd} from "./official-outro.mjs?v=898";
 import { createResultTimeline, resultViews, mountResultLab, mountResultUpNext, formatJudgmentCount, resultWithChartNotes } from "./result-lab-840.mjs?v=judgment-shares-1";
-import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, loadStartChime, playStartChime} from "./countdown-815.mjs?v=6";
+import {countdownVoice, countdownLength, countdownStep, validCountdownStep, loadCountdownVoice, playCountdownVoice, loadStartChime, playStartChime} from "./countdown-815.mjs?v=7";
 import { studioNote, studioSkinEntries, mountNoteStudio, replayStudioShape, replayStudioModel } from "./note-studio-718.js";
 import { makeRelayStarFactory } from "../beta/quick/relay-star.mjs?v=hero-vr-room";
 // src/options-window.js
