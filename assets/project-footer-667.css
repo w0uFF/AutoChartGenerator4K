@@ -25,3 +25,36 @@
   #menu > #menuFooter { align-items: flex-start; text-align: start; }
   #menuFooter .pf-footer-project { flex-basis: 100%; }
 }
+
+#menuFooter .pf-footer-contact { position: relative; }
+#menuFooter .pf-footer-copy {
+  appearance: none;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  font: inherit;
+  color: #f5d6b1;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  user-select: text;
+}
+#menuFooter .pf-footer-copy:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#menuFooter #footerDiscordStatus:not([hidden]) {
+  position: absolute;
+  inline-size: max-content;
+  max-inline-size: min(220px, 85vw);
+  inset-inline-start: 0;
+  inset-block-end: 100%;
+  margin: 0 0 5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #2b211b;
+  color: #f5d6b1;
+  white-space: normal;
+  z-index: 1;
+}
