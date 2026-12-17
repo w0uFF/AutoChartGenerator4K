@@ -3192,11 +3192,18 @@ var encoder = new TextEncoder();
 var decoder2 = new TextDecoder("utf-8", { fatal: true });
 var nameOf = (s2) => String(s2 ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, "").trim().slice(0, 96);
 var roleIds = (role) => LANES2.map((lane) => role + lane);
-function normalizedManifest({ format: format2, schema, name, hasHud, colors, noteScale, noteAspect, background } = {}) {
-  if (format2 !== FORMAT || ![1, 2].includes(schema) || (schema === 2 ? !["gameplay-background.webp", "gameplay-background.jpg"].includes(background) : background !== void 0) || typeof name !== "string" || !nameOf(name) || typeof hasHud !== "boolean" || !Array.isArray(colors) || colors.length !== 4 || !colors.every((color2) => typeof color2 === "string" && /^#[a-f0-9]{6}$/i.test(color2)) || !Number.isFinite(noteScale) || noteScale <= 0 || noteScale > 1 || !Number.isFinite(noteAspect) || noteAspect < 1 / 16 || noteAspect > 16) {
+function shareableFlatHighway(id) {
+  return typeof id === "string" && Object.hasOwn(BUILTIN_HIGHWAY_SKINS, id);
+}
+function normalizedManifest({ format: format2, schema, name, hasHud, colors, noteScale, noteAspect, background, highway } = {}) {
+  const validBackground = ["gameplay-background.webp", "gameplay-background.jpg"].includes(background);
+  if (format2 !== FORMAT || ![1, 2, 3].includes(schema) ||
+      (schema === 2 ? !validBackground : background !== void 0 && (schema !== 3 || !validBackground)) ||
+      (schema === 3 && !shareableFlatHighway(highway)) ||
+      typeof name !== "string" || !nameOf(name) || typeof hasHud !== "boolean" || !Array.isArray(colors) || colors.length !== 4 || !colors.every((color2) => typeof color2 === "string" && /^#[a-f0-9]{6}$/i.test(color2)) || !Number.isFinite(noteScale) || noteScale <= 0 || noteScale > 1 || !Number.isFinite(noteAspect) || noteAspect < 1 / 16 || noteAspect > 16) {
     throw Error("This WuffBeat skin manifest is invalid or unsupported.");
   }
-  return { format: format2, schema, name: nameOf(name), hasHud, colors: colors.map((color2) => color2.toLowerCase()), noteScale, noteAspect, ...schema === 2 ? { background } : {} };
+  return { format: format2, schema, name: nameOf(name), hasHud, colors: colors.map((color2) => color2.toLowerCase()), noteScale, noteAspect, ...(validBackground ? { background } : {}), ...(schema === 3 ? { highway } : {}) };
 }
 function spritePlan(hasHud) {
   return [
@@ -3234,17 +3241,18 @@ async function encode3(source2) {
   if (blob.size > MAX_SPRITE) throw Error("A WuffBeat skin sprite exceeded 2 MiB.");
   return new Uint8Array(await blob.arrayBuffer());
 }
-async function exportWuffBeatSkin(skin, { gameplayBackground = null } = {}) {
+async function exportWuffBeatSkin(skin, { gameplayBackground = null, flatLook = null } = {}) {
   if (!skin || skin.native || !skin.sprites) throw Error("Choose a sprite-based skin to export.");
-  const image2 = gameplayBackground ?? skin.gameplayBackground ?? null;
+  const image2 = flatLook ? gameplayBackground : gameplayBackground ?? skin.gameplayBackground ?? null;
   const background = image2 ? image2.type === "image/webp" ? "gameplay-background.webp" : "gameplay-background.jpg" : void 0;
   if (image2 && (!image2.size || image2.size > MAX_BACKGROUND_BYTES || !["image/webp", "image/jpeg"].includes(image2.type))) throw Error("Unsupported gameplay background.");
   const manifest = normalizedManifest({
     format: FORMAT,
-    schema: background ? 2 : 1,
+    schema: flatLook ? 3 : background ? 2 : 1,
     background,
-    name: skin.name,
-    hasHud: skin.hasHud !== false,
+    highway: flatLook?.highway,
+    name: flatLook ? nameOf(skin.name).slice(0, 83).trimEnd() + " (2D look)" : skin.name,
+    hasHud: flatLook ? Boolean(flatLook.hud && !flatLook.hud.native && flatLook.hud.hasHud !== false) : skin.hasHud !== false,
     colors: skin.colors?.map(rgb),
     noteScale: skin.noteScale,
     noteAspect: skin.noteAspect
@@ -3253,7 +3261,7 @@ async function exportWuffBeatSkin(skin, { gameplayBackground = null } = {}) {
   if (image2) files.push([background, new Uint8Array(await image2.arrayBuffer())]);
   for (const entry of spritePlan(manifest.hasHud)) {
     const { role, lane, id } = entry;
-    let source2 = roleSource(skin, entry);
+    let source2 = roleSource((entry.judgment || entry.hud) && flatLook ? flatLook.hud : skin, entry);
     if (!source2 && (role === "tail" || role === "head")) source2 = roleSource(skin, { role: "tap", lane });
     if (!source2 && ["splash", "body", "idle"].includes(role)) source2 = placeholder(skin, entry);
     if (!source2) throw Error("Missing WuffBeat skin sprite: " + id);
@@ -3684,12 +3692,13 @@ async function importManiaSkin(input) {
   const record2 = nativePackage ? await inspectWuffBeatSkin(input) : await inspectManiaSkin(input);
   const skin = await materializeSavedSkin(record2);
   const { id, name, local, hasHud } = record2, meta = { id, name, local, hasHud };
+  const look = nativePackage && record2.schema === 3 ? { highway: record2.highway, hasBackground: Boolean(record2.gameplayBackground) } : null;
   await transaction(["meta", "skins"], "readwrite", (txn) => {
     txn.objectStore("skins").put(record2);
     return txn.objectStore("meta").put(meta);
   });
   keep(id, Promise.resolve(skin));
-  return meta;
+  return look ? { ...meta, look } : meta;
 }
 var materializeSavedSkin = (record2) => record2.id.startsWith("wb-") ? materializeWuffBeatSkin(record2) : materializeManiaSkin(record2);
 function keep(id, promise) {
@@ -31605,15 +31614,40 @@ var skinLibraryMarkup = `
    <label for="maniaExportTarget">osu!mania export client</label>
    <select id="maniaExportTarget">${Object.entries(MANIA_EXPORT_TARGETS).map(([id, { label: label2 }]) => `<option value="${id}">${label2}</option>`).join("")}</select>
    <div class="skin-share-actions">
-    <button class="secondary" id="exportWuffBeatSkin" type="button">Export WuffBeat (.wbskin)</button>
+    <button class="secondary" id="exportWuffBeatSkin" type="button">Export selected skin (.wbskin)</button>
     <button class="secondary" id="exportOsuManiaSkin" type="button">Export osu!mania (.osk)</button>
    </div>
    <p>WuffBeat packages preserve this skin\u2019s 4K sprites, including holds, supported HUD art and optional custom gameplay backgrounds. osu!mania export supports static 4K sprites, not layouts or animations. Campaign reward skins aren\u2019t shareable here.</p>
+  </details>
+  <details class="skin-tools skin-sharing">
+   <summary>Share your current WuffMania 2D look</summary>
+   <p>Pack the current 2D notes, HUD and judgments, selected background, and a standard highway preset into one .wbskin. This uses the choices you see in Options, even before Save. Reward items, 3D assets, and custom highway textures are not included. Choose non-reward components before exporting.</p>
+   <button class="secondary" id="exportWuffBeatLook" type="button">Export current 2D look (.wbskin)</button>
   </details>
   ${customSkinManagerMarkup}
   <p id="skinLocalStatus" role="status"></p>
   <p id="skinActionStatus" role="status"></p>
  </div>`;
+function shareableLookPart(id, role, allowed) {
+  return allowed(id, role) && !rewardIds.has(id) && id !== BOSS_NOTES &&
+    (role !== "highway" || shareableFlatHighway(id));
+}
+async function resolveLookBackground(state, readOverride, loadBackgroundSkin, fetcher = fetch) {
+  if (Object.hasOwn(state.overrides, state.skin)) {
+    const blob = await readOverride(state.skin);
+    if (!blob) throw Error("The selected custom background is missing. Restore or replace it before exporting.");
+    return blob;
+  }
+  if (state.skin === DEFAULT_BACKGROUND) return null;
+  const skin = await loadBackgroundSkin(state.skin);
+  if (skin.gameplayBackground) return skin.gameplayBackground;
+  if (!skin.background) return null;
+  const url = new URL(skin.background, location.href);
+  if (url.origin !== location.origin) throw Error("The selected background cannot be packaged.");
+  const response = await fetcher(url);
+  if (!response.ok) throw Error("The selected background could not be loaded.");
+  return normalizeGameplayBackground(await response.blob());
+}
 function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackground, flatNoteSkin, perspectiveNoteSkin, flatHighwaySkin, perspectiveHighwaySkin, initialPerspective, isPerspective = () => false, skinAllowed = () => true, onRemoved = () => {
 }, onNotesChanged = () => {
 }, applyNoteChoice = (_id, apply) => apply(), cameraView = () => null, onHighwayPreview = () => {} }) {
@@ -31715,6 +31749,7 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     el("manageCustomSkins").disabled = busy2 || backgroundBusy;
     sharing.disabled = maniaTarget2.disabled = busy2 || !shareable.length;
     for (const id of ["exportWuffBeatSkin", "exportOsuManiaSkin"]) el(id).disabled = busy2 || !shareable.some((skin) => skin.id === sharing.value);
+    el("exportWuffBeatLook").disabled = ring || !choicesReady;
   }
   async function previews() {
     enforceNotesForView();
@@ -31821,6 +31856,21 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
   }
   const importing = (input) => run(async () => {
     const skin = await importManiaSkin(input);
+    if (skin.look) {
+      if (!connected()) return "";
+      const in3D = isPerspective();
+      const draftNotes = selectors.notes.value;
+      previousFlat = skin.id;
+      previousFlatHighway = allowedHighway(skin.look.highway);
+      if (!in3D) highway.value = previousFlatHighway;
+      await refresh({ notes: in3D ? draftNotes : skin.id, hud: skin.hasHud ? skin.id : "original" }, skin.id);
+      if (connected()) {
+        background.choose(skin.look.hasBackground ? skin.id : DEFAULT_BACKGROUND);
+        updateHighway();
+      }
+      return in3D ? "2D look loaded for Classic 2D. Your 3D notes and highway are unchanged. Save settings to keep these choices." :
+        "2D look loaded in Options. Save settings to use it in a run.";
+    }
     await refresh({ notes: skin.id, hud: choices.hud }, skin.id);
     return "Skin saved locally. Save settings to use it in a run.";
   }, localStatus);
@@ -31877,6 +31927,25 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 3e3);
     return native ? "Exported a WuffBeat skin package. Import the .wbskin to use it in another browser." : `Exported a static 4K skin for ${MANIA_EXPORT_TARGETS[target].label}. Open the .osk in that client.`;
+  });
+  el("exportWuffBeatLook").onclick = () => run(async () => {
+    const in3D = isPerspective(), backgroundState = background.read();
+    const parts = {
+      notes: in3D ? previousFlat : selectors.notes.value,
+      hud: selectors.hud.value,
+      highway: in3D ? previousFlatHighway : highway.value,
+      background: backgroundState.skin
+    };
+    for (const [role, id] of Object.entries(parts)) {
+      if (!shareableLookPart(id, role, skinAllowed)) throw Error("Choose a non-reward " + role + " option before sharing this look.");
+    }
+    const [noteSkin, hudSkin, image] = await Promise.all([
+      loadSkin(parts.notes), loadSkin(parts.hud), resolveLookBackground(backgroundState, background.backgroundFor, loadSkin)
+    ]);
+    const result = await exportWuffBeatSkin(noteSkin, { gameplayBackground: image, flatLook: { highway: parts.highway, hud: hudSkin } });
+    if (!connected()) return "";
+    downloadLocalFile(result);
+    return "Exported your WuffMania 2D look. The .wbskin keeps notes, HUD, background and the selected highway preset together.";
   });
   el("exportWuffBeatSkin").onclick = () => download(true);
   el("exportOsuManiaSkin").onclick = () => download(false);
