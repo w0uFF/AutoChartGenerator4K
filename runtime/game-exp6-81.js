@@ -2692,7 +2692,7 @@ async function rawInflate(data, expected) {
   if (length !== expected) throw Error("Incomplete file in skin ZIP.");
   return bytes3;
 }
-async function listSkinZip(file, { includeWuffBeatManifest = false } = {}) {
+async function listSkinZip(file, { includeWuffBeatManifest = false, includeMapMarkers = false } = {}) {
   if (file.size > MAX_ARCHIVE_BYTES) throw Error("Skin archives must be 128 MB or smaller.");
   const bytes3 = new Uint8Array(await file.arrayBuffer());
   const view3 = new DataView(bytes3.buffer);
@@ -2716,7 +2716,7 @@ async function listSkinZip(file, { includeWuffBeatManifest = false } = {}) {
     if (next > end) throw Error("Truncated skin ZIP directory.");
     const name = decoder.decode(bytes3.subarray(pos + 46, pos + 46 + nameLength));
     const path = normalizedSkinPath(name);
-    if (path && (/\.(?:png|ini)$/i.test(path) || includeWuffBeatManifest && ["wuffbeat-skin.json", "gameplay-background.webp", "gameplay-background.jpg"].includes(path)) && !name.endsWith("/")) {
+    if (path && (/\.(?:png|ini)$/i.test(path) || includeMapMarkers && /\.(?:osu|osz|pfmap)$/i.test(path) || includeWuffBeatManifest && ["wuffbeat-skin.json", "gameplay-background.webp", "gameplay-background.jpg"].includes(path)) && !name.endsWith("/")) {
       if (files.has(path)) throw Error("Duplicate file name in skin ZIP: " + path);
       files.set(path, { size: size2, read: async (limit3) => {
         if (size2 > limit3) throw Error("A skin asset is too large.");
@@ -31950,13 +31950,18 @@ function mountSkinPanel({ el, saveButton, notes, hud, highwaySkin, gameplayBackg
   el("exportWuffBeatSkin").onclick = () => download(true);
   el("exportOsuManiaSkin").onclick = () => download(false);
   enable();
-  refresh().catch((e) => {
+  const initialSkinRefresh = refresh().catch((e) => {
     if (connected()) {
       notice.textContent = e.message;
       saveButton.disabled = false;
     }
   });
-  return { reset, updateHighway, setStudioPreset(record) {
+  return { reset, updateHighway, async importSkin(file) {
+    await initialSkinRefresh;
+    if (!connected() || !selectors.hud.closest("dialog")?.open) return;
+    if (busy2 || backgroundBusy) { localStatus.textContent = "Wait for the current skin operation, then drop the file again."; return; }
+    await importing(file);
+  }, setStudioPreset(record) {
     if (!selectedOption(selectors.notes,record.id)) selectors.notes.add(new Option(record.name + " (local 3D)",record.id));
     else [...selectors.notes.options].find(o=>o.value===record.id).textContent=record.name + " (local 3D)";
     selectors.notes.value=record.id;
@@ -33044,6 +33049,13 @@ function makeSettings({ store: store2, save: save2, show, close, modal: modal2, 
     if(returnPosition&&!returnToHud)el("settingsScroll").scrollTop=returnPosition.top;
     return {
       position:()=>({section:active,customization:activeCustomization,top:el("settingsScroll").scrollTop}),
+      importDroppedSkin(file) {
+        modeSettings.select("mania", "customization");
+        activate(SETTINGS_SECTION.CUSTOMIZATION);
+        customize(customizationTabs.indexOf(el("customizationLibrary")), true);
+        el("skinArchive").closest("details").open = true;
+        void panel2.importSkin(file);
+      },
       back({ closeWindow = false } = {}) {
       if (perspectiveDialog.open) {
         finishPerspective(false);
@@ -43421,6 +43433,45 @@ $("file").onchange = () => {
   showAudioImportOptions(files, options2 ?? void 0);
 };
 const isDroppedMap = file => /\.(osu|osz|pfmap)$/i.test(file.name);
+const hasSkinDropExtension = file => /\.(?:wbskin|osk|zip)$/i.test(file.name);
+async function recognizeDroppedSkin(file, readZip = listSkinZip) {
+  if (/\.(?:wbskin|osk)$/i.test(file.name)) return file;
+  if (!/\.zip$/i.test(file.name)) return null;
+  try {
+    const entries = await readZip(file, { includeWuffBeatManifest: true, includeMapMarkers: true });
+    const paths = [...entries.keys()];
+    if (paths.some(path => /\.(?:osu|osz|pfmap)$/i.test(path))) return null;
+    if (entries.has(MANIFEST)) {
+      normalizedManifest(JSON.parse(decoder2.decode(await entries.get(MANIFEST).read(4096))));
+      return new File([file], file.name.replace(/\.zip$/i, ".wbskin"), { type: file.type, lastModified: file.lastModified });
+    }
+    const notePattern = /(?:^|\/)mania-note[12](?:-0)?(?:@2x)?\.png$/i;
+    if (paths.some(path => notePattern.test(path))) return file;
+    for (const ini of paths.filter(path => /(?:^|\/)skin\.ini$/i.test(path))) {
+      const root = ini.slice(0, -8);
+      const { mania } = parseManiaConfig(await entries.get(ini).read(MAX_INI));
+      for (let lane = 0; lane < 4; lane++) {
+        if (assetCandidates(mania.get("noteimage" + lane)).some(path => entries.has(root + path))) return file;
+      }
+    }
+  } catch {
+    // An unsupported, damaged, or unrelated ZIP is not implicitly a skin.
+  }
+  return null;
+}
+const canDropIntoMenu = () => !game && !busy && !wuffheroRun && !wuffheroStarting && !wuffRunFrame && !guitarRoomActive;
+const blockedSkinDropDialog = () => [...document.querySelectorAll("dialog[open]")].some(dialog=>dialog!==settingsModal);
+let skinDropRevision=0, pendingMenuSkinDrop=null;
+function openDroppedSkin(file) {
+  if (!canDropIntoMenu()) return;
+  if (blockedSkinDropDialog()) {
+    pendingMenuSkinDrop = { file, revision: menuNavigationRevision };
+    toast("Close the current window to open your dropped skin.");
+    return;
+  }
+  if (!settingsModal.open) openSettings({section:SETTINGS_SECTION.CUSTOMIZATION, customization:2});
+  settingsNav?.importDroppedSkin(file);
+}
 const isDroppedAudio = file => /^audio\//i.test(file.type) || /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|mp4|webm|aiff?|weba)$/i.test(file.name);
 const songFileDrag = event => Array.from(event.dataTransfer?.types ?? []).includes("Files");
 const inSongDropRoom = () => tab === "multiplayer" && $("multiplayerView").hasAttribute("data-group-room-active");
@@ -43464,18 +43515,24 @@ document.addEventListener("dragover", event => {
   if (!songFileDrag(event)) return;
   if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
   event.preventDefault();
-  const button = $("groupGenerateTrack"), room = inSongDropRoom();
-  const allowed = !busy && !game && (!room || button && !button.hidden && !button.disabled && !$("groupTrackField").hidden);
+  const room = inSongDropRoom();
+  const allowed = canDropIntoMenu();
   event.dataTransfer.dropEffect = allowed ? "copy" : "none";
   if (allowed) {
     document.documentElement.dataset.songFileDrag = room ? "multiplayer" : "local";
-    const hint = $("songFileDropHint"), copy = room ? "Drop to import and add to the playlist" : "Drop audio, a music folder, or a map to import";
+    const hint = $("songFileDropHint"), copy = room ? "Drop songs for the room, or a skin for yourself" : "Drop audio, a music folder, a map, or a skin";
     if (hint.textContent !== copy) hint.textContent = copy;
   } else clearSongDrag();
 });
 document.addEventListener("dragleave", event => { if (!event.relatedTarget) clearSongDrag(); });
 window.addEventListener("blur", clearSongDrag);
 document.addEventListener("close", () => {
+  if (pendingMenuSkinDrop) setTimeout(() => {
+    const pending = pendingMenuSkinDrop;
+    if (!pending || blockedSkinDropDialog()) return;
+    pendingMenuSkinDrop = null;
+    if (pending.revision === menuNavigationRevision) openDroppedSkin(pending.file);
+  }, 0);
   if (!pendingMenuSongDrop) return;
   setTimeout(() => {
     const pending = pendingMenuSongDrop;
@@ -43490,7 +43547,9 @@ document.addEventListener("drop", event => {
   if (event.target.closest?.('input[type="file"]')) { clearSongDrag(); return; }
   event.preventDefault();
   clearSongDrag();
-  if (game || busy) { toast("Finish or exit the current activity before importing a song."); return; }
+  const revision = ++skinDropRevision;
+  pendingMenuSkinDrop = null;
+  if (!canDropIntoMenu()) { toast("Finish or exit the current activity before importing a file."); return; }
   const folder=pickDroppedSongDirectory(event.dataTransfer.items);
   if(folder){
     if(folder.mixed){toast("Drop one music folder at a time, without other files.");return;}
@@ -43498,9 +43557,21 @@ document.addEventListener("drop", event => {
     return;
   }
   const files = Array.from(event.dataTransfer.files);
+  const knownSkin = files.find(file => /\.(?:wbskin|osk)$/i.test(file.name));
+  if (knownSkin && files.length !== 1) { toast("Drop one skin package at a time, separately from songs or maps."); return; }
+  if (files.length === 1 && hasSkinDropExtension(files[0])) {
+    const navigation = menuNavigationRevision;
+    pendingMenuSongDrop = null;
+    void recognizeDroppedSkin(files[0]).then(skin => {
+      if (revision !== skinDropRevision || navigation !== menuNavigationRevision || !canDropIntoMenu()) return;
+      if (skin) openDroppedSkin(skin);
+      else toast("No supported WuffBeat or osu!mania 4K skin found in that ZIP. Use .osz for osu! maps or drop audio files separately.");
+    });
+    return;
+  }
   const maps = files.filter(isDroppedMap), audio = files.filter(isDroppedAudio);
   if (!files.length || maps.length + audio.length !== files.length) {
-    toast("Drop an audio file, an osu!mania 4K map, or a .pfmap package.");
+    toast("Drop audio, an osu!mania 4K map, a .pfmap map, or one .wbskin/.osk skin.");
     return;
   }
   const paired = maps.length === 1 && /\.osu$/i.test(maps[0].name) && audio.length === 1;
@@ -44360,6 +44431,7 @@ async function mountFourPlayerBeta() {
       });
       dropSection.addEventListener("drop",event=>{
         if(!songFileDrag(event)||event.target.closest?.('input[type="file"]'))return;
+        if(Array.from(event.dataTransfer.files).some(hasSkinDropExtension)){dropArea.removeAttribute("data-file-hover");return;}
         event.preventDefault();event.stopPropagation();clearSongDrag();dropArea.removeAttribute("data-file-hover");
         if(!permitted()){showError("The room is no longer accepting songs.");return;}
         const files=Array.from(event.dataTransfer.files), maps=files.filter(isDroppedMap), audio=files.filter(isDroppedAudio);
