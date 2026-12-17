@@ -1,0 +1,24 @@
+name = "wuffbeat-discord-invites"
+main = "worker.mjs"
+compatibility_date = "2026-12-17"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "wuffbeat.org/api/discord-invites/*", zone_name = "wuffbeat.org" }]
+
+[vars]
+DISCORD_INVITES_ENABLED = "false"
+DISCORD_APP_ID = "1583217492950646857"
+DISCORD_PUBLIC_KEY = "fb488637c423b061f69302de6650c599e4e3587c06cb77dcaa361b001326e36d"
+
+[[d1_databases]]
+binding = "INVITES_DB"
+database_name = "wuffbeat-discord-invites"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[ratelimits]]
+name = "PAIR_LIMIT"
+namespace_id = "10489"
+simple = { limit = 8, period = 60 }
+
+[triggers]
+crons = ["*/10 * * * *"]

@@ -1,0 +1,19 @@
+# WuffBeat Discord DM invitations
+
+**Preview only.** An installed WuffBeat Discord app exposes a user action in one-to-one DMs: right-click the recipient, then **Apps → Invite to WuffBeat**. Clicking the action explicitly posts a button in that DM, not on the host’s profile. The recipient needs neither WuffBridge nor the WuffBeat Discord app. Browser choice on phones is controlled by Discord; the button uses the normal HTTPS WuffBeat invitation URL.
+
+The first time, the host links their browser using a five-minute, single-use code shown in their WuffBeat lobby. Discord shows the code dialog after the host clicks the action. Linking does not send anything. On the next click, the action looks up the user who invoked it, checks their active waiting-lobby lease, and responds in the same one-to-one DM. The Worker does not invoke Discord's message-sending API. It does not read DMs, contact lists, or account tokens. It keeps a hashed browser credential, a Discord user ID, and the active lobby code while linking is enabled. The browser clears its active lobby on leaving; the Worker expires it after 45 seconds if it loses contact. The host can unlink. A button already sent remains a normal lobby URL until the underlying WuffBeat invite expires or is revoked.
+
+## Checks
+
+Use Node.js 24 or later. Run `node --test worker.test.mjs`. Tests use real Ed25519 signatures and an isolated SQLite schema with the same SQL as D1. They do not call Discord or Cloudflare.
+
+## Preview setup for the project owner
+
+1. On the Cloudflare account that manages `wuffbeat.org`, create a D1 database named `wuffbeat-discord-invites`. From this folder, use `npx wrangler login` and `npx wrangler d1 create wuffbeat-discord-invites` if working from a terminal. Copy `wrangler.example.toml` to `wrangler.toml` and fill in the new D1 database ID. Use Wrangler 4.36+; leave `DISCORD_INVITES_ENABLED` at false initially. The route is limited to `wuffbeat.org/api/discord-invites/*`; do not change the existing Pages routing or the separate invite-preview Worker.
+2. Run `npx wrangler d1 execute wuffbeat-discord-invites --remote --file=schema.sql`, then `npx wrangler deploy`. No bot token goes into Cloudflare. The Worker uses only the Discord public verification key.
+3. In the Discord Developer Portal for **WuffBeat.org**, enable **User Install** with `applications.commands` and save **Interactions Endpoint URL** as `https://wuffbeat.org/api/discord-invites/interactions`. The endpoint answers Discord’s signed verification ping even before invites are enabled.
+4. Run `register-command.ps1` from PowerShell once. Enter the WuffBeat.org bot token privately at the local prompt. It is used only to register the command with Discord. Never paste the token in chat, in GitHub, or into the Worker configuration. If needed, use the app’s **Bot** settings to manage the token; don’t reset a token that another live integration depends on.
+5. Set `DISCORD_INVITES_ENABLED` to true and deploy again. Keep the web client behind `?preview=discord-invites` for two-account testing. Host: install the WuffBeat app for your account, link with the browser code, then invoke **Apps → Invite to WuffBeat** in your friend’s DM. Guest: open the button without installing anything. Check that the app refuses server channels, group DMs, and closed or full lobbies. Then test iOS or Android’s normal external-browser option if the link opens inside Discord.
+
+Before a public rollout, publish an accurate privacy notice for the account link and verify opt-out/deletion and live DM behavior. Newly added Worker and Discord command are separate from Discord Rich Presence; the Windows Bridge distribution stays unchanged. To pause, set `DISCORD_INVITES_ENABLED` to false and deploy. Users can no longer register lobbies or send invocations while paused.

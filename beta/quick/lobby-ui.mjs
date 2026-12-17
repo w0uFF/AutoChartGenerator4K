@@ -1,3 +1,4 @@
+import {mountDiscordChatInvites} from "../../runtime/discord-chat-invites.mjs?v=1";
 import {lobbyGameModeChange,VR_PLAYER_LIMIT} from "../group/match/lobby-game-mode.mjs";
 import {mountLobbyVR} from "./lobby-vr.mjs?v=discord-presence";
 import {rememberMultiplayerNickname} from "../../runtime/multiplayer-nickname.mjs";
@@ -1840,8 +1841,10 @@ export function mountGroupBeta(bridge){
     positionBotPicker();
     (cards.querySelector("button")??skill).focus({preventScroll:true});
   }
+  const discordChatInvites=mountDiscordChatInvites(el("groupDiscordChatInvites"));
   function paintInvite(view=lastView){
     if(!view){
+      discordChatInvites.setLobby(null);
       bridge.onDiscordLobby?.(null);
       return;
     }
@@ -1849,6 +1852,9 @@ export function mountGroupBeta(bridge){
     const codes=fullVR?[]:freshCodes??(seat===0?codeValue.split(" / ").filter(Boolean):shared.split(".").filter(Boolean));
     const host=(view.hostSeat??0)===seat;
     const connected=seat!==null&&view.members.some(row=>row.seat===seat&&row.connected);
+    discordChatInvites.setLobby({host:host&&connected,waiting:view.phase==="lobby"&&!(view.gameMode==="kibble-run"&&view.vrPresent?.length),
+      open:!fullVR&&view.members.filter(row=>!row.bot).length<ROOM_CAPACITY,refreshing:renewingInvite,
+      codes:freshCodes??(seat===0?codeValue.split(" / "):[])});
     bridge.onDiscordLobby?.(connected&&view.phase==="lobby"?{
       context:"lobby",mode:view.gameMode==="wuffhero"?"WuffHero":view.gameMode==="kibble-run"?"WuffBeatVR":"WuffMania",
       multiplayer:view.mode==="coop"?"Campaign Co-op":view.gameMode==="kibble-run"?"Versus":"Free-for-All",
