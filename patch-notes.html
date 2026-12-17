@@ -159,6 +159,7 @@
         <li><span class="patch-tag patch-tag-changed">Changed</span><span>One rhythm generator replaces the Full and Tap Only choices for new generations.</span></li>
         <li><span class="patch-tag patch-tag-changed">Changed</span><span>All 25 official WuffMania songs have been remapped on Easy, Normal, Hard and Expert.</span></li>
       </ul></div>
+      <p>This is a step forward, but the generator still isn’t where we want it to be. We’re actively working on making notes and holds follow the music more naturally and making each difficulty feel right.</p>
       <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
         <h3>How note placement changed</h3><p>The generator now checks how quickly the audio energy rises around each detected attack. In passages with long decays, it can favor clear new attacks over quieter echoes or sustained tails. A quiet opening note can be recovered when there is a measured attack and the surrounding phrase supports it. An empty beat alone never creates a note.</p>
         <h3>Hard without filler</h3><p>Recognizable repeated figures can reuse a fingering when it fits the surrounding notes and holds. Doubles and occasional triples land on existing accents. Hard limits triples to sparse music, where there are fewer meaningful places to add difficulty. Dense tracks can still ask you to play two taps while holding another lane.</p>
