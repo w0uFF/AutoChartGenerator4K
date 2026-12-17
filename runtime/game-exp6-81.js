@@ -33617,7 +33617,7 @@ document.addEventListener("pointerdown", unlockEffects, true);
 document.addEventListener("keydown", unlockEffects, true);
 document.addEventListener("pointerover", (event) => {
   if (game && !game.paused && !game.ended || event.pointerType === "touch" || document.hidden) return;
-  const target = event.target.closest?.("button[data-ui-hover],a[data-ui-hover]");
+  const target = event.target.closest?.("button[data-ui-hover],a[data-ui-hover],#campaignBlindStart,#rogueNewRun,#rogueSoloChoices button.rogue-choice-card[aria-pressed],.rogue-route-picker button[data-chapter],#groupMedalShop,button[aria-controls=campaignMedalDialog],button[data-quick-more=shop]");
   if (!target || target.matches(':disabled,[aria-disabled="true"]') || target.closest("[inert]")) return;
   if (event.relatedTarget instanceof Node && target.contains(event.relatedTarget)) return;
   void soundFx.play("hover", store.settings.soundFx);
