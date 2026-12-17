@@ -24,6 +24,7 @@ export function addHardAccents(chart, peaks, expert) {
     lanes[note.lane].push(note);
   }
   const eligible = [], chordTimes = [], added = [];
+  const rowTimes = [...rows.keys()], holdNotes = chart.notes.filter(n=>n.end > n.t);
   let i = 0;
   for (const [t, notes] of rows) {
     if (notes.length > 1) chordTimes.push(t);
@@ -36,6 +37,31 @@ export function addHardAccents(chart, peaks, expert) {
     const distinct = bands.find(b => Math.abs(b.band - main.band) >= 2 && b.s >= Math.max(2.6, main.s * .26));
     if (peak.s < 6 || !distinct || second.s < Math.max(3, main.s * .38)) continue;
     eligible.push({t, notes, strength: peak.s, main, second, distinct, bands, priority: Math.log1p(peak.s) + .55 * distinct.s / main.s});
+  }
+  // Two accented attacks at a moderate spacing can form a figure, but
+  // only when there are few other rows around them. A real existing hold
+  // supports tighter companions and is never moved to create the motif.
+  const byTime = new Map(eligible.map(row=>[row.t,row]));
+  const sparse = (left,right) => {
+    const start = lowerBound(rowTimes,left.t-.44);
+    const end = lowerBound(rowTimes,right.t+.44);
+    return end-start <= 4;
+  };
+  for (let ri=1;ri<rowTimes.length;ri++) {
+    const left=byTime.get(rowTimes[ri-1]), right=byTime.get(rowTimes[ri]);
+    if (!left || !right) continue;
+    const gap=right.t-left.t;
+    if (gap < .24 || gap > 1.48 || !sparse(left,right)) continue;
+    const activeHold = holdNotes.some(n=>n.t < left.t-.025 && n.end > right.t+.025);
+    if (!activeHold && gap < .33) continue;
+    // Do not turn a single loud accent plus unrelated weak texture into a phrase.
+    const comparable = Math.min(left.strength,right.strength) >= .53*Math.max(left.strength,right.strength);
+    if (!comparable) continue;
+    left.motifNext = right;
+    right.motifPrev = left;
+  }
+  for(const row of eligible) {
+    if (row.motifNext || row.motifPrev) row.priority += .20;
   }
   const budget = Math.min(Math.floor(rows.size * .18), expert ? Math.max(0, Math.floor(expert.notes.length * .955) - chart.notes.length) : Infinity);
   let tripleBudget = Math.floor(rows.size * .032);
@@ -70,11 +96,17 @@ export function addHardAccents(chart, peaks, expert) {
     const remaining = budget - added.length;
     if (!remaining) break;
     const width = r.notes.length;
-    if (width > 2 || near(addedChordTimes,r.t,ROW_GAP)) continue;
-    const otherChord = near(chordTimes,r.t,ROW_GAP,true);
+    const gap = r.motifNext || r.motifPrev ? .24 : ROW_GAP;
+    if (width > 2 || near(addedChordTimes,r.t,gap)) continue;
+    const otherChord = near(chordTimes,r.t,gap,true);
     if (otherChord) continue;
     const third = r.bands.find(b=>b!==r.main && b!==r.distinct && b.s>=Math.max(3.2,r.main.s*.32));
-    const triple = tripleBudget > 0 && remaining >= 3-width && r.strength >= 11 && third && !near(tripleTimes,r.t,TRIPLE_GAP);
+    // Prefer starting a sparse pair with a wider accent and finishing
+    // with a double, never two prescribed triples over the same figure.
+    const closesTriple = r.motifPrev && tripleTimes.includes(r.motifPrev.t);
+    const threshold = r.motifNext && !r.motifPrev ? 10 : 11;
+    const triple = !closesTriple && tripleBudget > 0 && remaining >= 3-width && r.strength >= threshold &&
+      third && !near(tripleTimes,r.t,TRIPLE_GAP);
     const desired = triple ? (width === 1 ? [r.distinct.band,third.band] : [third.band])
       : width === 1 ? [r.distinct.band] : [];
     const picked = place(r,remaining,desired);

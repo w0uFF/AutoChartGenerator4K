@@ -39375,7 +39375,7 @@ async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuff
   }
   signal?.throwIfAborted();
   progress("generate");
-  const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-851.js?v=music-preview", import.meta.url) : new URL("../runtime/chart-taps-851.js?v=music-preview", import.meta.url), { type: "module" });
+  const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-851.js?v=music-preview5", import.meta.url) : new URL("../runtime/chart-taps-851.js?v=music-preview", import.meta.url), { type: "module" });
   const charts = await new Promise((resolve, reject) => {
     const complete=(error, value)=>{
       signal?.removeEventListener("abort", cancel);

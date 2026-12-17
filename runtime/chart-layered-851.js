@@ -2,6 +2,7 @@ import { markSustainRipples, rhythmEvidenceWeight } from "./chart-attack-evidenc
 import { keepSupportedOpeningPeaks } from "./chart-start-evidence.mjs?v=851";
 import { phraseCharts } from "./chart-patterns-852.mjs?v=music-evidence";
 import { addHardAccents } from "./chart-hard-accents-854.mjs";
+import { addRecoveredOpeningTaps, recoverOpeningAttacks } from "./chart-opening-recovery-855.mjs";
 // src/onsets.js
 var BAND_EDGES = [45, 170, 600, 2400, 6200, 11e3];
 var BAND_COUNT = BAND_EDGES.length - 1;
@@ -123,7 +124,7 @@ function detectOnsets(pcm, rate) {
     return values[0] + 0.42 * values[1] + 0.16 * values[2];
   });
   const radius = Math.max(2, Math.round(0.016 / dt));
-  const raw = [];
+  const raw = [], rejected = [];
   for (let i = 0; i < frames; i++) {
     const s = activation[i];
     if (s < 0.55) continue;
@@ -141,7 +142,13 @@ function detectOnsets(pcm, rate) {
     if (band <= 1 && support2 < 2 && s < 4.5) {
       const window2 = Math.max(1, Math.round(0.02 / dt));
       const a = rms[Math.max(0, i - window2)], b = rms[Math.min(frames - 1, i + window2)];
-      if (b - a < Math.max(15e-4, a * 0.1)) continue;
+      if (b - a < Math.max(15e-4, a * 0.1)) {
+        if (i * dt <= 12 && s >= 2.15) {
+          const t = refine(i, rms, dt, band === 0 ? [0.024, 0.038] : [0.022, 0.027]);
+          rejected.push({t,s,band,bands,absoluteRise:b-a,relativeRise:(b-a)/Math.max(a, .00012)});
+        }
+        continue;
+      }
     }
     const t = band >= 3 ? refine(i, highRms, dt, [0.016, 0.018]) : refine(i, rms, dt, band === 0 ? [0.024, 0.038] : [0.022, 0.027]);
     raw.push({ t, s, band, bands });
@@ -156,7 +163,8 @@ function detectOnsets(pcm, rate) {
       peaks[peaks.length - 1] = { ...winner, bands };
     }
   }
-  return { peaks: markSustainRipples(keepSupportedOpeningPeaks(peaks, pcm, rate), rms, highRms, dt), activation, dt, duration: pcm.length / rate };
+  const accepted = markSustainRipples(keepSupportedOpeningPeaks(peaks, pcm, rate), rms, highRms, dt);
+  return { peaks: accepted, opening: recoverOpeningAttacks(accepted,rejected), activation, dt, duration: pcm.length / rate };
 }
 
 // src/chart-exp3.js
@@ -210,7 +218,7 @@ function estimate(activation, peaks, dt, lo, hi) {
   return best;
 }
 function analyze(pcm, rate) {
-  const { peaks, activation, dt, duration } = detectOnsets(pcm, rate);
+  const { peaks, opening, activation, dt, duration } = detectOnsets(pcm, rate);
   const sections = [];
   const step = 8, span = 6;
   let first = 0, last = 0;
@@ -224,7 +232,7 @@ function analyze(pcm, rate) {
   }
   const trusted = sections.filter((x) => x.confidence >= 0.15).sort((a, b) => a.period - b.period);
   const ref = trusted[Math.floor(trusted.length / 2)] || { period: 0.5, phase: 0, confidence: 0 };
-  return { duration, bpm: Math.round(600 / ref.period) / 10, period: ref.period, phase: ref.phase, confidence: ref.confidence, peaks, sections };
+  return { duration, bpm: Math.round(600 / ref.period) / 10, period: ref.period, phase: ref.phase, confidence: ref.confidence, peaks, opening, sections };
 }
 function select(analysis, cfg, inherited, difficulty) {
   const fixed = new Set(inherited);
@@ -1146,6 +1154,8 @@ function generateLayeredHoldCharts(pcm, rate, guide = null) {
   const charts = Object.fromEntries(Object.entries(stable).map(([k, chart]) => [k, addLayeredHolds(chart, candidates, strengthAt)]));
   const phrased = phraseCharts(charts, analysis.peaks);
   phrased.hard = addHardAccents(phrased.hard, analysis.peaks, phrased.expert);
+  phrased.hard = addRecoveredOpeningTaps(phrased.hard, analysis.opening);
+  phrased.expert = addRecoveredOpeningTaps(phrased.expert, analysis.opening);
   return phrased;
 }
 
