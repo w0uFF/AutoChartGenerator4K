@@ -1,4 +1,4 @@
-import {createDiscordPresence, playingPresence} from "./discord-presence.mjs?v=status-only";
+import {createDiscordPresence, playingPresence} from "./discord-presence.mjs?v=lobby-link";
 import {mountNativeEditor} from "./native-chart-editor.mjs?v=1";
 import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?v=native-editor";
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
@@ -37504,7 +37504,7 @@ var patchNotesRequest = null, menuNavigationRevision = 0;
 function loadPatchNotes() {
   const content = $("patchNotesContent");
   if (!patchNotesRequest) {
-    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1053-discord-status", location.href), { cache: "no-cache" }).then((response) => {
+    patchNotesRequest = fetch(new URL("patch-notes.html?recap=1053-discord-lobby-link", location.href), { cache: "no-cache" }).then((response) => {
       if (!response.ok) throw Error("Patch Notes unavailable.");
       return response.text();
     }).then((html) => {
@@ -44312,7 +44312,7 @@ function mountCoopRivalHud(rows, showCards, humans, solo=false) {
   };
 }
 async function mountFourPlayerBeta() {
-  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=discord-status-only");
+  const { mountGroupBeta, campaignTeamResults, roundScoreboard } = await import("../beta/quick/lobby-ui.mjs?v=discord-lobby-link");
   const { mountGroupBoard, groupParticipantLabel } = await import("../beta/group/integration/group-board.mjs?v=938");
   const { createGroupReplayCapture } = await import("../beta/group/integration/group-replay.mjs?v=839");
   const {createPracticeBotRun}=await import("../beta/group/match/practice-bot.mjs?v=purrgath-balance");

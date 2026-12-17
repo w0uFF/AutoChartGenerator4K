@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createDiscordPresence, normalizePresence, playingPresence} from "./discord-presence.mjs";
+import {createDiscordPresence, normalizePresence, playingPresence, presenceInviteCode} from "./discord-presence.mjs";
 
 import {parseRoomInvite} from "../invite/room-link.mjs";
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -24,14 +24,20 @@ function fixture({initial={context:"menu"}, pair=true, response, post, channel=n
 }
 test("payload is allowlisted; no lobby secrets in play, track selection, or clears",()=>{
   assert.deepEqual(normalizePresence({context:"menu",joinCode:"ABC234",track:"Selected song"}),{context:"menu"});
-  assert.deepEqual(normalizePresence({context:"lobby",mode:"WuffMania",multiplayer:"Free-for-All",joinCode:"ABC234",track:"A",roomId:"secret"}),{context:"lobby",mode:"WuffMania",multiplayer:"Free-for-All"});
+  assert.deepEqual(normalizePresence({context:"lobby",mode:"WuffMania",multiplayer:"Free-for-All",joinCode:"ABC234",track:"A",roomId:"secret"}),{context:"lobby",mode:"WuffMania",multiplayer:"Free-for-All",joinCode:"ABC234"});
   assert.deepEqual(normalizePresence({context:"lobby",joinCode:"123456"}),{context:"lobby"});
   assert.deepEqual(normalizePresence({context:"playing",mode:"WuffBeatVR",track:"Midnight \u0000Sky",difficulty:"Hard",joinCode:"ABC234",url:"https://site.test/a",roomId:"secret"}),{context:"playing",mode:"WuffBeatVR",track:"Midnight Sky",difficulty:"Hard"});
   assert.deepEqual(playingPresence("WuffHero","C:\\Music\\private.ogg","Expert","Versus"),{context:"playing",mode:"WuffHero",track:"Custom track",difficulty:"Expert",multiplayer:"Versus"});
   assert.deepEqual(normalizePresence({context:"clear", joinCode:"ABC234"}),{context:"clear"});
 });
-test("the ordinary WuffBeat invite URL remains valid",()=>{
-  const code="ABC234";
+test("an invite must come from an available seat in a current host lobby",()=>{
+  const ready={host:true,waiting:true,full:false,refreshing:false,codes:["","UVM234","ABC234","MNOI12"]};
+  assert.equal(presenceInviteCode(ready),"UVM234");
+  for(const settings of [{host:false},{waiting:false},{full:true},{refreshing:true},{codes:["123456","AAABBI"]}])
+    assert.equal(presenceInviteCode({...ready,...settings}),"");
+});
+test("Discord join button route is the standard same-origin WuffBeat invitation",()=>{
+  const code=presenceInviteCode({host:true,waiting:true,full:false,codes:["ABC234"]});
   const base="https://wuffbeat.org";
   assert.deepEqual(parseRoomInvite(base+"/invite/#group="+code,base),{code,host:""});
   assert.equal(parseRoomInvite("https://elsewhere.test/invite/#group="+code,base),null);
@@ -49,7 +55,7 @@ test("paired heartbeat only, and immediate state change from menu to lobby to tr
   f.values.time=14999; f.presence.changed();await settle(); assert.equal(f.sent.length,1);
   f.values.time=15000; f.presence.changed();await settle(); assert.equal(f.sent.length,2);
   f.values.state={context:"lobby",mode:"WuffHero",multiplayer:"Campaign Co-op",joinCode:"ABC234"};
-  f.presence.changed();await settle();assert.deepEqual(f.sent.at(-1).body,{session,context:"lobby",mode:"WuffHero",multiplayer:"Campaign Co-op"});
+  f.presence.changed();await settle();assert.equal(f.sent.at(-1).body.joinCode,"ABC234");
   f.values.state=playingPresence("WuffHero","Track","Expert","Campaign Co-op");
   f.presence.changed();await settle();assert.deepEqual(f.sent.at(-1).body,{session,context:"playing",mode:"WuffHero",track:"Track",difficulty:"Expert",multiplayer:"Campaign Co-op"});
   f.win.dispatchEvent(new Event("pagehide"));
