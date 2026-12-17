@@ -1,7 +1,7 @@
-name: Stage exact verified WuffBridge 982 release bytes
+name: Stage exact verified WuffBridge 983 release bytes
 on:
   push:
-    branches: [main]
+    branches: [work/wuffbridge-983-transfer]
     paths: ['.github/workflows/wuffbridge-stage-release-asset.yml']
 permissions:
   contents: write
@@ -19,14 +19,14 @@ jobs:
           name: wuffbridge-attested-windows
           path: candidate
           github-token: ${{ github.token }}
-          run-id: 50169064979
+          run-id: 50172952361
       - name: Transfer the audited executable to an isolated Git branch
         shell: bash
         run: |
           set -euo pipefail
-          echo "30f6d11892e7a8380b03f476a0e2c547dc32639ec228e23ebc88141f888bc40c  candidate/WuffBeat-Local-Bridge-982.exe" | sha256sum --check
-          git switch -c work/wuffbridge-982-asset
-          cp candidate/WuffBeat-Local-Bridge-982.exe tools/wuffbridge-autoupdate/WuffBeat-Local-Bridge-982.exe
-          git add -- tools/wuffbridge-autoupdate/WuffBeat-Local-Bridge-982.exe
-          git -c user.email="41898282+github-actions[bot]@users.noreply.github.com" -c user.name="github-actions[bot]" commit -m "Stage the verified WuffBridge 982 executable"
-          git push origin HEAD:refs/heads/work/wuffbridge-982-asset
+          echo "2651a8632edd1327afccf115b82923d168df2051bbb0c97f980d8f3a4b9d43d3  candidate/WuffBeat-Local-Bridge-983.exe" | sha256sum --check
+          git switch -c work/wuffbridge-983-asset
+          cp candidate/WuffBeat-Local-Bridge-983.exe tools/wuffbridge-autoupdate/WuffBeat-Local-Bridge-983.exe
+          git add -- tools/wuffbridge-autoupdate/WuffBeat-Local-Bridge-983.exe
+          git -c user.email="41898382+github-actions[bot]@users.noreply.github.com" -c user.name="github-actions[bot]" commit -m "Stage the verified WuffBridge 983 executable"
+          git push origin HEAD:refs/heads/work/wuffbridge-983-asset
