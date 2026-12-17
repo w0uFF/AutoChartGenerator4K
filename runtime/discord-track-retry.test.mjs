@@ -6,7 +6,7 @@ const bundle=readFileSync(new URL("./game-exp6-81.js",import.meta.url),"utf8");
 // Run the real restart handler and presence selector while holding preparation
 // at the asynchronous boundary; deterministic audio/render/network doubles.
 const compile=()=>{
- const functions = bundle.slice(bundle.indexOf("let richPlayback=null"),bundle.indexOf("const discordPresence=createDiscordPresence"));
+ const functions = bundle.slice(bundle.indexOf("let richPlayback=null"),bundle.indexOf("const discordPresence=attachDiscordPresence"));
  const restart = bundle.slice(bundle.indexOf("function restart(nextDifficulty)"),bundle.indexOf("function exitGame()"));
  const source = `
  let selected=null, diff="normal", game={started:true,track:{title:"Quel luxe au matin"},diff:"normal"};

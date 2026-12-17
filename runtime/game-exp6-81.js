@@ -1,4 +1,5 @@
-import {createDiscordPresence, playingPresence} from "./discord-presence.mjs?v=lobby-link";
+import {playingPresence} from "./discord-presence.mjs?v=fast-bridge-start";
+import {attachDiscordPresence} from "./discord-presence-bootstrap.mjs?v=fast-bridge-start";
 import {mountNativeEditor} from "./native-chart-editor.mjs?v=1";
 import {saveVrTrack,savedVrTrack,savedVrTracks} from "../vr-a/local-library.mjs?v=native-editor";
 import {sliceChart as buildVrNotes} from "../vr-a/chart.mjs?v=12";
@@ -22207,6 +22208,7 @@ function mountBridgeHome(root, {
   remember = rememberPairedHelper,
   onMobileImport = () => {
   },
+  onBridgeReady = () => {},
   queryPermission = () => globalThis.navigator?.permissions?.query({ name: "loopback-network" }),
   timeout = 2300,
   heartbeat = 15e3
@@ -22279,6 +22281,7 @@ function mountBridgeHome(root, {
       if (answer.status === "ready") {
         if (interactive) explicitSuccess = true;
         remember();
+        if (answer.discordPresence === true) onBridgeReady();
         render("connected", "Running on this device", connectedBridgeDetails(answer.mediaPlatforms));
         if (interval === null) interval = win.setInterval(() => void check(), heartbeat);
       } else if (answer.status === "installing") {
@@ -33748,8 +33751,7 @@ async function withDiscordPlaybackHandoff(launch){
     }
   }
 }
-const discordPresence=createDiscordPresence({
-  setup:fetchYouTubeSetup, paired:helperWasPaired,
+const discordPresence=attachDiscordPresence({
   onAvailable(value){
     $("landingDiscordPresence").hidden=!value;
   },
@@ -43467,7 +43469,7 @@ $("replayPresetButton").onclick = openReplayPreset;
 $("clearHistoryButton").onclick=askClearHistory;
 mountBridgeDownloads();
 mountMobileAppOffer($("mobileAppOffer"));
-mountBridgeHome($("landingBridge"), { onMobileImport: () => openSongImport() });
+mountBridgeHome($("landingBridge"), { onMobileImport: () => openSongImport(), onBridgeReady: discordPresence.bridgeReady });
 $("landingStudio").onclick = () => tabTo("studio");
 $("studioLaunchMapMenu").onclick = (event) => {
   const action = event.target.closest("button[data-map-action]")?.dataset.mapAction;

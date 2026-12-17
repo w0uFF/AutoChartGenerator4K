@@ -104,3 +104,57 @@ test("uses a private fallback rather than sending a file path or a malformed pla
   assert.deepEqual(normalizePresence({context:"playing",mode:"Unknown",track:"Title"}),{context:"menu"});
   assert.equal(normalizePresence({context:"lobby",joinCode:"ABC234"}).joinCode,undefined);
 });
+
+test("opening WuffBeat before the Bridge retries the initial menu quickly, without a click", async () => {
+  const f=fixture({response:n=>{
+    if(n===1)throw Error("Bridge not running");
+    if(n===2)return {status:"installing",discordPresence:true};
+    return {status:"ready",discordPresence:true,code:appCode};
+  }});
+  await settle();
+  assert.equal(f.probes.length,1);
+  f.values.time=999;f.presence.changed();await settle();
+  assert.equal(f.probes.length,1);
+  f.values.time=1000;f.presence.changed();await settle();
+  assert.equal(f.probes.length,2);
+  assert.deepEqual(f.sent,[]);
+  f.values.time=2499;f.presence.changed();await settle();
+  assert.equal(f.probes.length,2);
+  f.values.time=2500;f.presence.changed();await settle();
+  assert.equal(f.probes.length,3);
+  assert.deepEqual(f.sent.at(-1).body,{session,context:"menu"});
+  f.presence.dispose();
+});
+test("a confirmed setup can end an offline probe wait, but only on a paired browser", async () => {
+  const f=fixture({pair:false,response:n=>{
+    if(n<4)throw Error("Bridge not running");
+    return {status:"ready",discordPresence:true,code:appCode};
+  }});
+  await settle();
+  f.presence.bridgeReady();await settle();
+  assert.equal(f.probes.length,0);
+  f.values.paired=true;f.presence.changed();await settle();
+  f.values.time=1000;f.presence.changed();await settle();
+  f.values.time=3000;f.presence.changed();await settle();
+  assert.equal(f.probes.length,3);
+  f.values.time=4000;f.presence.bridgeReady();await settle();
+  assert.equal(f.probes.length,4);
+  assert.equal(f.sent.at(-1).body.context,"menu");
+  f.presence.dispose();
+});
+test("a stale code renews immediately once and keeps the initial menu payload",async()=>{
+  const f=fixture({response:n=>({status:"ready",discordPresence:true,code:n===1?appCode:nextCode}),
+    post:(_,n)=>({status:n===1?401:204,ok:n!==1})});
+  await settle();
+  assert.equal(f.probes.length,2);
+  assert.equal(f.sent.length,2);
+  assert.equal(f.sent[1].options.headers["X-PulseFour-Code"],nextCode);
+  assert.deepEqual(f.sent[1].body,{session,context:"menu"});
+  f.presence.dispose();
+
+  const stale=fixture({post:()=>({status:401,ok:false})});
+  await settle();
+  assert.equal(stale.probes.length,2);
+  assert.equal(stale.sent.length,2);
+  stale.presence.dispose();
+});

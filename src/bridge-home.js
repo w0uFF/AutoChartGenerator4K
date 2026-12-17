@@ -15,7 +15,7 @@ export function connectedBridgeDetails(platforms){
 }
 
 export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPaired,remember=rememberPairedHelper,
- onMobileImport=()=>{},queryPermission=()=>globalThis.navigator?.permissions?.query({name:'loopback-network'}),timeout=2300,heartbeat=15000}={}){
+ onMobileImport=()=>{},onBridgeReady=()=>{},queryPermission=()=>globalThis.navigator?.permissions?.query({name:'loopback-network'}),timeout=2300,heartbeat=15000}={}){
  if(!root)return;
  const win=root.ownerDocument.defaultView,doc=root.ownerDocument;
  const get=name=>root.querySelector('[data-bridge-'+name+']');
@@ -74,6 +74,7 @@ export function mountBridgeHome(root,{setup=fetchYouTubeSetup,paired=helperWasPa
    if(answer.status==='ready'){
     if(interactive)explicitSuccess=true;
     remember();
+    if(answer.discordPresence===true)onBridgeReady();
     render('connected','Running on this device',connectedBridgeDetails(answer.mediaPlatforms));
     if(interval===null)interval=win.setInterval(()=>void check(),heartbeat);
    }else if(answer.status==='installing'){

@@ -1,4 +1,6 @@
 const endpoint = "http://127.0.0.1:8937/v2/discord-presence";
+const startupRetry = 1000, installingRetry = 1500, maxRetry = 30000;
+const probeTimeout = 2300, reauthCooldown = 4000;
 const pairingCode = /^[A-Za-z0-9_-]{22}$/;
 const modes = new Set(["WuffMania", "WuffHero", "WuffRun", "WuffBeatVR"]);
 const multiplayerModes = new Set(["Free-for-All", "Campaign Co-op", "Versus"]);
@@ -37,9 +39,10 @@ export function createDiscordPresence({
   heartbeat = 15000, interval = 1000, clock = Date.now,
   setTimer = setInterval, clearTimer = clearInterval,
 } = {}) {
-  if (!session || !win || !doc) return {changed(){}, dispose(){}};
+  if (!session || !win || !doc) return {changed(){}, bridgeReady(){}, dispose(){}};
   let code = "", available = false, disposed = false, hidden = false;
-  let lastPayload = "", lastSent = -Infinity, nextProbe = 0, backoff = heartbeat;
+  let lastPayload = "", lastSent = -Infinity, nextProbe = 0, backoff = startupRetry;
+  let lastProbe = -Infinity, reauthAfter = 0;
   let probing = false, sending = false, rerun = false, lockRequested = false, releaseLock = null;
   let requestAbort = null, pageEpoch = 0;
   const locks = win.navigator?.locks;
@@ -90,24 +93,31 @@ export function createDiscordPresence({
     if (!code && clock() >= nextProbe) {
       probing = true;
       const epoch = pageEpoch;
-      requestAbort = new AbortController();
+      const controller = new AbortController();
+      requestAbort = controller;
+      lastProbe = clock();
+      const timeout = setTimeout(() => controller.abort(), probeTimeout);
       try {
-        const response = await setup({signal:requestAbort.signal});
-        if (epoch !== pageEpoch || disposed || hidden) return;
+        const response = await setup({signal:controller.signal});
+        if (epoch !== pageEpoch || disposed || hidden || controller.signal.aborted) return;
         if (response?.status === "ready" && response.discordPresence === true && pairingCode.test(response.code ?? "")) {
           code = response.code;
-          backoff = heartbeat;
+          backoff = startupRetry;
           capability(true);
         } else {
           capability(false);
-          nextProbe = clock() + (response?.status === "installing" ? heartbeat : 60000);
+          nextProbe = clock() + (response?.status === "installing" && response.discordPresence === true ? installingRetry : 60000);
         }
       } catch {
         if (epoch !== pageEpoch) return;
         capability(false);
         nextProbe = clock() + backoff;
-        backoff = Math.min(120000, backoff * 2);
-      } finally { probing = false; requestAbort = null; }
+        backoff = Math.min(maxRetry, backoff * 2);
+      } finally {
+        clearTimeout(timeout);
+        probing = false;
+        requestAbort = null;
+      }
     }
     if (!active()) { clearPublished(); unlock(); return; }
     if (!code) return;
@@ -119,7 +129,20 @@ export function createDiscordPresence({
     try {
       const result = await send(payload, false, requestAbort.signal);
       if (epoch !== pageEpoch) return;
-      if (!result.ok) throw Error("Discord Presence is not available.");
+      if (!result.ok) {
+        if (result.status === 401 && clock() >= reauthAfter) {
+          // The Bridge restarted or self-updated and issued a fresh code.
+          // Re-pair once immediately, without a loop if it still rejects us.
+          reauthAfter = clock() + reauthCooldown;
+          code = "";
+          lastPayload = "";
+          lastSent = -Infinity;
+          nextProbe = clock();
+          rerun = true;
+          return;
+        }
+        throw Error("Discord Presence is not available.");
+      }
       lastPayload = json;
       lastSent = clock();
     } catch {
@@ -157,6 +180,14 @@ export function createDiscordPresence({
   }
   function pageShow() { hidden = false; nextProbe = 0; claim(); }
   function changed() { void tick(); }
+  function bridgeReady() {
+    // A validated connection check or normal first pairing just saw a ready
+    // Bridge. Retry now instead of waiting on the prior offline backoff.
+    if (!code && !disposed && !hidden && paired?.()) {
+      nextProbe = Math.min(nextProbe, Math.max(clock(), lastProbe + startupRetry));
+      changed();
+    }
+  }
   channel?.addEventListener("message", concede);
   const timer = setTimer(changed, interval);
   win.addEventListener("pagehide", pageHide);
@@ -164,8 +195,9 @@ export function createDiscordPresence({
   win.addEventListener("focus", claim);
   win.addEventListener("blur", changed);
   doc.addEventListener("visibilitychange", claim);
+  doc.addEventListener("DOMContentLoaded", claim, {once:true});
   queueMicrotask(claim);
-  return {changed, dispose(){
+  return {changed, bridgeReady, dispose(){
     if (disposed) return;
     disposed = true;
     pageHide();
