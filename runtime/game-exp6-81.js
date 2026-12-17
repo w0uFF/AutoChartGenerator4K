@@ -38377,7 +38377,7 @@ function renderSelection() {
   const displayChart = guitarSelection() ? selectedWuffHeroChart(t, diff, selectedGuitarFrets()) : c;
   const displayNotes = (runner?displayChart?.obstacles:displayChart?.notes) ?? [];
   set("noteCount", campaignVrActive()?"—":displayNotes.length);
-  set("holdCount", campaignVrActive()?"VR PATTERN":displayNotes.reduce((n, x) => n + Number(runner?x.hold>0:x.end>x.t), 0) + " HOLDS");
+  $("trackPatternType").hidden = !campaignVrActive();
   set("density", !campaignVrActive()&&displayChart ? (displayNotes.length / displayChart.duration).toFixed(2) : "—");
   if(runner){
     const best=bestScoredResult(readRunHistory().filter(r=>r.gameMode===WUFFRUN_MODE&&r.trackId===t.id&&r.difficulty===diff&&!r.failed));
