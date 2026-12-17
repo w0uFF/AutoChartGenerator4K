@@ -11,17 +11,22 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/wuffbridge-autoupdate
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.0'
           cache: false
+      - name: Extract fixture source
+        shell: pwsh
+        run: Expand-Archive -LiteralPath tools/wuffbridge-autoupdate/smoke-src.zip -DestinationPath smoke-src
       - name: Build isolated signed 981 and 982
         shell: bash
-        run: |
-          mkdir smoke-src
-          unzip -q tools/wuffbridge-autoupdate/smoke-src.zip -d smoke-src
-          cd smoke-src
-          bash build.sh
+        working-directory: smoke-src
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: bash build.sh
       - name: Prove replacement, relaunch and rollback
         shell: pwsh
         run: ./tools/wuffbridge-autoupdate/smoke-ci.ps1 -Bootstrap ./smoke-src/WuffBeat-Local-Bridge-981.exe -Manifest ./smoke-src/smoke-manifest.json
