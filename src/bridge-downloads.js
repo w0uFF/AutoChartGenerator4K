@@ -1,4 +1,4 @@
-const windows='downloads/WuffBeat-Local-Bridge-983.exe';
+const windows='downloads/WuffBridge-1.0.exe';
 const linux='downloads/WuffBeat-Local-Bridge-x86_64.flatpak';
 const arm64='downloads/WuffBeat-Local-Bridge-aarch64.flatpak';
 const mac='downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz';
@@ -10,7 +10,7 @@ export function steamFrameBridgeHelpMarkup(){
  return `<p>${steamFrameBridgeInstall}</p><details class="bridge-frame-fallback"><summary>If Discover does not open</summary><p>${steamFrameFallback}</p><code>flatpak install --user ~/Downloads/WuffBeat-Local-Bridge-aarch64.flatpak</code><p>No administrator access is needed. Verify the checksum before installing. The installer can download a runtime; installation has not been tested on Steam Frame hardware.</p></details>`;
 }
 export const bridgeDownloads=Object.freeze({
- windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64',file:windows,source:'downloads/WuffBeat-Local-Bridge-983-source.zip',
+ windows:Object.freeze({name:'Windows',platform:'Windows 10 / 11 · x64 · 1.0',file:windows,version:'1.0',source:'downloads/WuffBeat-Local-Bridge-984-source.zip',
   instructions:'Close any older Bridge, then open the EXE from a local folder in your Windows user profile. WuffBridge checks for updates automatically. It asks before downloading, then shows progress and restarts when idle.'}),
  linux:Object.freeze({name:'Linux x86-64',platform:'Linux · x86-64 / amd64 · Steam Deck',file:linux,format:'Flatpak',archive:'downloads/WuffBeat-Local-Bridge-608-linux-x64.tar.gz',source:'downloads/WuffBeat-Local-Bridge-608-linux-source.zip',
   instructions:linuxBridgeInstall}),
@@ -51,7 +51,7 @@ export function recommendedBridge(nav=globalThis.navigator,clientHints){
 }
 let architectureHints;
 export const browserBridge=()=>recommendedBridge(globalThis.navigator,architectureHints);
-const downloadLabel=(item,device)=>`Download for ${item===bridgeDownloads['linux-arm64']&&device==='frame'?'Steam Frame (ARM64)':item.name}${item.format?' ('+item.format+')':''}`;
+const downloadLabel=(item,device)=>`Download for ${item===bridgeDownloads['linux-arm64']&&device==='frame'?'Steam Frame (ARM64)':item.name}${item.format?' ('+item.format+')':''}${item.version?' · '+item.version:''}`;
 export function bridgeLaunchAvailable(os=browserBridge()){
  return Boolean(os && Object.hasOwn(bridgeDownloads,os) && new URLSearchParams(globalThis.location?.search).get('preview')==='bridge-launch');
 }

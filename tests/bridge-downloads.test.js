@@ -6,7 +6,8 @@ test('Windows and Steam Deck select their platform downloads',()=>{
  assert.equal(recommendedBridge({platform:'Win32',userAgent:'Mozilla Windows NT 10.0; Win64; x64'}),'windows');
  assert.equal(recommendedBridge({platform:'Linux x86_64',userAgentData:{platform:'Linux',mobile:false}}),'linux');
  assert.equal(recommendedBridge({userAgent:'WuffBeat Steam Deck SteamOS'}),'linux');
- assert.match(bridgeDownloads.windows.file,/\.exe$/);
+ assert.equal(bridgeDownloads.windows.file,'downloads/WuffBridge-1.0.exe');
+ assert.match(bridgeDownloadMarkup('windows'),/Windows · 1[.]0/);
  assert.match(bridgeDownloads.linux.file,/-x86_64\.flatpak$/);
 });
 
@@ -49,7 +50,7 @@ test('Linux primary download is an architecture-specific Flatpak; tarballs are s
   assert.doesNotMatch(html,/[.]tar[.]gz/);
  }
  assert.match(linuxBridgeInstall,/Flatpak-enabled software center/);
- assert.match(bridgeDownloadMarkup('windows'),/982[.]exe" download/);
+ assert.match(bridgeDownloadMarkup('windows'),/WuffBridge-1[.]0[.]exe" download/);
  assert.match(bridgeDownloadMarkup('macos'),/universal[.]tar[.]gz" download/);
 });
 

@@ -518,7 +518,7 @@ function paintModelDeck(stage, p, w, h) {
 }
 
 // src/bridge-downloads.js
-var windows = "downloads/WuffBeat-Local-Bridge-983.exe";
+var windows = "downloads/WuffBridge-1.0.exe";
 var linux = "downloads/WuffBeat-Local-Bridge-x86_64.flatpak";
 var arm64 = "downloads/WuffBeat-Local-Bridge-aarch64.flatpak";
 var mac = "downloads/WuffBeat-Local-Bridge-609-macos-universal.tar.gz";
@@ -534,7 +534,8 @@ var bridgeDownloads = Object.freeze({
     name: "Windows",
     platform: "Windows 10 / 11 \xB7 x64",
     file: windows,
-    source: "downloads/WuffBeat-Local-Bridge-983-source.zip",
+    version: "1.0",
+    source: "downloads/WuffBeat-Local-Bridge-984-source.zip",
     instructions: "Close any older Bridge, then open the EXE from a local folder in your Windows user profile. WuffBridge checks for updates automatically. It asks before downloading, then shows progress and restarts when idle."
   }),
   linux: Object.freeze({
@@ -594,7 +595,7 @@ function recommendedBridge(nav = globalThis.navigator, clientHints) {
 }
 var architectureHints;
 var browserBridge = () => recommendedBridge(globalThis.navigator, architectureHints);
-var downloadLabel = (item, device) => `Download for ${item === bridgeDownloads["linux-arm64"] && device === "frame" ? "Steam Frame (ARM64)" : item.name}${item.format ? " (" + item.format + ")" : ""}`;
+var downloadLabel = (item, device) => `Download for ${item === bridgeDownloads["linux-arm64"] && device === "frame" ? "Steam Frame (ARM64)" : item.name}${item.format ? " (" + item.format + ")" : ""}${item.version ? " · " + item.version : ""}`;
 function bridgeLaunchAvailable(os=browserBridge()){
   return Boolean(os && Object.hasOwn(bridgeDownloads, os) && new URLSearchParams(globalThis.location?.search).get("preview")==="bridge-launch");
 }
