@@ -49,6 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
+      <a href="#v10-52">10.52 Beta</a>
       <a href="#v10-40">10.40–10.51 Beta</a>
       <a href="#v10-39">10.39 Beta</a>
       <a href="#v10-36">10.36–10.38 Beta</a>
@@ -136,6 +137,21 @@
       <a href="#v6-72">6.72 Beta</a>
     </nav>
 
+
+    <article class="patch-entry" id="v10-52" aria-labelledby="patch-10-52-title">
+      <div class="patch-meta"><span class="patch-version">10.52 Beta</span><time datetime="2026-12-17">17 December 2026</time></div>
+      <h2 id="patch-10-52-title">A new beatmap generator</h2>
+      <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
+        <li><span class="patch-tag patch-tag-improved">Improved</span><span>New charts follow clearer musical attacks and use more consistent patterns for repeated phrases.</span></li>
+        <li><span class="patch-tag patch-tag-changed">Changed</span><span>One rhythm generator replaces the Full and Tap Only choices for new generations.</span></li>
+        <li><span class="patch-tag patch-tag-changed">Changed</span><span>All 25 official WuffMania songs have been remapped on Easy, Normal, Hard and Expert.</span></li>
+      </ul></div>
+      <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
+        <h3>How note placement changed</h3><p>The generator now checks how quickly the audio energy rises around each detected attack. In passages with long decays, it can favor clear new attacks over quieter echoes or sustained tails. A quiet opening note can be recovered when there is a measured attack and the surrounding phrase supports it. An empty beat alone never creates a note.</p>
+        <h3>Hard without filler</h3><p>Recognizable repeated figures can reuse a fingering when it fits the surrounding notes and holds. Doubles and occasional triples land on existing accents. Hard limits triples to sparse music, where there are fewer meaningful places to add difficulty. Dense tracks can still ask you to play two taps while holding another lane.</p>
+        <h3>A fresh catalog, not a reset</h3><p>All four difficulties were remapped for the Starter Playlist, Dog Campaign, both parts of L’Empire du Gaming, and the Boss Finale. The audio and your Campaign progress stay the same. Previous results remain in History, and saved replays still use their original charts. Personal bests for the new charts are separate. You can also use Track options → Regenerate charts to make a new copy of an existing song without replacing it.</p>
+      </div></details>
+    </article>
 
     <article class="patch-entry" id="v10-40" aria-labelledby="patch-10-40-title">
       <div class="patch-meta"><span class="patch-version">10.40–10.51 Beta</span><time datetime="2026-12-17">17 December 2026</time></div>

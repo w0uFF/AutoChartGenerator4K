@@ -9,7 +9,7 @@ import {accuracyMasteryRank,wuffRunMasteryCompanion} from "./freeplay-mastery-re
 import { generateGuitarChart } from "../wuffhero/chart.mjs?v=990";
 import { hitSplashOpacity, paintFretSplash } from "./stage-hit-effects.mjs?v=1";
 import { PERSPECTIVE_HIT, PERSPECTIVE_LANE_SPAN, PERSPECTIVE_DEMO_WIDTH, PERSPECTIVE_DEMO_HEIGHT, PERSPECTIVE_PREVIEW_WIDTH, DEFAULT_PERSPECTIVE_CAMERA, perspectiveFrame, normalizePerspectiveCamera, perspectiveCameraSpec, projectedPlayfield } from "./stage-camera.mjs?v=1";
-import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=regenerate-copy";
+import {mountVrModeEntry,VR_MODE,VR_MODE_LABEL} from "./vr-mode-entry.mjs?v=single-generator";
 import {desktopRendererPolicy,webglBacking} from "./desktop-renderer-policy.mjs?v=1";
 import {collectionObjectiveGoals,earnedCollectionObjectives,collectedObjectiveMedals} from "./campaign-collection-objectives.mjs";
 import {libraryPage,createLibraryPager,LIBRARY_PAGE_SIZE,LIBRARY_PAGE_SIZE_KEY,normalizeLibraryPageSize} from "./free-library-pages.mjs?v=track-sizes";
@@ -2064,10 +2064,10 @@ async function spendCampaignMedals(request,{store:store2,readStore}={}){
 var CLASSIC_CHAPTER = "branching-signal";
 var EMPIRE_CHAPTER = "empire-gaming";
 var DOG_CHAPTER = "dog-campaign";
-var STARTER_MANIFEST = "assets/tracks-starter-673.json";
-var EMPIRE_MANIFEST = "assets/tracks-empire-gaming.json";
-var BOSS_MANIFEST = "assets/tracks-campaign-boss.json";
-var DOG_MANIFEST = "assets/tracks-dog-campaign.json";
+var STARTER_MANIFEST = "assets/tracks-starter-remap-855.json";
+var EMPIRE_MANIFEST = "assets/tracks-empire-remap-855.json";
+var BOSS_MANIFEST = "assets/tracks-boss-remap-855.json";
+var DOG_MANIFEST = "assets/tracks-dog-remap-855.json";
 var MAMAN_COLLECTION = "maman-est-en-haut";
 var MAMAN_MANIFEST = "assets/tracks-maman-est-en-haut.json";
 var STARTER_TRACK_IDS = Object.freeze(["mon-petit", "quel-luxe-original", "quel-luxe-final"]);
@@ -28247,19 +28247,19 @@ function setupSongPreview({ element, decode: decode2, getContext, preferences, a
 // src/engine-modes.js
 var DEFAULT_CHART_MODE = "layered";
 var LEGACY_FULL_VERSION = "pulse-four-audited-holds-55";
+var LEGACY_TAP_VERSION = "pulse-four-transient-851";
 var CHART_MODES = Object.freeze({
-  layered: Object.freeze({ version: "pulse-four-layered-holds-851", label: "Stable \xB7 Full", holds: true, description: "Taps and long notes shaped around each difficulty" }),
-  exp3: Object.freeze({ version: "pulse-four-transient-851", label: "Beta \xB7 Tap only", holds: false, description: "Taps, no long notes" })
+  layered: Object.freeze({ version: "pulse-four-layered-holds-855", label: "WuffBeat Generator", holds: true, description: "Taps, holds and chords based on the track’s musical accents" })
 });
 function chartMode(value) {
   return Object.hasOwn(CHART_MODES, value) ? value : DEFAULT_CHART_MODE;
 }
 function chartTitle(base2, version) {
-  const suffix = (version === "pulse-four-transient-3" || version === CHART_MODES.exp3.version) ? " \xB7 Tap only" : "";
+  const suffix = (version === "pulse-four-transient-3" || version === LEGACY_TAP_VERSION) ? " \xB7 Tap only" : "";
   return suffix && !base2.endsWith(suffix) ? base2 + suffix : base2;
 }
 function legacyChartTitle(title2, version) {
-  if ((version === "pulse-four-transient-3" || version === CHART_MODES.exp3.version)) return chartTitle(title2.replace(/ · Beta · Tap only$/, ""), version);
+  if ((version === "pulse-four-transient-3" || version === LEGACY_TAP_VERSION)) return chartTitle(title2.replace(/ · Beta · Tap only$/, ""), version);
   if (version === LEGACY_FULL_VERSION) return title2.replace(/ · (?:Stable · Full|Full(?: \(guide\))?)$/, "");
   return title2;
 }
@@ -30075,22 +30075,11 @@ function mountGamepadMenu({ document: doc = globalThis.document, canNavigate = (
 }
 
 // src/song-import-menu.js
-function chartModeFields(id, engine = DEFAULT_CHART_MODE) {
-  return `<fieldset id="${id}" class="chart-mode"><legend>Chart mode</legend>
-  <div class="chart-mode-options">${Object.entries(CHART_MODES).map(([key, { label: label2, description }]) => {
-    const [tier, name] = label2.split(" \xB7 ");
-    return `<label class="chart-mode-card"><input type="radio" name="${id}" value="${key}"${key === engine ? " checked" : ""}>
-    <span class="chart-mode-copy"><span><small>${tier}</small><strong>${name}</strong></span>
-    <span class="chart-mode-description">${description}</span></span></label>`;
-  }).join("")}</div>
-  <p class="muted chart-mode-help">Applies to new charts only.</p></fieldset>`;
-}
-var readChartMode = (fieldset) => chartMode(fieldset.querySelector("input:checked")?.value);
 function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYouTube, chooseOsu, chooseOsuFolder, readTarget, setTarget }) {
   const el = (id) => modal2.querySelector("#" + id);
-  function open2(_stem = null, _cover = null, intent = "auto", initialFlow = "generate", _trim = false, engine = DEFAULT_CHART_MODE) {
+  function open2(_stem = null, _cover = null, intent = "auto", initialFlow = "generate") {
     let flow = initialFlow, target = chartTargetMode(readTarget());
-    const options2 = { ...intent === "manual" ? { manual: true } : {}, engine: chartMode(engine) };
+    const options2 = intent === "manual" ? { manual: true } : {};
     show(`<span class="eyebrow">FREE PLAY \xB7 LOCAL LIBRARY</span><h2 id="importTitle" data-dialog-title><span data-wordmark="import-generate"><span class="word-copy">Import or generate</span></span></h2>
    ${chartTargetPicker("sourceChartTarget",target)}
    <div class="import-flow" role="group" aria-label="What do you want to do?">
@@ -30118,7 +30107,7 @@ function createSongImportMenu({ modal: modal2, show, close, chooseFile, chooseYo
         flow = "generate";
         sync();
       },
-      importYouTube: () => chooseYouTube({...options2,chartTarget:target}, () => open2(null, null, intent, flow, false, options2.engine)),
+      importYouTube: () => chooseYouTube({...options2,chartTarget:target}, () => open2(null, null, intent, flow)),
       cancelSongImport: close
     });
     function sync() {
@@ -30150,7 +30139,8 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   let titleFields = [];
   let targets=chartTargets(options2.chartTargets??options2.chartTarget);
   if(!targets.length)targets=["pulsefour"];
-  let intent = !batch && options2.manual && canEditChart(targets[0]) ? "manual" : "auto", engine = chartMode(options2.engine ?? DEFAULT_CHART_MODE);
+  let intent = !batch && options2.manual && canEditChart(targets[0]) ? "manual" : "auto";
+  const supportsHoldGuide = () => targets.some(target => target !== VR_MODE && target !== WUFFRUN_MODE);
   let cover = options2.artworkOverride ? { name: "Custom cover", blob: options2.artworkOverride } : null, stem2 = options2.stem ?? null;
   let previewUrl = "", revision = 0;
   const el = (id) => modal2.querySelector("#" + id);
@@ -30182,13 +30172,10 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
      <button id="clearImportCover" type="button" class="secondary" hidden>Remove selected cover</button></div>
     </div>
    </details>`}
-  <details id="importChartOptions" class="song-import-options"><summary>Generator settings (optional) <span id="importModeSummary"></span></summary>
-   ${chartModeFields("importEngine", engine)}
-  </details>
   ${batch ? "" : `<details id="holdGuide" class="song-import-options"${stem2 ? " open" : ""}>
    <summary>Hold guide (optional)</summary>
    <div class="song-import-guide"><label>Guide audio file <input id="guideFile" type="file" accept="audio/*,.wav,.flac,.mp3,.ogg"></label>
-   <small>Use an isolated part of the same song with the same start and length. Stable mode uses it to find sustained notes.</small>
+   <small>Use isolated audio from the same song with the same start and length. The generator uses it to find sustained notes for WuffMania and WuffHero.</small>
    <div class="song-import-guide-row"><small id="guideNote" role="status"></small><button type="button" class="secondary" id="clearGuide">Clear guide</button></div></div>
   </details>`}
   <div class="modal-actions"><button type="button" class="primary" id="continueSongImport">Generate charts</button><button type="button" class="secondary" id="cancelSongOptions">${onBack ? "Back" : "Cancel"}</button></div>`, {
@@ -30203,7 +30190,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
         return value && value !== defaultTitles[i] ? value : null;
       });
       if(intent==="auto"&&!targets.length){button.disabled=false;return;}
-      const next = { ...options2, chartTarget:targets[0], chartTargets:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine, trim: trim2, manual: intent === "manual", stem: intent === "auto" && CHART_MODES[engine].holds ? stem2 : null, artworkOverride: cover?.blob };
+      const next = { ...options2, chartTarget:targets[0], chartTargets:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine: DEFAULT_CHART_MODE, trim: trim2, manual: intent === "manual", stem: intent === "auto" && supportsHoldGuide() ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
@@ -30239,7 +30226,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   modal2.addEventListener("close", handleClose);
   watcher.observe(modal2, { childList: true, subtree: true });
   function sync() {
-    const auto=intent==="auto", mode=CHART_MODES[engine], modeOwnGenerator=targets.length>0&&targets.every(target=>target===VR_MODE||target===WUFFRUN_MODE);
+    const auto=intent==="auto", hasGuide=auto&&supportsHoldGuide();
     for(const input of el("importChartTarget").querySelectorAll("input")){
       input.disabled=!auto&&input.value!==targets[0];
       input.checked=targets.includes(input.value);
@@ -30248,23 +30235,17 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
     if(manualRadio)manualRadio.disabled=targets.length!==1||!canEditChart(targets[0]);
     el("importChartTargetHelp").textContent=auto?(targets.length?(targets.includes(WUFFRUN_MODE)?"WuffRun courses are generated automatically. osu!mania imports are WuffMania only.":"Each selected mode gets its own chart set. osu!mania imports are WuffMania only."):"Select at least one mode."):"Experimental editor for "+chartTargetLabel(targets[0])+". Switch to Auto to select multiple modes.";
     el("continueSongImport").disabled=auto&&!targets.length;
-    el("importModeSummary").textContent = mode.label;
-    el("importChartOptions").hidden = !auto || modeOwnGenerator;
     if (!batch) {
       el("importTrimOption").hidden = !auto;
       el("importTrimAudio").disabled = !auto;
-      el("holdGuide").hidden = !auto || !mode.holds || modeOwnGenerator;
-      el("guideFile").disabled = !auto || !mode.holds;
+      el("holdGuide").hidden = !hasGuide;
+      el("guideFile").disabled = !hasGuide;
       el("clearGuide").hidden = !stem2;
       el("guideNote").textContent = stem2 ? `Selected: ${stem2.name}` : "No guide selected.";
     }
     el("continueSongImport").textContent = auto ? el("importTrimAudio")?.checked ? "Continue to trim" : targets.length===1 ? "Generate for "+chartTargetLabel(targets[0]) : "Queue charts for "+targets.length+" modes" : "Continue to Chart Studio";
   }
   el("importChartTarget").onchange=()=>{targets=readChartTargets(el("importChartTarget"));sync();};
-  el("importEngine").onchange = () => {
-    engine = readChartMode(el("importEngine"));
-    sync();
-  };
   if (!batch) {
     let showCover = function(error2 = "") {
       const preview2 = el("importCoverPreview");
@@ -33511,6 +33492,39 @@ var liveHudEditor = null;
 var tracks = [];
 var custom = [];
 const archivedReplayTracks = new Map();
+const previousOfficialCharts = new Map();
+const REMAP_SCORE_SUFFIX = "-chart855";
+const remappedCatalogTrack = track => Boolean(track?.official && track.legacyChart);
+const chartScoreId = track => track.id + (remappedCatalogTrack(track) ? REMAP_SCORE_SUFFIX : "");
+const catalogFingerprints = new WeakMap();
+function currentCatalogFingerprint(chart) {
+  if (!chart) return null;
+  if (!catalogFingerprints.has(chart)) catalogFingerprints.set(chart, chartFingerprint(chart));
+  return catalogFingerprints.get(chart);
+}
+function currentCatalogRun(track, run) {
+  return !remappedCatalogTrack(track) || Boolean(run.fingerprint && run.fingerprint === currentCatalogFingerprint(track.charts?.[run.difficulty]));
+}
+const priorChartLoads = new Map();
+async function loadPreviousOfficialChart(track) {
+  if (!remappedCatalogTrack(track) || !validAsset(track.legacyChart, "charts", "json")) return;
+  if (previousOfficialCharts.has(track.id)) return;
+  if (!priorChartLoads.has(track.id)) {
+    const load = (async () => {
+      const response = await fetch(track.legacyChart);
+      if (!response.ok) return;
+      const charts = await response.json();
+      previousOfficialCharts.set(track.id, { ...track, charts, archivedReplayOnly: true });
+    })().finally(() => priorChartLoads.delete(track.id));
+    priorChartLoads.set(track.id, load);
+  }
+  await priorChartLoads.get(track.id);
+}
+async function loadPreviousOfficialCharts(entries) {
+  const relevant = new Set(readRunHistory().filter(run => run.fingerprint && Array.isArray(run.events) && run.mode !== "multiplayer").map(run => run.trackId));
+  await Promise.allSettled(entries.filter(track => relevant.has(track.id)).map(loadPreviousOfficialChart));
+  if (tab === "scores" && !game) renderScores();
+}
 const historyTrack = id => tracks.find(track => track.id === id)
   ?? custom.find(track => track.id === id)
   ?? archivedReplayTracks.get(id);
@@ -36818,7 +36832,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
   const saved=saveRun({trackId:g.track.id,title:g.track.title,difficulty:g.diff,difficultyLabel:difficultyName(g.track,g.diff),
     mode:"campaign",rivals:true,roguelike:true,...(isGuitar?{gameMode:"wuffhero",frets,guitarStats:stats}:{difficultyBonusTier:level}),nickname:roster[0].name,score:result.score,accuracy:result.accuracy,maxCombo:result.maxCombo,
     stats,savedResults:captureHistoryResult(0,details,g.resultTimeline)});
-  if(won&&!isGuitar&&perk!=="wide-window")recordCampaignScore(slot,g.track.id,level,{...stats,historyId:saved.run?.id,mode:"campaign"});
+  if(won&&!isGuitar&&perk!=="wide-window")recordCampaignScore(slot,chartScoreId(g.track),level,{...stats,historyId:saved.run?.id,mode:"campaign"});
   const masteryRoute=isExpedition&&delta?.won&&delta.done?chapter:null;
   const mastery=stats&&stillCurrent?creditCompanionMastery(slot,g,stats,"campaign",isGuitar?guitarEarned:undefined,won,level,masteryRoute):null;
   const persisted=save();
@@ -37995,16 +38009,17 @@ window.addEventListener("storage", (event) => {
   if (event.key === RUN_HISTORY_KEY || event.key === RUN_HISTORY_CLEARED_KEY || event.key === null) freeRankRuns = null;
   if(event.key===RUN_HISTORY_CLEARED_KEY&&tab==="scores"&&!game)renderScores();
 });
-function profileFreePlayScores(trackId, difficulty) {
+function profileFreePlayScores(track, difficulty) {
+  const scoreId = chartScoreId(track);
   return [
-    ...getSeasonScores(trackId, difficulty).filter((row) => !row?.mode || row.mode === "free" || row.mode === "campaign"),
-    ...personalFreeRankRuns().get(trackId + "/" + difficulty) ?? [],
-    ...(store.campaignSaves?.slots ?? []).flatMap((slot) => getCampaignScores(slot, trackId, difficulty))
+    ...getSeasonScores(scoreId, difficulty).filter((row) => !row?.mode || row.mode === "free" || row.mode === "campaign"),
+    ...(personalFreeRankRuns().get(track.id + "/" + difficulty) ?? []).filter(row => currentCatalogRun(track, row)),
+    ...(store.campaignSaves?.slots ?? []).flatMap(slot => getCampaignScores(slot, scoreId, difficulty))
   ];
 }
 function rankedLibraryResult(track, profile) {
   const rows = Object.keys(track.charts).flatMap((difficulty) => {
-    const scores = profile ? getCampaignScores(profile, track.id, difficulty) : profileFreePlayScores(track.id, difficulty);
+    const scores = profile ? getCampaignScores(profile, chartScoreId(track), difficulty) : profileFreePlayScores(track, difficulty);
     return scores.map((row) => ({ score: row?.score, difficulty }));
   });
   return bestRankedResult(rows);
@@ -38301,7 +38316,7 @@ $("mobilePlayTrack").onclick=()=>{
   if(!$("mobilePlayDock").hidden&&!$("play").disabled)void startSelectedTrack();
 };
 function renderPersonalBest(track, difficulty) {
-  const rows = tab === "campaign" && track.official ? getCampaignScores(activeCampaignSave(store), track.id, difficulty) : profileFreePlayScores(track.id, difficulty);
+  const rows = tab === "campaign" && track.official ? getCampaignScores(activeCampaignSave(store), chartScoreId(track), difficulty) : profileFreePlayScores(track, difficulty);
   const best = bestScoredResult(rows);
   set("best", best ? scoreWithDifficultyBonus(best).toLocaleString() : "\u2014");
   const rank = soloScoreRank(best?.score);
@@ -38376,8 +38391,16 @@ function renderSelection() {
   syncMobilePlayDock();
 }
 function replayTrack(run) {
-  const t = historyTrack(run.trackId);
-  return t && t.charts[run.difficulty] && chartFingerprint(t.charts[run.difficulty]) === run.fingerprint ? t : null;
+  if (!run.fingerprint) return null;
+  const candidates = [historyTrack(run.trackId), previousOfficialCharts.get(run.trackId)];
+  return candidates.find(track => currentCatalogFingerprint(track?.charts?.[run.difficulty]) === run.fingerprint) ?? null;
+}
+async function findReplayChart(run) {
+  if(!run.fingerprint)return null;
+  const cached = replayTrack(run);
+  if (cached) return cached;
+  await loadPreviousOfficialChart(historyTrack(run.trackId)).catch(() => {});
+  return replayTrack(run);
 }
 var storedDuelIds = /* @__PURE__ */ new Set();
 var sessionDuel = null;
@@ -38395,7 +38418,7 @@ async function refreshDuelReplays() {
 async function startStoredReplay(run, videoFormat, prepared) {
   if (busy || game || loadingDuel) return;
   if (run.mode !== "multiplayer") {
-    const track = prepared?.track ?? replayTrack(run);
+    const track = prepared?.track ?? await findReplayChart(run);
     if(track?.pcm){
       const ctx2=ctx??=new AudioContext(), {rate,channels}=track.pcm;
       const buffer=ctx2.createBuffer(channels.length,channels[0].length,rate);
@@ -38763,7 +38786,7 @@ async function prepareExportReplay(run) {
     const song=official?{id:official.id,official:true,chapter:official.chapter}:null;
     return {entry,song};
   }
-  const track=replayTrack(run);
+  const track=await findReplayChart(run);
   if(!track)throw Error("The original song or chart is not available on this device.");
   const {id,title,charts,chartNames,duelAudio,persisted,audio,sourceFile,buffer,chapter,official}=track;
   const portable={id,title,charts,chartNames,persisted,audio,duelAudio,sourceFile,chapter,official};
@@ -39218,7 +39241,9 @@ async function loadHistoryStats(run, knownEntry) {
     const entry = knownEntry === undefined ? (sessionDuel?.id === run.id ? sessionDuel.entry : await readDuelReplay(run.id)) : knownEntry;
     return entry ? recoverHistoryStats(run, entry.chart, entry.events) : null;
   }
-  const rows = (store.campaignSaves?.slots ?? []).flatMap((slot) => getCampaignScores(slot, run.trackId, run.difficulty));
+  const t = historyTrack(run.trackId);
+  const scoreIds = remappedCatalogTrack(t) ? [chartScoreId(t), run.trackId] : [run.trackId];
+  const rows = (store.campaignSaves?.slots ?? []).flatMap(slot => scoreIds.flatMap(id => getCampaignScores(slot, id, run.difficulty)));
   const stored = rows.find((score) => score.historyId === run.id || score.date === run.date && score.score === run.score && score.accuracy === run.accuracy);
   return normalizeHistoryStats(stored) ?? recoverHistoryStats(run, replayTrack(run)?.charts[run.difficulty]);
 }
@@ -39353,7 +39378,9 @@ function renderScores() {
     ...(store.campaignSaves?.slots ?? []).flatMap(slot => Object.entries(slot.scores ?? {}).map(([key, rows]) => [key, Array.isArray(rows) ? rows.map(row => ({ ...row, mode: "campaign", nickname: row.nickname || slot.nickname })) : []]))
   ];
   const legacy = legacyScores.flatMap(([key, rows]) => {
-    const split = key.lastIndexOf("/"), trackId = key.slice(0, split), difficulty = key.slice(split + 1);
+    const split = key.lastIndexOf("/"), scoreId = key.slice(0, split), difficulty = key.slice(split + 1);
+    const baseId = scoreId.endsWith(REMAP_SCORE_SUFFIX) ? scoreId.slice(0, -REMAP_SCORE_SUFFIX.length) : scoreId;
+    const trackId = remappedCatalogTrack(byId.get(baseId)) ? baseId : scoreId;
     const t = byId.get(trackId);
     return Array.isArray(rows) ? rows.map((r) => ({ ...r, trackId, difficulty, title: t?.title ?? "Removed local song", mode: r.mode ?? (t?.official ? "campaign" : "free") })) : [];
   });
@@ -39456,7 +39483,7 @@ async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuff
   }
   signal?.throwIfAborted();
   progress("generate");
-  const worker = new Worker(engine === "layered" ? new URL("../runtime/chart-layered-851.js", import.meta.url) : new URL("../runtime/chart-taps-851.js", import.meta.url), { type: "module" });
+  const worker = new Worker(new URL("../runtime/chart-layered-855.js", import.meta.url), { type: "module" });
   const charts = await new Promise((resolve, reject) => {
     const complete=(error, value)=>{
       signal?.removeEventListener("abort", cancel);
@@ -39562,12 +39589,12 @@ function showAudioImportOptions(files, options2 = {}, onBack = () => showSongImp
     return importWithIntent(files[0], { ...next, backToOptions });
   } });
 }
-function openSongImport(flow = "generate", intent = "auto", engine = DEFAULT_CHART_MODE) {
+function openSongImport(flow = "generate", intent = "auto") {
   if (busy || game || !selected && !tracks.length) return;
   if (tab !== "free" && tab !== "studio") tabTo("free");
   songPreview.pause();
   sourceChartTarget=chartWorkMode();
-  showSongImport(null, null, intent, flow === "import" ? "import" : "generate", false, engine);
+  showSongImport(null, null, intent, flow === "import" ? "import" : "generate");
 }
 async function prepareTrimmedImport(file, options2) {
   if (busy || game || !file) return;
@@ -39592,7 +39619,7 @@ async function prepareTrimmedImport(file, options2) {
         if (options2.backToOptions) options2.backToOptions();
         else {
           closeModal();
-          openSongImport("generate", options2.manual ? "manual" : "auto", options2.engine);
+          openSongImport("generate", options2.manual ? "manual" : "auto");
         }
       },
       onApply: async ({ start: start2, end }) => {
@@ -39704,7 +39731,7 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
       stemKey = "-guide-" + Array.from(stemDigest, (x) => x.toString(16).padStart(2, "0")).join("");
       guide = await ac.decodeAudioData(stemBytes);
     }
-    const charts = await generateCharts(buf, chartTarget===VR_MODE?"exp3":engine, chartTarget===VR_MODE?null:guide, progress.step, undefined, batch?.background);
+    const charts = await generateCharts(buf, engine, chartTarget===VR_MODE?null:guide, progress.step, undefined, batch?.background);
     if(chartTarget===VR_MODE){
       const vrCharts=Object.fromEntries(Object.entries(vrSourceDifficulty).map(([difficulty,level])=>[difficulty,buildVrNotes(charts[level],{difficulty})]));
       if(!Object.values(vrCharts).every(notes=>notes.length))throw Error("Not enough musical notes for a playable VR chart.");
@@ -40056,7 +40083,6 @@ function openFolderGenerationSetup(files,{returnToSettings=true,chartTarget=char
     ${playlist?.limited?'<p>Only the first 250 entries are included.</p>':""}
     <label>Title prefix <small>Optional</small><input type="text" id="folderSongPrefix" maxlength="40" placeholder="e.g. Road Trip"></label>
     ${chartTargetPicker("folderGameMode",chartTarget,{multiple:true})}
-    <label>Generator settings<select id="folderChartMode">${Object.entries(CHART_MODES).map(([key,{label}])=>`<option value="${key}"${key===DEFAULT_CHART_MODE?" selected":""}>${label}${key===DEFAULT_CHART_MODE?" (default)":""}</option>`).join("")}</select></label>
     ${playlist?"":`<div><input id="folderCoverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       <button id="folderChooseCover" type="button" class="secondary">Choose shared cover</button>
       <span id="folderCoverName">Optional · same cover for every song</span></div>`}
@@ -40070,7 +40096,7 @@ function openFolderGenerationSetup(files,{returnToSettings=true,chartTarget=char
     queueFolderGeneration:async()=>{
       if(folderGeneration||game||busy)return;
       const submit=$("queueFolderGeneration"),error=$("folderSetupError"),image=$("folderCoverFile")?.files[0];
-      const engine=$("folderChartMode").value,prefix=cleanImportedSongTitle($("folderSongPrefix").value);
+      const prefix=cleanImportedSongTitle($("folderSongPrefix").value);
       const remember=$("folderGenerationUnderstood")?.checked;
       submit.disabled=true;
       let artworkOverride;
@@ -40085,7 +40111,7 @@ function openFolderGenerationSetup(files,{returnToSettings=true,chartTarget=char
       const targets=readChartTargets($("folderGameMode"));
       if(!targets.length){submit.disabled=false;error.hidden=false;error.textContent="Select at least one game mode.";return;}
       closeModal();
-      startChartQueue(files,{engine,prefix,artworkOverride,playlistName,playlist,chartTargets:targets});
+      startChartQueue(files,{prefix,artworkOverride,playlistName,playlist,chartTargets:targets});
     }
   });
   $("folderGameMode").onchange=()=>{$("queueFolderGeneration").disabled=!readChartTargets($("folderGameMode")).length;};
@@ -40408,12 +40434,8 @@ function offerRegenerateCharts(track = selected, mode = activeGameMode) {
   modalOpen(
     `<span class="eyebrow">FREE PLAY · ${chartTargetLabel(mode)}</span><h2 id="generateTitle" data-dialog-title>Regenerate charts</h2>
   <p id="regenerateSource"></p><p>Create a new personal copy with the latest generator. The original charts, scores and replays stay unchanged.</p>
-  ${mode === VR_MODE || mode === WUFFRUN_MODE ? "" : chartModeFields("generateEngine")}
   <div class="modal-actions"><button type="button" id="confirmGenerate" class="primary">Generate a copy</button><button type="button" id="cancelGenerate" class="secondary">Cancel</button></div>`,
-    { confirmGenerate: () => {
-      const field = $("generateEngine");
-      void regenerateChartCopy(track, mode, field ? readChartMode(field) : DEFAULT_CHART_MODE);
-    }, cancelGenerate: closeModal }
+    { confirmGenerate: () => void regenerateChartCopy(track, mode, DEFAULT_CHART_MODE), cancelGenerate: closeModal }
   );
   set("regenerateSource", track.title);
 }
@@ -42699,8 +42721,8 @@ function finish() {
     freeRankRuns = null;
     if (Array.isArray(entry.events)) completedReplay = { ...entry, id: saved.run?.id };
     const score = { ...r, score: finalScore, rawScore: r.score, difficultyBonus, date, historyId: saved.run?.id, mode: g.mode };
-    if (g.campaignSave) recordCampaignScore(g.campaignSave, g.track.id, g.diff, score);
-    else recordSeason(g.track.id, g.diff, score);
+    if (g.campaignSave) recordCampaignScore(g.campaignSave, chartScoreId(g.track), g.diff, score);
+    else recordSeason(chartScoreId(g.track), g.diff, score);
   }
   let campaignMessage = "", bossFinaleUnlocked = false;
   if (g.campaignSave&&!g.replay) {
@@ -44004,6 +44026,7 @@ async function addAlbumChapters(customLibraryReady) {
     }
     tracks.push(...album.value);
     for (const track of album.value) known.add(track.id);
+    void loadPreviousOfficialCharts(album.value);
   }
   if(previousMenuTrack&&!menuMusicSessionTrack(previewCatalog(),previousMenuTrack))await customLibraryReady;
   seedBannerPreview();
@@ -44029,6 +44052,7 @@ if (!rendererToken) void loadRunSummaryArchive();
 if (!rendererToken) songLibraryReady = (async () => {
   try {
     tracks = await loadStarterChapter();
+    void loadPreviousOfficialCharts(tracks);
     selected ??= tracks[0];
     if (updateCampaignRewards(store, tracks).changed) save();
     mountBannerPreview(tab);
@@ -44526,13 +44550,18 @@ async function mountFourPlayerBeta() {
     showSources();
   }
   let onlineGrades=null;
+  const betterOnlineRun=(run, previous)=>!previous || run.accuracy>previous.accuracy ||
+    run.accuracy===previous.accuracy&&run.score>previous.score;
   function bestOnlineGrades(){
     if(onlineGrades)return onlineGrades;
     onlineGrades=new Map();
     for(const run of readRunHistory()){
       if(run.mode!=="multiplayer"||run.failed||run.practice||["perk-wide","boss-perk-wide"].includes(run.settings?.modifier))continue;
-      const previous=onlineGrades.get(run.trackId);
-      if(!previous||run.accuracy>previous.accuracy||run.accuracy===previous.accuracy&&run.score>previous.score)onlineGrades.set(run.trackId,run);
+      const entries=onlineGrades.get(run.trackId)??new Map();
+      for(const identity of ["all", ...(run.fingerprint?[run.fingerprint]:[])]){
+        if(betterOnlineRun(run,entries.get(identity)))entries.set(identity,run);
+      }
+      onlineGrades.set(run.trackId,entries);
     }
     return onlineGrades;
   }
@@ -44542,7 +44571,15 @@ async function mountFourPlayerBeta() {
     const id=typeof track==="string"?track:track?.sourceId??track?.id;
     const source=typeof track==="object"&&!track.sourceId?track:listGroupTracks().find(song=>song.id===id)??(typeof track==="object"?track:null);
     const solo=source?.charts?rankedLibraryResult(source,null):null;
-    const multiplayer=bestOnlineGrades().get(id);
+    const prior=bestOnlineGrades().get(id);
+    let multiplayer = prior?.get("all");
+    if(remappedCatalogTrack(source)){
+      multiplayer = null;
+      for(const chart of Object.values(source.charts??{})){
+        const run=prior?.get(currentCatalogFingerprint(chart));
+        if(run&&betterOnlineRun(run,multiplayer))multiplayer=run;
+      }
+    }
     const rank=multiplayer?songRank(multiplayer.accuracy):null;
     const order=grade=>RANK_THRESHOLDS.findIndex(([,name])=>name===grade);
     if(rank&&(!solo||order(rank)<order(solo.rank)))return {rank,label:multiplayer.difficultyLabel??difficultyName(source,multiplayer.difficulty),mode:"Multiplayer"};
@@ -45012,7 +45049,7 @@ async function mountFourPlayerBeta() {
         }
         commitCampaignRun(slot,g.track.id,g.diff,g.chart,record,{teamCleared:true,
           earned:collectionRound?collectionEarned:earnedCampaignObjectives(g.chart,record)});
-        if(teamCampaign?.perk!=="wide-window")recordCampaignScore(slot,g.track.id,g.diff,{...record,mode:"campaign"});
+        if(teamCampaign?.perk!=="wide-window")recordCampaignScore(slot,chartScoreId(g.track),g.diff,{...record,mode:"campaign"});
         updateCampaignRewards(store,tracks);
         progressSaved=save();
         g.group.progressSaved=true;

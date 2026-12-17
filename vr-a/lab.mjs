@@ -555,13 +555,13 @@ void (async()=>{
 })();
 function generate(pcm){
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('../runtime/chart-taps-851.js',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('../runtime/chart-layered-855.js',import.meta.url),{type:'module'});
   const timer=setTimeout(()=>done(Error('Map generation timed out. Try a shorter track.')),180000);
   function done(error,result){clearTimeout(timer);worker.terminate();if(error)reject(error);else resolve(result);}
   worker.onmessage=({data})=>done(data.error?Error(data.error):null,data.charts);
   worker.onerror=event=>done(Error(event.message||'Map generator could not start.'));
   worker.onmessageerror=()=>done(Error('The map generator returned an unreadable chart.'));
-  try{worker.postMessage({pcm:pcm.buffer,rate:22050,engine:'exp3'},[pcm.buffer]);}catch(error){done(error);}
+  try{worker.postMessage({pcm:pcm.buffer,rate:22050,engine:'layered'},[pcm.buffer]);}catch(error){done(error);}
  });
 }
 async function generateLocalAudio(file,title=file?.name){
