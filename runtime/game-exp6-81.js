@@ -36646,10 +36646,20 @@ function guitarResultDetails(stats){
   const metrics=[["Hits",stats.hits],["Misses",stats.misses],["Extra strums",stats.overstrums],["Completed holds",stats.completedHolds]];
   return '<dl class="failed-scoreboard-metrics">'+metrics.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+number.format(value)+'</dd></div>').join("")+'</dl>';
 }
+function campaignResultHeading(heading, showOptions = true) {
+  if (!showOptions) return '<h2>'+heading+'</h2>';
+  return '<div class="campaign-result-heading"><h2>'+heading+'</h2><button id="campaignResultOptions" class="secondary" type="button" aria-haspopup="dialog" aria-controls="settingsModal" data-ui-hover>Options</button></div>';
+}
 function openCampaignResultOptions(button, isGuitar) {
-  if (!modal.open || settingsModal.open) return;
+  if (!modal.open || settingsModal.open || game && !game.ended) return;
   openSettings({ controlsMode: isGuitar ? "hero" : null });
-  if (settingsModal.open) settingsModal.addEventListener("close", () => {
+  if (!settingsModal.open) return;
+  const closeWithResults=()=>{
+    if (!modal.open && settingsModal.open) closeSettings();
+  };
+  modal.addEventListener("close",closeWithResults,{once:true});
+  settingsModal.addEventListener("close", () => {
+    modal.removeEventListener("close",closeWithResults);
     if (!settingsModal.open && modal.open && button.isConnected) button.focus({ preventScroll: true });
   }, { once: true });
 }
@@ -36730,7 +36740,7 @@ function showRogueResult(g,arena,roster,result,bots,scoreboard,participantLabel,
     if(revenge)void launchBlindCampaign(true);
     else $("campaignBlindStart")?.focus({preventScroll:true});
   };
-  modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span><div class="campaign-result-heading"><h2>'+(delta?.done?"Run complete":won?"Stage won":"Defeat")+'</h2><button id="campaignResultOptions" class="secondary" type="button" aria-haspopup="dialog" aria-controls="settingsModal" data-ui-hover>Options</button></div>'+resultTrackMarkup+
+  modalOpen('<section class="rivals-results"><span class="eyebrow">'+(isGuitar?"WUFFHERO · STRUM "+frets+"K · ":"CAMPAIGN · ")+title(level).toUpperCase()+'</span>'+campaignResultHeading(delta?.done?"Run complete":won?"Stage won":"Defeat")+resultTrackMarkup+
    '<p id="rogueOutcome"></p>'+ (draft?'<section class="rogue-intermission campaign-result-next" aria-labelledby="rivalsDraftTitle"><h3 id="rivalsDraftTitle">'+(next.id===BOSS_TRACK?"Choose a perk for the boss":"Choose a perk for the next track")+'</h3><div id="rivalsResultPerks" class="rogue-choice-list" role="group" aria-labelledby="rivalsDraftTitle"></div><p id="rivalsNextStatus" role="status"></p><div id="rivalsResultFrets" class="wuffhero-fret-choice" role="group" aria-label="Next track fret count" hidden></div></section>':"")+(next?'<div class="campaign-result-continue"><button id="rivalsNext" class="primary" type="button"'+(draft?" disabled":"")+'>'+(next.id===BOSS_TRACK?"Play Boss Finale":"Next Track")+'</button></div>':"")+ (bossReward&&persisted?'<p class="boss-reward-result" role="status">'+bossFinaleVictoryCopy+'</p>':'')+'<p id="rogueEarned"></p><p id="rogueFinal"></p>'+
    (isGuitar?guitarResultDetails(stats)+'<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>':
      resultViews('<ol id="rivalsResults" class="round-scoreboard" aria-label="Campaign scoreboard"></ol>'))+
@@ -44477,13 +44487,14 @@ async function mountFourPlayerBeta() {
       if(earnBossFinaleReward(slot,stage,won))credits=[credits,bossFinaleVictoryCopy].filter(Boolean).join(" · ");
       save();
     }
-    modalOpen(`<span class="eyebrow">WUFFHERO · STRUM ${round.frets}K · ${labels}</span><h2>${heading}</h2>${resultTrackMarkup}
+    modalOpen(`<span class="eyebrow">WUFFHERO · STRUM ${round.frets}K · ${labels}</span>${campaignResultHeading(heading,round.mode==="coop")}${resultTrackMarkup}
       ${campaignNext?'<section id="guitarCampaignNext" class="result-up-next campaign-result-next" aria-label="Next Campaign track" hidden></section>':""}
       ${teamCampaign?'<p id="guitarTeamScores" role="status"></p><p id="guitarTeamRewards"></p>':""}${details}
       <ol id="guitarRoomResults" class="round-scoreboard" aria-label="Player results"></ol>
       <section id="guitarResultNext" class="result-up-next" aria-label="Up next" hidden></section>
       <div class="modal-actions"><button type="button" class="primary" id="guitarBackToLobby">Back to room</button></div>`,
-      {guitarBackToLobby:()=>{closeGuitarRoom();tabTo("multiplayer");back?.();}});
+      {...round.mode==="coop"&&{campaignResultOptions:event=>openCampaignResultOptions(event.currentTarget,true)},
+        guitarBackToLobby:()=>{closeGuitarRoom();tabTo("multiplayer");back?.();}});
     showResultTrack({track,chart,diff:chart.difficulty,prefs:{}},true);
     if(teamCampaign){
       set("guitarTeamScores",teamCampaign.complete?"Your team: "+number.format(teamCampaign.score)+" · Rivals: "+number.format(teamCampaign.target):"Not everyone finished this track.");
@@ -44783,7 +44794,7 @@ async function mountFourPlayerBeta() {
       const done=choice=>{exitGame();tabTo("multiplayer");back?.(choice);$("groupBetaReady").focus();};
       const modeLabel=isCoop?"CAMPAIGN CO-OP":g.group.practice?"FREE-FOR-ALL · BOT PRACTICE":"FREE-FOR-ALL";
       const shownAccuracy=team?.accuracy==null?"—":!teamCampaign&&!passed&&team.accuracy.toFixed(2)==="75.00"?"<75.00%":team.accuracy.toFixed(2)+"%";
-      modalOpen(`<span class="eyebrow">${modeLabel}</span><h2>${isCoop?passed?teamCampaign?.done?(strategic?"Campaign complete":"Collection complete"):"Stage cleared":strategic&&teamCampaign.failed?"Run lost":"Stage not cleared":"Match results"}</h2>${resultTrackMarkup}
+      modalOpen(`<span class="eyebrow">${modeLabel}</span>${campaignResultHeading(isCoop?passed?teamCampaign?.done?(strategic?"Campaign complete":"Collection complete"):"Stage cleared":strategic&&teamCampaign.failed?"Run lost":"Stage not cleared":"Match results",isCoop)}${resultTrackMarkup}
         ${campaignNext?'<section id="coopResultNext" class="result-up-next campaign-result-next" aria-label="Next Campaign track" hidden></section>':""}
         ${isCoop?`<div class="group-team-stats" aria-label="Team results">
           <div><small>Your team</small><strong>${team.complete?number.format(team.score):"—"}</strong></div>
@@ -44799,7 +44810,8 @@ async function mountFourPlayerBeta() {
         <section id="resultUpNext" class="result-up-next" aria-label="Up next" hidden></section>
         ${retry?'<label for="groupRetryDifficulty">Your difficulty</label><select id="groupRetryDifficulty" data-native-select></select>':""}
         <div class="modal-actions">${retry?'<button type="button" class="primary" id="groupRetryStage">Ready to retry</button>':""}<button type="button" class="${retry||campaignNext?"secondary":"primary"}" id="groupBackToLobby">Back to room</button></div>`,
-        {groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
+        {...isCoop&&{campaignResultOptions:event=>openCampaignResultOptions(event.currentTarget,false)},
+          groupBackToLobby:()=>done(),...retry&&{groupRetryStage:()=>done($("groupRetryDifficulty").value)}});
       if(retry){
         const picker=$("groupRetryDifficulty");picker.replaceChildren(...roomDifficulties(g.track).map(id=>new Option(difficultyName(g.track,id),id)));picker.value=g.diff;
       }
