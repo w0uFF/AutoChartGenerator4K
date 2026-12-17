@@ -2,7 +2,7 @@ const packetKind = "kibble-run-test";
 const bus = "wuffbeat-lobby-vr";
 const vr = "kibble-run";
 
-export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
+export function mountLobbyVR({section, modeButton, coordinator, send, seat, discordPlayback}){
   let view, frame, key, ready = false;
   const origin = location.origin;
   const slots = [...section.querySelectorAll(".vr-room-slots li")];
@@ -11,6 +11,7 @@ export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
   const sendFrame = (type,payload={}) => frame?.contentWindow?.postMessage({bus,type,...payload},origin);
   const player = id => view?.members.find(row=>row.connected&&!row.bot&&row.seat===id);
   function close(){
+    if(frame)discordPlayback?.(null);
     frame?.remove();frame=null;key=null;ready=false;
     section.hidden=true;view=null;
   }
@@ -20,7 +21,7 @@ export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
     section.hidden=false;
     const host=view.hostSeat===own();
     const nextKey=String(view.hostSeat);
-    if(frame&&nextKey!==key){frame.remove();frame=null;ready=false;}
+    if(frame&&nextKey!==key){discordPlayback?.(null);frame.remove();frame=null;ready=false;}
     if(!frame){
       key=nextKey;
       frame=document.createElement("iframe");
@@ -66,6 +67,9 @@ export function mountLobbyVR({section, modeButton, coordinator, send, seat}){
   }
   window.addEventListener("message",event=>{
     if(!frame||event.source!==frame.contentWindow||event.origin!==origin)return;
+    if(event.data?.type==="wuffbeat-vr-discord-presence"&&typeof event.data.active==="boolean"){
+      discordPlayback?.(event.data);return;
+    }
     if(event.data?.type==="wuffbeat-kibble-size"&&Number.isSafeInteger(event.data.height)){
       frame.style.height=Math.max(300,Math.min(2800,event.data.height))+"px";
       return;

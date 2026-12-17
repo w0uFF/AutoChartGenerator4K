@@ -1,3 +1,5 @@
+import {createDiscordPresence, playingPresence} from "../runtime/discord-presence.mjs?v=1";
+import {fetchYouTubeSetup, helperWasPaired} from "../src/youtube-import.js?v=discord-presence";
 import {loadRunLibrary} from "./catalog.mjs?v=catalog-1039";
 import {ACTIONS,DIFFICULTIES,varyRunChart} from "./chart.mjs?v=three-actions";
 import {generateRunCharts} from "./generate.mjs?v=three-actions";
@@ -44,6 +46,10 @@ const heldInputs=new Map();
 const consumedMouse=new Map();
 let pointerType="mouse";
 let library=[],selected=null,stage=null,ctx=null,prepared=null,run=null;
+const standalonePresence=parent===window?createDiscordPresence({
+  setup:fetchYouTubeSetup,paired:helperWasPaired,
+  getState:()=>run?.presenceStarted?playingPresence("WuffRun",run.track.title,DIFFICULTIES[run.chart.difficulty].label):{context:"menu"},
+}):null;
 let equipped=null,lookVersion=0,lookLoading=false,acceptedLook=null;
 const lastWorldKey="wuffrun-last-world-v1";
 let lastPlayedWorld=null;
@@ -161,6 +167,7 @@ function now(r){
 function drawFrame(){
   if(!run||run.paused||run.dead)return;
   const r=run,t=now(r),display=Math.max(0,t);
+  if(!r.replay&&!r.presenceStarted&&t>=0){r.presenceStarted=true;postRun("presence",{active:true});standalonePresence?.changed();}
   if(r.replay){
     while(r.visualIndex<r.visuals.length&&r.visuals[r.visualIndex].change.t<=t){
       const {pair,art}=r.visuals[r.visualIndex++];
@@ -195,6 +202,7 @@ function stop({preserveCapture=false}={}){
   for(const button of actions)button.classList.remove("active");
   if(!run)return;
   const old=run;run=null;
+  if(old.presenceStarted){postRun("presence",{active:false});standalonePresence?.changed();}
   if(!preserveCapture&&old.capture)void old.capture.stop(true).catch(()=>{});
   old.source.onended=null;
   try{old.source.stop();}catch{}

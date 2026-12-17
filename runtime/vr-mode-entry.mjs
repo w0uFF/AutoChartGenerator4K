@@ -2,7 +2,7 @@ import {createVrMasteryGate} from "./freeplay-mastery-result.mjs?v=1";
 export const VR_MODE = 'kibble-run';
 export const VR_MODE_LABEL = 'WuffbeatVR';
 
-export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, previewVolume=()=>.35, onAudio=()=>{}, onRegenerate=()=>{}, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
+export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, onDiscordPresence=()=>{}, previewVolume=()=>.35, onAudio=()=>{}, onRegenerate=()=>{}, getMasteryProfile=()=>null, awardMastery=()=>"" }) {
  const mastery=createVrMasteryGate(getMasteryProfile,awardMastery);
  const byId = id => document.getElementById(id);
  const multiplayer = byId('multiplayerView');
@@ -19,6 +19,7 @@ export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, preview
  function show(pane, surface) {
   if (current === pane) return;
   mastery.clear();
+  if(frame)onDiscordPresence(null);
   frame?.remove();
   frame = null;
   importReady=false;queuedTrack=null;
@@ -70,7 +71,10 @@ export function mountVrModeEntry({ quietPreview, onAudioActivity=()=>{}, preview
  }
  window.addEventListener('message', event => {
   if (!frame || event.origin !== modeUrl.origin || event.source !== frame.contentWindow) return;
-  if(current===soloPane&&event.data?.type==='wuffbeat-vr-audio-activity'&&typeof event.data.active==='boolean'){
+  if (event.data?.type === 'wuffbeat-vr-discord-presence' && typeof event.data.active === 'boolean') {
+   onDiscordPresence({...event.data,multiplayer:current===multiplayerPane});return;
+  }
+  if(current===soloPane&&event.data?.type==='wuffbeat-vr-audio-activity' &&typeof event.data.active==='boolean'){
    onAudioActivity(event.data.active);
    if(event.data.active&&Number.isSafeInteger(event.data.request))frame.contentWindow?.postMessage({type:'wuffbeat-vr-audio-paused',request:event.data.request,volume:previewVolume()},modeUrl.origin);
    return;
