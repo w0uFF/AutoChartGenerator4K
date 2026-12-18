@@ -1169,3 +1169,5 @@ self.onmessage = ({ data }) => {
     self.postMessage({ error: String(error) });
   }
 };
+
+export { generateLayeredHoldCharts };

@@ -75,3 +75,7 @@ test("copy IDs bypass the deduplication path for all targets", () => {
   assert.match(importSource,/VR_MODE&&!copyId\)\{const row=await savedVrTrack/);
   assert.match(importSource,/if\(!copyId&&batch\?\.background/);
 });
+test("returning from an experimental copy to a stable copy drops the stale label", () => {
+  const {regenerationCopyIdentity}=createHooks();
+  assert.equal(regenerationCopyIdentity("Song (Regenerated) · Experimental","pulsefour",fakeRandom(3)).title,"Song (Regenerated)");
+});

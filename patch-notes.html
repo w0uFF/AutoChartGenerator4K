@@ -49,6 +49,7 @@
       </div>
     </div>
     <nav class="patch-index" aria-label="Versions" style="height:auto!important;max-height:none!important">
+      <a href="#attack-lab-1">Experimental attack timing</a>
       <a href="#v10-53">10.53 Beta</a>
       <a href="#v10-52">10.52 Beta</a>
       <a href="#v10-40">10.40–10.51 Beta</a>
@@ -138,6 +139,18 @@
       <a href="#v6-72">6.72 Beta</a>
     </nav>
 
+
+    <article class="patch-entry" id="attack-lab-1" aria-labelledby="patch-attack-lab-title">
+      <div class="patch-meta"><span class="patch-version">Experimental</span><time datetime="2026-12-18">18 December 2026</time></div>
+      <h2 id="patch-attack-lab-title">Try experimental attack timing</h2>
+      <div class="patch-overview" aria-label="What changed"><h3>At a glance</h3><ul class="patch-changes">
+        <li><span class="patch-tag patch-tag-added">Added</span><span>Choose Experimental · Attack timing when generating or regenerating a WuffMania chart. It creates a separate copy; the stable generator and official songs are unchanged.</span></li>
+        <li><span class="patch-tag patch-tag-changed">Changed</span><span>Long notes play a hit sound when pressed, not when released. Hold scoring is unchanged.</span></li>
+      </ul></div>
+      <details class="patch-details"><summary>Full details</summary><div class="patch-detail-body">
+        <h3>What we’re testing</h3><p>This option aligns eligible taps to the actual attacks in the audio. It still uses stable hold timing. The generator is not where we want it to be yet, and we’re continuing to work on musical timing, holds, and difficulty. Wider playtesting will tell us what to keep.</p>
+      </div></details>
+    </article>
 
     <article class="patch-entry" id="v10-53" aria-labelledby="patch-10-53-title">
       <div class="patch-meta"><span class="patch-version">10.53 Beta</span><time datetime="2026-12-17">17 December 2026</time></div>

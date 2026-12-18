@@ -5078,7 +5078,6 @@ function eventSound(events) {
 function gameplaySoundCues(events, holdHead) {
   const cues = [];
   if (holdHead) cues.push({ event: "hit", endpoint: "head" });
-  if (events.some((e) => e.holdTail)) cues.push({ event: "hit", endpoint: "tail" });
   if (eventSound(events.filter((event) => !event.holdTail && !event.holdDrop))) cues.push({ event: "hit" });
   if (events.some((event) => event.judge === "Miss" && !event.holdTail)) cues.push({ event: "miss" });
   return cues;
@@ -28253,14 +28252,30 @@ function setupSongPreview({ element, decode: decode2, getContext, preferences, a
 var DEFAULT_CHART_MODE = "layered";
 var LEGACY_FULL_VERSION = "pulse-four-audited-holds-55";
 var LEGACY_TAP_VERSION = "pulse-four-transient-851";
+var EXPERIMENTAL_CHART_MODE = "attack-lab";
 var CHART_MODES = Object.freeze({
-  layered: Object.freeze({ version: "pulse-four-layered-holds-855", label: "WuffBeat Generator", holds: true, description: "Taps, holds and chords based on the track’s musical accents" })
+  layered: Object.freeze({ version: "pulse-four-layered-holds-855", label: "WuffBeat Generator", holds: true, description: "Taps, holds and chords based on the track’s musical accents" }),
+  "attack-lab": Object.freeze({ version: "pulse-four-attack-lab-1", label: "Experimental · Attack timing", holds: true, description: "A private chart copy with experimental tap alignment." })
 });
 function chartMode(value) {
   return Object.hasOwn(CHART_MODES, value) ? value : DEFAULT_CHART_MODE;
 }
+function engineForTarget(value, target) {
+  return target === "pulsefour" ? chartMode(value) : DEFAULT_CHART_MODE;
+}
+function chartGeneratorChoice(id, selected = DEFAULT_CHART_MODE) {
+  return `<fieldset id="${id}Choice" class="chart-mode"><legend>Generator</legend>
+    <label for="${id}">Chart generator</label>
+    <select id="${id}" aria-describedby="${id}Hint">
+      <option value="layered"${selected === DEFAULT_CHART_MODE ? " selected" : ""}>Stable (default)</option>
+      <option value="attack-lab"${selected === EXPERIMENTAL_CHART_MODE ? " selected" : ""}>Experimental · Attack timing</option>
+    </select>
+    <p id="${id}Hint" class="muted">WuffMania only. Experimental charts are saved separately. Hold timing still uses the stable generator.</p>
+  </fieldset>`;
+}
 function chartTitle(base2, version) {
-  const suffix = (version === "pulse-four-transient-3" || version === LEGACY_TAP_VERSION) ? " \xB7 Tap only" : "";
+  const suffix = version === CHART_MODES[EXPERIMENTAL_CHART_MODE].version ? " · Experimental" : (version === "pulse-four-transient-3" || version === LEGACY_TAP_VERSION) ? " \xB7 Tap only" : "";
+  if (version === CHART_MODES[EXPERIMENTAL_CHART_MODE].version && !base2.endsWith(suffix)) return base2.slice(0, 120 - suffix.length).trimEnd() + suffix;
   return suffix && !base2.endsWith(suffix) ? base2 + suffix : base2;
 }
 function legacyChartTitle(title2, version) {
@@ -30157,6 +30172,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   show(`<span class="eyebrow">FREE PLAY \xB7 AUDIO READY</span><h2 id="importOptionsTitle" data-dialog-title>${batch ? "Generate charts" : "Finish importing audio"}</h2>
   <p><strong id="importOptionSource"></strong><br>Choose the game mode first. Other settings are optional.</p>
   ${chartTargetPicker("importChartTarget",targets,{multiple:true})}
+  ${chartGeneratorChoice("importGenerator", chartMode(options2.engine))}
   ${batch ? '<details id="importSongTitleDetails" class="song-import-options"><summary>Song titles (optional)</summary><div id="importSongTitles" class="song-title-list"></div></details>' : '<div id="importSongTitles" class="song-title-list"></div>'}
   ${batch ? '<p class="muted">The selected game mode applies to all tracks. Import one track at a time to trim it or add a cover or hold guide.</p>' : `
    <fieldset id="importIntent" class="chart-mode import-intent"><legend>Chart creation <small>(optional)</small></legend>
@@ -30195,7 +30211,7 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
         return value && value !== defaultTitles[i] ? value : null;
       });
       if(intent==="auto"&&!targets.length){button.disabled=false;return;}
-      const next = { ...options2, chartTarget:targets[0], chartTargets:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine: DEFAULT_CHART_MODE, trim: trim2, manual: intent === "manual", stem: intent === "auto" && supportsHoldGuide() ? stem2 : null, artworkOverride: cover?.blob };
+      const next = { ...options2, chartTarget:targets[0], chartTargets:targets, songTitles, songTitle: songTitles[0], sourceTitles: defaultTitles, sourceTitle: defaultTitles[0], engine: intent === "auto" && targets.includes("pulsefour") ? chartMode(el("importGenerator")?.value) : DEFAULT_CHART_MODE, trim: trim2, manual: intent === "manual", stem: intent === "auto" && supportsHoldGuide() ? stem2 : null, artworkOverride: cover?.blob };
       cleanup();
       void onContinue(next);
     },
@@ -30232,6 +30248,9 @@ function openSongImportOptions({ modal: modal2, show, close, files, options: opt
   watcher.observe(modal2, { childList: true, subtree: true });
   function sync() {
     const auto=intent==="auto", hasGuide=auto&&supportsHoldGuide();
+    const canChooseGenerator = auto && targets.includes("pulsefour");
+    el("importGeneratorChoice").hidden = !canChooseGenerator;
+    el("importGenerator").disabled = !canChooseGenerator;
     for(const input of el("importChartTarget").querySelectorAll("input")){
       input.disabled=!auto&&input.value!==targets[0];
       input.checked=targets.includes(input.value);
@@ -39541,7 +39560,8 @@ async function generateCharts(buf, requestedMode = DEFAULT_CHART_MODE, guideBuff
   }
   signal?.throwIfAborted();
   progress("generate");
-  const worker = new Worker(new URL("../runtime/chart-layered-855.js", import.meta.url), { type: "module" });
+  const workerPath = engine === EXPERIMENTAL_CHART_MODE ? "../runtime/chart-attack-lab.worker.mjs?v=1" : "../runtime/chart-layered-855.js";
+  const worker = new Worker(new URL(workerPath, import.meta.url), { type: "module" });
   const charts = await new Promise((resolve, reject) => {
     const complete=(error, value)=>{
       signal?.removeEventListener("abort", cancel);
@@ -39734,7 +39754,7 @@ async function importWithIntent(file, options2 = {}) {
 async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = null, source: source2 = "file", artworkOverride, thumbnail, retryLink, coverHint, songTitle, sourceTitle, chartTarget = "pulsefour", copyId = null } = {}, batch = null) {
   chartTarget=chartTargetMode(chartTarget);
   if (!file || busy && !batch || !batch?.background && (game || !selected)) return;
-  engine = chartMode(engine);
+  engine = engineForTarget(engine, chartTarget);
   if (!CHART_MODES[engine].holds) stem2 = null;
   if (!batch) {
     busy = true;
@@ -39802,7 +39822,11 @@ async function importFile(file, { engine = DEFAULT_CHART_MODE, stem: stem2 = nul
     if(guitarCharts&&!Object.values(guitarCharts).every(levels=>Object.values(levels).every(chart=>chart?.notes?.length)))throw Error("Not enough usable notes to generate playable guitar charts.");
     const id = copyId ?? (prefix + charts.normal.version + "-" + hash + stemKey);
     const previous = custom.find((song) => song.id === id);
-    const customTitle = cleanImportedSongTitle(songTitle) || previous?.customTitle;
+    const editedTitle = cleanImportedSongTitle(songTitle) || previous?.customTitle;
+    const labSuffix = " · Experimental";
+    const customTitle = engine === EXPERIMENTAL_CHART_MODE && editedTitle
+      ? chartTitle(editedTitle.replace(/ · Experimental$/, "").slice(0, IMPORTED_TITLE_LIMIT - labSuffix.length).trimEnd(), charts.normal.version)
+      : editedTitle;
     const title2 = customTitle || chartTitle(sourceTitle || await resolveAudioImportTitle(file) || "Imported song", charts.normal.version);
     const addedAt = validAddedAt(previous?.addedAt) ? previous.addedAt : Date.now();
     const embeddedArtwork = await extractTrackArtwork(file);
@@ -40468,7 +40492,7 @@ $("downloadImportedAudio").onclick = () => {
 };
 function regenerationCopyIdentity(title, mode, random = crypto) {
   const suffix = " (Regenerated)";
-  const cleanTitle = (cleanImportedSongTitle(title) || "Song").slice(0, IMPORTED_TITLE_LIMIT - suffix.length).trimEnd();
+  const cleanTitle = (cleanImportedSongTitle(title)?.replace(/(?: \(Regenerated\))? · Experimental$/, "") || "Song").slice(0, IMPORTED_TITLE_LIMIT - suffix.length).trimEnd();
   const key = Array.from(random.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
   const prefix = mode === VR_MODE ? "vr-local-" : mode === WUFFRUN_MODE ? "run-local-" :
     mode === WUFFHERO_MODE ? "hero-copy-" : "local-copy-";
@@ -40491,9 +40515,10 @@ function offerRegenerateCharts(track = selected, mode = activeGameMode) {
   songPreview.pause();
   modalOpen(
     `<span class="eyebrow">FREE PLAY · ${chartTargetLabel(mode)}</span><h2 id="generateTitle" data-dialog-title>Regenerate charts</h2>
-  <p id="regenerateSource"></p><p>Create a new personal copy with the latest generator. The original charts, scores and replays stay unchanged.</p>
+  <p id="regenerateSource"></p><p>Create a new personal copy. The original charts, scores and replays stay unchanged.</p>
+  ${mode === "pulsefour" ? chartGeneratorChoice("regenerateGenerator") : ""}
   <div class="modal-actions"><button type="button" id="confirmGenerate" class="primary">Generate a copy</button><button type="button" id="cancelGenerate" class="secondary">Cancel</button></div>`,
-    { confirmGenerate: () => void regenerateChartCopy(track, mode, DEFAULT_CHART_MODE), cancelGenerate: closeModal }
+    { confirmGenerate: () => void regenerateChartCopy(track, mode, engineForTarget($("regenerateGenerator")?.value, mode)), cancelGenerate: closeModal }
   );
   set("regenerateSource", track.title);
 }
